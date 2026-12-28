@@ -19,6 +19,7 @@ import {
   placeLegend,
   placeSpokeLabel,
 } from "../../view/flow/orbital";
+import { buildScenarioIndex } from "../../view/flow/scenarioGate";
 import { OrbitalDrawing } from "./OrbitalDrawing";
 
 vi.mock("../../view/flow/orbital", async (importOriginal) => {
@@ -401,7 +402,7 @@ test("in Live, a recently landed spoke draws its passed rings' dots at its stati
 function buildWithScenario(status: string): Orbital {
   const context = {
     ...NOTHING_HELD,
-    scenarios: [makeScenario(3, status, ["7"], { title: "Refunds settle" })],
+    scenarios: buildScenarioIndex([makeScenario(3, status, ["7"], { title: "Refunds settle" })]),
   };
   const tasks: TaskState[] = [
     ...FIX_FILED.slice(2),

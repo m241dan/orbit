@@ -1,4 +1,4 @@
-import type { ScenarioChanged, TaskState } from "../../protocol";
+import type { TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
   FAIL_LOOK_STATUSES,
@@ -13,7 +13,7 @@ import { filterTab } from "../taskTabs";
 import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { LANDED_SPOKE } from "./orbital";
-import { hasScenarios } from "./scenarioGate";
+import type { ScenarioIndex } from "./scenarioGate";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
 import {
   buildHistory,
@@ -46,10 +46,8 @@ export const METRO_STATIONS: readonly MetroStationHead[] = [
 
 const SCENARIOS_STATION: MetroStationHead = { station: "scenarios", label: "Scenarios" };
 
-export function listMetroStations(
-  scenarios: readonly ScenarioChanged[],
-): readonly MetroStationHead[] {
-  return hasScenarios(scenarios)
+export function listMetroStations(scenarios: ScenarioIndex): readonly MetroStationHead[] {
+  return scenarios.shown
     ? [...METRO_STATIONS.slice(0, -1), SCENARIOS_STATION, ...METRO_STATIONS.slice(-1)]
     : METRO_STATIONS;
 }

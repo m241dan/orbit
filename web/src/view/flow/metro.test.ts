@@ -14,6 +14,7 @@ import {
   routeBranch,
 } from "./metro";
 import { LANDED_SPOKE } from "./orbital";
+import { buildScenarioIndex } from "./scenarioGate";
 import type { FlowStation } from "./stages";
 import type { FlowWindow } from "./window";
 
@@ -960,7 +961,7 @@ const REVIEWED_LANDED: readonly TaskState[] = [
 ];
 
 function buildScenarioContext(...scenarios: ReturnType<typeof makeScenario>[]): FlowContext {
-  return { ...NOTHING_HELD, scenarios };
+  return { ...NOTHING_HELD, scenarios: buildScenarioIndex(scenarios) };
 }
 
 function buildScenarioMetro(context: FlowContext): Metro {

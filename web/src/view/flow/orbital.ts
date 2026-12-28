@@ -1,4 +1,4 @@
-import type { ScenarioChanged, TaskState } from "../../protocol";
+import type { TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
   findIndexedFiledFrom,
@@ -12,7 +12,7 @@ import { countNoun, cutText } from "../wording";
 import type { AreaSize, ViewBox } from "./area";
 import type { FlowContext, FlowTasks } from "./filters";
 import { FLAT_LABEL_FONT, measureLabelWidth, ORBITAL_LABEL_CHARS, RING_LABEL_FONT } from "./labels";
-import { hasScenarios } from "./scenarioGate";
+import type { ScenarioIndex } from "./scenarioGate";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import {
   type FlowWindow,
@@ -57,10 +57,8 @@ function placeRings(rings: readonly OrbitalRingSpec[]): OrbitalRingSpec[] {
 const SCENARIO_RINGS = placeRings([...ORBITAL_RINGS, SCENARIOS_RING]);
 
 /** Scenarios join outside Merge pass while any scenario isn't retired, the radii re-spaced evenly. */
-export function listOrbitalRings(
-  scenarios: readonly ScenarioChanged[],
-): readonly OrbitalRingSpec[] {
-  return hasScenarios(scenarios) ? SCENARIO_RINGS : ORBITAL_RINGS;
+export function listOrbitalRings(scenarios: ScenarioIndex): readonly OrbitalRingSpec[] {
+  return scenarios.shown ? SCENARIO_RINGS : ORBITAL_RINGS;
 }
 
 export const CORE_RADIUS = 0.13;

@@ -451,10 +451,15 @@ the filter drops, a task that isn't Work, or one older than the waterfall keeps,
 Flow draws the [hidden scenarios](../verification/scenarios.md) the session keeps (from the
 Snapshot's `scenarios` and each `ScenarioChanged`, see [the panels](panels.md#scenarios)) as a
 stage after Merge pass (decision 39 of [hidden scenarios](../plans/00112-feature-hidden-scenarios.md)).
-A task's scenario gate, `findScenarioGate(taskId, scenarios)` in
-`web/src/view/flow/scenarioGate.ts`, reads the scenarios that aren't retired whose `needs` include
-the task (`listTaskScenarios`), drafts among them, since an unapproved scenario still runs and its
-result shows (decision 7):
+A task's scenario gate comes from the scenarios that aren't retired whose `needs` include the
+task, drafts among them, since an unapproved scenario still runs and its result shows (decision 7).
+`buildScenarioIndex(scenarios)` in `web/src/view/flow/scenarioGate.ts` works them all out at once, a
+`ScenarioIndex` holding whether any scenario isn't retired (`shown`) and, per task id, its scenarios
+in the list's order and its gate; `findTaskScenarios(index, taskId)` looks a task up, a task no
+scenario needs getting none and the gate `none`. `drawFlow` builds the index once per `scenarios`
+array (`keepScenarioIndex` in `web/src/state/flow-view.ts`, reused while the same array is drawn,
+Live's ticks included) and hands it to every tab in `FlowContext.scenarios`, so a draw looks each
+task up rather than scanning the scenarios for it:
 
 | Scenarios needing the task | Gate |
 |---|---|
@@ -467,7 +472,7 @@ result shows (decision 7):
 `waiting`, and failed there, while it's `failing`; `passing` and `none` reach Done. Nothing else is
 placed by it. A task at Scenarios is still open, so it never folds into Live's history while it
 waits, and a failed one never does. The stage is drawn, as Metro's column, Orbital's ring and
-Trace's Scen. gate, only while the session has a scenario that isn't retired (`hasScenarios`),
+Trace's Scen. gate, only while the session has a scenario that isn't retired (the index's `shown`),
 so a session with none, or only retired ones, draws every tab as before.
 
 ## Keys

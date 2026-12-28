@@ -19,6 +19,7 @@ import {
   drawFlow,
   isFlowMoving,
   isSameFlowAgents,
+  keepScenarioIndex,
   listLandedCard,
   orderFlow,
   readFlowSource,
@@ -831,4 +832,16 @@ test("a scenario changing redraws Flow, its task standing at Scenarios and its f
     reach: "failed",
   });
   expect(orderFlow(readFlowSource(attention))).toEqual(["7"]);
+});
+
+test("the scenario index is reused while the same scenarios are drawn, and rebuilt for a new array", () => {
+  const scenarios = [makeScenario(1, "failing", ["7"])];
+  const first = keepScenarioIndex(scenarios);
+
+  expect(keepScenarioIndex(scenarios)).toBe(first);
+  const copied = keepScenarioIndex([...scenarios]);
+  expect(copied).not.toBe(first);
+  expect(copied).toEqual(first);
+  const changed = keepScenarioIndex([makeScenario(1, "passing", ["7"])]);
+  expect(changed.tasks.get("7")?.gate).toBe("passing");
 });

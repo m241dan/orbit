@@ -3,6 +3,7 @@ import { makeScenario, NOTHING_HELD } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
+import { buildScenarioIndex } from "./scenarioGate";
 
 const HOLD = { commit: "abc123", reason: "checks failed", set: "slow" };
 
@@ -117,11 +118,11 @@ test.each<[string, TaskState[], FlowFilter, FlowContext, string[]]>([
     "attention",
     {
       ...NOTHING_HELD,
-      scenarios: [
+      scenarios: buildScenarioIndex([
         makeScenario(1, "failing", ["1"]),
         makeScenario(2, "passing", ["2"]),
         makeScenario(3, "waiting", ["3"]),
-      ],
+      ]),
     },
     ["1"],
   ],
@@ -129,7 +130,10 @@ test.each<[string, TaskState[], FlowFilter, FlowContext, string[]]>([
     "Needs attention keeps a task whose scenario is disputed, even a draft",
     [task("1", "completed")],
     "attention",
-    { ...NOTHING_HELD, scenarios: [makeScenario(1, "disputed", ["1"], { approval: "draft" })] },
+    {
+      ...NOTHING_HELD,
+      scenarios: buildScenarioIndex([makeScenario(1, "disputed", ["1"], { approval: "draft" })]),
+    },
     ["1"],
   ],
   [

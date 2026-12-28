@@ -1,8 +1,9 @@
-import type { TaskState } from "../protocol";
+import type { ScenarioChanged, TaskState } from "../protocol";
 import type { AgentRow } from "../view/agents";
 import { type FlowContext, type FlowTasks, selectFlowTasks } from "../view/flow/filters";
 import { buildMetro } from "../view/flow/metro";
 import { buildOrbital } from "../view/flow/orbital";
+import { buildScenarioIndex, type ScenarioIndex } from "../view/flow/scenarioGate";
 import { buildTrace } from "../view/flow/trace";
 import type { FlowHistory } from "../view/flow/window";
 import type { TitledTask } from "../view/tasks";
@@ -44,7 +45,7 @@ function findFlowContext(source: FlowSource): FlowContext {
       request.type === "tool_call_held" ? [request.agent_id] : [],
     ),
     agentTasks: new Map(source.agents.map((agent) => [agent.agentId, agent.taskId])),
-    scenarios: source.scenarios,
+    scenarios: keepScenarioIndex(source.scenarios),
   };
 }
 
@@ -82,6 +83,12 @@ function rememberLast<I, O>(
     return last.built;
   };
 }
+
+/** The same index while the same scenarios array is drawn, a new one for each new array. */
+export const keepScenarioIndex = rememberLast<readonly ScenarioChanged[], ScenarioIndex>(
+  (last, next) => last === next,
+  buildScenarioIndex,
+);
 
 const keepFlowTasks = rememberLast<FlowSource, FlowTasks>(isSameFlowInput, (source) =>
   selectFlowTasks(source.tasks, source.flow.filter, findFlowContext(source)),

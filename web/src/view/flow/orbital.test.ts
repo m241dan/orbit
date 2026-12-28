@@ -30,6 +30,7 @@ import {
   placeSpokeLabel,
   wordCoreCount,
 } from "./orbital";
+import { buildScenarioIndex } from "./scenarioGate";
 
 function task(id: string, status: TaskStatus, extra: Partial<TaskState> = {}): TaskState {
   return { id, status, task: { prompt: `Task ${id}\nmore` }, ...extra };
@@ -1230,7 +1231,7 @@ test("the legend's box runs from its head's top to the inset, beside the left ed
 const SCENARIO_RADII = [0.3, 0.42, 0.54, 0.66, 0.78, 0.9];
 
 function buildScenarioContext(...scenarios: ReturnType<typeof makeScenario>[]): FlowContext {
-  return { ...NOTHING_HELD, scenarios };
+  return { ...NOTHING_HELD, scenarios: buildScenarioIndex(scenarios) };
 }
 
 test.each<[string, FlowContext]>([
@@ -1324,7 +1325,7 @@ test("in Live, a task long landed whose scenario waits keeps its spoke rather th
 });
 
 test("the Scenarios ring's label fits as the others' do", () => {
-  const rings = listOrbitalRings([makeScenario(1, "waiting", [])]);
+  const rings = listOrbitalRings(buildScenarioIndex([makeScenario(1, "waiting", [])]));
 
   expect(fitRingLabels(0, [], [], 80, rings)).toEqual(rings.map(({ ring }) => ring));
 });

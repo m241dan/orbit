@@ -3,6 +3,7 @@ import type { TaskState } from "../../protocol";
 import { makeScenario, NOTHING_HELD } from "../../testing/flow";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
 import { LANDED_SPOKE } from "../../view/flow/orbital";
+import { buildScenarioIndex } from "../../view/flow/scenarioGate";
 import { buildTrace, type Trace } from "../../view/flow/trace";
 import { TraceDrawing } from "./TraceDrawing";
 
@@ -328,7 +329,7 @@ test("the bars leave the history row's lane empty, the first bar on the row belo
 test("while scenarios exist, the gates show a Scen. column whose cell's tooltip names each scenario", () => {
   const context = {
     ...NOTHING_HELD,
-    scenarios: [makeScenario(3, "failing", ["7"], { title: "Refunds settle" })],
+    scenarios: buildScenarioIndex([makeScenario(3, "failing", ["7"], { title: "Refunds settle" })]),
   };
   const container = draw(buildSampleTrace(context));
   const row = container.querySelector('.trace-gates tr[data-task="7"]') as Element;

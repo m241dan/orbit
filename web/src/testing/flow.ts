@@ -1,5 +1,6 @@
 import type { ScenarioChanged, TaskState } from "../protocol";
 import type { FlowContext } from "../view/flow/filters";
+import { NO_SCENARIOS } from "../view/flow/scenarioGate";
 import type { TaskStatus } from "../view/tasks";
 
 export const NOTHING_HELD: FlowContext = {
@@ -7,7 +8,7 @@ export const NOTHING_HELD: FlowContext = {
   mergeHolds: [],
   heldAgents: [],
   agentTasks: new Map(),
-  scenarios: [],
+  scenarios: NO_SCENARIOS,
 };
 
 export function review(

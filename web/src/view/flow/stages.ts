@@ -2,7 +2,7 @@ import type { TaskState } from "../../protocol";
 import { FAIL_LOOK_STATUSES, type LensLook, type LensSquare, type LensStrip } from "../lensStrip";
 import { findStatus, isWaitingToMerge } from "../tasks";
 import type { FlowContext } from "./filters";
-import { findScenarioGate, type ScenarioGate } from "./scenarioGate";
+import { findTaskScenarios, type ScenarioGate } from "./scenarioGate";
 
 export type FlowStation =
   | "draft"
@@ -81,7 +81,9 @@ function placeCompleted(task: TaskState, strip: LensStrip | null, context: FlowC
     return { station: "land", reach: "held" };
   }
   const place = strip === null ? DONE : placeReviewed(strip);
-  return place === DONE ? SCENARIO_PLACES[findScenarioGate(task.id, context.scenarios)] : place;
+  return place === DONE
+    ? SCENARIO_PLACES[findTaskScenarios(context.scenarios, task.id).gate]
+    : place;
 }
 
 /** A task that would stand at Done stands at Scenarios while a scenario it needs waits or fails. */

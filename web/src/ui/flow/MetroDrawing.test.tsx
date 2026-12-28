@@ -5,6 +5,7 @@ import { FakeResizeObserver } from "../../testing/resize";
 import { selectFlowTasks } from "../../view/flow/filters";
 import { buildMetro, METRO_STATIONS, type Metro } from "../../view/flow/metro";
 import { LANDED_SPOKE } from "../../view/flow/orbital";
+import { buildScenarioIndex } from "../../view/flow/scenarioGate";
 import type { FlowStation } from "../../view/flow/stages";
 import { MetroDrawing } from "./MetroDrawing";
 
@@ -495,7 +496,7 @@ test("Session's map draws no stub", () => {
 function mapWithScenarios(tasks: readonly TaskState[]): Metro {
   const context = {
     ...NOTHING_HELD,
-    scenarios: [makeScenario(3, "failing", ["1"], { title: "Refunds settle" })],
+    scenarios: buildScenarioIndex([makeScenario(3, "failing", ["1"], { title: "Refunds settle" })]),
   };
   return buildMetro(selectFlowTasks(tasks, "all", context), context);
 }

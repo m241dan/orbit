@@ -25,12 +25,7 @@ import { totalTokens } from "../usage";
 import { countNoun, shortenCommit, wordByCount } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { LANDED_SPOKE } from "./orbital";
-import {
-  findScenarioGate,
-  hasScenarios,
-  listTaskScenarios,
-  type ScenarioGate,
-} from "./scenarioGate";
+import { findTaskScenarios, type ScenarioGate, type ScenarioIndex } from "./scenarioGate";
 import { placeTask } from "./stages";
 import {
   type AgedTask,
@@ -76,8 +71,8 @@ export const GATE_COLUMNS: readonly string[] = [
 
 const SCENARIO_COLUMN = "Scen.";
 
-function listGateColumns(scenarios: readonly ScenarioChanged[]): readonly string[] {
-  return hasScenarios(scenarios) ? [...GATE_COLUMNS, SCENARIO_COLUMN] : GATE_COLUMNS;
+function listGateColumns(scenarios: ScenarioIndex): readonly string[] {
+  return scenarios.shown ? [...GATE_COLUMNS, SCENARIO_COLUMN] : GATE_COLUMNS;
 }
 
 export const GATE_LEGEND: readonly { readonly look: GateLook; readonly label: string }[] = [
@@ -231,19 +226,19 @@ function wordScenarioCell(needing: readonly ScenarioChanged[]): string {
     .join("\n");
 }
 
-function buildScenarioCells(taskId: string, scenarios: readonly ScenarioChanged[]): GateCell[] {
-  if (!hasScenarios(scenarios)) {
+function buildScenarioCells(taskId: string, scenarios: ScenarioIndex): GateCell[] {
+  if (!scenarios.shown) {
     return [];
   }
-  const look = SCENARIO_GATES[findScenarioGate(taskId, scenarios)];
-  return [{ look, label: wordScenarioCell(listTaskScenarios(taskId, scenarios)) }];
+  const needing = findTaskScenarios(scenarios, taskId);
+  return [{ look: SCENARIO_GATES[needing.gate], label: wordScenarioCell(needing.scenarios) }];
 }
 
 function buildGateRow(
   task: TaskState,
   commit: string,
   index: ReviewIndex,
-  scenarios: readonly ScenarioChanged[],
+  scenarios: ScenarioIndex,
 ): GateRow {
   const strip = buildIndexedStrip(task.id, index);
   const checks = lookChecks(task);
@@ -268,7 +263,7 @@ function orderLandings(tasks: readonly TaskState[]): TaskState[] {
 function buildGates(
   shown: readonly TaskState[],
   index: ReviewIndex,
-  scenarios: readonly ScenarioChanged[],
+  scenarios: ScenarioIndex,
 ): GateRow[] {
   return orderLandings(shown).flatMap((task) =>
     task.commit ? [buildGateRow(task, task.commit, index, scenarios)] : [],
@@ -546,7 +541,7 @@ function buildWindowGates(
   rest: readonly AgedTrace[],
   window: FlowWindow,
   index: ReviewIndex,
-  scenarios: readonly ScenarioChanged[],
+  scenarios: ScenarioIndex,
 ): GateRow[] | null {
   return window === "live"
     ? buildGates(

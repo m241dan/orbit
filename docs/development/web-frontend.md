@@ -65,7 +65,7 @@ The code types are those of the `application` skill (see [Code types](code-types
   first row when nothing is highlighted; every list pane clamps its highlight with these
   rather than its own. `src/state/app.ts` holds no module-level mutable state: what
   Flow draws of the state, and the single-entry caches that build each tab once per equal
-  source, live in `src/state/flow-view.ts`; besides its caches, the only other changing variable
+  source and Flow's scenario index once per scenarios array, live in `src/state/flow-view.ts`; besides its caches, the only other changing variable
   in the state modules is `src/state/ids.ts`' id index, a pure memo keyed by the immutable
   arrays `findById` searches, built once per array and dropped with it.
   What is on screen is decided in `src/state/shown.ts`: whether a batch shows and its rows
@@ -538,8 +538,8 @@ Work's 400 rows and for all 1,800; `reviewGroups.bench.ts` times `listGroupedRev
 same session, so 200 groups of seven review tasks. `flow.bench.ts` times Flow on a task event
 over the same session, its tasks timed: `drawFlow` in `src/state/flow-view.ts` on each tab, Trace's
 moving state with its drawing, as `FlowBox` works them out, Orbital's drawing with its open
-Landed card; each run hands Flow a fresh copy of the tasks,
-so nothing remembered from the last build is reused. Beside them it times Live's quiet tick, as
+Landed card; each run hands Flow a fresh copy of the tasks and the scenarios,
+so nothing remembered from the last build is reused, the scenario index included. Beside them it times Live's quiet tick, as
 `useClockedDrawing` in `src/ui/ticking.ts` redraws every `TRACE_TICK_MS`: on Orbital, Metro and
 Trace, the same source drawn again five seconds on, which takes `rememberTimed`'s
 same-source path rather than rebuilding the filtered tasks. Both hand Flow the scenarios `scenarios.ts` builds: 300 live ones, the most a session keeps, passing, waiting, failing and disputed, each needing four of the session's tasks, and 100 retired ones, so every scenario gate's path runs. `flow.bench.ts`, `reviewGroups.bench.ts` and `taskRows.bench.ts` build that session with `reviewedSession.ts`, and `conversation.bench.ts`, `orbital.bench.ts`, `batchRepos.bench.ts` and `navLists.bench.ts` don't; `batchRepos.bench.ts` times the batch page's rows, as each render works them out: `filterRepos` in `src/view/batches.ts`, then `nameRepo` and `findBatchSession` for each row kept, over a batch of 400 repositories each served as its own workspace, the workspaces a fresh array each run, with no filter and filtered by text; `navLists.bench.ts` times `describeNavLists` in `src/view/nav.ts`, which the nav runs whenever a slice it reads changes, over a workspace of 300 sessions viewed among 40 workspaces, a few with agents running, beside 10 batches of 20 repositories each served as its own workspace; `orbital.bench.ts` times `layOrbitalArea` in `src/view/flow/orbital.ts`, which `OrbitalDrawing` runs whenever Orbital's spokes change, as they do on every task event, over the spokes Orbital draws of sessions of 15, 60 and 150 unlanded tasks, half running and half queued, each keeping a spoke of its own, in an area of 1200×800 beside the legend's box, drawn beside the same scenarios over those tasks. Each is a test that takes `bench` from its context; Vitest runs them only under

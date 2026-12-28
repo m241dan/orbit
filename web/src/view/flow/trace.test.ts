@@ -4,6 +4,7 @@ import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import { LANDED_SPOKE } from "./orbital";
+import { buildScenarioIndex } from "./scenarioGate";
 import { buildTrace, GATE_COLUMNS, listCollapsed, listTraceRows, type Trace } from "./trace";
 import { LIVE_WINDOW } from "./window";
 
@@ -841,7 +842,7 @@ test("in Live the window's gates list the two landings inside it, every gate all
 });
 
 function traceScenarios(...scenarios: ReturnType<typeof makeScenario>[]): Trace {
-  const context = { ...NOTHING_HELD, scenarios };
+  const context = { ...NOTHING_HELD, scenarios: buildScenarioIndex(scenarios) };
   return trace([makeLanded("1", 0, 1), makeLanded("2", 2, 3), makeLanded("3", 4, 5)], context);
 }
 
@@ -884,7 +885,10 @@ test("a landed task whose scenarios all pass shows a passing Scen. gate", () => 
 });
 
 test("in Live, the window's gates carry the Scen. gate too", () => {
-  const context = { ...NOTHING_HELD, scenarios: [makeScenario(3, "failing", ["1"])] };
+  const context = {
+    ...NOTHING_HELD,
+    scenarios: buildScenarioIndex([makeScenario(3, "failing", ["1"])]),
+  };
   const tasks = [makeLanded("1", 50, 55)];
 
   const built = buildTrace(selectFlowTasks(tasks, "all", context), context, NOW, "live");
