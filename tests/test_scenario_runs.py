@@ -5,16 +5,20 @@ import pytest
 from orbit.agent.domain.scenario_runs import (
     MAX_HELD_FIRES,
     Confirm,
+    Confirmation,
+    Confirmations,
     FiredRun,
     HeardFire,
     Ignore,
     Record,
+    RecordedRun,
     Repair,
     RunNext,
     ScenarioUnrecorded,
     ScenarioVerdict,
     ScenarioVersion,
     add_fire,
+    ask_confirmations,
     build_scenario_set,
     can_run_scenario,
     capture_version,
@@ -22,13 +26,17 @@ from orbit.agent.domain.scenario_runs import (
     decide_run,
     find_ready_scenarios,
     find_step_version,
+    hold_confirmations,
     is_confirmed_failure,
+    is_confirming,
+    is_run_result,
     is_same_state,
     is_same_version,
     list_landed_tasks,
     list_removed_needs,
     list_unrun_scenarios,
     merge_due_fire,
+    read_recorded_run,
     read_scenario_outputs,
     read_scenario_steps,
     record_scenario_version,
@@ -147,6 +155,22 @@ def test_the_scenario_set_is_hidden_and_reports_with_a_step_per_scenario() -> No
         "reports",
         "hidden",
     )
+
+
+@pytest.mark.parametrize(
+    ("verdict", "is_result"),
+    [
+        ("passed", True),
+        ("failed", True),
+        ("killed", False),
+        ("unstarted", False),
+        ("unprepared", False),
+    ],
+)
+def test_only_a_pass_or_a_failure_is_a_runs_result(
+    verdict: ScenarioVerdict, is_result: bool
+) -> None:
+    assert is_run_result(verdict) is is_result
 
 
 def test_only_killed_and_unstarted_steps_are_unrun() -> None:
@@ -491,3 +515,90 @@ def test_only_a_confirming_runs_failure_of_an_approved_scenario_is_a_confirmed_f
     scenario: Scenario, result: ScenarioRunResult, confirming: bool, confirmed: bool
 ) -> None:
     assert is_confirmed_failure(StoredScenario(7, scenario), result, confirming) is confirmed
+
+
+S1_FIRST = FIRST.versions["S1"]
+S1_SECOND = SECOND.versions["S1"]
+S2_SECOND = SECOND.versions["S2"]
+HELD_IN_FIRST: Confirmations = {1: Confirmation(S1_FIRST, FIRST.steps)}
+HELD_IN_SECOND: Confirmations = {1: Confirmation(S1_SECOND, SECOND.steps)}
+
+
+@pytest.mark.parametrize(
+    ("asked", "run", "taken"),
+    [
+        (
+            {1: S1_SECOND, 2: S2_SECOND},
+            SECOND,
+            {1: Confirmation(S1_SECOND, SECOND.steps), 2: Confirmation(S2_SECOND, SECOND.steps)},
+        ),
+        ({1: S1_FIRST}, SECOND, {}),
+        ({2: S2_SECOND}, FIRST, {}),
+        ({}, SECOND, {}),
+    ],
+    ids=["the versions fired", "rewritten since", "not fired", "none asked"],
+)
+def test_a_run_takes_on_only_the_confirmations_of_the_versions_it_fired(
+    asked: dict[int, ScenarioVersion], run: FiredRun, taken: Confirmations
+) -> None:
+    assert ask_confirmations(asked, run) == taken
+
+
+@pytest.mark.parametrize(
+    ("held", "heard", "asked", "fired", "kept"),
+    [
+        (HELD_IN_FIRST, (), {}, (FIRST, THIRD), HELD_IN_FIRST),
+        (HELD_IN_FIRST, (1,), {}, (FIRST,), {}),
+        (HELD_IN_FIRST, (2,), {}, (FIRST,), HELD_IN_FIRST),
+        (HELD_IN_FIRST, (), {}, (THIRD,), {}),
+        (HELD_IN_FIRST, (), {}, (fire_of("first", "S1"),), {}),
+        ({}, (), HELD_IN_SECOND, (FIRST, SECOND), HELD_IN_SECOND),
+        (HELD_IN_FIRST, (), HELD_IN_SECOND, (FIRST, SECOND), HELD_IN_SECOND),
+        ({}, (), HELD_IN_SECOND, (FIRST,), {}),
+    ],
+    ids=[
+        "its run still held",
+        "heard",
+        "another scenario heard",
+        "its run replaced or cancelled",
+        "a like run in its place",
+        "asked of a run held",
+        "asked again of a later run",
+        "asked of a run not held",
+    ],
+)
+def test_a_confirmation_is_held_only_while_its_own_run_is_held_and_unheard(
+    held: Confirmations,
+    heard: tuple[int, ...],
+    asked: Confirmations,
+    fired: tuple[FiredRun, ...],
+    kept: Confirmations,
+) -> None:
+    assert hold_confirmations(held, heard, asked, fired) == kept
+
+
+@pytest.mark.parametrize(
+    ("scenario_id", "snapshot", "confirming"),
+    [(1, S1_FIRST, True), (1, S1_SECOND, False), (2, S1_FIRST, False)],
+    ids=["the version asked for", "another version", "not held"],
+)
+def test_only_a_run_of_the_version_asked_for_confirms(
+    scenario_id: int, snapshot: ScenarioVersion, confirming: bool
+) -> None:
+    assert is_confirming(HELD_IN_FIRST, scenario_id, snapshot) is confirming
+
+
+@pytest.mark.parametrize(
+    ("result", "confirming", "recorded"),
+    [
+        ("failed", False, RecordedRun("E   no", "steady")),
+        ("failed", True, RecordedRun("E   no", "steady")),
+        ("passed", False, RecordedRun(None, "steady")),
+        ("passed", True, RecordedRun(None, "flaky")),
+    ],
+    ids=["first failure", "confirmed failure", "pass", "pass while confirming"],
+)
+def test_a_failure_keeps_its_output_and_only_a_confirming_pass_is_flaky(
+    result: ScenarioRunResult, confirming: bool, recorded: RecordedRun
+) -> None:
+    assert read_recorded_run(result, "E   no", confirming) == recorded

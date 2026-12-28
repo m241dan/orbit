@@ -216,8 +216,58 @@ def list_unrun_scenarios(
     return tuple(
         (scenario_id, verdict)
         for scenario_id, verdict in read_scenario_steps(verdicts, unprepared)
-        if verdict in ("killed", "unstarted", "unprepared")
+        if not is_run_result(verdict)
     )
+
+
+def is_run_result(verdict: ScenarioVerdict) -> bool:
+    """Whether ``verdict`` is a run's result, a pass or a failure, rather than a step unrun:
+    killed, unstarted or unprepared."""
+    return verdict in ("passed", "failed")
+
+
+@dataclass(frozen=True)
+class Confirmation:
+    """A scenario's failure held to confirm: the ``version`` asked for, and the ``steps`` of the
+    set of the run fired to confirm it, the very objects."""
+
+    version: ScenarioVersion
+    steps: tuple[VerificationStep, ...]
+
+
+type Confirmations = Mapping[int, Confirmation]
+"""The scenarios whose failure is held to confirm, by id."""
+
+
+def ask_confirmations(asked: Mapping[int, ScenarioVersion], run: FiredRun) -> Confirmations:
+    """The confirmations ``run`` takes on of those ``asked``, by id with the version each is asked
+    for: only those it fired that very version of, so a scenario rewritten since isn't held."""
+    return {
+        scenario_id: Confirmation(version, run.steps)
+        for scenario_id, version in asked.items()
+        if run.versions.get(name_scenario(scenario_id)) == version
+    }
+
+
+def hold_confirmations(
+    held: Confirmations, heard: Collection[int], asked: Confirmations, fired: Sequence[FiredRun]
+) -> Confirmations:
+    """The confirmations held next: those of ``held`` and ``asked`` whose scenario a run just
+    ``heard`` didn't run, each only while the run fired to confirm it is still one of ``fired``,
+    so one whose run was heard, replaced or cancelled is let go."""
+    runs = [run.steps for run in fired]
+    return {
+        scenario_id: confirmation
+        for scenario_id, confirmation in {**held, **asked}.items()
+        if scenario_id not in heard and any(confirmation.steps is steps for steps in runs)
+    }
+
+
+def is_confirming(held: Confirmations, scenario_id: int, snapshot: ScenarioVersion) -> bool:
+    """Whether a run of ``snapshot`` of the scenario ``scenario_id`` confirms its failure: it is
+    the version ``held`` asks a confirmation for."""
+    found = held.get(scenario_id)
+    return found is not None and found.version == snapshot
 
 
 @dataclass(frozen=True)
@@ -284,6 +334,28 @@ def is_confirmed_failure(
     """Whether ``result``, recorded for ``stored``, is a failure a second run confirmed that
     counts: a ``confirming`` run's failure of an approved scenario; a draft's is only shown."""
     return confirming and result == "failed" and stored.scenario.approval == APPROVED_SCENARIO
+
+
+type Steadiness = Literal["steady", "flaky"]
+
+
+@dataclass(frozen=True)
+class RecordedRun:
+    """What follows a result recorded: the ``output`` to keep as the scenario's last, none for a
+    pass, and its ``steadiness``, ``flaky`` for a pass of a run confirming a failure."""
+
+    output: str | None
+    steadiness: Steadiness
+
+
+def read_recorded_run(
+    result: ScenarioRunResult, output: str | None, confirming: bool
+) -> RecordedRun:
+    """What follows ``result`` recorded, with its step's ``output``, from a run ``confirming`` a
+    failure or not."""
+    if result == "failed":
+        return RecordedRun(output, "steady")
+    return RecordedRun(None, "flaky" if confirming else "steady")
 
 
 def read_scenario_outputs(failures: Sequence[StepFailure | Killed]) -> Mapping[int, str]:

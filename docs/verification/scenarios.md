@@ -343,10 +343,17 @@ A failure is confirmed by a second run before it counts, so a flaky scenario que
 `Confirm()` records nothing: the scenario keeps its status, and once every step of the run is
 heard, `hear` fires one more run, in the background as `fire` does, holding the scenarios to
 confirm, and those of a run still due that it replaces, as a landing's run due behind the one
-heard, which it keeps by id in memory until a run of theirs is heard; after a restart, the
-next landing's run fires them again anyway. A step of a run heard while its scenario is held is
-`confirming`: a failure then records `failing`, a pass records `passing` with an
-`orbit.scenario.flaky` span event naming the scenario. The ids of the approved scenarios whose
+heard. It keeps each in memory by id, as a `Confirmation`: the version the failure heard ran and
+the run fired for it (`ask_confirmations`, which takes on only those that run fired that very
+version of, so a scenario rewritten since its failure is a first run again). `hold_confirmations`
+gives the confirmations held next, from those held, the ids a run heard ran and those asked, each
+kept only while its own run is still held and unheard: one whose run never fires (its commands
+unread, nothing runnable, no set runs), is replaced before it runs, or is cancelled is let go, so
+a later single failure is never taken as confirmed. After a restart, the next landing's run fires
+them again anyway. A step of a run heard is `confirming` while a confirmation is held for its
+scenario at the very version that run fired (`is_confirming`): a failure then records `failing`,
+a pass records `passing` with an `orbit.scenario.flaky` span event naming the scenario, as
+`read_recorded_run` says, along with the output to keep: a failure's, none for a pass. The ids of the approved scenarios whose
 failure a confirming run has just recorded go to the `confirmed` hook, which the host wires to
 `ScenarioJudging.hear_confirmed` (see [The arbiter](#the-arbiter)); a draft's confirmed failure
 is recorded and only shown. `Repair()` sends the
@@ -371,7 +378,8 @@ scenario's last output with `Scenarios.save_output`, as a failure is recorded, c
 repaired; a pass recorded clears it. A step killed every time, or one that couldn't start, leaves
 the scenario's status as it was, and the run's span gets an `orbit.scenario.unrun` event with
 `orbit.scenario.id` and `orbit.scenario.verdict` (`killed`, `unstarted`, or `unprepared` when
-orbit couldn't prepare it), never its output. A
+orbit couldn't prepare it), never its output; `is_run_result` splits a pass or a failure from
+these unrun verdicts. A
 save that fails, of a result or an output, is noted on the span as `orbit.scenario.unsaved`, with
 the scenario's id and the store's error, and skips that save while the rest go on. A run cut
 short, by cancelling it or closing the host, records nothing, so each scenario keeps the status
