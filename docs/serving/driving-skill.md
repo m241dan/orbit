@@ -73,12 +73,16 @@ draft title holds no work, so it ends a watch only as it newly asks for approval
 among them. A draft approved or retired leaves `drafts`, so turning draft again asks anew. `drive decide WS scenario <id> allow` sends
 `ApproveScenarios` for that one id and prints the reply as every action does; a title is only
 approved, so `deny` or `allow_hour` for a scenario fails before anything is sent, with status 1
-and `A scenario's title can only be approved: answer allow.` (`check_answer`).
+and `A scenario's title can only be approved: answer allow.` (`check_answer`). A `decide` number
+below 1 fails the same way, before anything is sent, with `There is no <what> <n>: they count from
+1.` (`check_number`).
 
 A `ScenarioChanged` carrying a question is worded as `list_waiting` words it, and `is_for_owner`
 counts every one, so a question ends a watch as it's asked; one answered carries none, and is
 worded by its state again. `drive answer WS SCENARIO TEXT` sends `AnswerScenario` with the
-scenario's id and the owner's text and prints the reply as every action does.
+scenario's id and the owner's text and prints the reply as every action does. An answer of no
+characters or more than `MAX_SCENARIO_ANSWER_CHARACTERS` (2000), or a scenario below 1, fails
+before anything is sent, with status 1 and a line naming the limit (`check_scenario_answer`).
 ## How watching ends
 
 `drive watch` prints messages, tasks changing status, merges, errors and notices as they come. It

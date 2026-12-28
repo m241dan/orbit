@@ -11,6 +11,8 @@ from orbit.headless.drive_progress import (
     Watch,
     WatchStep,
     check_answer,
+    check_number,
+    check_scenario_answer,
     decide_end,
     decide_idle,
     decide_opened,
@@ -57,6 +59,7 @@ from orbit.protocol import (
     TurnFinished,
     WorkspaceEntry,
 )
+from orbit.protocol.commands import MAX_SCENARIO_ANSWER_CHARACTERS
 from tests.overview_fakes import changed, merged, paused, snapshot, writer
 
 SHOWN_AND_HIDDEN: tuple[TaskStatus, ...] = (
@@ -230,6 +233,33 @@ def test_a_scenario_is_answered_only_by_allowing_it() -> None:
 
 def test_held_calls_and_consultations_take_any_answer() -> None:
     assert (check_answer("tool-call", "deny"), check_answer("consultation", "deny")) == (None, None)
+
+
+def test_a_number_from_one_up_is_checked_through() -> None:
+    assert (check_number("tool-call", 1), check_number("consultation", 7)) == (None, None)
+
+
+@pytest.mark.parametrize("number", [0, -2])
+def test_a_number_below_one_fails_naming_what_it_counts(number: int) -> None:
+    assert check_number("tool-call", number) == Failed(
+        f"There is no tool-call {number}: they count from 1."
+    )
+
+
+@pytest.mark.parametrize("length", [1, MAX_SCENARIO_ANSWER_CHARACTERS])
+def test_an_answer_within_the_limit_is_checked_through(length: int) -> None:
+    assert check_scenario_answer(3, "a" * length) is None
+
+
+@pytest.mark.parametrize("length", [0, MAX_SCENARIO_ANSWER_CHARACTERS + 1])
+def test_an_answer_outside_the_limit_fails_naming_it(length: int) -> None:
+    assert check_scenario_answer(3, "a" * length) == Failed(
+        f"An answer holds 1 to {MAX_SCENARIO_ANSWER_CHARACTERS} characters, not {length}."
+    )
+
+
+def test_an_answer_to_scenario_zero_fails() -> None:
+    assert check_scenario_answer(0, "yes") == Failed("There is no scenario 0: they count from 1.")
 
 
 def test_no_tasks_count_as_none() -> None:

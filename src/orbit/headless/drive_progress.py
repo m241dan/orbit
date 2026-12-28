@@ -33,6 +33,7 @@ from orbit.protocol import (
     extract_title,
     with_state,
 )
+from orbit.protocol.commands import MAX_SCENARIO_ANSWER_CHARACTERS
 from orbit.protocol.scenarios import is_waiting_for_approval
 from orbit.protocol.status_words import word_session_pause
 
@@ -152,6 +153,18 @@ def check_answer(what: str, decision: str) -> Failed | None:
     if what == "scenario" and decision != "allow":
         return Failed(SCENARIO_ANSWER)
     return None
+
+
+def check_number(what: str, number: int) -> Failed | None:
+    return None if number >= 1 else Failed(f"There is no {what} {number}: they count from 1.")
+
+
+def check_scenario_answer(scenario: int, answer: str) -> Failed | None:
+    if 1 <= len(answer) <= MAX_SCENARIO_ANSWER_CHARACTERS:
+        return check_number("scenario", scenario)
+    return Failed(
+        f"An answer holds 1 to {MAX_SCENARIO_ANSWER_CHARACTERS} characters, not {len(answer)}."
+    )
 
 
 def word_task(task: TaskState) -> str:

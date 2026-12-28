@@ -31,6 +31,8 @@ from orbit.headless.drive_progress import (
     Teller,
     Watch,
     check_answer,
+    check_number,
+    check_scenario_answer,
     decide_end,
     decide_idle,
     decide_opened,
@@ -252,7 +254,9 @@ def build_message(run: Run) -> SendMessage:
 
 
 def build_decision(run: Run) -> Command | Failed:
-    refused = check_answer(run.args.what, run.args.decision)
+    refused = check_number(run.args.what, run.args.number) or check_answer(
+        run.args.what, run.args.decision
+    )
     if refused is not None:
         return refused
     if run.args.what == "scenario":
@@ -262,11 +266,18 @@ def build_decision(run: Run) -> Command | Failed:
     return DecideToolCall(call=run.args.number, decision=run.args.decision)
 
 
+def build_answer(run: Run) -> AnswerScenario | Failed:
+    refused = check_scenario_answer(run.args.scenario, run.args.text)
+    if refused is not None:
+        return refused
+    return AnswerScenario(scenario_id=run.args.scenario, answer=run.args.text)
+
+
 type Build = Callable[[Run, Place], Command | Failed]
 
 BUILDS: dict[str, Build] = {
     "accept": lambda run, _: AcceptTask(task_id=run.args.task),
-    "answer": lambda run, _: AnswerScenario(scenario_id=run.args.scenario, answer=run.args.text),
+    "answer": lambda run, _: build_answer(run),
     "remove": lambda run, _: RemoveTask(task_id=run.args.task),
     "decide": lambda run, _: build_decision(run),
     "depth": lambda run, _: SetPlannerDepth(depth=run.args.depth),

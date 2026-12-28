@@ -54,6 +54,7 @@ from orbit.protocol import (
     TurnFinished,
     Welcome,
 )
+from orbit.protocol.commands import MAX_SCENARIO_ANSWER_CHARACTERS
 from orbit.wording import strip_controls
 from tests.agent_fakes import PLANE_PARTS
 from tests.driving_script import LAUNCHER, SKILL, Driven, main
@@ -329,6 +330,13 @@ async def test_a_scenario_answered_but_allow_fails_sending_nothing(decision: str
     outcome = await driven.run("decide", "project", "scenario", "3", decision)
     assert outcome == Failed("A scenario's title can only be approved: answer allow.")
     assert [type(sent) for sent in driven.connection.commands] == [Hello]
+
+
+async def test_an_answer_of_the_longest_length_is_sent() -> None:
+    driven = Driven()
+    text = "a" * MAX_SCENARIO_ANSWER_CHARACTERS
+    assert await driven.run("answer", "project", "3", text) == DONE
+    assert driven.connection.commands[-1] == AnswerScenario(scenario_id=3, answer=text)
 
 
 @pytest.mark.usefixtures("token_file")
