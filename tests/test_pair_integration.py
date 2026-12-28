@@ -34,7 +34,13 @@ from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import ContainerSpec
-from orbit.agent.domain.memory import NO_MEMORY, Memory, MemoryWait, convert_megabytes
+from orbit.agent.domain.memory import (
+    NO_MEMORY,
+    Memory,
+    MemoryRank,
+    MemoryWait,
+    convert_megabytes,
+)
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_HALTED,
@@ -1390,7 +1396,7 @@ async def test_a_pair_parkings_pod_seat_is_its_parts_seat_and_none_without_parts
 
 
 async def pass_whole_capacity(side: Seated) -> None:
-    async with asyncio.timeout(5), side.seat.hold():
+    async with asyncio.timeout(5), side.seat.hold("ahead"):
         pass
 
 
@@ -1466,7 +1472,7 @@ async def start_checks(*pairs: Landings) -> None:
 
 async def assert_place_free(place: Place) -> None:
     assert place.slots.taken == 0
-    async with asyncio.timeout(5), place.memory.hold("probe", "s9", None, place.capacity):
+    async with asyncio.timeout(5), place.memory.hold("probe", "s9", None, place.capacity, "ahead"):
         pass
 
 
@@ -1530,7 +1536,7 @@ async def test_a_pair_needing_more_than_the_whole_capacity_runs_alone() -> None:
 
 @asynccontextmanager
 async def occupied(place: Place) -> AsyncIterator[None]:
-    async with place.memory.hold("other", "s9", None, place.capacity):
+    async with place.memory.hold("other", "s9", None, place.capacity, "ahead"):
         yield
 
 
@@ -1549,6 +1555,32 @@ async def test_a_pair_waiting_for_memory_holds_no_slot_and_waits_as_its_provider
         )
         assert place.memory.find_waits("client", "s1") == ()
         await landed.landings.close()
+
+
+async def hold_until_cancelled(place: Place, rank: MemoryRank) -> None:
+    async with place.memory.hold("writer", "s9", "w1", POD_LIMIT, rank):
+        await asyncio.Event().wait()
+
+
+async def test_a_pair_waits_ahead_of_a_scenario_writer_that_came_first_as_one_hold() -> None:
+    place = place_for(1, POD_LIMIT + POD_LIMIT)
+    landed = await seated_pair(place)
+    gate = gate_pod(landed)
+
+    async with occupied(place):
+        writer = asyncio.create_task(hold_until_cancelled(place, "behind"))
+        await eventually(lambda: place.memory.find_waits("writer", "s9"))
+        await start_checks(landed)
+        await eventually(lambda: place.memory.find_waits("api", "s1"))
+
+    await eventually(lambda: is_in_pod(landed))
+    assert place.memory.find_waits("writer", "s9") == (MemoryWait("w1", NO_MEMORY, POD_LIMIT),)
+    gate.set()
+    await eventually(lambda: landed.state == "landed")
+    await eventually(lambda: place.memory.find_waits("writer", "s9") == ())
+    writer.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await writer
 
 
 async def test_a_pair_cancelled_while_it_waits_for_its_place_gives_back_everything() -> None:

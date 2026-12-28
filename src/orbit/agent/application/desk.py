@@ -78,6 +78,7 @@ from orbit.agent.domain.finding_verdicts import Verdict
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
+from orbit.agent.domain.memory import choose_turn_rank
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.mounts import find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
@@ -519,7 +520,10 @@ class AgentDesk:
         agent = launch.agent
         role = self.agents.roles[agent.role]
         memory = self.container_memory()
-        hold = partial(memory.hold, launch.workspace_id, launch.session_id, agent.task_id)
+        rank = choose_turn_rank(agent.role)
+        hold = partial(
+            memory.hold, launch.workspace_id, launch.session_id, agent.task_id, rank=rank
+        )
         launcher = self.agents.launcher(agent.role)
         site = TurnSite(containers, run_site, launcher, self.find_gateway_route, hold)
         keeping = find_conversation_keeping(role)

@@ -497,7 +497,7 @@ class Verifier:
         )
         between = _CheckBetween(len(proofs), fails_before)
         with self.images.hold_image(image):
-            async with self.seat.hold(task_id):
+            async with self.seat.hold("ahead", task_id):
                 verifying = self._verify(task_id, steps, root, runner, (reused, between))
                 failure = await self._tidily(verifying)
         record_result(failure)
@@ -715,7 +715,7 @@ class Verifier:
             return await runner(step, root)
 
         with self.images.hold_image(image):
-            async with self.seat.hold(task_id):
+            async with self.seat.hold("ahead", task_id):
                 outcomes = await self._tidily(run_until_unpassed(steps, run, _keep_outcome))
         return tuple(zip(steps, outcomes, strict=False))
 
@@ -729,7 +729,7 @@ class Verifier:
     ) -> StepOutcome:
         """How ``step`` came out at ``root``; ``changed_since``, when given, reaches the
         container of every run of it, a run again after the system killed it included."""
-        async with self.seat.hold(asker):
+        async with self.seat.hold("ahead", asker):
             runner = self._runner(context, {}, changed_since)
             return await self._tidily(runner(step, root))
 

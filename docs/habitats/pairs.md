@@ -365,7 +365,8 @@ the background, one at a time per pair:
 
 1. The pair takes its check place once, before either side enters the pod: both sides'
    containers' memory as one hold (the sum of their limits, `count_pod_memory`, none held when
-   neither is limited), then one check slot, through the provider's open session's `CheckSeat`,
+   neither is limited), waiting ahead of scenario writers and hidden sets' runs as a coder
+   does, then one check slot, through the provider's open session's `CheckSeat`,
    asked for as the provider's task, so its wait shows on the provider's row only; both are kept
    until the check ends, however it ends, cancelled too. A side whose workspace isn't served or
    that runs no steps in containers is refused before anything is waited for. Removing the

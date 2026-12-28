@@ -454,7 +454,7 @@ class MemoryVerifier:
             containers=lambda: self.memory,
             limit=MEMORY_LIMIT,
         )
-        self.other = self.memory.hold("w2", "s", "t9", MEMORY_LIMIT)
+        self.other = self.memory.hold("w2", "s", "t9", MEMORY_LIMIT, "ahead")
 
     async def check_waiting(self) -> asyncio.Task[StepFailure | Killed | MissingTool | None]:
         await self.other.__aenter__()

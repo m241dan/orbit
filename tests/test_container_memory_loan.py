@@ -14,7 +14,7 @@ class Holder:
     ``memory``, kept from :meth:`start` until :meth:`end`; :attr:`started` is set once it holds."""
 
     def __init__(self, memory: ContainerMemory, asker: str | None, limit: Memory = LIMIT) -> None:
-        self.held = memory.hold("a", "s", asker, limit)
+        self.held = memory.hold("a", "s", asker, limit, "ahead")
         self.started = asyncio.Event()
         self._ended = asyncio.Event()
         self.task = asyncio.create_task(self._live())

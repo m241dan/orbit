@@ -51,9 +51,9 @@ async def test_a_containers_wait_for_its_limit_is_told_in_its_sessions_activity(
     )
     connection = await joined(plane, host=host)
     taken(connection)
-    other = host.container_memory.hold("b", "b-1", "t9", LIMIT)
+    other = host.container_memory.hold("b", "b-1", "t9", LIMIT, "ahead")
     await other.__aenter__()
-    waiting = host.container_memory.hold("a", host.saved_session.id, "t1", LIMIT)
+    waiting = host.container_memory.hold("a", host.saved_session.id, "t1", LIMIT, "ahead")
     entering = asyncio.create_task(waiting.__aenter__())
     await eventually(lambda: host.activity.waiting_for_memory != ())
 
@@ -74,7 +74,9 @@ def memory_capped(*hosts: WorkspaceHost, source: FakeSource | None = None) -> Co
 
 
 async def waiting_for_memory(host: WorkspaceHost, group: str, member: str) -> asyncio.Task[None]:
-    waiting = asyncio.create_task(enter(host.container_memory.hold(group, member, "t1", LIMIT)))
+    waiting = asyncio.create_task(
+        enter(host.container_memory.hold(group, member, "t1", LIMIT, "ahead"))
+    )
     await eventually(lambda: host.container_memory.find_waits(group, member) != ())
     return waiting
 
@@ -88,7 +90,7 @@ async def test_switching_sessions_ends_the_memory_waits_of_the_session_left() ->
     host = workspace(Steps())
     plane = memory_capped(host)
     connection = await joined(plane, host=host)
-    full = host.container_memory.hold("b", "b-1", "t9", LIMIT)
+    full = host.container_memory.hold("b", "b-1", "t9", LIMIT, "ahead")
     await full.__aenter__()
     waiting = await waiting_for_memory(host, "a", host.saved_session.id)
 
@@ -105,7 +107,7 @@ async def test_removing_a_workspace_ends_its_memory_waits() -> None:
     host, other = workspace(Steps()), workspace(Steps(), "c")
     plane = memory_capped(host, other, source=FakeSource())
     connection = await welcomed(plane)
-    full = host.container_memory.hold("a", "a-1", "t9", LIMIT)
+    full = host.container_memory.hold("a", "a-1", "t9", LIMIT, "ahead")
     await full.__aenter__()
     waiting = await waiting_for_memory(other, "c", BACKGROUND)
 

@@ -344,7 +344,7 @@ class ProofRuns:
         throughout, borrowing from no agent. Raises
         :class:`TreeFailed` when git fails making the checkout."""
         steps = tuple(VerificationStep(name_proof_step(proof), proof.command) for proof in proofs)
-        holding = _Holding(self._site.seat.hold)
+        holding = _Holding(partial(self._site.seat.hold, "ahead"))
         ran = await self._run_chosen(name_landed_checkout(commit), commit, {}, steps, holding)
         return _refuse_unstarted(ran)
 
@@ -400,7 +400,7 @@ class ProofRuns:
         return RuleRuns(ran.root, project, flagged, accepted, next(iter(folder), None))
 
     def _hold_for(self, asker: str, variant: HiddenVariant | None = None) -> _Holding:
-        return _Holding(partial(self._site.seat.hold, asker), variant)
+        return _Holding(partial(self._site.seat.hold, "ahead", asker), variant)
 
     async def _run_chosen(
         self,

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.domain.activity import CheckPlace
-from orbit.agent.domain.memory import Memory
+from orbit.agent.domain.memory import Memory, MemoryRank
 from orbit.execution.slots import Seat, Slots
 
 BACKGROUND = ""
@@ -26,9 +26,11 @@ class CheckSeat(Seat):
     limit: Memory | None = None
 
     @asynccontextmanager
-    async def hold(self, asker: str | None = None) -> AsyncIterator[None]:
+    async def hold(  # type: ignore[override]
+        self, rank: MemoryRank, asker: str | None = None
+    ) -> AsyncIterator[None]:
         async with (
-            self.containers().hold(self.group, self.member(), asker, self.limit),
+            self.containers().hold(self.group, self.member(), asker, self.limit, rank),
             super().hold(asker),
         ):
             yield

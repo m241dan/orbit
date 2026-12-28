@@ -216,7 +216,7 @@ async def test_the_runs_hold_one_check_slot_from_setup_to_the_last_run() -> None
 async def test_a_proof_waits_for_a_check_slot() -> None:
     proving = Proving(ScriptedSteps())
     other = CheckSeat(lambda: proving.slots, "other", lambda: BACKGROUND)
-    async with other.hold():
+    async with other.hold("ahead"):
         confirming = asyncio.create_task(proving.confirm())
         await eventually(lambda: proving.slots.waiting == 1)
         assert proving.steps.runs == []
@@ -817,7 +817,7 @@ async def find_one_limit() -> Memory:
 async def provers_turn(proving: Proving) -> AbstractAsyncContextManager[None]:
     """A gate with room for one container, filled by prover ``7``'s turn, held until exited."""
     proving.memory = ContainerMemory(find_one_limit)
-    turn = proving.memory.hold("ws", "s", "7", LIMIT)
+    turn = proving.memory.hold("ws", "s", "7", LIMIT, "ahead")
     await turn.__aenter__()
     return turn
 

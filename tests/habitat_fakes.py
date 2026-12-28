@@ -308,11 +308,11 @@ class FakeBuildRuntime:
 
 
 async def is_gating(memory: ContainerMemory, limit: Memory) -> bool:
-    async with memory.hold("w", "s", "t1", limit):
+    async with memory.hold("w", "s", "t1", limit, "ahead"):
         entered = asyncio.Event()
 
         async def hold_second() -> None:
-            async with memory.hold("w", "s", "t2", limit):
+            async with memory.hold("w", "s", "t2", limit, "ahead"):
                 entered.set()
 
         second = asyncio.create_task(hold_second())

@@ -25,7 +25,9 @@ async def start_holding(
     memory: ContainerMemory, asker: str
 ) -> tuple[asyncio.Task[None], asyncio.Event, asyncio.Event]:
     started, removed = asyncio.Event(), asyncio.Event()
-    task = asyncio.create_task(hold_until(memory.hold("a", "s", asker, LIMIT), started, removed))
+    task = asyncio.create_task(
+        hold_until(memory.hold("a", "s", asker, LIMIT, "ahead"), started, removed)
+    )
     return task, started, removed
 
 

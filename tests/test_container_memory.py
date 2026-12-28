@@ -5,7 +5,7 @@ import pytest
 
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.ports import RuntimeFailed
-from orbit.agent.domain.memory import Memory, MemoryWait, convert_megabytes
+from orbit.agent.domain.memory import Memory, MemoryRank, MemoryWait, convert_megabytes
 from orbit.tracing import SpanEventName, use_span
 from tests.habitat_fakes import EventSpan
 from tests.waiting import eventually
@@ -33,11 +33,17 @@ class FakeCapacity:
 
 class Container:
     """A container of the ``a`` workspace's session ``s`` asked for by ``asker`` holding its
-    ``megabytes`` at ``memory`` from :meth:`start` until :meth:`remove`; :attr:`started` is set
-    once it holds them."""
+    ``megabytes`` at ``memory``, waiting at ``rank``, from :meth:`start` until :meth:`remove`;
+    :attr:`started` is set once it holds them."""
 
-    def __init__(self, memory: ContainerMemory, asker: str, megabytes: int | None = LIMIT) -> None:
-        self.held = memory.hold("a", "s", asker, _mb(megabytes))
+    def __init__(
+        self,
+        memory: ContainerMemory,
+        asker: str,
+        megabytes: int | None = LIMIT,
+        rank: MemoryRank = "ahead",
+    ) -> None:
+        self.held = memory.hold("a", "s", asker, _mb(megabytes), rank)
         self.started = asyncio.Event()
         self._removed = asyncio.Event()
         self.task: asyncio.Task[None] | None = None
@@ -57,15 +63,19 @@ class Container:
         await asyncio.wait_for(self.task, 5)
 
 
-async def started(memory: ContainerMemory, asker: str, megabytes: int | None = LIMIT) -> Container:
-    container = Container(memory, asker, megabytes)
+async def started(
+    memory: ContainerMemory, asker: str, megabytes: int | None = LIMIT, rank: MemoryRank = "ahead"
+) -> Container:
+    container = Container(memory, asker, megabytes, rank)
     container.start()
     await asyncio.wait_for(container.started.wait(), 5)
     return container
 
 
-async def waiting(memory: ContainerMemory, asker: str, megabytes: int = LIMIT) -> Container:
-    container = Container(memory, asker, megabytes)
+async def waiting(
+    memory: ContainerMemory, asker: str, megabytes: int = LIMIT, rank: MemoryRank = "ahead"
+) -> Container:
+    container = Container(memory, asker, megabytes, rank)
     container.start()
     await eventually(lambda: asker in [wait.task_id for wait in memory.find_waits("a", "s")])
     return container
@@ -129,7 +139,7 @@ async def test_a_container_let_through_but_cancelled_before_it_starts_gives_its_
     None
 ):
     memory = ContainerMemory(FakeCapacity().find)
-    first = memory.hold("a", "s", "t1", _mb(LIMIT))
+    first = memory.hold("a", "s", "t1", _mb(LIMIT), "ahead")
     await first.__aenter__()
     second = await started(memory, "t2")
     third = await waiting(memory, "t3")
@@ -250,7 +260,7 @@ async def test_a_change_is_noted_as_containers_start_and_stop_waiting_and_as_lim
 async def test_a_sessions_waits_leave_out_other_sessions_and_workspaces() -> None:
     memory = ContainerMemory(FakeCapacity(LIMIT).find)
     first = await started(memory, "t1")
-    other = memory.hold("b", "s", "t2", _mb(LIMIT))
+    other = memory.hold("b", "s", "t2", _mb(LIMIT), "ahead")
     entering = asyncio.create_task(enter(other))
     await eventually(lambda: memory.find_waits("b", "s") != ())
 
@@ -269,7 +279,7 @@ async def enter(held: AbstractAsyncContextManager[None]) -> None:
 
 
 async def test_the_unlimited_gate_never_waits() -> None:
-    async with UNLIMITED.hold("a", "s", "t1", _mb(LIMIT)):
+    async with UNLIMITED.hold("a", "s", "t1", _mb(LIMIT), "ahead"):
         assert UNLIMITED.find_waits("a", "s") == ()
 
 
@@ -321,7 +331,7 @@ async def test_a_nested_check_and_its_turn_ended_give_everything_back_to_the_nex
 async def test_a_check_borrows_only_from_its_own_workspaces_task() -> None:
     memory = ContainerMemory(FakeCapacity(LIMIT).find)
     turn = await started(memory, "t1")
-    other = asyncio.create_task(enter(memory.hold("b", "s", "t1", _mb(LIMIT))))
+    other = asyncio.create_task(enter(memory.hold("b", "s", "t1", _mb(LIMIT), "ahead")))
     await eventually(lambda: memory.find_waits("b", "s") != ())
 
     assert memory.find_waits("b", "s") == (wait_of("t1", 0),)
@@ -365,7 +375,7 @@ async def test_a_dropped_wait_ends_cancelled_holding_nothing_and_lets_the_next_t
     memory = ContainerMemory(FakeCapacity(LIMIT).find)
     first = await started(memory, "t1", 2048)
     dropped = await waiting(memory, "t2")
-    other = asyncio.create_task(enter(memory.hold("b", "s", "t3", _mb(2048))))
+    other = asyncio.create_task(enter(memory.hold("b", "s", "t3", _mb(2048), "ahead")))
     await eventually(lambda: memory.find_waits("b", "s") != ())
 
     memory.drop("a", "s")
@@ -387,7 +397,7 @@ async def test_dropping_a_workspace_ends_every_wait_of_its_members() -> None:
     memory = ContainerMemory(FakeCapacity(LIMIT).find)
     first = await started(memory, "t1")
     waits = [
-        asyncio.create_task(enter(memory.hold("a", member, "t2", _mb(LIMIT))))
+        asyncio.create_task(enter(memory.hold("a", member, "t2", _mb(LIMIT), "ahead")))
         for member in ("s", "u")
     ]
     await eventually(lambda: memory.find_waits("a", "u") != ())
@@ -431,3 +441,94 @@ async def test_a_task_whose_turn_was_removed_borrows_nothing_and_waits_behind_ot
     await other.remove()
     await asyncio.wait_for(later.started.wait(), 5)
     await later.remove()
+
+
+async def test_a_coder_waiting_after_a_scenario_writer_starts_first_and_the_writer_next() -> None:
+    memory = ContainerMemory(FakeCapacity().find)
+    first, second = await started(memory, "t1"), await started(memory, "t2")
+    writer = await waiting(memory, "w", rank="behind")
+    coder = await waiting(memory, "c")
+
+    await first.remove()
+
+    await asyncio.wait_for(coder.started.wait(), 5)
+    assert not writer.started.is_set()
+    assert memory.find_waits("a", "s") == (wait_of("w", 0),)
+    await second.remove()
+    await asyncio.wait_for(writer.started.wait(), 5)
+    await coder.remove()
+    await writer.remove()
+
+
+async def test_a_running_scenario_writer_isnt_stopped_when_a_coder_starts_waiting() -> None:
+    memory = ContainerMemory(FakeCapacity().find)
+    writer = await started(memory, "w", rank="behind")
+    other = await started(memory, "t1")
+    coder = await waiting(memory, "c")
+
+    assert writer.task is not None
+    assert not writer.task.done()
+    await writer.remove()
+    await asyncio.wait_for(coder.started.wait(), 5)
+    await other.remove()
+    await coder.remove()
+
+
+async def test_a_scenario_writer_waits_behind_a_coder_even_when_it_would_fit() -> None:
+    memory = ContainerMemory(FakeCapacity().find)
+    first = await started(memory, "t1")
+    coder = await waiting(memory, "c", 8192)
+
+    writer = await waiting(memory, "w", rank="behind")
+
+    assert memory.find_waits("a", "s") == (wait_of("c", 4096, 8192), wait_of("w", 4096))
+    await cancelled(coder)
+    await asyncio.wait_for(writer.started.wait(), 5)
+    await first.remove()
+    await writer.remove()
+
+
+async def test_a_behind_container_whose_asker_holds_memory_passes_coders_waiting() -> None:
+    memory = ContainerMemory(FakeCapacity().find)
+    writer = await started(memory, "w", rank="behind")
+    other = await started(memory, "t1")
+    coder = await waiting(memory, "c")
+
+    check = await started(memory, "w", rank="behind")
+
+    assert not coder.started.is_set()
+    await check.remove()
+    await writer.remove()
+    await asyncio.wait_for(coder.started.wait(), 5)
+    await other.remove()
+    await coder.remove()
+
+
+async def test_a_waiting_scenario_writer_cancelled_leaves_the_line_holding_nothing() -> None:
+    memory = ContainerMemory(FakeCapacity().find)
+    first, second = await started(memory, "t1"), await started(memory, "t2")
+    writer = await waiting(memory, "w", rank="behind")
+
+    await cancelled(writer)
+
+    assert memory.find_waits("a", "s") == ()
+    await first.remove()
+    await second.remove()
+    whole = await started(memory, "t3", 8192)
+    await whole.remove()
+
+
+async def test_dropping_a_member_ends_the_waits_of_both_ranks() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    first = await started(memory, "t1")
+    writer = await waiting(memory, "w", rank="behind")
+    coder = await waiting(memory, "c")
+
+    memory.drop("a", "s")
+
+    for dropped in (writer, coder):
+        assert dropped.task is not None
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(dropped.task, 5)
+    assert memory.find_waits("a", "s") == ()
+    await first.remove()

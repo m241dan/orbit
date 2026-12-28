@@ -24,7 +24,7 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, BuildSpec, RunNetwork
 from orbit.agent.domain.habitat_proofs import NO_TASK_CHECKS
 from orbit.agent.domain.habitats import HabitatRecord
-from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.memory import Memory, MemoryRank, convert_megabytes
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -989,9 +989,11 @@ class RecordingSeat(CheckSeat):
     log: list[str] = field(default_factory=list)
 
     @asynccontextmanager
-    async def hold(self, asker: str | None = None) -> AsyncIterator[None]:
-        async with super().hold(asker):
-            self.log.append("held")
+    async def hold(  # type: ignore[override]
+        self, rank: MemoryRank, asker: str | None = None
+    ) -> AsyncIterator[None]:
+        async with super().hold(rank, asker):
+            self.log.append(f"held {rank}")
             try:
                 yield
             finally:
@@ -1038,7 +1040,7 @@ async def test_the_proof_holds_its_check_slot_while_every_step_runs_and_releases
 
         await build_quietly(HabitatBuilder(parts))
 
-        assert seat.log == ["held", *ran, "released"]
+        assert seat.log == ["held ahead", *ran, "released"]
 
 
 async def test_the_proof_waits_for_a_check_slot_taken_elsewhere_before_running_a_step() -> None:
@@ -1067,7 +1069,7 @@ async def test_the_proof_waits_for_its_containers_memory_before_running_a_step()
         session,
         parts=PlaneParts(habitat=replace(ROOMY_HABITAT, container_capacity=runtime.find_capacity)),
     )
-    other = session.container_memory.hold("w2", BACKGROUND, None, convert_megabytes(4096))
+    other = session.container_memory.hold("w2", BACKGROUND, None, convert_megabytes(4096), "ahead")
     await other.__aenter__()
 
     await until_marked(session)

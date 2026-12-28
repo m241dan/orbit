@@ -102,7 +102,7 @@ async def test_a_killed_setup_runs_again_for_the_tree_and_once_for_a_copy() -> N
 
 async def test_the_trees_setup_waits_for_a_check_slot_and_a_copys_doesnt() -> None:
     trees = Trees()
-    async with trees.seat.hold():
+    async with trees.seat.hold("ahead"):
         setting_up = asyncio.ensure_future(trees.runners.tree(SETUP, TREE))
         assert await trees.runners.copy(SETUP, "/copies/one") is None
         assert [run.root for run in trees.steps.runs] == ["/copies/one"]

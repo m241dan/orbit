@@ -335,7 +335,7 @@ class PairLandings:
         seat = replace(seats[0], limit=count_pod_memory(each.limit for each in seats))
         async with AsyncExitStack() as stack:
             try:
-                await stack.enter_async_context(seat.hold(provider.task_id))
+                await stack.enter_async_context(seat.hold("ahead", provider.task_id))
             except asyncio.CancelledError:
                 if cancelling():
                     raise

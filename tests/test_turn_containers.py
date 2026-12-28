@@ -37,7 +37,7 @@ from orbit.agent.domain.containers import (
     name_orbit,
 )
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.agent.domain.memory import NO_MEMORY, convert_megabytes
+from orbit.agent.domain.memory import NO_MEMORY, MemoryRank, convert_megabytes
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
@@ -63,6 +63,7 @@ from orbit.protocol import (
     PROVER,
     REVIEW_ORIGIN,
     REVIEWER,
+    SCENARIO_WRITER,
     AgentContainer,
     Event,
     Settings,
@@ -96,6 +97,7 @@ from tests.habitat_fakes import (
     FakeIdentityStates,
     GatedStartRuntime,
 )
+from tests.memory_fakes import RankedMemory
 from tests.scanner_fakes import FakeContainerScanner
 from tests.waiting import eventually
 
@@ -670,6 +672,20 @@ async def test_a_turn_without_a_memory_limit_never_waits_for_memory() -> None:
     await asyncio.wait_for(asyncio.gather(*runs), 5)
 
 
+@pytest.mark.parametrize(("role", "rank"), [(SCENARIO_WRITER, "behind"), (None, "ahead")])
+async def test_a_scenario_writers_turn_waits_for_memory_behind_and_a_coders_ahead(
+    role: str | None, rank: MemoryRank
+) -> None:
+    contained = make_contained(claims_done, roles=with_runtime(CLAUDE))
+    memory = RankedMemory()
+    contained.desk.container_memory = lambda: memory
+    tasks, task_id = queue(contained, role)
+
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+
+    assert memory.ranks == [rank]
+
+
 EXPERIMENTER = "experimenter"
 
 
@@ -753,7 +769,7 @@ class ProofSeat:
         self.askers: list[str] = []
 
     async def hold(self, task_id: str) -> Reply:
-        async with asyncio.timeout(5), self.seat.hold(task_id):
+        async with asyncio.timeout(5), self.seat.hold("ahead", task_id):
             self.askers.append(task_id)
         return Reply("Confirmed.")
 

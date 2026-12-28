@@ -1,5 +1,9 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from typing import Literal
+
+from orbit.agent.domain.verification import SetVisibility
+from orbit.protocol import SCENARIO_WRITER
 
 _BYTES_PER_MEGABYTE = 1024 * 1024
 
@@ -42,6 +46,25 @@ class MemoryWait:
     needed: Memory
 
 
+MemoryRank = Literal["ahead", "behind"]
+
+BEHIND_ROLES = frozenset({SCENARIO_WRITER})
+
+
+@dataclass(frozen=True)
+class MemoryNeed:
+    limit: Memory
+    rank: MemoryRank
+
+
+def choose_turn_rank(role: str) -> MemoryRank:
+    return "behind" if role in BEHIND_ROLES else "ahead"
+
+
+def choose_set_rank(visibility: SetVisibility) -> MemoryRank:
+    return "behind" if visibility == "hidden" else "ahead"
+
+
 def can_take_memory(capacity: Memory, reserved: Memory, needed: Memory) -> bool:
     return capacity - reserved >= needed or (reserved == NO_MEMORY and needed > capacity)
 
@@ -61,9 +84,23 @@ def count_pod_memory(limits: Iterable[Memory | None]) -> Memory | None:
     return sum(held, NO_MEMORY) if held else None
 
 
+def find_passing(capacity: Memory, reserved: Memory, line: Sequence[MemoryNeed]) -> tuple[int, ...]:
+    ahead = _find_ranked(line, "ahead")
+    behind = _find_ranked(line, "behind")
+    passing = ahead[: count_passing(capacity, reserved, [line[at].limit for at in ahead])]
+    if len(passing) < len(ahead):
+        return passing
+    taken = sum((line[at].limit for at in ahead), reserved)
+    return (*ahead, *behind[: count_passing(capacity, taken, [line[at].limit for at in behind])])
+
+
+def _find_ranked(line: Sequence[MemoryNeed], rank: MemoryRank) -> tuple[int, ...]:
+    return tuple(at for at, need in enumerate(line) if need.rank == rank)
+
+
 def is_passing_at_once(
-    capacity: Memory, reserved: Memory, line: Sequence[Memory], needed: Memory, held: Memory
+    capacity: Memory, reserved: Memory, line: Sequence[MemoryNeed], need: MemoryNeed, held: Memory
 ) -> bool:
-    if held > NO_MEMORY or needed == NO_MEMORY:
+    if held > NO_MEMORY or need.limit == NO_MEMORY:
         return True
-    return count_passing(capacity, reserved, [*line, needed]) > len(line)
+    return len(line) in find_passing(capacity, reserved, [*line, need])

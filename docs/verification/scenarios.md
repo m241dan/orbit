@@ -134,7 +134,9 @@ running or waiting writer's task holds neither the goal's wake-up (`decide_idle`
 the autopilot is told of (`SessionStates`, which leaves the writer's lane tasks out). It runs in
 its own `scenario` lane, up to `scenario_slots` at once, 1 by default, so it never takes a coder's
 slot (see [Lanes](../configuration/lanes.md)); a second phase's writer waits for the first while
-the slots are full.
+the slots are full. When memory is short, the writer's turn and a hidden set's scenario runs wait behind coders:
+they start only while no coder or other check on the machine waits for memory, though one already
+running isn't stopped (see [Containers' memory limits](../tasks/taking-turns.md#containers-memory-limits)).
 
 ## The scenario tools
 

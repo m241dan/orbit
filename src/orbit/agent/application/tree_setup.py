@@ -21,7 +21,7 @@ def make_setup_runners(site: SetupSite) -> SetupRunners:
     the system kills it, a copy's holding none, as whoever makes the copy holds one."""
 
     async def run_for_tree(setup: Setup, path: str) -> str | None:
-        async with site.seat.hold():
+        async with site.seat.hold("ahead"):
             return await _run_setup(site, setup, path, retried=True)
 
     async def run_for_copy(setup: Setup, path: str) -> str | None:

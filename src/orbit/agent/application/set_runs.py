@@ -26,6 +26,7 @@ from orbit.agent.application.verifier import (
 )
 from orbit.agent.domain.checks import Setup, setup_step
 from orbit.agent.domain.containers import MountMode
+from orbit.agent.domain.memory import choose_set_rank
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
@@ -251,7 +252,7 @@ class SetRun:
         self, check_set: CheckSet, root: str, setup: Setup | None
     ) -> tuple[Found, ...]:
         env = self._site.images.make_run_env()
-        async with self._site.seat.hold():
+        async with self._site.seat.hold(choose_set_rank(check_set.visibility)):
             if setup is not None:
                 set_up = self._make_runner(self._image, "writable", env)
                 failure = await first_failure((setup_step(setup),), set_up, root)

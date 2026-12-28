@@ -88,12 +88,21 @@ giving the memory back if that wait ends.
 
 A limit is held while what the runner can give containers (its `capacity`, read once, the first
 time a limit is held, see [The runner](../habitats/runner.md#the-wire)) less the limits already
-held is at least it; otherwise it waits in one line across every workspace served, first come,
-first served, with no timeout, a later one never passing one waiting before it, however small,
-but for a container borrowing from its asker, as below.
-`count_passing` (in `orbit.agent.domain.memory`) decides who passes. Each limit given back, as a
-container is removed or a run ends however it does, cancellation included, lets the head of the
-line try again. A limit above the whole capacity passes alone, once nothing else is held, rather
+held is at least it; otherwise it waits in one line across every workspace served, with no
+timeout, at one of two ranks (`MemoryRank`, in `orbit.agent.domain.memory`), so coders go first
+when memory is short. Containers ranked `ahead` pass first come, first served, before any ranked
+`behind`, whenever those arrived; those ranked `behind` pass first come, first served among
+themselves, and only while no `ahead` one waits. Within a rank a later one never passes one
+waiting before it, however small, but for a container borrowing from its asker, as below. A
+scenario writer's turn (`choose_turn_rank`, from the roles in `BEHIND_ROLES`) and a hidden named
+set's run, a scenario run (`choose_set_rank`), wait `behind`; every other turn and check run,
+task checks, proofs, setup, the habitat's proof, shown sets and a pair's integration check, waits
+`ahead`, as `ContainerMemory.hold` and `CheckSeat.hold` each require a rank of their caller. A
+`behind` container already running is never stopped when an `ahead` one starts waiting; it only
+gives way to those waiting when its memory is next free. Each holds the same `memory_mb`, so the
+ranks need no setting of their own. `find_passing` (in `orbit.agent.domain.memory`) decides who
+passes, with `count_passing` within each rank. Each limit given back, as a container is removed
+or a run ends however it does, cancellation included, lets the line try again. A limit above the whole capacity passes alone, once nothing else is held, rather
 than waiting forever. With `memory_mb = 0` nothing waits; while the capacity can't be read, as
 when the runner doesn't answer, nothing waits either, an `orbit.habitat.capacity_unread` event is
 recorded on the span current, and the next hold reads it again. A wait cancelled, as when its
@@ -131,7 +140,7 @@ before a fix ask as their task too, and a pair's integration check as its provid
 borrow whatever its containers hold and their memory waits show on its row (the provider's only,
 for a pair), though ordinarily no turn of it runs then to borrow from;
 landed proofs, setup, named sets and the habitat's proof ask as no task and borrow nothing. A container whose asker holds any memory through its containers in that
-workspace, borrowing ones included, passes at once, ahead of the line:
+workspace, borrowing ones included, passes at once, ahead of the line, at either rank:
 one whose borrowing covers its limit, as with one `memory_mb` for every container, holds nothing
 more, and one that still needs some holds the rest at once too, even past the capacity, so later
 arrivals wait until it's given back; waiting in line for the rest could wait forever, as two turns
@@ -140,7 +149,8 @@ parallel `run_check` and `complete_task` or a prover's two `attach_proof` calls,
 the first borrows what the asker lends, and a second, finding nothing left to borrow while the
 asker still holds its turn's limit, holds its own limit at once rather than waiting in line for
 memory its own turn holds while the turn waits for its result. One whose asker holds nothing
-waits in line. `is_passing_at_once` (in `orbit.agent.domain.memory`) decides, given what the
+waits in line: an `ahead` one passes at once when it fits behind the `ahead` ones waiting, the
+`behind` ones ignored, and a `behind` one only when it fits and no `ahead` one waits. `is_passing_at_once` (in `orbit.agent.domain.memory`) decides, given what the
 asker holds. So a turn and its own check need room for one limit beyond what others
 hold: with capacity for four 4096 MB turns all running, each one's check still runs, while a
 check of a task with no turn running waits. A borrowed limit is lent back as the check ends, and

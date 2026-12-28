@@ -20,6 +20,7 @@ from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
+from orbit.agent.domain.memory import MemoryRank
 from orbit.agent.domain.mounts import HIDDEN_FOLDER, KEPT_TARGET
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
@@ -52,6 +53,7 @@ from tests.agent_fakes import FakeTree, Steps, gate_steps, settled, trace_as
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
+from tests.memory_fakes import RankedMemory
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -119,7 +121,8 @@ class Runs:
         self.hidden: dict[str, str] = {}
         self.reads: list[str] = []
         self.unread: HiddenFilesUnread | None = None
-        seat = CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND)
+        self.memory = RankedMemory()
+        seat = CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND, lambda: self.memory)
         site = SetSite(
             self.tree,
             steps,
@@ -842,6 +845,17 @@ async def test_a_hidden_sets_failure_shows_its_steps_but_withholds_its_output() 
     assert runs.runs.panel == shown("failed", "passed")
     assert runs.notices() == ["slow reported: Mutation tests failed. Its output is hidden."]
     assert leaked(runs.events) == []
+
+
+@pytest.mark.parametrize(("check_set", "rank"), [(HIDDEN, "behind"), (SLOW, "ahead")])
+async def test_a_hidden_sets_run_waits_for_memory_behind_coders_and_a_shown_sets_ahead(
+    check_set: CheckSet, rank: MemoryRank
+) -> None:
+    runs = Runs(Steps(True, True), check_set)
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    assert runs.memory.ranks == [rank]
 
 
 async def test_a_hidden_sets_finished_outcome_is_hidden() -> None:

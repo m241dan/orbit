@@ -7,9 +7,11 @@ from orbit.agent.application.ports import FindCapacity, RuntimeFailed
 from orbit.agent.domain.memory import (
     NO_MEMORY,
     Memory,
+    MemoryNeed,
+    MemoryRank,
     MemoryWait,
     count_borrowed,
-    count_passing,
+    find_passing,
     is_passing_at_once,
 )
 from orbit.execution import ignore_change
@@ -24,7 +26,12 @@ class _Waiter:
     member: str
     asker: str | None
     limit: Memory
+    rank: MemoryRank
     passed: asyncio.Future[bool]
+
+    @property
+    def need(self) -> MemoryNeed:
+        return MemoryNeed(self.limit, self.rank)
 
     def is_at(self, group: str, member: str | None) -> bool:
         return self.group == group and member in (None, self.member)
@@ -32,8 +39,9 @@ class _Waiter:
 
 class ContainerMemory:
     """A gate that lets a container start while the runner's capacity, less the limits held,
-    covers its limit, or at once when its asker holds memory, holding the others in one
-    first-come, first-served line; without ``find_capacity`` every container passes. ``changed``
+    covers its limit, or at once when its asker holds memory, holding the others in line: those
+    ranked ahead first-come, first-served, and those ranked behind in turn only while none ahead
+    waits; without ``find_capacity`` every container passes. ``changed``
     is called whenever a container starts or stops waiting, or the memory the waiting are shown
     free changes."""
 
@@ -59,18 +67,18 @@ class ContainerMemory:
 
     @asynccontextmanager
     async def hold(
-        self, group: str, member: str, asker: str | None, limit: Memory | None
+        self, group: str, member: str, asker: str | None, limit: Memory | None, rank: MemoryRank
     ) -> AsyncIterator[None]:
         """Hold ``limit`` for a container of the ``group``'s ``member`` for the block, waiting in
-        line first, and give it back however the block ends, borrowing what ``asker``'s other
-        containers hold. Cancelled while waiting, it leaves the line holding nothing; a wait
-        dropped by :meth:`drop` ends cancelled the same way."""
+        line at ``rank`` first, and give it back however the block ends, borrowing what
+        ``asker``'s other containers hold. Cancelled while waiting, it leaves the line holding
+        nothing; a wait dropped by :meth:`drop` ends cancelled the same way."""
         capacity = None if limit is None else await self._read_capacity()
         if limit is None or capacity is None:
             yield
             return
         async with self._hold_borrowing(
-            _Waiter(group, member, asker, limit, asyncio.get_running_loop().create_future()),
+            _Waiter(group, member, asker, limit, rank, asyncio.get_running_loop().create_future()),
             capacity,
         ):
             yield
@@ -103,8 +111,9 @@ class ContainerMemory:
             return self._capacity
 
     async def _take(self, waiter: _Waiter, capacity: Memory, limit: Memory, held: Memory) -> None:
-        needs = [each.limit for each in self._line]
-        if is_passing_at_once(capacity, self._reserved, needs, limit, held):
+        needs = [each.need for each in self._line]
+        need = MemoryNeed(limit, waiter.rank)
+        if is_passing_at_once(capacity, self._reserved, needs, need, held):
             self._reserved += waiter.limit
             return
         self._line.append(waiter)
@@ -144,12 +153,13 @@ class ContainerMemory:
             self.changed()
 
     def _admit(self) -> None:
-        needs = [waiter.limit for waiter in self._line]
-        passing = self._line[: count_passing(self._capacity or NO_MEMORY, self._reserved, needs)]
+        needs = [waiter.need for waiter in self._line]
+        at = find_passing(self._capacity or NO_MEMORY, self._reserved, needs)
+        passing = [self._line[each] for each in at]
         for waiter in passing:
             self._reserved += waiter.limit
             waiter.passed.set_result(True)
-        del self._line[: len(passing)]
+            self._line.remove(waiter)
 
 
 def _add_to(

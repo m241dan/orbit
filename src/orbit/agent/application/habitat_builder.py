@@ -416,7 +416,7 @@ class HabitatBuilder:
         proof = choose_proof_steps(setup, self._parts.task_checks(), verify)
         if isinstance(proof, NoProofSteps):
             raise _PhaseFailed(proof.message)
-        async with self._site.seat.hold():
+        async with self._site.seat.hold("ahead"):
             await self._run_proof(images.slice, base, proof, choose_checkout_modes(proof, setup))
         inputs = await self._read_inputs(base)
         return ProvenBuild(images.habitat, images.slice, base, inputs, verify)
