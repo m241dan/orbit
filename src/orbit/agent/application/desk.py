@@ -38,6 +38,7 @@ from orbit.agent.application.ports import (
     FileNames,
     HeldScenarios,
     HostFailed,
+    JudgeScenario,
     LaunchPlan,
     PdfReader,
     PlannerRoleReader,
@@ -358,6 +359,7 @@ class AgentDesk:
         self.repair_proof: RepairProof | None = None
         self.refer_appeal: ReferAppeal | None = None
         self.scenario_tools: ScenarioTools | None = None
+        self.judge_scenario: JudgeScenario | None = None
         self.held_scenarios: HeldScenarios = _hold_no_scenarios
         self.prover_job: Callable[[str], ProverJob] = _prove_findings
         self._appealing: set[str] = set()

@@ -14,7 +14,7 @@ from orbit.protocol import AgentContainer, Event, ToolCallFinished, ToolCallStar
 CLAUDE_NAMES = {f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS}
 
 
-def test_orbit_tools_are_the_forty_three_in_order() -> None:
+def test_orbit_tools_are_the_forty_four_in_order() -> None:
     assert ORBIT_TOOLS == (
         "get_task",
         "complete_task",
@@ -59,6 +59,7 @@ def test_orbit_tools_are_the_forty_three_in_order() -> None:
         "save_scenario",
         "list_scenarios",
         "read_scenario",
+        "judge_scenario",
     )
 
 
@@ -118,6 +119,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
         "save_scenario",
         "list_scenarios",
         "read_scenario",
+        "judge_scenario",
     )
 
 

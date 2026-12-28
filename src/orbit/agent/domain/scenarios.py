@@ -111,7 +111,7 @@ def is_retired(stored: StoredScenario) -> bool:
 
 def approve_scenario(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
     if is_retired(stored):
-        return _refuse_retired(stored)
+        return refuse_retired(stored)
     if stored.scenario.approval == APPROVED_SCENARIO:
         return ScenarioRefused(f"Scenario {name_scenario(stored.id)} is already approved.")
     return replace(stored, scenario=replace(stored.scenario, approval=APPROVED_SCENARIO))
@@ -135,7 +135,7 @@ def _check_approvable(stored: StoredScenario | None, scenario_id: int) -> Scenar
     if stored is None:
         return ScenarioRefused(word_unknown_scenario(scenario_id))
     if is_retired(stored):
-        return _refuse_retired(stored)
+        return refuse_retired(stored)
     return None
 
 
@@ -152,7 +152,7 @@ def save_scenario_files(
 ) -> StoredScenario | ScenarioRefused:
     """The state of ``stored`` once ``written`` is saved for it, or why saving it is refused."""
     if is_retired(stored):
-        return _refuse_retired(stored)
+        return refuse_retired(stored)
     refusal = refuse_scenario_save(written.files, written.command)
     if refusal is not None:
         return ScenarioRefused(refusal)
@@ -173,7 +173,7 @@ def record_scenario_run(stored: StoredScenario, result: ScenarioRunResult) -> St
 
 def dispute_scenario(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
     if is_retired(stored):
-        return _refuse_retired(stored)
+        return refuse_retired(stored)
     return replace(stored, scenario=replace(stored.scenario, status=DISPUTED_SCENARIO))
 
 
@@ -185,7 +185,7 @@ def edit_scenario(
     stored: StoredScenario, title: str, sentence: str
 ) -> StoredScenario | ScenarioRefused:
     if is_retired(stored):
-        return _refuse_retired(stored)
+        return refuse_retired(stored)
     edited = replace(
         stored.scenario,
         title=title,
@@ -207,7 +207,7 @@ def count_scenario_fix(stored: StoredScenario) -> StoredScenario:
     return replace(stored, scenario=counted)
 
 
-def _refuse_retired(stored: StoredScenario) -> ScenarioRefused:
+def refuse_retired(stored: StoredScenario) -> ScenarioRefused:
     return ScenarioRefused(f"Scenario {name_scenario(stored.id)} is retired.")
 
 

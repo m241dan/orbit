@@ -88,5 +88,7 @@ scenarios (`No scenario S<id>.`) or is retired (`Scenario S<id> is retired.`), a
 turn through `Scenarios.change` with `approve_draft`, saved and published as a
 `ScenarioChanged`; one already approved is left as it is, publishing nothing, and the command is
 accepted once. Approving changes only the approval, never the status, attempts, files or command.
+A draft approved while `failing` queues the arbiter to judge it (see
+[The arbiter](../verification/scenarios.md#the-arbiter)).
 When a save fails partway, the scenarios approved before it stay approved and the command is
 refused with the store's error, coded `internal`, so a retry approves the rest.

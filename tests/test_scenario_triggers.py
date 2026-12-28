@@ -86,7 +86,7 @@ class Engine:
             ignore_awaited,
         )
         desk = desk_for(self.publish, tree=FakeTree(), triggers=triggers)
-        hooks = TriggerHooks(self.kick, self.run_checks, runs.count_ready)
+        hooks = TriggerHooks(self.kick, self.run_checks, runs.count_ready, ignore_awaited)
         self.engine = TriggerEngine(desk, self.tasks, hooks)
 
     async def publish(self, event: Event) -> None:

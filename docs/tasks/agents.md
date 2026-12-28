@@ -90,7 +90,9 @@ interface, say so in your complete_task summary.` (see
   and its work is verified, but for the [habitat builder](../habitats/builder.md), whose task fails
   unless a proposal of its landed, and the [prover](../reviews/provers.md), whose task fails
   unless orbit confirmed a proof it attached with `attach_proof`, or a repair it handed in with
-  `repair_proof`, or `cannot_prove` or `refer_appeal` ended it. If it stops after being asked for a fix without changing anything, it
+  `repair_proof`, or `cannot_prove` or `refer_appeal` ended it, and the
+  [arbiter](../verification/scenarios.md#the-arbiter), whose task fails unless `judge_scenario`
+  ended it. If it stops after being asked for a fix without changing anything, it
   isn't verified again; the task falls back straight away (see
   [Fixing failed checks](../verification/fixes.md)).
 - An agent whose process ends in an error, its turn ending in error or its CLI failing, fails its

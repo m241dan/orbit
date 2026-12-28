@@ -800,14 +800,17 @@ async def test_the_scenario_tools_pass_their_arguments_to_the_handler() -> None:
         "interface": "POST /login",
     }
     save = {"id": 1, "files": [".orbit-hidden/test_x.py"], "command": ["pytest"]}
+    judgement = {"scenario": 1, "verdict": "code", "words": "It lets the login in."}
     async with serving(handler) as url, connected(url) as client:
         await client.call_tool("propose_scenario", proposal)
         await client.call_tool("save_scenario", save)
         await client.call_tool("list_scenarios", {})
         await client.call_tool("read_scenario", {"id": 1})
+        await client.call_tool("judge_scenario", judgement)
     assert handler.calls == [
         ("tok-1", "propose_scenario", proposal),
         ("tok-1", "save_scenario", save),
         ("tok-1", "list_scenarios", {}),
         ("tok-1", "read_scenario", {"id": 1}),
+        ("tok-1", "judge_scenario", judgement),
     ]

@@ -11,6 +11,7 @@ from orbit.agent.domain.scenario_writing import (
     find_plan_records,
     find_plan_texts,
     is_background_task,
+    word_disputed_repair,
     word_repair_capped,
     word_scenario_repair,
     word_writer_prompt,
@@ -59,19 +60,19 @@ class ScenarioWriting:
         plan = _hold_plan(states, self._scenarios())
         await self._queue(role_task(SCENARIO_WRITER, role, _word_prompt(phase, states, plan)))
 
-    async def queue_repair(self, stored: StoredScenario) -> RepairNext:
-        """Queue a writer's task to repair ``stored``, whose run couldn't start, unless one
-        pending or running repairs it already, its writes have reached the cap, or the role is
-        missing or disabled; returns which of those :func:`decide_repair` found."""
+    async def queue_repair(self, stored: StoredScenario, prompt: str) -> RepairNext:
+        """Queue a writer's task with ``prompt`` to repair ``stored``, unless one pending or
+        running repairs it already, its writes have reached the cap, or the role is missing or
+        disabled; returns which of those :func:`decide_repair` found."""
         decided = decide_repair(stored, self._tasks.board.tasks)
         if decided == "queue":
-            await self._queue_repair_task(stored)
+            await self._queue_repair_task(prompt)
         return decided
 
-    async def _queue_repair_task(self, stored: StoredScenario) -> None:
+    async def _queue_repair_task(self, prompt: str) -> None:
         role = self._find_writer()
         if role is not None:
-            await self._queue(role_task(SCENARIO_WRITER, role, word_scenario_repair(stored)))
+            await self._queue(role_task(SCENARIO_WRITER, role, prompt))
 
     def _find_writer(self) -> Role | None:
         role = self._roles().get(SCENARIO_WRITER)
@@ -83,8 +84,9 @@ class ScenarioWriting:
 
 
 class ScenarioRepairs:
-    """Sends each scenario whose run couldn't start back to its writer through ``writing``, and
-    tells the owner with ``publish``, once per scenario, of one whose writes reached the cap."""
+    """Sends each scenario whose run couldn't start, or that the arbiter disputed, back to its
+    writer through ``writing``, and tells the owner with ``publish``, once per scenario, of one
+    whose writes reached the cap."""
 
     def __init__(self, writing: ScenarioWriting, publish: Publish) -> None:
         self._writing = writing
@@ -92,7 +94,14 @@ class ScenarioRepairs:
         self._capped: frozenset[int] = frozenset()
 
     async def repair(self, stored: StoredScenario) -> None:
-        decided = await self._writing.queue_repair(stored)
+        await self._send(stored, word_scenario_repair(stored))
+
+    async def dispute(self, stored: StoredScenario, words: str) -> None:
+        """Send ``stored``, which the arbiter found wrong in ``words``, back to its writer."""
+        await self._send(stored, word_disputed_repair(stored, words))
+
+    async def _send(self, stored: StoredScenario, prompt: str) -> None:
+        decided = await self._writing.queue_repair(stored, prompt)
         if decided != "capped" or stored.id in self._capped:
             return
         self._capped = self._capped | {stored.id}

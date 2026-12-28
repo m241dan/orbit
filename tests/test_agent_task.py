@@ -267,12 +267,48 @@ def test_a_proposer_crashing_ends_the_task_as_any_crash_does() -> None:
         (("get_task", "attach_proof"), "proof"),
         (("get_task", "attach_proof", "cannot_prove"), "proof"),
         (("get_task", "complete_task", "attach_proof"), "claim"),
+        (("get_task", "read_scenario", "judge_scenario"), "judgement"),
+        (("get_task", "complete_task", "judge_scenario"), "claim"),
     ],
 )
 def test_an_agent_ends_its_task_by_proposing_only_when_thats_its_one_way(
     tools: tuple[str, ...], ending: TaskEnd
 ) -> None:
     assert choose_task_end(tools) == ending
+
+
+def arbiter() -> AgentTask:
+    agent_task = AgentTask(TaskSpec(prompt="Judge S1."), Limits(), TaskFinish("judgement"))
+    agent_task.get_task()
+    return agent_task
+
+
+def test_the_brief_of_an_arbiter_ends_with_how_to_judge() -> None:
+    brief = AgentTask(TaskSpec(prompt="Judge S1."), Limits(), TaskFinish("judgement")).get_task()
+    assert brief == (
+        "Judge S1.\n\nWhen you have decided, call judge_scenario with the scenario's id, your"
+        " verdict and your words; that ends the task. If you can't do the task, call give_up with"
+        " the reason."
+    )
+
+
+def test_judging_verifies_while_orbit_acts_then_ends_the_task() -> None:
+    agent_task = arbiter()
+    assert agent_task.start_judgement() is None
+    assert agent_task.start_judgement() == REFUSALS["verifying"]
+    assert agent_task.end_judged("Judged S1: code.") == "Judged S1: code. End your turn now."
+    assert agent_task.phase == "done"
+
+
+def test_a_refused_judgement_leaves_the_arbiter_working() -> None:
+    agent_task = arbiter()
+    agent_task.start_judgement()
+    agent_task.drop_judgement()
+    assert agent_task.phase == "working"
+
+
+def test_an_arbiter_exiting_without_judging_isnt_verified() -> None:
+    assert arbiter().exited("finished") == "unproposed"
 
 
 def prover() -> AgentTask:

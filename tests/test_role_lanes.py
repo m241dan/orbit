@@ -195,7 +195,7 @@ def test_the_built_in_task_roles_run_in_the_work_review_and_habitat_lanes() -> N
         "work": frozenset({"coder", "overview-writer"}),
         "review": frozenset(REVIEW_LANE),
         "habitat": frozenset({"habitat-builder"}),
-        "scenario": frozenset({"scenario-writer"}),
+        "scenario": frozenset({"scenario-writer", "arbiter"}),
     }
 
 

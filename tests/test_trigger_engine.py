@@ -86,6 +86,7 @@ class Engine:
         self.events: list[Event] = []
         self.kicked: list[str] = []
         self.checks_run: list[str] = []
+        self.landed: list[tuple[str, int]] = []
         self.ready = 0
         self.tree = tree or FakeTree()
         desk = desk_for(
@@ -98,7 +99,7 @@ class Engine:
         self.desk = desk
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.board = self.tasks.board
-        hooks = TriggerHooks(self.kicked.append, self.run_checks, lambda: self.ready)
+        hooks = TriggerHooks(self.kicked.append, self.run_checks, lambda: self.ready, self.hear)
         self.engine = TriggerEngine(desk, self.tasks, hooks)
 
     async def publish(self, event: Event) -> None:
@@ -106,6 +107,9 @@ class Engine:
 
     def run_checks(self, checks: str, trigger: str) -> None:
         self.checks_run.append(checks)
+
+    async def hear(self, state: TaskState) -> None:
+        self.landed.append((state.id, len(self.board.tasks)))
 
     def shown(self) -> list[tuple[str, str, str, str]]:
         return [(t.task.role, t.origin, t.status, t.task.prompt) for t in self.board.tasks]
@@ -146,6 +150,13 @@ async def _no_values() -> dict[str, str]:
 
 def disabled(*names: str) -> dict[str, Role]:
     return {**ROLES, **{name: ROLES[name].model_copy(update={"enabled": False}) for name in names}}
+
+
+async def test_a_landing_is_heard_before_the_triggers_it_raises_queue_anything() -> None:
+    engine = Engine({"look": look()})
+    await engine.engine.landed(ended(), COMMIT)
+    assert engine.landed == [(ended().id, 0)]
+    assert len(engine.board.tasks) == 1
 
 
 async def test_a_landing_queues_the_task_of_a_trigger_listening_from_its_template() -> None:

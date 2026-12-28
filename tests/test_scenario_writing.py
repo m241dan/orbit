@@ -18,6 +18,7 @@ from orbit.agent.domain.scenario_writing import (
     find_plan_records,
     find_plan_texts,
     is_background_task,
+    word_disputed_repair,
     word_repair_capped,
     word_scenario_repair,
     word_writer_prompt,
@@ -351,6 +352,41 @@ async def test_a_capped_repair_queues_nothing_and_tells_the_owner_once() -> None
 
     for _ in range(2):
         await repairs.repair(stored_repair(3))
+
+    assert board.tasks == ()
+    assert published == [Notice(message=word_repair_capped(stored_repair(3)))]
+
+
+def test_a_disputed_repair_prompt_carries_the_arbiters_words_in_place_of_the_harness_error() -> (
+    None
+):
+    prompt = word_disputed_repair(stored_repair(), "It reads the flag from the wrong place.")
+    assert prompt == (
+        "Repair hidden scenario S3: Case 3\n\n"
+        "The arbiter found the scenario wrong: It reads the flag from the wrong place. Call"
+        " read_scenario with id 3 for its files, command and last output, fix them, and call"
+        " save_scenario again.\n\n"
+        "Sentence: Given case 3, When it runs, Then it passes.\n\n"
+        "Interface: orbit flag"
+    )
+
+
+async def test_a_dispute_queues_one_writer_task_holding_the_words_while_it_is_pending() -> None:
+    repairs, board, _ = repairing(ROLES)
+
+    await repairs.dispute(stored_repair(), "Drive it through the flag.")
+    await repairs.dispute(stored_repair(), "Drive it through the flag.")
+
+    [writer] = board.tasks
+    assert (writer.task.role, writer.origin) == (SCENARIO_WRITER, SCENARIO_ORIGIN)
+    assert writer.task.prompt == word_disputed_repair(stored_repair(), "Drive it through the flag.")
+
+
+async def test_a_capped_dispute_queues_nothing_and_tells_the_owner_once() -> None:
+    repairs, board, published = repairing(ROLES)
+
+    await repairs.dispute(stored_repair(3), "Drive it through the flag.")
+    await repairs.repair(stored_repair(3))
 
     assert board.tasks == ()
     assert published == [Notice(message=word_repair_capped(stored_repair(3)))]

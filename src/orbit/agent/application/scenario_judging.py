@@ -1,0 +1,187 @@
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import assert_never
+
+from orbit.agent.application.ports import Publish, ReadFailed, Reply, StoreFailed
+from orbit.agent.application.scenario_tools import record_scenario_call
+from orbit.agent.application.scenario_writing import ScenarioRepairs
+from orbit.agent.application.scenarios import Scenarios
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.roles import Role, role_task
+from orbit.agent.domain.scenario_judging import (
+    ScenarioJudgement,
+    count_fix,
+    decide_arbiter,
+    decide_fix,
+    find_fixed_scenario,
+    find_scenario_plans,
+    refuse_quoting,
+    reopen_fixed,
+    word_arbiter_prompt,
+    word_fix_capped,
+    word_judged,
+    word_scenario_fix,
+)
+from orbit.agent.domain.scenario_tools import word_scenario_unloaded, word_scenario_unsaved
+from orbit.agent.domain.scenarios import (
+    LoadedScenario,
+    ScenarioRefused,
+    StoredScenario,
+    dispute_scenario,
+    is_retired,
+    refuse_retired,
+    word_unknown_scenario,
+)
+from orbit.protocol import (
+    ARBITER,
+    CODER,
+    SCENARIO_FIX_ORIGIN,
+    SCENARIO_ORIGIN,
+    Notice,
+    TaskOrigin,
+    TaskSpec,
+    TaskState,
+)
+from orbit.tracing import AttributeKey, SpanEventName, current_span
+
+
+@dataclass(frozen=True)
+class JudgingParts:
+    """What :class:`ScenarioJudging` works with: the session's ``tasks`` and ``scenarios``, the
+    ``roles`` as configured now, ``kick`` to start a role's lane, ``repairs`` to send a scenario
+    back to its writer, ``publish`` for the owner's notices, and ``fallback_fixes``, the fixes a
+    scenario may take, as verification has it now."""
+
+    tasks: Tasks
+    scenarios: Scenarios
+    roles: Callable[[], Mapping[str, Role]]
+    kick: Callable[[str], None]
+    repairs: ScenarioRepairs
+    publish: Publish
+    fallback_fixes: Callable[[], int]
+
+
+class ScenarioJudging:
+    """Queues an arbiter's task for each approved scenario whose failure is confirmed, or that
+    is approved while failing, unless one judges or fixes it already or the role is missing or
+    disabled, and acts on the arbiter's judgement: a coder's fix task worded by behaviour, until
+    the scenario's fixes reach the cap, which the owner is told of once, or the scenario disputed
+    and sent back to its writer. A fix that lands leaves its scenario waiting, so its next
+    failure is confirmed and judged afresh."""
+
+    def __init__(self, parts: JudgingParts) -> None:
+        self._parts = parts
+        self._capped: frozenset[int] = frozenset()
+
+    async def hear_confirmed(self, scenario_ids: Sequence[int]) -> None:
+        held = (self._parts.scenarios.find(scenario_id) for scenario_id in scenario_ids)
+        for stored in held:
+            if stored is not None:
+                await self.queue_arbiter(stored)
+
+    async def queue_arbiter(self, stored: StoredScenario) -> None:
+        role = self._find_role(ARBITER)
+        board = self._parts.tasks.board
+        if role is None or decide_arbiter(stored, board.tasks) != "queue":
+            return
+        prompt = word_arbiter_prompt(stored, find_scenario_plans(stored, board.tasks))
+        await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN)
+
+    async def hear_landed(self, state: TaskState) -> None:
+        """Leave the scenario whose fix task ``state`` is waiting, if it's failing; a save that
+        fails is noted on the span current."""
+        scenarios = self._parts.scenarios
+        scenario_id = find_fixed_scenario(state, scenarios.stored)
+        if scenario_id is None:
+            return
+        try:
+            await scenarios.change(scenario_id, reopen_fixed)
+        except StoreFailed as error:
+            current_span().event(
+                SpanEventName.SCENARIO_UNSAVED,
+                {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)},
+            )
+
+    async def judge(self, judgement: ScenarioJudgement) -> Reply:
+        """Act on ``judgement``, refused for a scenario the session hasn't or that's retired,
+        one the store can't read or save, and words that repeat its files or output, each
+        acting on nothing."""
+        loaded = await self._load(judgement.scenario)
+        if isinstance(loaded, Reply):
+            return loaded
+        refusal = refuse_quoting(judgement.words, loaded)
+        if refusal is not None:
+            record_scenario_call("refused", judgement.scenario)
+            return Reply(refusal, is_error=True)
+        try:
+            acted = await self._act(judgement, loaded.stored)
+        except StoreFailed as error:
+            record_scenario_call("unsaved", judgement.scenario)
+            return Reply(word_scenario_unsaved(judgement.scenario, str(error)), is_error=True)
+        if acted is not None:
+            return acted
+        record_scenario_call("judged", judgement.scenario)
+        return Reply(word_judged(judgement))
+
+    async def _load(self, scenario_id: int) -> LoadedScenario | Reply:
+        try:
+            loaded = await self._parts.scenarios.load(scenario_id)
+        except ReadFailed as error:
+            record_scenario_call("unread", scenario_id)
+            return Reply(word_scenario_unloaded(scenario_id, str(error)), is_error=True)
+        if loaded is None:
+            record_scenario_call("unknown", scenario_id)
+            return Reply(word_unknown_scenario(scenario_id), is_error=True)
+        if is_retired(loaded.stored):
+            return _refuse(scenario_id, refuse_retired(loaded.stored))
+        return loaded
+
+    async def _act(self, judgement: ScenarioJudgement, stored: StoredScenario) -> Reply | None:
+        match judgement.verdict:
+            case "code":
+                return await self._fix(stored, judgement.words)
+            case "scenario":
+                return await self._dispute(stored, judgement.words)
+            case unexpected:
+                assert_never(unexpected)
+
+    async def _fix(self, stored: StoredScenario, words: str) -> Reply | None:
+        if decide_fix(stored, self._parts.fallback_fixes()) == "capped":
+            await self._tell_capped(stored)
+            return None
+        role = self._find_role(CODER)
+        if role is None:
+            return None
+        counted = await self._parts.scenarios.change(stored.id, count_fix)
+        if isinstance(counted, ScenarioRefused):
+            return _refuse(stored.id, counted)
+        plans = find_scenario_plans(counted, self._parts.tasks.board.tasks)
+        prompt = word_scenario_fix(counted, words, plans)
+        await self._queue(role_task(CODER, role, prompt), SCENARIO_FIX_ORIGIN)
+        return None
+
+    async def _tell_capped(self, stored: StoredScenario) -> None:
+        if stored.id in self._capped:
+            return
+        self._capped = self._capped | {stored.id}
+        await self._parts.publish(Notice(message=word_fix_capped(stored)))
+
+    async def _dispute(self, stored: StoredScenario, words: str) -> Reply | None:
+        disputed = await self._parts.scenarios.change(stored.id, dispute_scenario)
+        if isinstance(disputed, ScenarioRefused):
+            return _refuse(stored.id, disputed)
+        await self._parts.repairs.dispute(disputed, words)
+        return None
+
+    def _find_role(self, name: str) -> Role | None:
+        role = self._parts.roles().get(name)
+        return role if role is not None and role.enabled else None
+
+    async def _queue(self, task: TaskSpec, origin: TaskOrigin) -> None:
+        await self._parts.tasks.change(lambda board: board.add_triggered(task, origin))
+        self._parts.kick(task.role)
+
+
+def _refuse(scenario_id: int, refused: ScenarioRefused) -> Reply:
+    record_scenario_call("refused", scenario_id)
+    return Reply(refused.reason, is_error=True)

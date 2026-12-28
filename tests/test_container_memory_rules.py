@@ -19,7 +19,7 @@ from orbit.agent.domain.memory import (
     is_passing_at_once,
 )
 from orbit.agent.domain.verification import SetVisibility
-from orbit.protocol import CODER, SCENARIO_WRITER
+from orbit.protocol import ARBITER, CODER, SCENARIO_WRITER
 
 
 @pytest.mark.parametrize(
@@ -160,8 +160,10 @@ def test_a_behind_container_passes_at_once_only_when_its_asker_holds_or_none_ahe
     assert is_passing_at_once(_mb(8192), _mb(reserved), needs, need, _mb(held)) is passes
 
 
-@pytest.mark.parametrize(("role", "rank"), [(SCENARIO_WRITER, "behind"), (CODER, "ahead")])
-def test_a_scenario_writers_turn_waits_behind_and_a_coders_ahead(
+@pytest.mark.parametrize(
+    ("role", "rank"), [(SCENARIO_WRITER, "behind"), (ARBITER, "behind"), (CODER, "ahead")]
+)
+def test_a_scenario_writers_and_arbiters_turn_waits_behind_and_a_coders_ahead(
     role: str, rank: MemoryRank
 ) -> None:
     assert choose_turn_rank(role) == rank

@@ -1855,7 +1855,9 @@ def count_none_ready() -> int:
 
 
 def triggers_for(desk: AgentDesk, tasks: Tasks) -> TriggerEngine:
-    return TriggerEngine(desk, tasks, TriggerHooks(ignore_change, ignore_change, count_none_ready))
+    return TriggerEngine(
+        desk, tasks, TriggerHooks(ignore_change, ignore_change, count_none_ready, ignore_awaited)
+    )
 
 
 def name_planners_lane() -> tuple[BusyLane, ...]:

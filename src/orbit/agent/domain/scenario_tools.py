@@ -123,8 +123,8 @@ def _refuse_interface(interface: str) -> str | None:
     return None if fits else NO_INTERFACE
 
 
-def read_scenario_id(arguments: Mapping[str, Any]) -> int | ArgumentsRefused:
-    given = read_integer(arguments, "id")
+def read_scenario_id(arguments: Mapping[str, Any], name: str = "id") -> int | ArgumentsRefused:
+    given = read_integer(arguments, name)
     if given is not None and 0 < given <= LARGEST_SCENARIO_ID:
         return given
     return ArgumentsRefused(NO_SCENARIO_ID)

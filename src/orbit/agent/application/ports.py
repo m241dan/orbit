@@ -44,6 +44,7 @@ from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import Capabilities, Failure
+from orbit.agent.domain.scenario_judging import ScenarioJudgement
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
@@ -312,6 +313,9 @@ CallHandler = Callable[[str, str, dict[str, Any]], Awaitable[Reply]]
 AttachProof = Callable[[str, ProofAttachment, str], Awaitable[Reply]]
 """Confirms a prover task's proof and replies, given the task's id, the proof and the root of the
 task's copy; a cancelled call leaves its finding as it was."""
+
+JudgeScenario = Callable[[ScenarioJudgement], Awaitable[Reply]]
+"""Acts on the arbiter's judgement of a hidden scenario and replies; a refusal acts on nothing."""
 
 Tool = Callable[[dict[str, Any]], Awaitable[Reply]]
 

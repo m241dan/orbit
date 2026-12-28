@@ -59,6 +59,7 @@ from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
 from orbit.protocol import (
     APPEAL_ORIGIN,
+    ARBITER,
     PLANNER,
     PROVER,
     REVIEW_ORIGIN,
@@ -674,8 +675,10 @@ async def test_a_turn_without_a_memory_limit_never_waits_for_memory() -> None:
     await asyncio.wait_for(asyncio.gather(*runs), 5)
 
 
-@pytest.mark.parametrize(("role", "rank"), [(SCENARIO_WRITER, "behind"), (None, "ahead")])
-async def test_a_scenario_writers_turn_waits_for_memory_behind_and_a_coders_ahead(
+@pytest.mark.parametrize(
+    ("role", "rank"), [(SCENARIO_WRITER, "behind"), (ARBITER, "behind"), (None, "ahead")]
+)
+async def test_a_scenario_writers_and_arbiters_turn_waits_for_memory_behind_and_a_coders_ahead(
     role: str | None, rank: MemoryRank
 ) -> None:
     contained = make_contained(claims_done, roles=with_runtime(CLAUDE))

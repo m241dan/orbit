@@ -42,7 +42,7 @@ from orbit.agent.domain.scenarios import (
 from orbit.tracing import AttributeKey, current_span
 
 ScenarioCallOutcome = Literal[
-    "proposed", "saved", "listed", "read", "refused", "unknown", "unread", "unsaved"
+    "proposed", "saved", "listed", "read", "judged", "refused", "unknown", "unread", "unsaved"
 ]
 
 

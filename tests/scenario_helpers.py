@@ -9,6 +9,7 @@ from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.scenario_judging import JudgingParts, ScenarioJudging
 from orbit.agent.application.scenario_runs import ScenarioRuns
 from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
 from orbit.agent.application.scenarios import Scenarios
@@ -16,6 +17,7 @@ from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.scenarios import Scenario, ScenarioFiles, ScenarioStatus, StoredScenario
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
@@ -97,7 +99,9 @@ class ScenarioSetRun[S: FakeStore]:
     say, else passing with :data:`MARKER`; each result ended is noted
     in :attr:`results`. Reading the files of a step :attr:`no_room_for` names leaves no room for
     that step's workroom alone. A scenario sent to repair gets a writer's task on :attr:`board`,
-    and each confirmation of failures heard is noted in :attr:`confirmed`."""
+    and each confirmation of failures heard is noted in :attr:`confirmed` and goes to
+    :attr:`judging`, which queues the arbiter's and the fixes' tasks there, up to
+    :attr:`fallback_fixes`, each in its role of :attr:`roles`."""
 
     def __init__(self, store: S, tasks: tuple[TaskState, ...] = (LANDED,)) -> None:
         self.events: list[Event] = []
@@ -116,17 +120,32 @@ class ScenarioSetRun[S: FakeStore]:
         self.scenarios = Scenarios(self.store, self.publish)
         self.board = TaskBoard()
         self.confirmed: list[tuple[int, ...]] = []
+        self.fallback_fixes = 3
+        self.roles: Mapping[str, Role] = ROLES
+        board_tasks = Tasks(self.board, self.publish)
         self.writing = ScenarioWriting(
-            Tasks(self.board, self.publish),
-            lambda: ROLES,
+            board_tasks,
+            lambda: self.roles,
             ignore_change,
             lambda: self.scenarios.stored,
+        )
+        repairs = ScenarioRepairs(self.writing, self.publish)
+        self.judging = ScenarioJudging(
+            JudgingParts(
+                board_tasks,
+                self.scenarios,
+                lambda: self.roles,
+                ignore_change,
+                repairs,
+                self.publish,
+                lambda: self.fallback_fixes,
+            )
         )
         self.runs = ScenarioRuns(
             self.scenarios,
             lambda: self.tasks,
             lambda: self.sets,
-            ScenarioRepairs(self.writing, self.publish).repair,
+            repairs.repair,
             self.confirm,
         )
         slots = CheckSlots()
@@ -159,6 +178,7 @@ class ScenarioSetRun[S: FakeStore]:
 
     async def confirm(self, scenario_ids: Sequence[int]) -> None:
         self.confirmed.append(tuple(scenario_ids))
+        await self.judging.hear_confirmed(scenario_ids)
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)

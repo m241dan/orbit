@@ -1,0 +1,275 @@
+from dataclasses import replace
+from typing import Any
+
+import pytest
+
+from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.scenario_judging import (
+    HIDDEN_FIX,
+    NO_VERDICT,
+    NO_WORDS,
+    QUOTED,
+    ScenarioJudgement,
+    count_fix,
+    decide_arbiter,
+    decide_fix,
+    find_fixed_scenario,
+    find_quoted,
+    find_scenario_plans,
+    read_judgement,
+    refuse_quoting,
+    reopen_fixed,
+    word_arbiter_prompt,
+    word_fix_capped,
+    word_judged,
+    word_scenario_fix,
+)
+from orbit.agent.domain.scenario_tools import NO_SCENARIO_ID
+from orbit.agent.domain.scenario_writing import NO_PLAN_RECORD
+from orbit.agent.domain.scenarios import (
+    LoadedScenario,
+    ScenarioApproval,
+    ScenarioFiles,
+    ScenarioRefused,
+    ScenarioStatus,
+    StoredScenario,
+)
+from orbit.protocol import (
+    ARBITER,
+    CODER,
+    SCENARIO_FIX_ORIGIN,
+    SCENARIO_ORIGIN,
+    TaskSpec,
+    TaskState,
+    TaskStatus,
+)
+from tests.scenario_helpers import SCENARIO
+
+FILE_LINE = "assert login(token).status == 'quartz-refused-41'"
+OUTPUT_LINE = "AssertionError: expected quartz-refused-41"
+FILES = ScenarioFiles({"test_login.py": f"def test_login():\n    {FILE_LINE}\n"}, ("pytest",))
+WORDS = "A login with an expired token is let in; it should be refused."
+RECORD = "docs/plans/00112-feature-hidden-scenarios.md"
+
+
+def stored(
+    status: ScenarioStatus = "failing",
+    approval: ScenarioApproval = "approved",
+    fix_attempts: int = 0,
+    scenario_id: int = 1,
+) -> StoredScenario:
+    scenario = replace(SCENARIO, status=status, approval=approval, fix_attempts=fix_attempts)
+    return StoredScenario(scenario_id, scenario)
+
+
+def loaded(output: str | None = OUTPUT_LINE) -> LoadedScenario:
+    return LoadedScenario(stored(), FILES, output)
+
+
+def task(
+    prompt: str,
+    origin: str,
+    role: str = CODER,
+    status: TaskStatus = "pending",
+    task_id: str = "9",
+) -> TaskState:
+    return TaskState(
+        id=task_id, task=TaskSpec(prompt=prompt, role=role), status=status, origin=origin
+    )
+
+
+def test_a_judgement_reads_its_scenario_verdict_and_trimmed_words() -> None:
+    arguments = {"scenario": 1, "verdict": "code", "words": f"  {WORDS}\n"}
+    assert read_judgement(arguments) == ScenarioJudgement(1, "code", WORDS)
+
+
+@pytest.mark.parametrize(
+    ("arguments", "refusal"),
+    [
+        ({"scenario": 0, "verdict": "code", "words": WORDS}, NO_SCENARIO_ID),
+        ({"id": 1, "verdict": "code", "words": WORDS}, NO_SCENARIO_ID),
+        ({"scenario": 1, "verdict": "requirement", "words": WORDS}, NO_VERDICT),
+        ({"scenario": 1, "words": WORDS}, NO_VERDICT),
+        ({"scenario": 1, "verdict": "scenario", "words": " \n"}, NO_WORDS),
+        ({"scenario": 1, "verdict": "scenario", "words": "x" * 2001}, NO_WORDS),
+    ],
+    ids=["no id", "id under another name", "unknown verdict", "no verdict", "blank", "too long"],
+)
+def test_a_judgement_missing_a_part_is_refused(arguments: dict[str, Any], refusal: str) -> None:
+    assert read_judgement(arguments) == ArgumentsRefused(refusal)
+
+
+def test_words_of_two_thousand_characters_are_taken() -> None:
+    arguments = {"scenario": 1, "verdict": "scenario", "words": "x" * 2000}
+    assert read_judgement(arguments) == ScenarioJudgement(1, "scenario", "x" * 2000)
+
+
+def test_a_long_line_of_the_files_or_output_repeated_in_the_words_is_found_once() -> None:
+    words = f"It fails: {FILE_LINE}, {OUTPUT_LINE} and {FILE_LINE} again."
+    assert find_quoted(words, FILES.files, OUTPUT_LINE) == (FILE_LINE, OUTPUT_LINE)
+
+
+def test_lines_under_sixteen_characters_besides_spaces_are_never_found() -> None:
+    files = {"a.py": "x = 1 + 2 + 3 + 4 + 5\n\n   \nfifteen_chars_x\n"}
+    assert find_quoted("x = 1 + 2 + 3 + 4 + 5 fifteen_chars_x", files, None) == ()
+
+
+def test_a_line_of_sixteen_characters_is_found() -> None:
+    assert find_quoted("say sixteen_chars_xy now", {"a.py": "sixteen_chars_xy"}, None) == (
+        "sixteen_chars_xy",
+    )
+
+
+@pytest.mark.parametrize(
+    "words",
+    [f"The code broke: {FILE_LINE}", f"It printed {OUTPUT_LINE}"],
+    ids=["a file's line", "the output's line"],
+)
+def test_words_repeating_the_files_or_output_are_refused(words: str) -> None:
+    assert refuse_quoting(words, loaded()) == QUOTED
+
+
+def test_words_reusing_only_the_sentence_and_interface_are_taken() -> None:
+    sentence_file = ScenarioFiles(
+        {"test_x.py": f'"""\n{SCENARIO.sentence}\n{SCENARIO.interface}\n"""\n'}, ("pytest",)
+    )
+    words = f"{SCENARIO.sentence} The {SCENARIO.interface} lets the user in."
+    assert refuse_quoting(words, LoadedScenario(stored(), sentence_file, None)) is None
+
+
+def test_words_of_behaviour_alone_are_taken() -> None:
+    assert refuse_quoting(WORDS, loaded()) is None
+
+
+ARBITER_HEAD = "Judge hidden scenario S1: A late login is refused"
+FIX_HEAD = "Make S1's behaviour hold: A late login is refused"
+
+
+@pytest.mark.parametrize(
+    ("scenario", "tasks", "decided"),
+    [
+        (stored(), (), "queue"),
+        (stored(approval="draft"), (), "unneeded"),
+        (stored(status="passing"), (), "unneeded"),
+        (stored(status="disputed"), (), "unneeded"),
+        (stored(), (task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER),), "going"),
+        (stored(), (task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, "running"),), "going"),
+        (stored(), (task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, "completed"),), "queue"),
+        (stored(), (task(ARBITER_HEAD, SCENARIO_ORIGIN),), "queue"),
+        (stored(), (task(FIX_HEAD, SCENARIO_FIX_ORIGIN),), "going"),
+        (stored(), (task(FIX_HEAD, SCENARIO_FIX_ORIGIN, status="running"),), "going"),
+        (stored(), (task(FIX_HEAD, SCENARIO_FIX_ORIGIN, status="completed"),), "queue"),
+        (stored(), (task(FIX_HEAD, "manual"),), "queue"),
+        (stored(scenario_id=11), (task(FIX_HEAD, SCENARIO_FIX_ORIGIN),), "queue"),
+    ],
+    ids=[
+        "approved and failing",
+        "a draft",
+        "passing",
+        "disputed",
+        "an arbiter pending",
+        "an arbiter running",
+        "an arbiter done",
+        "a coder's task so titled",
+        "a fix pending",
+        "a fix running",
+        "a fix landed",
+        "a task so titled of another origin",
+        "another scenario's fix",
+    ],
+)
+def test_an_arbiter_is_queued_only_for_an_approved_failure_none_judges_or_fixes(
+    scenario: StoredScenario, tasks: tuple[TaskState, ...], decided: str
+) -> None:
+    assert decide_arbiter(scenario, tasks) == decided
+
+
+@pytest.mark.parametrize(
+    ("fix_attempts", "limit", "decided"),
+    [(0, 3, "queue"), (2, 3, "queue"), (3, 3, "capped"), (2, 2, "capped"), (5, 2, "capped")],
+)
+def test_a_fix_is_queued_until_its_attempts_reach_the_limit(
+    fix_attempts: int, limit: int, decided: str
+) -> None:
+    assert decide_fix(stored(fix_attempts=fix_attempts), limit) == decided
+
+
+def test_the_arbiters_prompt_names_the_scenario_its_line_and_plans_but_never_files_or_output() -> (
+    None
+):
+    prompt = word_arbiter_prompt(stored(), (RECORD,))
+    assert prompt == (
+        f"{ARBITER_HEAD}\n\n"
+        "A second run confirmed S1's failure. Call read_scenario with id 1 for its files, command"
+        " and last output, read the code in your copy, and call judge_scenario with scenario 1 and"
+        " your verdict.\n\n"
+        f"Sentence: {SCENARIO.sentence}\n\n"
+        f"Interface: {SCENARIO.interface}\n\n"
+        f"Read the plan records:\n- {RECORD}"
+    )
+
+
+def test_the_fix_prompt_carries_the_sentence_interface_words_and_plans_by_behaviour() -> None:
+    prompt = word_scenario_fix(stored(), WORDS, (RECORD,))
+    assert prompt == (
+        f"{FIX_HEAD}\n\n"
+        f"Where\nRead the plan records:\n- {RECORD}\n\n"
+        "Change\n"
+        f"- Sentence: {SCENARIO.sentence}\n"
+        f"- Interface: {SCENARIO.interface}\n"
+        f"- What the code does wrong: {WORDS}\n"
+        f"- {HIDDEN_FIX}\n\n"
+        "Done\n- The behaviour holds as the sentence says, pinned by your tests."
+    )
+
+
+def test_a_fix_with_no_plan_record_points_at_the_plans_index() -> None:
+    assert f"Where\n{NO_PLAN_RECORD}" in word_scenario_fix(stored(), WORDS, ())
+
+
+def test_the_plans_are_those_the_needed_tasks_prompts_name() -> None:
+    tasks = (
+        task(f"Build it.\n\nWhere: {RECORD}", "planner", task_id="1"),
+        task("Other.\n\nWhere: docs/plans/00001-other.md", "planner", task_id="2"),
+    )
+    assert find_scenario_plans(stored(), tasks) == (RECORD,)
+
+
+def test_the_capped_notice_names_the_scenario_its_fixes_and_its_sentence() -> None:
+    assert word_fix_capped(stored(fix_attempts=2)) == (
+        f"S1 still fails after 2 fixes, so Orbit has stopped fixing it: {SCENARIO.sentence}"
+    )
+
+
+def test_the_judged_reply_names_the_scenario_and_verdict() -> None:
+    assert word_judged(ScenarioJudgement(4, "scenario", WORDS)) == "Judged S4: scenario."
+
+
+@pytest.mark.parametrize(
+    ("state", "found"),
+    [
+        (task(FIX_HEAD, SCENARIO_FIX_ORIGIN, status="completed"), 1),
+        (task("Make S11's behaviour hold: x", SCENARIO_FIX_ORIGIN, status="completed"), None),
+        (task(FIX_HEAD, "manual", status="completed"), None),
+    ],
+    ids=["its fix", "an unheld scenario's fix", "a task so titled of another origin"],
+)
+def test_a_fix_task_names_its_scenario_among_those_held(
+    state: TaskState, found: int | None
+) -> None:
+    assert find_fixed_scenario(state, (stored(), stored(scenario_id=2))) == found
+
+
+@pytest.mark.parametrize(
+    ("status", "reopened"),
+    [("failing", "waiting"), ("passing", "passing"), ("disputed", "disputed")],
+)
+def test_a_landed_fix_leaves_only_a_failing_scenario_waiting(
+    status: ScenarioStatus, reopened: ScenarioStatus
+) -> None:
+    assert reopen_fixed(stored(status=status)).scenario.status == reopened
+
+
+def test_counting_a_fix_adds_one_and_refuses_a_retired_scenario() -> None:
+    assert count_fix(stored(fix_attempts=1)) == stored(fix_attempts=2)
+    assert count_fix(stored(status="retired")) == ScenarioRefused("Scenario S1 is retired.")

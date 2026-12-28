@@ -104,6 +104,9 @@ RunChecks = Callable[[str, str], None]
 CountReady = Callable[[], int]
 """Count the scenarios ready to run now, as ``scenario-ready`` decides from them."""
 
+HearLanded = Callable[[TaskState], Awaitable[None]]
+"""Hear the task that ended as the state given landing, before the triggers it raises fire."""
+
 
 @dataclass(frozen=True)
 class ReviewRound:
@@ -162,6 +165,7 @@ class TriggerHooks:
     kick: Kick
     run_checks: RunChecks
     count_ready: CountReady
+    hear_landed: HearLanded
 
 
 async def _no_values() -> Mapping[str, str]:
@@ -182,6 +186,7 @@ class TriggerEngine:
         self._kick = hooks.kick
         self._run_checks = hooks.run_checks
         self._count_ready = hooks.count_ready
+        self._hear_landed = hooks.hear_landed
 
     async def started(self) -> tuple[str, ...]:
         """Raise ``session_started``; returns the ids of the tasks queued."""
@@ -198,6 +203,7 @@ class TriggerEngine:
     ) -> tuple[str, ...]:
         """Raise ``task_landed`` for the task that ended as ``state`` landing ``commit``; returns
         the ids of the tasks queued."""
+        await self._hear_landed(state)
         fields = {"role": state.task.role, "origin": state.origin, REVIEW_FIELD: "commit"}
         event = TriggerEvent(TASK_LANDED, fields, state, (commit,))
         job = commit_review(state.id, commit)

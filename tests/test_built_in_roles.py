@@ -22,6 +22,7 @@ from orbit.agent.external.built_in_roles import (
 )
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, skill_names
 from orbit.protocol import (
+    ARBITER,
     BUILT_IN_ROLE_NAMES,
     FINDING_KINDS,
     HABITAT_BUILDER,
@@ -49,6 +50,7 @@ INSTRUCTION_FILES = {
     OVERVIEW_WRITER: "overview-writer.md",
     HABITAT_BUILDER: "habitat-builder.md",
     SCENARIO_WRITER: "scenario-writer.md",
+    ARBITER: "arbiter.md",
 }
 ROLES_TOML = (FOLDER / "roles.toml").read_text(encoding="utf-8")
 
@@ -302,6 +304,16 @@ BUILT_IN_FIELDS["scenario-writer"] = BUILT_IN_FIELDS["coder"] | {
     "skills": ("code-style",),
 }
 
+BUILT_IN_FIELDS["arbiter"] = BUILT_IN_FIELDS["scenario-writer"] | {
+    "tools": {
+        "orbit": ("get_task", "report_progress", "give_up", "read_scenario", "judge_scenario"),
+        "workspace": "shell",
+        "web": False,
+        "mcp": (),
+    },
+    "timeout_minutes": 30,
+}
+
 BUILT_IN_FIELDS["prover"] = BUILT_IN_FIELDS["reviewer"] | {
     "tools": {
         "orbit": (
@@ -353,6 +365,7 @@ def test_there_is_one_markdown_file_per_role_but_the_lenses_and_one_each_kind_of
             OVERVIEW_WRITER,
             HABITAT_BUILDER,
             SCENARIO_WRITER,
+            ARBITER,
         )
     }
     assert names == roles | {LENS_FILE, SUPER_LENS_FILE} | set(DEPTH_FILES.values())
@@ -535,7 +548,7 @@ def test_the_roles_doc_lists_each_built_in_roles_tools() -> None:
 def test_the_roles_doc_lists_each_built_in_roles_workspace_level() -> None:
     for name, role in read_built_in_roles().items():
         assert roles_doc_column(name, 4)[-1] == role.workspace_level, name
-        assert role.web == (name not in {LESSONS_WRITER, SCENARIO_WRITER}), name
+        assert role.web == (name not in {LESSONS_WRITER, SCENARIO_WRITER, ARBITER}), name
 
 
 def test_the_roles_doc_lists_each_built_in_roles_skills() -> None:

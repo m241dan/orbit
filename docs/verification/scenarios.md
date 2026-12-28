@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them, confirms a failure with a second run and records their results, and how its files and last output stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them, confirms a failure with a second run and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix or dispute it leads to, with their caps, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -12,6 +12,9 @@ covers:
   - src/orbit/agent/application/scenario_writing.py
   - src/orbit/agent/domain/scenario_runs.py
   - src/orbit/agent/application/scenario_runs.py
+  - src/orbit/agent/domain/scenario_judging.py
+  - src/orbit/agent/application/scenario_judging.py
+  - src/orbit/agent/external/instructions/arbiter.md
   - src/orbit/agent/external/instructions/scenario-writer.md
   - src/orbit/agent/external/instructions/planner.md
 ---
@@ -23,8 +26,9 @@ its one-line title and its Given/When/Then sentence. So far orbit stores scenari
 their states, sends them to frontends, queues the scenario writer beside each phase, has the
 planner propose their lines, tells coders they exist, offers agents the tools to propose and
 write them, and runs the ready ones as its own `scenarios` set, confirming each first failure
-with a second run before recording it, and sending a scenario whose run couldn't start back to
-its writer. The
+with a second run before recording it, sending a scenario whose run couldn't start back to
+its writer, and having the arbiter judge each confirmed failure of an approved scenario, which
+files a fix worded by behaviour or sends the scenario back to its writer. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the rest of the
 design.
 
@@ -82,6 +86,9 @@ skill, whose `drive show` and `drive watch` list each draft's title as waiting f
 whose `drive decide WS scenario <id> allow` approves it (see
 [Driving orbit from an assistant](../serving/driving-skill.md)). Approving one already approved
 leaves it as it is; a retired one, or an id the session hasn't, refuses the whole command.
+Approving a draft whose status is `failing` queues the arbiter for it then (see
+[The arbiter](#the-arbiter)), as `WorkCommands` hands each scenario it approves to the host's
+`ScenarioJudging.queue_arbiter`; one approved while waiting or passing queues none.
 
 ## Transitions
 
@@ -332,7 +339,8 @@ next landing's run fires them again anyway. A step of a run heard while its scen
 `confirming`: a failure then records `failing`, a pass records `passing` with an
 `orbit.scenario.flaky` span event naming the scenario. The ids of the approved scenarios whose
 failure a confirming run has just recorded go to the `confirmed` hook, which the host wires to
-nothing yet; a draft's confirmed failure is recorded and only shown. `Repair()` sends the
+`ScenarioJudging.hear_confirmed` (see [The arbiter](#the-arbiter)); a draft's confirmed failure
+is recorded and only shown. `Repair()` sends the
 scenario to its writer (see [The scenario writer](#the-scenario-writer)); a scenario is
 confirmed or repaired only while it's still the version its run fired.
 
@@ -359,6 +367,64 @@ the scenario's id and the store's error, and skips that save while the rest go o
 short, by cancelling it or closing the host, records nothing, so each scenario keeps the status
 it had.
 
+## The arbiter
+
+The built-in `arbiter` role (see [Roles](../configuration/roles.md)) judges each confirmed failure
+of an approved scenario: it reads the scenario and the code and decides which side is wrong.
+`ScenarioJudging` (`orbit.agent.application.scenario_judging`), which each workspace's host
+builds over its task list, `Scenarios`, roles and `ScenarioRepairs`, queues one `arbiter` task
+with origin `scenarios`, at the end of the task list, and kicks its lane, the `scenario` lane it
+shares with the writer, for each id the `confirmed` hook hears and for each draft approved while
+`failing`. `decide_arbiter` (`orbit.agent.domain.scenario_judging`) queues one only for a
+scenario approved and `failing`, so a draft never gets one, and not while an arbiter's task
+judging it, or a fix task for it, is pending or running (`is_judging` and `is_fixing`, which know
+them by origin and by the id in their title); nothing is queued with the role missing or
+disabled. Its prompt, `word_arbiter_prompt`, is titled `Judge hidden scenario S<id>: <title>`,
+tells it to call `read_scenario` for the files, command and last output and `judge_scenario`
+with its verdict, and gives the sentence, the interface and the plan records the prompts of the
+tasks it needs name (`find_scenario_plans`, over `find_plan_records`), never its files or
+output. Its instructions (`arbiter.md`) tell it to read the code in its copy, run the scenario
+there if that helps, and find the scenario wrong when it misreads the requirement, binds to
+something outside the declared interface, or failed on an import or a signature. Its turn waits
+`behind` coders when memory is short, as the writer's does.
+
+It ends its task with `judge_scenario(scenario, verdict, words)`, in place of `complete_task`,
+as a prover ends its with `attach_proof`: `verdict` is `code` or `scenario`, and `words`, at most
+2000 characters, word it (`read_judgement`). Words repeating a line of the scenario's files or
+last output, one of at least 16 characters besides spaces (`find_quoted`), are refused with
+`Word it by behaviour: your text repeats the scenario's files or output.` (`refuse_quoting`),
+acting on nothing; a line of its sentence or interface, which coders see, may be repeated. A
+scenario the session hasn't or that's retired is refused too, as is one the store can't read or
+save, and a refused call leaves the arbiter working. Otherwise the reply is
+`Judged S<id>: <verdict>.` and the task ends, done:
+
+- `code`: Orbit files the fix itself, rather than as a finding through the merge pass, since
+  findings are read by other agents, such as the lessons writer. Below `fallback_fixes` (3 by
+  default, the setting the work lane's fixes take), it counts the fix with `count_scenario_fix`
+  and queues a `coder` task with origin `scenario-fix` (`SCENARIO_FIX_ORIGIN`), worded by
+  `word_scenario_fix`: titled `Make S<id>'s behaviour hold: <title>`, with the plan records under
+  Where, the sentence, the interface, the arbiter's words and `A hidden scenario checks this
+  behaviour through the declared interface; you can't see it. Fix the code so the behaviour
+  holds, with your own tests of it; the scenario runs again when your work lands.` under Change,
+  and `The behaviour holds as the sentence says, pinned by your tests.` under Done. Once its
+  fixes reach `fallback_fixes` it queues nothing and tells the owner, once per scenario while
+  orbit runs, `S<id> still fails after <n> fixes, so Orbit has stopped fixing it: <sentence>`
+  (`word_fix_capped`). With the coder missing or disabled, nothing is queued or counted.
+- `scenario`: the scenario is `disputed`, so it isn't run, and goes back to its writer through
+  `ScenarioRepairs.dispute`, as a run that couldn't start does: one `Repair hidden scenario
+  S<id>: <title>` task at a time, its prompt (`word_disputed_repair`) saying `The arbiter found
+  the scenario wrong: <words>` in place of the harness error, with the same three-write cap and
+  notice. Saving its files again leaves it waiting.
+
+The fix is done when the scenario passes. Its landing raises `task_landed`, whose trigger engine
+first tells `ScenarioJudging.hear_landed` (the `hear_landed` hook of `TriggerHooks`), which
+leaves the scenario the fix's title names `waiting` if it's `failing` (`find_fixed_scenario`,
+`reopen_fixed`), so the `scenarios` trigger runs it again and a failure is confirmed and judged
+afresh; a save that fails is noted `orbit.scenario.unsaved`. Each `judge_scenario` call's span
+records the scenario and its outcome (`judged`, `refused`, `unknown`, `unread` or `unsaved`).
+The requirement being unclear, a question for the owner while the scenario waits, isn't a
+verdict yet.
+
 ## Files stay in the store
 
 A scenario's files and command never leave the store but to run it, mounted only into its own
@@ -372,7 +438,9 @@ orbit's replies reach the owner's frontends as every agent's do, so the scenario
 `read_scenario` replies show there, to the owner, and never in a coder's prompt.
 
 A scenario's last output is kept the same way: it's saved and read only by id, and only
-`read_scenario` gives it to an agent, so only a role granted that tool, the scenario writer of the
-built-in roles, is given a hidden run's output. It never reaches an event, a snapshot, a notice, a
+`read_scenario` gives it to an agent, so only a role granted that tool, the scenario writer and
+the arbiter of the built-in roles, is given a hidden run's output. It never reaches an event, a snapshot, a notice, a
 span, a task's prompt or a finding: the set run withholds it as every hidden set's output, the
-writer's repair prompt only tells it to read it, and `LoadedScenario`'s `repr` leaves it out.
+writer's repair prompt and the arbiter's prompt only tell them to read it, the fix task and a
+dispute carry only the arbiter's words, checked to repeat none of it, and `LoadedScenario`'s
+`repr` leaves it out.

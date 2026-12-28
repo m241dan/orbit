@@ -18,7 +18,8 @@ whose role is in it, beside the others: one at a time, but for the review lane, 
 lane, which runs up to `scenario_slots` at once, 1 by default. The built-in roles use `work`,
 `review`, `planner`, `experimenter`, `habitat`, the habitat builder's (see
 [The habitat builder](../habitats/builder.md)), and `scenario`, the scenario writer's (see
-[Hidden scenarios](../verification/scenarios.md)), so a writer never takes a coder's slot.
+[Hidden scenarios](../verification/scenarios.md)), which the arbiter shares, so neither ever
+takes a coder's slot.
 `scenario_slots` follows the `scenario-writer` into whichever lane it's moved to; with the writer
 disabled, no lane has them.
 

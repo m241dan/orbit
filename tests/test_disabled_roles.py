@@ -5,6 +5,7 @@ from orbit.agent.application.ports import Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.roles import Role
 from orbit.protocol import (
+    ARBITER,
     BUILT_IN_ROLE_NAMES,
     CODER,
     DRIFT_REVIEWER,
@@ -156,6 +157,7 @@ async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalo
         OVERVIEW_WRITER,
         HABITAT_BUILDER,
         SCENARIO_WRITER,
+        ARBITER,
     ]
     assert listed.lanes == ("work", "experimenter", "habitat", "scenario")
 

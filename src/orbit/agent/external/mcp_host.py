@@ -51,6 +51,7 @@ from orbit.agent.domain.tools import (
     FINISH_GOAL,
     GET_TASK,
     GIVE_UP,
+    JUDGE_SCENARIO,
     LIST_DRAFTS,
     LIST_FINDINGS,
     LIST_REPORTS,
@@ -271,6 +272,15 @@ READ_SCENARIO_DESCRIPTION = (
     " interface, needs, state, attempts, command and each file's text."
 )
 
+JUDGE_SCENARIO_DESCRIPTION = (
+    "Judge a hidden scenario whose failure was confirmed, which ends your task: scenario, its"
+    " number, such as 1 for S1; verdict, code when the code breaks the plan's requirement, or"
+    " scenario when the scenario misreads it, binds outside the declared interface, or failed on"
+    " an import or a signature; and words, at most 2000 characters, in prose: for code, the"
+    " sentence's situation, what the code did and what it should do; for scenario, what its writer"
+    " must change. Words that repeat a line of the scenario's files or output are refused."
+)
+
 READ_SKILL_DESCRIPTION = (
     "Read a file of one of your skills, by the skill's name and the file's path in it, such as"
     " testing.md."
@@ -450,6 +460,15 @@ def _add_scenario_tools(server: MCPServer, call: ToolCall) -> None:
     @server.tool(name=READ_SCENARIO, structured_output=False, description=READ_SCENARIO_DESCRIPTION)
     async def read_scenario(id: int, ctx: Context) -> str:
         return await call(ctx, READ_SCENARIO, {"id": id})
+
+    @server.tool(
+        name=JUDGE_SCENARIO, structured_output=False, description=JUDGE_SCENARIO_DESCRIPTION
+    )
+    async def judge_scenario(
+        scenario: int, verdict: Literal["code", "scenario"], words: str, ctx: Context
+    ) -> str:
+        arguments = {"scenario": scenario, "verdict": verdict, "words": words}
+        return await call(ctx, JUDGE_SCENARIO, arguments)
 
 
 def _add_peer_tools(server: MCPServer, call: ToolCall) -> None:

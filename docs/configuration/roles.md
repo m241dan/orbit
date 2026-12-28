@@ -20,7 +20,8 @@ for tasks orbit queues in that role; a task you queue keeps its own settings. A 
 which lane runs it, where it works, whether you talk to it, whether its work merges, whether it's
 enabled, how hard its agents think, what they run on and whether its agents' suggestions are queued
 or drafted for you to accept (see [A role's fields](role-fields.md)).
-Built in, every one but the `lessons-writer` and the `scenario-writer` with web access:
+Built in, every one but the `lessons-writer`, the `scenario-writer` and the `arbiter` with web
+access:
 
 | Role | Tools | Verified | Default model / workspace | Skills |
 |---|---|---|---|---|
@@ -43,6 +44,7 @@ Built in, every one but the `lessons-writer` and the `scenario-writer` with web 
 | `overview-writer` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up` | yes | default / `shell` | `code-style`, `overview` |
 | `habitat-builder` | `get_task`, `propose_habitat`, `report_progress`, `give_up` | no | default / `shell` | `code-style`, `security` |
 | `scenario-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `propose_scenario`, `save_scenario`, `list_scenarios`, `read_scenario` | no | default / `shell` | `code-style` |
+| `arbiter` | `get_task`, `report_progress`, `give_up`, `read_scenario`, `judge_scenario` | no | default / `shell` | `code-style` |
 
 The `reviewer` is the merge pass of each review, and the six per-commit lens reviewers its lenses
 (see [Lens reviews](../reviews/lens-reviews.md)); they share one instructions file,
@@ -92,6 +94,13 @@ The `planner` proposes the scenario lines of its plan with `propose_scenario`, n
 the writer, and has none of `save_scenario`, `list_scenarios` and `read_scenario`, so it never
 sees a scenario's files (see
 [The planner's scenario lines](../verification/scenarios.md#the-planners-scenario-lines)).
+
+The `arbiter` judges an approved hidden scenario whose failure a second run confirmed: it reads
+the scenario with `read_scenario` and the code in a throwaway `copy` of the project, in the
+`scenario` lane beside the writer, for at most 30 minutes, unverified, never merged and without
+the web, and ends its task by judging with `judge_scenario` whether the code or the scenario is
+wrong, in place of `complete_task` (see
+[The arbiter](../verification/scenarios.md#the-arbiter)).
 
 The coder's `needs_habitat`, `send_to_peer`, `check_peer` and `request_contract_change` and
 the planner's `propose_paired_task` and `revise_contract` are habitats' tools (see [Habitat

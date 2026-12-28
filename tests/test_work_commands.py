@@ -182,6 +182,7 @@ def parts_for(
         refuse_nothing,
         NO_WORKSPACE_PAIRS,
         Scenarios(FakeStore(), recorded.put),
+        ignore_awaited,
     )
 
 

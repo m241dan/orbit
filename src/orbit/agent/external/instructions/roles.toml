@@ -464,3 +464,23 @@ orbit = [
 ]
 workspace = "shell"
 web = false
+
+# The arbiter: after each confirmed failure of an approved hidden scenario, reads the scenario and
+# the code in a throwaway copy, decides which side is wrong, and words the verdict by behaviour.
+
+[roles.arbiter]
+instructions = "arbiter.md"
+skills = ["code-style"]
+timeout_minutes = 30
+verify = false
+lane = "scenario"
+workspace = "copy"
+conversation = false
+merge = false
+enabled = true
+runtime = "claude"
+
+[roles.arbiter.tools]
+orbit = ["get_task", "report_progress", "give_up", "read_scenario", "judge_scenario"]
+workspace = "shell"
+web = false

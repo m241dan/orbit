@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Literal, assert_never
 
 from orbit.agent.domain.verification import SetVisibility
-from orbit.protocol import SCENARIO_WRITER
+from orbit.protocol import ARBITER, SCENARIO_WRITER
 
 _BYTES_PER_MEGABYTE = 1024 * 1024
 
@@ -52,7 +52,7 @@ SeatedWork = Literal[
     "verify", "proof", "proof_variant", "tree_setup", "habitat_proof", "pair_integration"
 ]
 
-BEHIND_ROLES = frozenset({SCENARIO_WRITER})
+BEHIND_ROLES = frozenset({SCENARIO_WRITER, ARBITER})
 
 
 @dataclass(frozen=True)

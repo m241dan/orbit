@@ -47,10 +47,11 @@ they don't copy one reading of it.
 
 ## Repairing a scenario
 
-A task titled `Repair hidden scenario S<id>` means that scenario's run couldn't start. Call
-`read_scenario` with its id for its files, command and the last output its run gave, find why it
-couldn't start, write the fixed files under `.orbit-hidden/` in your copy, and call
-`save_scenario` again. Its sentence and interface stay as they are. After three writes that
+A task titled `Repair hidden scenario S<id>` means that scenario's run couldn't start, or that
+the arbiter found the scenario wrong, in the words your task carries. Call `read_scenario` with
+its id for its files, command and the last output its run gave, find why it couldn't start or
+what the arbiter asks you to change, write the fixed files under `.orbit-hidden/` in your copy,
+and call `save_scenario` again. Its sentence and interface stay as they are. After three writes that
 can't run, orbit stops sending it back and tells the owner.
 
 ## Keeping scenarios hidden

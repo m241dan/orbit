@@ -28,6 +28,10 @@ NEEDS_REMINDER = (
     " aren't yours to read."
 )
 
+HARNESS_ERROR = (
+    "Its run couldn't start, so Orbit counts it as a harness error, not a failure of the code."
+)
+
 MAX_WRITE_ATTEMPTS: Final = 3
 
 type RepairNext = Literal["queue", "going", "capped"]
@@ -87,9 +91,13 @@ def word_writer_prompt(phase: int, tasks: Sequence[tuple[str, str]], plan: HeldP
 def _word_plan(plan: HeldPlan) -> str:
     if plan.records:
         return "\n\n".join(("The plan's requirements, as its record reads:", *plan.records))
-    if not plan.paths:
+    return word_plan_paths(plan.paths)
+
+
+def word_plan_paths(paths: Sequence[str]) -> str:
+    if not paths:
         return NO_PLAN_RECORD
-    return "\n".join(("Read the plan records:", *(f"- {path}" for path in plan.paths)))
+    return "\n".join(("Read the plan records:", *(f"- {path}" for path in paths)))
 
 
 def _word_lines(lines: Sequence[StoredScenario]) -> str:
@@ -134,12 +142,21 @@ def _word_repair_head(scenario_id: int) -> str:
 def word_scenario_repair(stored: StoredScenario) -> str:
     """The writer's prompt to repair ``stored``, whose run couldn't start; it never carries the
     scenario's files nor its output."""
+    return _word_repair(stored, HARNESS_ERROR)
+
+
+def word_disputed_repair(stored: StoredScenario, words: str) -> str:
+    """The writer's prompt to repair ``stored``, which the arbiter found wrong in ``words``,
+    checked to repeat none of its files or output."""
+    return _word_repair(stored, f"The arbiter found the scenario wrong: {words}")
+
+
+def _word_repair(stored: StoredScenario, cause: str) -> str:
     scenario = stored.scenario
     return "\n\n".join(
         (
             f"{_word_repair_head(stored.id)} {scenario.title}",
-            "Its run couldn't start, so Orbit counts it as a harness error, not a failure of the"
-            f" code. Call read_scenario with id {stored.id} for its files, command and last"
+            f"{cause} Call read_scenario with id {stored.id} for its files, command and last"
             " output, fix them, and call save_scenario again.",
             f"Sentence: {scenario.sentence}",
             f"Interface: {scenario.interface}",

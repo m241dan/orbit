@@ -14,6 +14,7 @@ from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import (
     AgentLaunch,
     AttachProof,
+    JudgeScenario,
     ProposalTaken,
     Reply,
     Tool,
@@ -115,6 +116,7 @@ from orbit.agent.domain.repairs import (
 )
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.scenario_judging import ScenarioJudgement, read_judgement
 from orbit.agent.domain.scenario_tools import (
     NO_SCENARIO_TOOLS,
     read_scenario_id,
@@ -142,6 +144,7 @@ from orbit.agent.domain.tools import (
     DISMISS_FINDING,
     GET_TASK,
     GIVE_UP,
+    JUDGE_SCENARIO,
     LIST_SCENARIOS,
     NEEDS_HABITAT,
     PROPOSE_HABITAT,
@@ -191,7 +194,7 @@ from orbit.protocol import (
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
-Wake = Literal["gave_up", "proposed", "habitat", "unproven", "proven", "appealed"]
+Wake = Literal["gave_up", "proposed", "habitat", "unproven", "proven", "appealed", "judged"]
 
 
 @dataclass(frozen=True)
@@ -320,6 +323,7 @@ class AgentRun:
             SAVE_SCENARIO: self._save_scenario,
             LIST_SCENARIOS: self._list_scenarios,
             READ_SCENARIO: self._read_scenario,
+            JUDGE_SCENARIO: self._judge_scenario,
         }
 
     @property
@@ -920,6 +924,31 @@ class AgentRun:
         if isinstance(wanted, ArgumentsRefused):
             return refuse_scenario_call(wanted.text)
         return await tools.read(wanted)
+
+    async def _judge_scenario(self, arguments: dict[str, Any]) -> Reply:
+        judge = self._desk.judge_scenario
+        if judge is None:
+            return refuse_scenario_call(NO_SCENARIO_TOOLS)
+        judgement = read_judgement(arguments)
+        if isinstance(judgement, ArgumentsRefused):
+            return refuse_scenario_call(judgement.text)
+        refusal = self._work.start_judgement()
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        reply = await self._confirm_judgement(judge, judgement)
+        if reply.is_error:
+            self._work.drop_judgement()
+            return reply
+        self._inbox.put_nowait("judged")
+        return Reply(self._work.end_judged(reply.text))
+
+    async def _confirm_judgement(self, judge: JudgeScenario, judgement: ScenarioJudgement) -> Reply:
+        """Orbit's answer to ``judgement``; a cancelled call leaves the task working."""
+        try:
+            return await judge(judgement)
+        except BaseException:
+            self._work.drop_judgement()
+            raise
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
         reason = read_give_up_reason(arguments)

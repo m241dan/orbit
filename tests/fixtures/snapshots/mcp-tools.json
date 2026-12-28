@@ -340,6 +340,37 @@
     "name": "give_up"
   },
   {
+    "description": "Judge a hidden scenario whose failure was confirmed, which ends your task: scenario, its number, such as 1 for S1; verdict, code when the code breaks the plan's requirement, or scenario when the scenario misreads it, binds outside the declared interface, or failed on an import or a signature; and words, at most 2000 characters, in prose: for code, the sentence's situation, what the code did and what it should do; for scenario, what its writer must change. Words that repeat a line of the scenario's files or output are refused.",
+    "input_schema": {
+      "properties": {
+        "scenario": {
+          "title": "Scenario",
+          "type": "integer"
+        },
+        "verdict": {
+          "enum": [
+            "code",
+            "scenario"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "words": {
+          "title": "Words",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario",
+        "verdict",
+        "words"
+      ],
+      "title": "judge_scenarioArguments",
+      "type": "object"
+    },
+    "name": "judge_scenario"
+  },
+  {
     "description": "List your drafts the user hasn't accepted yet: each one's id and title, in list\norder.",
     "input_schema": {
       "properties": {},

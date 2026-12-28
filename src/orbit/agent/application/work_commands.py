@@ -135,6 +135,7 @@ class CommandParts:
     refuse_work: Callable[[str | None], WorkRefusal | None]
     pairs: WorkspacePairs
     scenarios: Scenarios
+    scenario_approved: Callable[[StoredScenario], Awaitable[None]]
 
 
 class WorkCommands:
@@ -365,8 +366,11 @@ class WorkCommands:
         scenarios = self._parts.scenarios
         _refuse_scenario(check_approval(scenarios.stored, scenario_ids))
         for scenario_id in scenario_ids:
+            held = scenarios.find(scenario_id)
             approved = await scenarios.change(scenario_id, approve_draft)
             _refuse_scenario(approved)
+            if isinstance(approved, StoredScenario) and approved != held:
+                await self._parts.scenario_approved(approved)
 
     async def _accept(self, task_id: str) -> None:
         draft = self._parts.tasks.board.find(task_id)

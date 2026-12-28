@@ -69,6 +69,7 @@ OVERVIEW_WRITER = "overview-writer"
 HABITAT_BUILDER = "habitat-builder"
 LESSONS_WRITER = "lessons-writer"
 SCENARIO_WRITER = "scenario-writer"
+ARBITER = "arbiter"
 
 LENS_REVIEWERS = (
     FIT_REVIEWER,
@@ -95,6 +96,7 @@ BUILT_IN_ROLE_NAMES = (
     OVERVIEW_WRITER,
     HABITAT_BUILDER,
     SCENARIO_WRITER,
+    ARBITER,
 )
 
 REVIEW_ROLES = frozenset(
@@ -114,6 +116,7 @@ HABITAT_ORIGIN = "habitat"
 PAIRED_ORIGIN = "paired"
 APPEAL_ORIGIN = "appeal"
 SCENARIO_ORIGIN = "scenarios"
+SCENARIO_FIX_ORIGIN = "scenario-fix"
 
 
 FindingOutcome = str

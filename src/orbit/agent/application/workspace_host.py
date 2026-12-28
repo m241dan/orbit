@@ -88,6 +88,7 @@ from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.scenario_judging import JudgingParts, ScenarioJudging
 from orbit.agent.application.scenario_runs import ScenarioRuns
 from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
 from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
@@ -427,6 +428,7 @@ class WorkspaceHost:
         self._waits = self._make_habitat_waits()
         self._appeals = self._make_appeals(parts)
         self._writing = self._make_scenario_writing()
+        self._judging = self._make_scenario_judging()
         self._scenario_runs = self._make_scenario_runs()
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()
@@ -452,9 +454,25 @@ class WorkspaceHost:
             self._scenarios,
             lambda: self._board.tasks,
             lambda: self._sets,
-            ScenarioRepairs(self._writing, self._events.put).repair,
-            ignore_awaited,
+            self._repairs.repair,
+            self._judging.hear_confirmed,
         )
+
+    def _make_scenario_judging(self) -> ScenarioJudging:
+        self._repairs = ScenarioRepairs(self._writing, self._events.put)
+        judging = ScenarioJudging(
+            JudgingParts(
+                self._tasks,
+                self._scenarios,
+                self._roles,
+                self._lanes.kick_for,
+                self._repairs,
+                self._events.put,
+                lambda: self._verifier.verification.fallback_fixes,
+            )
+        )
+        self._desk.judge_scenario = judging.judge
+        return judging
 
     def _make_scenario_writing(self) -> ScenarioWriting:
         return ScenarioWriting(
@@ -1040,6 +1058,7 @@ class WorkspaceHost:
             self._refuse_work,
             self._pairs,
             self._scenarios,
+            self._judging.queue_arbiter,
         )
         return WorkCommands(parts)
 
@@ -1539,6 +1558,7 @@ class WorkspaceHost:
             lambda role: self._lanes.kick_for(role),
             self._run_check,
             lambda: self._scenario_runs.count_ready(),
+            lambda state: self._judging.hear_landed(state),
         )
         return TriggerEngine(self._desk, self._tasks, hooks)
 

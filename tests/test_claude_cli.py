@@ -925,6 +925,7 @@ ORBIT_DENIED = (
     "mcp__orbit__save_scenario",
     "mcp__orbit__list_scenarios",
     "mcp__orbit__read_scenario",
+    "mcp__orbit__judge_scenario",
 )
 
 READING = ("Read", "Glob", "Grep")

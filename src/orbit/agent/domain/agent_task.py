@@ -13,6 +13,7 @@ from orbit.agent.domain.tools import (
     CANNOT_PROVE,
     CHECK_MY_WORK,
     COMPLETE_TASK,
+    JUDGE_SCENARIO,
     PROPOSE_HABITAT,
     REFER_APPEAL,
     REPAIR_PROOF,
@@ -39,7 +40,7 @@ Phase = Literal[
     "appealed",
 ]
 
-TaskEnd = Literal["claim", "proposal", "proof"]
+TaskEnd = Literal["claim", "proposal", "proof", "judgement"]
 
 SelfCheck = Literal["offered", "withheld"]
 
@@ -129,6 +130,10 @@ _FINISHING: dict[TaskEnd, str] = {
         " replies, and the task is done once a proof is confirmed. If you can't reproduce the"
         " finding, call cannot_prove with its id and the reason."
     ),
+    "judgement": (
+        "When you have decided, call judge_scenario with the scenario's id, your verdict and your"
+        " words; that ends the task."
+    ),
 }
 
 REPAIR_FINISHING = (
@@ -166,14 +171,20 @@ class TaskFinish:
 CLAIM_WITHOUT_SELF_CHECK = TaskFinish()
 
 
+_ENDING_TOOLS: tuple[tuple[TaskEnd, frozenset[str]], ...] = (
+    ("proposal", frozenset({PROPOSE_HABITAT})),
+    ("proof", frozenset({ATTACH_PROOF, CANNOT_PROVE, REPAIR_PROOF, REFER_APPEAL})),
+    ("judgement", frozenset({JUDGE_SCENARIO})),
+)
+
+
 def choose_task_end(tools: Collection[str]) -> TaskEnd:
-    claims = COMPLETE_TASK in tools
-    if PROPOSE_HABITAT in tools and not claims:
-        return "proposal"
-    proves = any(tool in tools for tool in (ATTACH_PROOF, CANNOT_PROVE, REPAIR_PROOF, REFER_APPEAL))
-    if proves and not claims:
-        return "proof"
-    return "claim"
+    """How a task granted ``tools`` ends: a claim when it may call ``complete_task``, else by the
+    first of its ending tools it's granted, else a claim."""
+    if COMPLETE_TASK in tools:
+        return "claim"
+    ends = (end for end, ending in _ENDING_TOOLS if not ending.isdisjoint(tools))
+    return next(ends, "claim")
 
 
 def choose_proof_job(tools: Collection[str]) -> ProverJob:
@@ -303,7 +314,7 @@ class AgentTask:
         if reason == "crashed":
             self.phase = "crashed"
             return "crashed"
-        if self.finish.end in ("proposal", "proof"):
+        if self.finish.end in ("proposal", "proof", "judgement"):
             return "unproposed"
         self.phase = "verifying"
         return "verify"
@@ -358,6 +369,17 @@ class AgentTask:
     def drop_proof(self) -> None:
         if self.phase == "verifying":
             self.phase = "working"
+
+    def start_judgement(self) -> str | None:
+        """Move to verifying while orbit acts on a judgement, returning ``None``, unless the
+        agent can't judge now; then why not."""
+        return self.start_proof()
+
+    def drop_judgement(self) -> None:
+        self.drop_proof()
+
+    def end_judged(self, reply: str) -> str:
+        return self.confirm_proof(reply)
 
     def start_appeal(self) -> str | None:
         """Move to verifying while orbit opens an appeal, returning ``None``, unless the agent

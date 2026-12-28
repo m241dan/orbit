@@ -73,12 +73,29 @@ async def test_starting_cancelled_stops_serving_and_closes_the_socket(
     assert sock.fileno() == -1
 
 
-async def is_read_in_place_of(fd: int) -> bool:
+MAX_HELD_FDS = 64
+"""How many lower descriptors, freed meanwhile by objects other tests left for the collector, a
+pipe may step over to reach the one a closed socket left."""
+
+
+def open_pipe_reading_at(fd: int, held: tuple[int, ...] = ()) -> tuple[int, int, tuple[int, ...]]:
+    """A pipe whose read end is ``fd``, and the descriptors ``held`` open on the way to it, which
+    the caller closes."""
     read, write = os.pipe()
+    if read == fd:
+        return read, write, held
+    assert read < fd and len(held) < MAX_HELD_FDS, f"descriptor {fd} was taken elsewhere"
+    if write == fd:
+        os.close(write)
+        return open_pipe_reading_at(fd, (*held, read))
+    return open_pipe_reading_at(fd, (*held, read, write))
+
+
+async def is_read_in_place_of(fd: int) -> bool:
+    read, write, held = open_pipe_reading_at(fd)
     readable = asyncio.Event()
     loop = asyncio.get_running_loop()
     try:
-        assert read == fd
         loop.add_reader(read, readable.set)
         os.write(write, b"x")
         with contextlib.suppress(TimeoutError):
@@ -86,8 +103,21 @@ async def is_read_in_place_of(fd: int) -> bool:
         return readable.is_set()
     finally:
         loop.remove_reader(read)
-        os.close(read)
-        os.close(write)
+        for each in (read, write, *held):
+            os.close(each)
+
+
+def test_a_pipe_steps_over_a_descriptor_freed_below_the_one_wanted() -> None:
+    freed, kept = os.pipe()
+    wanted = os.dup(freed)
+    os.close(freed)
+    os.close(wanted)
+
+    read, write, held = open_pipe_reading_at(wanted)
+    for each in (read, write, *held, kept):
+        os.close(each)
+
+    assert (read, held) == (wanted, (freed,))
 
 
 async def test_starting_cancelled_once_the_loop_listens_leaves_the_loop_no_reader_on_the_socket(
