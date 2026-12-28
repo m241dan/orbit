@@ -1,12 +1,16 @@
+from typing import get_args
+
 import pytest
 
 from orbit.agent.domain.memory import (
     Memory,
     MemoryNeed,
     MemoryRank,
+    SeatedWork,
     can_take_memory,
     choose_set_rank,
     choose_turn_rank,
+    choose_work_rank,
     convert_megabytes,
     count_borrowed,
     count_passing,
@@ -168,6 +172,25 @@ def test_a_hidden_sets_run_waits_behind_and_a_shown_sets_ahead(
     visibility: SetVisibility, rank: MemoryRank
 ) -> None:
     assert choose_set_rank(visibility) == rank
+
+
+WORK_RANKS: dict[SeatedWork, MemoryRank] = {
+    "verify": "ahead",
+    "proof": "ahead",
+    "proof_variant": "ahead",
+    "tree_setup": "ahead",
+    "habitat_proof": "ahead",
+    "pair_integration": "ahead",
+}
+
+
+@pytest.mark.parametrize(("work", "rank"), WORK_RANKS.items())
+def test_every_seated_work_kind_waits_at_its_rank(work: SeatedWork, rank: MemoryRank) -> None:
+    assert choose_work_rank(work) == rank
+
+
+def test_the_work_rank_table_names_every_seated_work_kind() -> None:
+    assert set(WORK_RANKS) == set(get_args(SeatedWork))
 
 
 def _ahead(megabytes: int) -> MemoryNeed:

@@ -44,6 +44,7 @@ from orbit.agent.domain.check_reuse import (
     word_reuse,
 )
 from orbit.agent.domain.habitat_waits import MissingTool, find_missing_program
+from orbit.agent.domain.memory import choose_work_rank
 from orbit.agent.domain.proofs import (
     OfferedCommand,
     ProofsUnread,
@@ -515,7 +516,7 @@ class Verifier:
         )
         between = _CheckBetween(len(proofs), fails_before)
         with self.images.hold_image(image):
-            async with self.seat.hold("ahead", task_id):
+            async with self.seat.hold(choose_work_rank("verify"), task_id):
                 verifying = self._verify(task_id, steps, root, runner, (reused, between))
                 failure = await self._tidily(verifying)
         record_result(failure)
@@ -733,7 +734,7 @@ class Verifier:
             return await runner(step, root)
 
         with self.images.hold_image(image):
-            async with self.seat.hold("ahead", task_id):
+            async with self.seat.hold(choose_work_rank("verify"), task_id):
                 outcomes = await self._tidily(run_until_unpassed(steps, run, _keep_outcome))
         return tuple(zip(steps, outcomes, strict=False))
 
@@ -747,7 +748,7 @@ class Verifier:
     ) -> StepOutcome:
         """How ``step`` came out at ``root``; ``changed_since``, when given, reaches the
         container of every run of it, a run again after the system killed it included."""
-        async with self.seat.hold("ahead", asker):
+        async with self.seat.hold(choose_work_rank("verify"), asker):
             runner = self._runner(context, {}, changed_since)
             return await self._tidily(runner(step, root))
 

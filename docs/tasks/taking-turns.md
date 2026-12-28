@@ -97,7 +97,9 @@ waiting before it, however small, but for a container borrowing from its asker, 
 scenario writer's turn (`choose_turn_rank`, from the roles in `BEHIND_ROLES`) and a hidden named
 set's run, a scenario run (`choose_set_rank`), wait `behind`; every other turn and check run,
 task checks, proofs, setup, the habitat's proof, shown sets and a pair's integration check, waits
-`ahead`, as `ContainerMemory.hold` and `CheckSeat.hold` each require a rank of their caller. A
+`ahead`; each work kind that isn't a turn or a set's run, task checks, a proof, a hidden proof
+variant's run, the tree's setup, the habitat's proof and a pair's integration check (`SeatedWork`),
+gets its rank from `choose_work_rank`, as `ContainerMemory.hold` and `CheckSeat.hold` each require a rank of their caller. A
 `behind` container already running is never stopped when an `ahead` one starts waiting; it only
 gives way to those waiting when its memory is next free. Each holds the same `memory_mb`, so the
 ranks need no setting of their own. `find_passing` (in `orbit.agent.domain.memory`) decides who

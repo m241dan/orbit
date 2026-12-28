@@ -5,6 +5,7 @@ from orbit.agent.application.container_steps import StepImages
 from orbit.agent.application.ports import Publish, RunStep, SetupRunners, StepRunner
 from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
 from orbit.agent.domain.checks import Setup, setup_step
+from orbit.agent.domain.memory import choose_work_rank
 from orbit.agent.domain.verification import trim_output
 
 
@@ -21,7 +22,7 @@ def make_setup_runners(site: SetupSite) -> SetupRunners:
     the system kills it, a copy's holding none, as whoever makes the copy holds one."""
 
     async def run_for_tree(setup: Setup, path: str) -> str | None:
-        async with site.seat.hold("ahead"):
+        async with site.seat.hold(choose_work_rank("tree_setup")):
             return await _run_setup(site, setup, path, retried=True)
 
     async def run_for_copy(setup: Setup, path: str) -> str | None:

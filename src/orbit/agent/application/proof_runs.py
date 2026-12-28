@@ -25,6 +25,7 @@ from orbit.agent.application.spec_change import read_folder_marker, read_spec_fo
 from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
 from orbit.agent.domain.checks import setup_step
 from orbit.agent.domain.containers import MountMode
+from orbit.agent.domain.memory import SeatedWork, choose_work_rank
 from orbit.agent.domain.proofs import (
     HiddenVariant,
     Proof,
@@ -344,7 +345,7 @@ class ProofRuns:
         throughout, borrowing from no agent. Raises
         :class:`TreeFailed` when git fails making the checkout."""
         steps = tuple(VerificationStep(name_proof_step(proof), proof.command) for proof in proofs)
-        holding = _Holding(partial(self._site.seat.hold, "ahead"))
+        holding = _Holding(partial(self._site.seat.hold, choose_work_rank("proof")))
         ran = await self._run_chosen(name_landed_checkout(commit), commit, {}, steps, holding)
         return _refuse_unstarted(ran)
 
@@ -400,7 +401,8 @@ class ProofRuns:
         return RuleRuns(ran.root, project, flagged, accepted, next(iter(folder), None))
 
     def _hold_for(self, asker: str, variant: HiddenVariant | None = None) -> _Holding:
-        return _Holding(partial(self._site.seat.hold, "ahead", asker), variant)
+        work: SeatedWork = "proof" if variant is None else "proof_variant"
+        return _Holding(partial(self._site.seat.hold, choose_work_rank(work), asker), variant)
 
     async def _run_chosen(
         self,

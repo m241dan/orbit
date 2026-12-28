@@ -10,7 +10,7 @@ from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.integration_pod import IntegrationPod, PodSide
 from orbit.agent.application.ports import PairStore, StoreFailed, TreeFailed
 from orbit.agent.domain.containers import PAIR_LABEL
-from orbit.agent.domain.memory import count_pod_memory
+from orbit.agent.domain.memory import choose_work_rank, count_pod_memory
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     POD_START,
@@ -335,7 +335,9 @@ class PairLandings:
         seat = replace(seats[0], limit=count_pod_memory(each.limit for each in seats))
         async with AsyncExitStack() as stack:
             try:
-                await stack.enter_async_context(seat.hold("ahead", provider.task_id))
+                await stack.enter_async_context(
+                    seat.hold(choose_work_rank("pair_integration"), provider.task_id)
+                )
             except asyncio.CancelledError:
                 if cancelling():
                     raise

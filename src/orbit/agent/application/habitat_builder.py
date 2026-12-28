@@ -63,6 +63,7 @@ from orbit.agent.domain.habitats import (
     word_phase_failure,
     word_save_failure,
 )
+from orbit.agent.domain.memory import choose_work_rank
 from orbit.agent.domain.run_images import choose_kept_images
 from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution import ignore_awaited
@@ -416,7 +417,7 @@ class HabitatBuilder:
         proof = choose_proof_steps(setup, self._parts.task_checks(), verify)
         if isinstance(proof, NoProofSteps):
             raise _PhaseFailed(proof.message)
-        async with self._site.seat.hold("ahead"):
+        async with self._site.seat.hold(choose_work_rank("habitat_proof")):
             await self._run_proof(images.slice, base, proof, choose_checkout_modes(proof, setup))
         inputs = await self._read_inputs(base)
         return ProvenBuild(images.habitat, images.slice, base, inputs, verify)

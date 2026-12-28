@@ -1,6 +1,6 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, assert_never
 
 from orbit.agent.domain.verification import SetVisibility
 from orbit.protocol import SCENARIO_WRITER
@@ -48,6 +48,10 @@ class MemoryWait:
 
 MemoryRank = Literal["ahead", "behind"]
 
+SeatedWork = Literal[
+    "verify", "proof", "proof_variant", "tree_setup", "habitat_proof", "pair_integration"
+]
+
 BEHIND_ROLES = frozenset({SCENARIO_WRITER})
 
 
@@ -63,6 +67,21 @@ def choose_turn_rank(role: str) -> MemoryRank:
 
 def choose_set_rank(visibility: SetVisibility) -> MemoryRank:
     return "behind" if visibility == "hidden" else "ahead"
+
+
+def choose_work_rank(work: SeatedWork) -> MemoryRank:
+    match work:
+        case (
+            "verify"
+            | "proof"
+            | "proof_variant"
+            | "tree_setup"
+            | "habitat_proof"
+            | "pair_integration"
+        ):
+            return "ahead"
+        case _:
+            assert_never(work)
 
 
 def can_take_memory(capacity: Memory, reserved: Memory, needed: Memory) -> bool:
