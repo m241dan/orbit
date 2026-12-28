@@ -1179,6 +1179,26 @@ def test_the_planner_plans_from_attached_docs_and_keeps_tasks_standing_alone() -
         assert passage in text, passage
 
 
+SCENARIO_WRITER_RULES = (
+    "Bind only to the interface the plan declares: its commands, events, CLI and signatures.",
+    "When the plan requires a behaviour that no line covers, propose it with `propose_scenario`",
+    "write one or more plain tests in the project's own test framework under `.orbit-hidden/`,"
+    " each test's docstring being the scenario's sentence.",
+    "Never write a scenario that needs a network: hidden runs have none.",
+    "## Keeping scenarios hidden",
+    "Other agents read reports, progress notes, task summaries and the repository. Keep every"
+    " file, value and output of a scenario out of all of them",
+    "Your progress notes and your summary name scenarios by title only.",
+    "Task prompts aren't given to you, and you don't go looking for them in the task list",
+)
+
+
+def test_the_scenario_writer_keeps_scenarios_hidden_and_bound_to_the_declared_interface() -> None:
+    text = " ".join((FOLDER / "scenario-writer.md").read_text(encoding="utf-8").split())
+    for passage in SCENARIO_WRITER_RULES:
+        assert passage in text, passage
+
+
 @pytest.mark.parametrize("name", ["coder", OVERVIEW_WRITER])
 def test_the_coder_and_overview_writer_end_with_one_no_step_run_check(name: str) -> None:
     text = " ".join(read_built_in_roles()[name].instructions.split())
