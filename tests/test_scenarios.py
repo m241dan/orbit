@@ -1,5 +1,4 @@
 from dataclasses import fields, replace
-from datetime import UTC, datetime
 from typing import get_args
 
 import pytest
@@ -39,16 +38,9 @@ from orbit.protocol import (
     ScenarioChanged,
 )
 from orbit.protocol.scenarios import name_scenario
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 
-SCENARIO = Scenario(
-    session_id="s1",
-    title="A late login is refused",
-    sentence="Given an expired token, when a user logs in, then the login is refused.",
-    interface="the login endpoint",
-    needs=("3",),
-    author=WRITER_SCENARIO_AUTHOR,
-    at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-)
+SCENARIO = replace(LATE_LOGIN, needs=("3",))
 FILES = {".orbit-hidden/test_login.py": "def test_login(): ...\n"}
 COMMAND = ("pytest", ".orbit-hidden/test_login.py")
 WRITTEN = ScenarioFiles(FILES, COMMAND)

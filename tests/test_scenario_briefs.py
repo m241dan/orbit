@@ -6,13 +6,13 @@ from orbit.agent.domain.agent_task import HIDDEN_SCENARIOS_SENTENCE
 from orbit.agent.domain.scenarios import Scenario
 from orbit.protocol import PLANNER_SCENARIO_AUTHOR, TurnEndReason
 from tests.agent_fakes import Call, FakeStore, Steps, run, session_for, verified
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 
-SCENARIO = Scenario(
+SCENARIO = replace(
+    LATE_LOGIN,
     session_id="session-1",
-    title="A late login is refused",
     sentence="Given an expired token, When a user logs in, Then the login is refused.",
     interface="POST /login",
-    needs=("1",),
     author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 28, 9, 30, tzinfo=UTC),
 )

@@ -1,5 +1,4 @@
 from dataclasses import replace
-from datetime import UTC, datetime
 
 import pytest
 
@@ -39,19 +38,11 @@ from orbit.agent.domain.verification import (
     StepVerdict,
     VerificationStep,
 )
-from orbit.protocol import WRITER_SCENARIO_AUTHOR, TaskSpec, TaskState, TaskStatus
+from orbit.protocol import TaskSpec, TaskState, TaskStatus
 from orbit.protocol.scenarios import parse_scenario_name
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 
-SCENARIO = Scenario(
-    session_id="s1",
-    title="A late login is refused",
-    sentence="Given an expired token, when a user logs in, then the login is refused.",
-    interface="the login endpoint",
-    needs=("3", "4"),
-    author=WRITER_SCENARIO_AUTHOR,
-    at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-    writing="written",
-)
+SCENARIO = replace(LATE_LOGIN, needs=("3", "4"), writing="written")
 WRITTEN = ScenarioFiles(
     {"test_login.py": "def test_login(): ...\n"}, ("pytest", ".orbit-hidden/test_login.py")
 )

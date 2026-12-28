@@ -13,12 +13,10 @@ from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.scenario_tools import ScenarioSave
-from orbit.agent.domain.scenarios import Scenario, ScenarioFiles
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
 from orbit.protocol import (
     CODER,
-    WRITER_SCENARIO_AUTHOR,
     AgentStarted,
     Event,
     Notice,
@@ -46,22 +44,14 @@ from tests.agent_fakes import (
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
-from tests.scenario_helpers import add_scenario, add_written_scenario
+from tests.scenario_helpers import FILES, add_scenario, add_written_scenario
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.waiting import eventually
 
 COPY = "/state/checkouts/ws/copy-1"
 TEST_FILE = ".orbit-hidden/test_x.py"
 COMMAND = ("pytest", TEST_FILE)
-SCENARIO = Scenario(
-    session_id="session-1",
-    title="A late login is refused",
-    sentence="Given an expired token, when a user logs in, then the login is refused.",
-    interface="the login endpoint",
-    needs=("1",),
-    author=WRITER_SCENARIO_AUTHOR,
-    at=datetime(2026, 12, 28, 9, 30, tzinfo=UTC),
-)
-FILES = ScenarioFiles({"test_x.py": "def test_x(): assert 1\n"}, COMMAND)
+SCENARIO = replace(LATE_LOGIN, session_id="session-1", at=datetime(2026, 12, 28, 9, 30, tzinfo=UTC))
 BENCH = VerificationStep("Bench", ("pytest", "benchmarks"), "bench")
 SCENARIO_TRIGGERS = {"scenarios": SHIPPED_TRIGGERS["scenarios"]}
 

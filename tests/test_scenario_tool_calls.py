@@ -36,7 +36,6 @@ from orbit.agent.external.git_mirror import GitMirror
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
     CODER,
-    WRITER_SCENARIO_AUTHOR,
     Event,
     ScenarioChanged,
     TaskSpec,
@@ -53,6 +52,7 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.telemetry_helpers import Traced
 
 SESSION = "session-1"
@@ -82,13 +82,11 @@ SAVED = ScenarioSave(
 
 TEST_TEXT = "def test_x() -> None:\n    assert True\n"
 
-SCENARIO = Scenario(
+SCENARIO = replace(
+    LATE_LOGIN,
     session_id=SESSION,
-    title="A late login is refused",
     sentence="Given an expired token, When a user logs in, Then the login is refused.",
     interface="POST /login",
-    needs=("1",),
-    author=WRITER_SCENARIO_AUTHOR,
     at=AT,
 )
 

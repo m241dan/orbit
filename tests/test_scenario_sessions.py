@@ -1,9 +1,8 @@
 from dataclasses import replace
-from datetime import UTC, datetime
 from pathlib import Path
 
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.scenarios import Scenario, ScenarioFiles, approve_scenario
+from orbit.agent.domain.scenarios import ScenarioFiles, approve_scenario
 from orbit.protocol import (
     INTERNAL,
     PLANNER_SCENARIO_AUTHOR,
@@ -18,20 +17,13 @@ from tests.agent_fakes import WORKSPACE, FakeStore, Ticks, host_for
 from tests.attach_fakes import EARLIER, OPEN, outcome, snapshot_in, stored
 from tests.attach_fakes import workspace as host_over
 from tests.connection_helpers import joined, received, say
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.scenario_helpers import add_scenario, add_written_scenario
 from tests.server_fakes import TASK
 from tests.store_views import open_view
 from tests.waiting import eventually
 
-SCENARIO = Scenario(
-    session_id=OPEN,
-    title="A late login is refused",
-    sentence="Given an expired token, when a user logs in, then the login is refused.",
-    interface="the login endpoint",
-    needs=("3",),
-    author=PLANNER_SCENARIO_AUTHOR,
-    at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-)
+SCENARIO = replace(LATE_LOGIN, session_id=OPEN, needs=("3",), author=PLANNER_SCENARIO_AUTHOR)
 WRITTEN = ScenarioFiles(
     {"test_login.py": "assert 'hidden-marker-3b8f'\n"},
     ("pytest", ".orbit-hidden/test_login.py"),

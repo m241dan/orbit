@@ -1,6 +1,5 @@
 import asyncio
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
 
 import pytest
 
@@ -24,20 +23,13 @@ from orbit.agent.domain.scenarios import (
 from orbit.protocol import INTERNAL, PLANNER_SCENARIO_AUTHOR, ErrorOccurred, Event, ScenarioChanged
 from orbit.tracing import NoSpan, use_span
 from tests.agent_fakes import FakeStore
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.scenario_helpers import add_written_scenario
 from tests.waiting import eventually
 
 SESSION = "s1"
 
-SCENARIO = Scenario(
-    session_id=SESSION,
-    title="A late login is refused",
-    sentence="Given an expired token, when a user logs in, then the login is refused.",
-    interface="the login endpoint",
-    needs=("3",),
-    author=PLANNER_SCENARIO_AUTHOR,
-    at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-)
+SCENARIO = replace(LATE_LOGIN, needs=("3",), author=PLANNER_SCENARIO_AUTHOR)
 SECOND = replace(SCENARIO, title="A fresh login is let in")
 WRITTEN = ScenarioFiles(
     {".orbit-hidden/test_login.py": "assert 'hidden-marker-91d4'\n"},

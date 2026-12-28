@@ -1,5 +1,4 @@
 from dataclasses import replace
-from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
@@ -7,7 +6,6 @@ from pydantic import ValidationError
 from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
-    Scenario,
     ScenarioFiles,
     StoredScenario,
     approve_scenario,
@@ -29,16 +27,17 @@ from tests.agent_fakes import FakeStore
 from tests.attach_fakes import OPEN, outcome, stored, viewing
 from tests.attach_fakes import workspace as host_over
 from tests.connection_helpers import joined, received, say
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.scenario_helpers import add_written_scenario
 
-SCENARIO = Scenario(
+SCENARIO = replace(
+    LATE_LOGIN,
     session_id=OPEN,
     title="Retry the upload",
     sentence="Given a dropped upload, when the user retries, then the file arrives.",
     interface="the upload endpoint",
     needs=("3",),
     author=PLANNER_SCENARIO_AUTHOR,
-    at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
 )
 WRITTEN = ScenarioFiles(
     {".orbit-hidden/test_upload.py": "assert True\n"}, ("pytest", ".orbit-hidden/test_upload.py")

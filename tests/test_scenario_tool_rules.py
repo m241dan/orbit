@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -40,7 +41,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     StoredScenario,
 )
-from orbit.protocol import WRITER_SCENARIO_AUTHOR
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 
 TASKS = ("1", "2", "3")
 
@@ -57,13 +58,11 @@ SAVE: dict[str, Any] = {
     "command": ["uv", "run", "pytest", ".orbit-hidden/test_x.py"],
 }
 
-SCENARIO = Scenario(
-    session_id="s1",
-    title="A late login is refused",
+SCENARIO = replace(
+    LATE_LOGIN,
     sentence="Given an expired token, When a user logs in, Then the login is refused.",
     interface="POST /login",
     needs=("2", "3"),
-    author=WRITER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 28, 9, 30, tzinfo=UTC),
 )
 

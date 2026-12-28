@@ -1,35 +1,23 @@
 import asyncio
-from collections.abc import AsyncIterator, Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from opentelemetry.sdk.trace import ReadableSpan
 
-from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
-from orbit.agent.application.container_steps import ContainerSite, StepImages
-from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import (
-    ContainerPlace,
     HiddenFilesUnread,
     ReadFailed,
     StorageFailed,
 )
-from orbit.agent.application.run_site import RunSite
-from orbit.agent.application.scenario_runs import ScenarioRuns
-from orbit.agent.application.scenarios import Scenarios
-from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
-from orbit.agent.application.set_trace import SetTracing
+from orbit.agent.application.set_runs import SetResult
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
-    Scenario,
     ScenarioCommand,
-    ScenarioFiles,
-    ScenarioStatus,
     StoredScenario,
     approve_scenario,
     dispute_scenario,
@@ -37,22 +25,14 @@ from orbit.agent.domain.scenarios import (
     retire_scenario,
 )
 from orbit.agent.domain.storage_halt import StorageErrorKind
-from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     SCENARIO_SET,
     CheckSet,
     StepFailed,
     StepKilled,
-    StepOutcome,
-    StepPassed,
     VerificationStep,
 )
 from orbit.protocol import (
-    WRITER_SCENARIO_AUTHOR,
-    AgentExited,
-    Event,
-    ScenarioChanged,
-    TaskSpec,
     TaskState,
 )
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
@@ -71,28 +51,18 @@ from tests.agent_fakes import (
     start,
 )
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
-from tests.habitat_path import LOCAL_MIRROR, prove_habitat
-from tests.local_runtime import LocalRuntime
-from tests.scenario_helpers import add_written_scenario
+from tests.habitat_path import LOCAL_MIRROR
+from tests.scenario_helpers import (
+    FILES,
+    LANDED,
+    MARKER,
+    OTHER_FILES,
+    SCENARIO,
+    ScenarioSetRun,
+    add_written_scenario,
+)
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
-
-SESSION = "s1"
-MARKER = "zircon-walrus-7731"
-SCENARIO = Scenario(
-    session_id=SESSION,
-    title="A late login is refused",
-    sentence="Given an expired token, when a user logs in, then the login is refused.",
-    interface="the login endpoint",
-    needs=("1",),
-    author=WRITER_SCENARIO_AUTHOR,
-    at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-)
-FILES = ScenarioFiles(
-    {"test_x.py": "def test_x(): assert 1\n"}, ("pytest", ".orbit-hidden/test_x.py")
-)
-OTHER_FILES = ScenarioFiles({"test_x.py": "def test_x(): assert 2\n"}, ("pytest",))
-LANDED = TaskState(id="1", task=TaskSpec(prompt="Do it."), status="completed", commit="abc123")
 
 
 class SavingFails(FakeStore):
@@ -142,117 +112,8 @@ class SavingFails(FakeStore):
             self.loaded.set()
 
 
-class FiringSetRuns(SetRuns):
-    """Set runs noting the name of each set run in :attr:`fired`, and the names of the steps of
-    each set given in :attr:`given`."""
-
-    def __init__(self, site: SetSite, tracing: SetTracing) -> None:
-        super().__init__((), site, tracing)
-        self.fired: list[str] = []
-        self.given: list[list[str]] = []
-
-    def use_sets(self, sets: Sequence[CheckSet]) -> None:
-        self.given.extend([step.name for step in given.steps] for given in sets)
-        super().use_sets(sets)
-
-    def run(self, name: str, trigger: str) -> None:
-        self.fired.append(name)
-        super().run(name, trigger)
-
-
-class Run:
-    """The ``scenarios`` set run through :class:`ScenarioRuns` over scenarios in :attr:`store`,
-    its steps coming out as :attr:`outcomes` say by name, each printing :data:`MARKER`, each
-    result ended noted in :attr:`results`; once :attr:`no_room` is set, reading a step's files
-    leaves no room for its workroom."""
-
-    def __init__(self, tasks: tuple[TaskState, ...] = (LANDED,)) -> None:
-        self.events: list[Event] = []
-        self.store = SavingFails()
-        self.traced = Traced()
-        self.tasks = tasks
-        self.outcomes: dict[str, StepOutcome] = {}
-        self.ran: list[str] = []
-        self.commands: list[tuple[str, ...]] = []
-        self.gate: asyncio.Event | None = None
-        self.copies = FakeSpecCopies()
-        self.checkouts = FakeCheckouts()
-        self.results: list[SetResult] = []
-        self.no_room = False
-        self.scenarios = Scenarios(self.store, self.publish)
-        self.runs = ScenarioRuns(self.scenarios, lambda: self.tasks, lambda: self.sets)
-        slots = CheckSlots()
-        site = SetSite(
-            FakeTree(),
-            self.run_step,
-            self.publish,
-            lambda: False,
-            self.ignore,
-            self.finish,
-            CheckSeat(lambda: slots, "ws", lambda: BACKGROUND),
-            self.images(),
-            self.read_hidden_files,
-            self.hear,
-        )
-        self.firing = FiringSetRuns(site, SetTracing(self.traced.telemetry, "ws"))
-        self.sets: SetRuns | None = self.firing
-
-    def images(self) -> StepImages:
-        record = prove_habitat("ws", None, ("Dockerfile",))
-        run = RunSite(LocalRuntime(), addresses=RunAddresses())
-        site = ContainerSite(
-            run, "ws", LOCAL_MIRROR, lambda: record, self.checkouts, spec_copies=self.copies
-        )
-        return StepImages(site)
-
-    async def add(self, scenario: Scenario, written: ScenarioFiles = FILES) -> int:
-        stored = await add_written_scenario(self.scenarios, scenario, written)
-        return stored.id
-
-    async def publish(self, event: Event) -> None:
-        self.events.append(event)
-
-    async def ignore(self, result: SetResult) -> None:
-        pass
-
-    async def hear(self, result: SetResult) -> None:
-        self.results.append(result)
-        await self.runs.hear(result)
-
-    async def read_hidden_files(self, set_name: str, step: VerificationStep) -> Mapping[str, str]:
-        files = await self.runs.read_hidden_files(set_name, step)
-        if self.no_room:
-            self.checkouts.make_failure = "disk full"
-        return files
-
-    async def finish(self, outcome: SetOutcome) -> bool:
-        return False
-
-    async def run_step(
-        self, step: VerificationStep, root: str, place: ContainerPlace
-    ) -> StepOutcome:
-        self.ran.append(step.name)
-        self.commands.append(step.command)
-        if self.gate is not None:
-            await asyncio.wait_for(self.gate.wait(), 5)
-        return self.outcomes.get(step.name, StepPassed(MARKER))
-
-    async def ended(self, count: int = 1) -> None:
-        await eventually(lambda: len(self.exits()) >= count)
-
-    def exits(self) -> list[AgentExited]:
-        return [event for event in self.events if isinstance(event, AgentExited)]
-
-    def status(self, scenario_id: int) -> ScenarioStatus | None:
-        stored = self.scenarios.find(scenario_id)
-        return None if stored is None else stored.scenario.status
-
-    def changes(self) -> list[ScenarioChanged]:
-        return [event for event in self.events if isinstance(event, ScenarioChanged)]
-
-    def set_span(self) -> ReadableSpan:
-        [span] = self.traced.spans(SpanName.CHECK_SET)
-        return span
+def start_run(tasks: tuple[TaskState, ...] = (LANDED,)) -> ScenarioSetRun[SavingFails]:
+    return ScenarioSetRun(SavingFails(), tasks)
 
 
 def recorded_text(span: ReadableSpan) -> str:
@@ -277,7 +138,7 @@ def list_unread_ids(span: ReadableSpan) -> list[object]:
 
 
 async def test_firing_with_no_scenario_ready_runs_nothing() -> None:
-    run = Run(tasks=())
+    run = start_run(tasks=())
     await run.add(SCENARIO)
 
     assert run.runs.fire("scenarios") is False
@@ -285,7 +146,7 @@ async def test_firing_with_no_scenario_ready_runs_nothing() -> None:
 
 
 async def test_a_scenario_needing_a_task_gone_from_the_board_runs_once_the_rest_land() -> None:
-    run = Run(tasks=(LANDED,))
+    run = start_run(tasks=(LANDED,))
     scenario_id = await run.add(replace(SCENARIO, needs=("1", "9")))
 
     assert run.runs.fire("scenarios") is True
@@ -295,7 +156,7 @@ async def test_a_scenario_needing_a_task_gone_from_the_board_runs_once_the_rest_
 
 
 async def test_firing_without_set_runs_runs_nothing() -> None:
-    run = Run()
+    run = start_run()
     await run.add(SCENARIO)
     run.sets = None
 
@@ -303,13 +164,13 @@ async def test_firing_without_set_runs_runs_nothing() -> None:
 
 
 async def test_firing_with_two_ready_runs_one_run_of_their_two_steps() -> None:
-    run = Run()
+    run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
 
     assert run.runs.fire("scenarios") is True
     await run.ended()
 
-    assert run.firing.given == [[f"S{first}", f"S{second}"]]
+    assert run.firing.list_given_steps() == [[f"S{first}", f"S{second}"]]
     assert run.ran == [f"S{first}", f"S{second}"]
     assert run.commands == [FILES.command, OTHER_FILES.command]
     assert [files for _, files in run.copies.hidden] == [FILES.files, OTHER_FILES.files]
@@ -317,7 +178,7 @@ async def test_firing_with_two_ready_runs_one_run_of_their_two_steps() -> None:
 
 
 async def test_a_run_records_each_scenario_as_passing_or_failing_without_its_output() -> None:
-    run = Run()
+    run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.outcomes = {f"S{second}": StepFailed(MARKER, 1)}
     before = len(run.changes())
@@ -336,7 +197,7 @@ async def test_a_run_records_each_scenario_as_passing_or_failing_without_its_out
 
 
 async def test_a_draft_scenario_runs_and_stays_a_draft() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     run.outcomes = {f"S{scenario_id}": StepFailed(MARKER, 1)}
 
@@ -349,7 +210,7 @@ async def test_a_draft_scenario_runs_and_stays_a_draft() -> None:
 
 
 async def test_a_killed_step_leaves_its_scenario_as_it_was_and_notes_its_verdict() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     run.outcomes = {f"S{scenario_id}": StepKilled(MARKER)}
 
@@ -365,7 +226,7 @@ async def test_a_killed_step_leaves_its_scenario_as_it_was_and_notes_its_verdict
 
 
 async def test_a_step_that_cant_start_leaves_its_scenario_as_it_was() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     run.outcomes = {f"S{scenario_id}": StepFailed("no podman")}
 
@@ -379,9 +240,9 @@ async def test_a_step_that_cant_start_leaves_its_scenario_as_it_was() -> None:
 
 
 async def test_a_run_whose_workroom_cant_be_made_gives_every_step_unstarted() -> None:
-    run = Run()
+    run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
-    run.no_room = True
+    run.no_room_for = {f"S{first}", f"S{second}"}
 
     run.runs.fire("scenarios")
     await run.ended()
@@ -396,7 +257,7 @@ async def test_a_run_whose_workroom_cant_be_made_gives_every_step_unstarted() ->
 
 
 async def test_a_failed_save_skips_its_scenario_and_records_the_others() -> None:
-    run = Run()
+    run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.store.refused = {first}
 
@@ -409,7 +270,7 @@ async def test_a_failed_save_skips_its_scenario_and_records_the_others() -> None
 
 
 async def test_a_scenario_retired_after_its_run_started_fails_its_step_unstarted() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     await run.scenarios.change(
         scenario_id, lambda s: replace(s, scenario=replace(s.scenario, status="retired"))
@@ -427,7 +288,7 @@ async def test_a_scenario_retired_after_its_run_started_fails_its_step_unstarted
 async def test_a_run_going_finishes_as_it_started_and_runs_once_more_with_those_ready_then() -> (
     None
 ):
-    run = Run()
+    run = start_run()
     first = await run.add(SCENARIO)
     run.gate = asyncio.Event()
     run.runs.fire("scenarios")
@@ -442,13 +303,13 @@ async def test_a_run_going_finishes_as_it_started_and_runs_once_more_with_those_
 
 
 async def test_another_sets_steps_read_no_files() -> None:
-    run = Run()
+    run = start_run()
     assert await run.runs.read_hidden_files("other", VerificationStep("x", ("x",))) == {}
 
 
 @pytest.mark.parametrize("step", ["S9", "S1", "setup"])
 async def test_files_of_a_scenario_unknown_or_retired_cant_be_read(step: str) -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     await run.scenarios.change(scenario_id, retire_scenario)
 
@@ -457,7 +318,7 @@ async def test_files_of_a_scenario_unknown_or_retired_cant_be_read(step: str) ->
 
 
 async def test_a_step_of_no_run_fired_reads_no_files() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     step = VerificationStep(f"S{scenario_id}", FILES.command)
 
@@ -466,7 +327,7 @@ async def test_a_step_of_no_run_fired_reads_no_files() -> None:
 
 
 async def test_files_the_store_cant_read_for_a_step_fail_it_unread() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     run.store.unreadable = {scenario_id}
 
@@ -477,7 +338,7 @@ async def test_files_the_store_cant_read_for_a_step_fail_it_unread() -> None:
 
 
 async def test_a_fired_run_reads_its_ready_scenarios_commands_in_one_read() -> None:
-    run = Run()
+    run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
 
     run.runs.fire("scenarios")
@@ -487,7 +348,7 @@ async def test_a_fired_run_reads_its_ready_scenarios_commands_in_one_read() -> N
 
 
 async def test_a_failed_read_of_the_commands_is_noted_once_and_starts_no_run() -> None:
-    run = Run()
+    run = start_run()
     first, _ = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.store.unreadable = {first}
     traced = Traced()
@@ -512,7 +373,7 @@ async def test_a_failed_read_of_the_commands_is_noted_once_and_starts_no_run() -
 
 
 async def test_a_scenario_retired_while_its_command_is_read_is_left_out() -> None:
-    run = Run()
+    run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.store.load_gate = asyncio.Event()
 
@@ -522,12 +383,12 @@ async def test_a_scenario_retired_while_its_command_is_read_is_left_out() -> Non
     run.store.load_gate.set()
     await run.ended()
 
-    assert run.firing.given == [[f"S{second}"]]
+    assert run.firing.list_given_steps() == [[f"S{second}"]]
     assert run.ran == [f"S{second}"]
 
 
 async def test_a_scenario_disputed_while_its_command_is_read_is_left_out() -> None:
-    run = Run()
+    run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.store.load_gate = asyncio.Event()
 
@@ -537,12 +398,12 @@ async def test_a_scenario_disputed_while_its_command_is_read_is_left_out() -> No
     run.store.load_gate.set()
     await run.ended()
 
-    assert run.firing.given == [[f"S{second}"]]
+    assert run.firing.list_given_steps() == [[f"S{second}"]]
     assert run.ran == [f"S{second}"]
 
 
 async def test_a_scenario_gone_from_the_store_while_its_command_is_read_is_left_out() -> None:
-    run = Run()
+    run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.store.load_gate = asyncio.Event()
 
@@ -552,12 +413,12 @@ async def test_a_scenario_gone_from_the_store_while_its_command_is_read_is_left_
     run.store.load_gate.set()
     await run.ended()
 
-    assert run.firing.given == [[f"S{second}"]]
+    assert run.firing.list_given_steps() == [[f"S{second}"]]
     assert run.ran == [f"S{second}"]
 
 
 async def test_no_run_starts_when_set_runs_go_while_the_commands_are_read() -> None:
-    run = Run()
+    run = start_run()
     await run.add(SCENARIO)
     run.store.load_gate = asyncio.Event()
 
@@ -575,7 +436,7 @@ async def test_no_run_starts_when_set_runs_go_while_the_commands_are_read() -> N
 
 
 async def test_closing_while_the_commands_are_read_starts_no_run() -> None:
-    run = Run()
+    run = start_run()
     await run.add(SCENARIO)
     run.store.load_gate = asyncio.Event()
 
@@ -588,7 +449,7 @@ async def test_closing_while_the_commands_are_read_starts_no_run() -> None:
 
 
 async def test_another_sets_run_records_no_scenario() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     other = CheckSet("other", (VerificationStep(f"S{scenario_id}", ("x",)),), visibility="hidden")
 
@@ -609,14 +470,14 @@ def unrecorded(scenario_id: int, reason: str) -> dict[str, Any]:
     return {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_REASON: reason}
 
 
-async def hold_first_step(run: Run) -> None:
+async def hold_first_step(run: ScenarioSetRun[SavingFails]) -> None:
     run.gate = asyncio.Event()
     assert run.runs.fire("scenarios") is True
     await eventually(lambda: len(run.ran) == 1)
 
 
 async def test_a_step_whose_scenario_is_rewritten_before_it_starts_fails_unstarted() -> None:
-    run = Run()
+    run = start_run()
     first, third = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     await hold_first_step(run)
 
@@ -635,7 +496,7 @@ async def test_a_step_whose_scenario_is_rewritten_before_it_starts_fails_unstart
 
 
 async def test_a_step_whose_scenario_is_disputed_after_its_run_fired_fails_unstarted() -> None:
-    run = Run()
+    run = start_run()
     first, third = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     await hold_first_step(run)
 
@@ -655,7 +516,7 @@ async def test_a_step_whose_scenario_is_disputed_after_its_run_fired_fails_unsta
 
 
 async def test_a_verdict_on_a_scenario_edited_while_it_ran_is_not_recorded() -> None:
-    run = Run()
+    run = start_run()
     first, third = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     await hold_first_step(run)
     assert run.gate is not None
@@ -681,7 +542,7 @@ async def test_a_verdict_on_a_scenario_edited_while_it_ran_is_not_recorded() -> 
 async def test_a_run_fired_again_after_a_rewrite_drops_the_old_runs_verdict_and_runs_the_new() -> (
     None
 ):
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     await hold_first_step(run)
 
@@ -699,7 +560,7 @@ async def test_a_run_fired_again_after_a_rewrite_drops_the_old_runs_verdict_and_
 
 
 async def test_a_queued_run_of_a_rewrite_keeps_the_run_going_from_its_unstarted_step() -> None:
-    run = Run()
+    run = start_run()
     first, third = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     await hold_first_step(run)
 
@@ -717,7 +578,7 @@ async def test_a_queued_run_of_a_rewrite_keeps_the_run_going_from_its_unstarted_
 async def test_a_run_after_a_cancelled_one_of_the_same_steps_is_judged_on_its_own_versions() -> (
     None
 ):
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     await hold_first_step(run)
     assert run.firing.cancel("set-scenarios") is True
@@ -734,7 +595,7 @@ async def test_a_run_after_a_cancelled_one_of_the_same_steps_is_judged_on_its_ow
 
 
 async def test_a_scenarios_run_no_fire_made_records_nothing() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     step = VerificationStep(f"S{scenario_id}", FILES.command)
     check_set = CheckSet(SCENARIO_SET, (step,), visibility="hidden")
@@ -750,7 +611,7 @@ async def test_a_scenarios_run_no_fire_made_records_nothing() -> None:
 
 
 async def test_hearing_a_run_records_its_verdicts_without_loading_a_scenario() -> None:
-    run = Run()
+    run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.outcomes[f"S{second}"] = StepFailed(MARKER, 1)
 
@@ -762,7 +623,7 @@ async def test_hearing_a_run_records_its_verdicts_without_loading_a_scenario() -
 
 
 async def test_a_status_or_approval_change_while_it_ran_still_records_its_verdict() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     await hold_first_step(run)
 
@@ -780,7 +641,7 @@ async def test_a_status_or_approval_change_while_it_ran_still_records_its_verdic
 
 
 async def test_a_verdict_whose_scenario_left_the_store_as_the_run_ends_is_not_recorded() -> None:
-    run = Run()
+    run = start_run()
     scenario_id = await run.add(SCENARIO)
     await hold_first_step(run)
 

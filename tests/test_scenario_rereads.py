@@ -1,10 +1,8 @@
 import asyncio
 from dataclasses import replace
-from datetime import UTC, datetime
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
-    Scenario,
     ScenarioFiles,
     StoredScenario,
     approve_scenario,
@@ -32,17 +30,10 @@ from tests.agent_fakes import (
 )
 from tests.attach_fakes import OPEN, snapshot_in
 from tests.connection_helpers import joined, received
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.waiting import eventually
 
-SCENARIO = Scenario(
-    session_id=OPEN,
-    title="A late login is refused",
-    sentence="Given an expired token, when a user logs in, then the login is refused.",
-    interface="the login endpoint",
-    needs=("3",),
-    author=PLANNER_SCENARIO_AUTHOR,
-    at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-)
+SCENARIO = replace(LATE_LOGIN, session_id=OPEN, needs=("3",), author=PLANNER_SCENARIO_AUTHOR)
 SECOND = replace(SCENARIO, title="A fresh login is let in")
 
 

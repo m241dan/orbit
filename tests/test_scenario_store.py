@@ -18,15 +18,13 @@ from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.protocol import PLANNER_SCENARIO_AUTHOR, WRITER_SCENARIO_AUTHOR
 from tests.agent_fakes import FakeStore
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.store_views import Opener, database
 
 MARKER = "hidden-text-7f3a91"
 
-SCENARIO = Scenario(
-    session_id="s1",
-    title="A late login is refused",
-    sentence="Given an expired token, when a user logs in, then the login is refused.",
-    interface="the login endpoint",
+SCENARIO = replace(
+    LATE_LOGIN,
     needs=("3", "4"),
     author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 26, 53, 589793, tzinfo=UTC),
