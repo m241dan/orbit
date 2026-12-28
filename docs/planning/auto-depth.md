@@ -128,7 +128,7 @@ later turn accepts, such as one answering a steering message mid-phase, join the
 wake-up covers them all. Once every task on the board has ended, so none is pending, running or
 verifying, and the session is idle, with nothing running in any lane, no review, no planner
 turn and no verified work waiting on a merge hold, orbit wakes the planner. A scenario writer's
-task is the exception: orbit queues one beside each phase's accepted tasks, unarmed, and neither
+task is the exception: orbit queues one as an accept opens a phase, none for the tasks that later join it, unarmed, and neither
 it waiting nor it running in its own lane holds the wake-up or the goal's end (see
 [Hidden scenarios](../verification/scenarios.md#the-scenario-writer)). The fixes reviews
 queue and the work a merge hold kept waiting land first, as they keep the session busy; a

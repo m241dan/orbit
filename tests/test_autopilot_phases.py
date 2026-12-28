@@ -25,6 +25,7 @@ from orbit.agent.domain.autopilot import (
     end_turn,
     hear_message,
     hold_goal,
+    is_opening_phase,
     mark_done,
     refuse_finish_goal,
     reopen_auto,
@@ -175,6 +176,23 @@ def test_disarming_clears_the_armed_tasks_and_keeps_the_phases_and_summary() -> 
 def test_stopping_the_goal_disarms_it_and_arms_nothing_accepted_after() -> None:
     stopped = stop_goal(Goal(finished=4, armed=("1",), summary="Built."))
     assert arm_goal(stopped, ["2"]) == Goal(finished=4, summary="Built.", hold="until_message")
+
+
+@pytest.mark.parametrize(
+    ("goal", "accepted", "opening"),
+    [
+        (Goal(1), ["2"], True),
+        (Goal(1, armed=("1",)), ["2"], False),
+        (hold_goal(Goal(1, armed=("1",))), ["2"], False),
+        (disarm_goal(Goal(1, armed=("1",))), ["2"], True),
+        (stop_goal(Goal(1, armed=("1",))), ["2"], False),
+        (Goal(1), [], False),
+    ],
+)
+def test_an_accept_opens_a_phase_only_when_it_arms_a_goal_armed_with_nothing(
+    goal: Goal, accepted: list[str], opening: bool
+) -> None:
+    assert is_opening_phase(goal, arm_goal(goal, accepted)) is opening
 
 
 def test_a_stopped_goal_stays_held_as_the_session_runs() -> None:

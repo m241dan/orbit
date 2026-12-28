@@ -84,9 +84,12 @@ lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown i
 ## The scenario writer
 
 The built-in `scenario-writer` role writes them (see [Roles](../configuration/roles.md)). At the
-auto depth, as the planner's drafts for a phase are accepted and the goal is armed with them,
-orbit also queues one `scenario-writer` task for the phase, at the end of the task list, with
-origin `scenarios` (`SCENARIO_ORIGIN`). `ScenarioWriting.queue_phase`
+auto depth, when an accept opens a phase, arming a goal that had nothing armed with the
+planner's accepted drafts (`is_opening_phase`, `orbit.agent.domain.autopilot`), orbit also
+queues one `scenario-writer` task for the phase, at the end of the task list, with origin
+`scenarios` (`SCENARIO_ORIGIN`). An accept that joins a phase already open, such as a turn
+answering a steering message mid-phase, queues no second writer, and nor does an accept while
+auto is held until a message, since it arms nothing. `ScenarioWriting.queue_phase`
 (`orbit.agent.application.scenario_writing`), which each workspace's host gives its autopilot as
 `phase_queued`, queues it, and kicks the writer's lane; it queues nothing when the role is
 missing or disabled, nor when no draft was accepted. Off the auto depth, drafts you accept

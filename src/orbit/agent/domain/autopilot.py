@@ -303,6 +303,10 @@ def _is_planning_nothing(goal: Goal, turn: EndedTurn, decision: AutoDecision) ->
     return turn.reason == "completed" and not has_drafts and goal.summary is None
 
 
+def is_opening_phase(before: Goal, after: Goal) -> bool:
+    return not before.armed and bool(after.armed)
+
+
 def count_phases(goal: Goal) -> int:
     return goal.finished + 1 if goal.armed else goal.finished
 

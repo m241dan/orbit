@@ -37,6 +37,7 @@ from orbit.agent.domain.autopilot import (
     find_answering_runtime,
     hear_message,
     hold_goal,
+    is_opening_phase,
     mark_done,
     run_goal,
     settle_carried,
@@ -284,8 +285,9 @@ class Autopilot:
         except Refused as refused:
             await self._parts.post(Notice(message=refused.message))
             return
-        self._goal = arm_goal(self._goal, accepted)
-        if accepted:
+        before = self._goal
+        self._goal = arm_goal(before, accepted)
+        if is_opening_phase(before, self._goal):
             await self._parts.phase_queued(accepted)
         start = await self._start()
         await self._parts.post(Notice(message=word_accepted(len(accepted), start, refusal)))
