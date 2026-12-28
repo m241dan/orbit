@@ -187,6 +187,20 @@ def find_step_version(held: Sequence[FiredRun], step: VerificationStep) -> Scena
     return None if found is None else found.versions.get(step.name)
 
 
+def find_running_scenarios(
+    held: Sequence[FiredRun], live: Sequence[Sequence[VerificationStep]]
+) -> frozenset[int]:
+    """The ids of the scenarios the ``held`` runs whose set's steps are one of ``live`` run: the
+    run going's and the run due's, for a run fired that none took never runs."""
+    return frozenset(
+        scenario_id
+        for fired in held
+        if any(fired.steps is steps for steps in live)
+        for name in fired.versions
+        if (scenario_id := parse_scenario_name(name)) is not None
+    )
+
+
 def find_ready_scenarios(
     scenarios: Sequence[StoredScenario], landed: Collection[str], removed: Collection[str]
 ) -> tuple[StoredScenario, ...]:

@@ -722,3 +722,28 @@ async def test_a_hosts_approved_scenario_whose_step_cant_start_queues_its_writer
     [writer] = writers
     assert writer.task.prompt.startswith(f"Repair hidden scenario S{stored.id}: ")
     assert MARKER not in writer.task.prompt
+
+
+async def test_a_scenario_is_running_from_the_read_of_its_command_until_its_run_is_heard() -> None:
+    run = start_run()
+    scenario_id = await run.add(SCENARIO)
+    run.store.load_gate = asyncio.Event()
+    run.gate = asyncio.Event()
+    assert run.runs.running == frozenset()
+
+    run.runs.fire("scenarios")
+    assert run.runs.running == {scenario_id}
+    run.store.load_gate.set()
+    await eventually(lambda: run.ran)
+    assert run.runs.running == {scenario_id}
+    run.gate.set()
+    await run.ended()
+
+    await eventually(lambda: run.runs.running == frozenset())
+
+
+async def test_no_scenario_is_running_without_set_runs() -> None:
+    run = start_run()
+    await run.add(SCENARIO)
+    run.sets = None
+    assert run.runs.running == frozenset()

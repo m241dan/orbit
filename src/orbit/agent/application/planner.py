@@ -13,7 +13,7 @@ from orbit.agent.application.scenario_tools import ScenarioProposals
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.appeals import NO_APPEALS
-from orbit.agent.domain.autopilot import FINISH_GOAL_REPLY, read_goal_summary, refuse_finish_goal
+from orbit.agent.domain.autopilot import read_goal_summary, refuse_finish_goal
 from orbit.agent.domain.board import (
     TaskBoard,
     draft_line,
@@ -495,8 +495,11 @@ class PlannerChat:
         refusal = refuse_finish_goal(self._role, self._desk.planner_depth_in_effect())
         if refusal is not None:
             return Reply(refusal, is_error=True)
+        answer = self._desk.answer_finish_goal()
+        if answer.outcome == "refused":
+            return Reply(answer.message, is_error=True)
         self._done_summary = read_goal_summary(arguments)
-        return Reply(FINISH_GOAL_REPLY)
+        return Reply(answer.message)
 
     async def _list_drafts(self, arguments: dict[str, Any]) -> Reply:
         drafts = self._tasks.board.drafts_of(self._role)

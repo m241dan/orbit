@@ -215,6 +215,7 @@ AUTO_DONE = "done"
 AUTO_PHASE_CAP = "phase_cap"
 AUTO_NOTHING_LANDED = "nothing_landed"
 AUTO_PLANNED_NOTHING = "planned_nothing"
+AUTO_SCENARIOS_STUCK = "scenarios_stuck"
 
 
 STARTUP_TASK = "startup"

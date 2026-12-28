@@ -32,6 +32,7 @@ from orbit.agent.domain.scenario_runs import (
     choose_seeds,
     decide_run,
     find_ready_scenarios,
+    find_running_scenarios,
     find_step_version,
     hold_confirmations,
     is_confirmed_failure,
@@ -134,6 +135,7 @@ class ScenarioRuns:
         self._loading = Crew()
         self._fired: tuple[FiredRun, ...] = ()
         self._confirming: Confirmations = {}
+        self._reading: tuple[frozenset[int], ...] = ()
 
     async def read_hidden_files(self, set_name: str, step: VerificationStep) -> Mapping[str, str]:
         """The files of the scenario ``step`` of the ``scenarios`` set runs; none for any other
@@ -173,8 +175,40 @@ class ScenarioRuns:
         ready = self._find_ready()
         if self._sets() is None or not ready:
             return False
-        self._loading.start(self._run(ready, trigger, {}))
+        self._start_run(ready, trigger, {})
         return True
+
+    @property
+    def running(self) -> frozenset[int]:
+        """The ids of the scenarios whose commands are read to run, or that the run going or the
+        run due holds."""
+        sets = self._sets()
+        found = (
+            ()
+            if sets is None
+            else (sets.find_running_set(SCENARIO_SET), sets.find_due_set(SCENARIO_SET))
+        )
+        live = [check_set.steps for check_set in found if check_set is not None]
+        return find_running_scenarios(self._fired, live).union(*self._reading)
+
+    def _start_run(
+        self, ready: Sequence[StoredScenario], trigger: str, asked: Mapping[int, ScenarioVersion]
+    ) -> None:
+        reading = frozenset(stored.id for stored in ready)
+        self._reading = (*self._reading, reading)
+        self._loading.start(self._read_and_run(reading, ready, trigger, asked))
+
+    async def _read_and_run(
+        self,
+        reading: frozenset[int],
+        ready: Sequence[StoredScenario],
+        trigger: str,
+        asked: Mapping[int, ScenarioVersion],
+    ) -> None:
+        try:
+            await self._run(ready, trigger, asked)
+        finally:
+            self._reading = tuple(held for held in self._reading if held is not reading)
 
     async def close(self) -> None:
         """Stop reading the commands of the scenarios fired, leaving their run unstarted."""
@@ -291,7 +325,7 @@ class ScenarioRuns:
         if to_confirm:
             asked = {found.stored.id: found.snapshot for found in to_confirm}
             ready = [found.stored for found in to_confirm]
-            self._loading.start(self._run(ready, trigger, asked))
+            self._start_run(ready, trigger, asked)
         confirmed = _list_confirmed(followed)
         if confirmed:
             await self._confirmed(confirmed)

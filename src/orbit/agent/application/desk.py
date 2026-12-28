@@ -69,6 +69,7 @@ from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, Workspac
 from orbit.agent.domain.agent_task import Limits, read_progress_note
 from orbit.agent.domain.agents import Agent, AgentRegistry
 from orbit.agent.domain.appeals import Appeal
+from orbit.agent.domain.autopilot import FINISHED_GOAL, FinishAnswer
 from orbit.agent.domain.checks import ConfiguredChecks
 from orbit.agent.domain.contract_changes import (
     add_contract_change,
@@ -161,6 +162,10 @@ def _agree_nothing(task_id: str) -> Mapping[str, str | None]:
 
 def _hold_no_scenarios() -> Sequence[StoredScenario]:
     return ()
+
+
+def _finish_unheld() -> FinishAnswer:
+    return FINISHED_GOAL
 
 
 async def _offer_no_appeal(task_id: str) -> bool:
@@ -361,6 +366,7 @@ class AgentDesk:
         self.scenario_tools: ScenarioTools | None = None
         self.judge_scenario: JudgeScenario | None = None
         self.held_scenarios: HeldScenarios = _hold_no_scenarios
+        self.answer_finish_goal: Callable[[], FinishAnswer] = _finish_unheld
         self.prover_job: Callable[[str], ProverJob] = _prove_findings
         self._appealing: set[str] = set()
         self.completion_refusal: Callable[[str], str | None] = _refuse_nothing

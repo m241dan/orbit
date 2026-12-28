@@ -3,10 +3,20 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Literal
 
-from orbit.agent.domain.scenario_writing import is_background_task
+from orbit.agent.domain.batches import ENDED_UNDONE_STATUSES
+from orbit.agent.domain.scenario_judging import is_fixing, is_judging
+from orbit.agent.domain.scenario_writing import (
+    MAX_WRITE_ATTEMPTS,
+    is_background_task,
+    is_repairing,
+)
+from orbit.agent.domain.scenarios import UNWRITTEN_SCENARIO, StoredScenario, is_retired
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.usage_limits import RuntimeStop, word_time
 from orbit.protocol import (
+    APPROVED_SCENARIO,
+    FAILING_SCENARIO,
+    PASSING_SCENARIO,
     PLANNER,
     QUEUED_UNTIL_OWNED,
     UNSETTLED_STATUSES,
@@ -16,6 +26,7 @@ from orbit.protocol import (
     TurnEndReason,
     extract_title,
 )
+from orbit.protocol.scenarios import name_scenario
 from orbit.wording import counted, noun
 
 AutoStart = Literal["started", "joined", "paused", "queued"]
@@ -151,9 +162,162 @@ def read_goal_summary(arguments: Mapping[str, Any]) -> str:
     return read_text(arguments, "summary")
 
 
+FinishOutcome = Literal["done", "refused"]
+
+
+@dataclass(frozen=True)
+class FinishAnswer:
+    """The reply to ``finish_goal``, its ``message``, and whether the goal is marked done or the
+    call refused, its ``outcome``."""
+
+    message: str
+    outcome: FinishOutcome
+
+
+FINISHED_GOAL = FinishAnswer(FINISH_GOAL_REPLY, "done")
+
+
+def find_goal_scenarios(
+    scenarios: Sequence[StoredScenario], delivered: Collection[str]
+) -> tuple[StoredScenario, ...]:
+    return tuple(
+        stored
+        for stored in scenarios
+        if stored.scenario.approval == APPROVED_SCENARIO
+        and not is_retired(stored)
+        and any(need in delivered for need in stored.scenario.needs)
+    )
+
+
+def decide_finish_goal(
+    delivered: Collection[str], scenarios: Sequence[StoredScenario], tasks: Sequence[TaskState]
+) -> FinishAnswer:
+    """The answer to ``finish_goal`` for the goal that ``delivered`` these tasks: refused while
+    one of its approved ``scenarios`` covers one of them that ended without landing, among
+    ``tasks``, and naming those that don't pass yet, which hold the goal open."""
+    held = find_goal_scenarios(scenarios, delivered)
+    refusal = _refuse_unlanded(held, _find_unlanded(delivered, tasks))
+    if refusal is not None:
+        return FinishAnswer(refusal, "refused")
+    waiting = _find_unpassed(held)
+    if not waiting:
+        return FINISHED_GOAL
+    names = ", ".join(_name_scenario(stored) for stored in waiting)
+    return FinishAnswer(
+        f"{FINISH_GOAL_REPLY} Orbit keeps it open until these approved scenarios pass: {names}.",
+        "done",
+    )
+
+
+def _find_unlanded(delivered: Collection[str], tasks: Sequence[TaskState]) -> frozenset[str]:
+    return frozenset(
+        task.id for task in tasks if task.id in delivered and task.status in ENDED_UNDONE_STATUSES
+    )
+
+
+def _refuse_unlanded(held: Sequence[StoredScenario], unlanded: Collection[str]) -> str | None:
+    found = next(
+        (
+            (stored.id, need)
+            for stored in held
+            for need in stored.scenario.needs
+            if need in unlanded
+        ),
+        None,
+    )
+    if found is None:
+        return None
+    scenario_id, task_id = found
+    return (
+        f"{name_scenario(scenario_id)} covers task {task_id}, which didn't land; deal with that"
+        " task before finishing the goal."
+    )
+
+
+def _find_unpassed(held: Sequence[StoredScenario]) -> tuple[StoredScenario, ...]:
+    return tuple(stored for stored in held if stored.scenario.status != PASSING_SCENARIO)
+
+
+def _name_scenario(stored: StoredScenario) -> str:
+    return f"{name_scenario(stored.id)} ({stored.scenario.title})"
+
+
+WAITS_FOR_ANSWER = "waits for your answer"
+
+NEVER_WRITTEN = "was never written"
+
+UNWRITABLE = f"couldn't be written in {MAX_WRITE_ATTEMPTS} tries"
+
+
+def find_stuck_scenarios(
+    goal_scenarios: Sequence[StoredScenario], tasks: Sequence[TaskState], fix_cap: int
+) -> tuple[tuple[int, str], ...]:
+    """Each of ``goal_scenarios`` that can't get a result, by id, with the reason: one waits for
+    the owner's answer, still fails after ``fix_cap`` fixes, couldn't be written in
+    :data:`MAX_WRITE_ATTEMPTS` tries, or was never written, with none of ``tasks`` going for
+    it."""
+    found = ((stored.id, _find_stuck_reason(stored, tasks, fix_cap)) for stored in goal_scenarios)
+    return tuple((scenario_id, reason) for scenario_id, reason in found if reason is not None)
+
+
+def _find_stuck_reason(
+    stored: StoredScenario, tasks: Sequence[TaskState], fix_cap: int
+) -> str | None:
+    scenario = stored.scenario
+    if scenario.question is not None:
+        return WAITS_FOR_ANSWER
+    if _is_out_of_fixes(stored, tasks, fix_cap):
+        return f"still fails after {counted(scenario.fix_attempts, 'fix', 'fixes')}"
+    if _is_out_of_writes(stored, tasks):
+        return UNWRITABLE
+    return NEVER_WRITTEN if _is_never_written(stored, tasks) else None
+
+
+def _is_out_of_fixes(stored: StoredScenario, tasks: Sequence[TaskState], fix_cap: int) -> bool:
+    scenario = stored.scenario
+    capped = scenario.status == FAILING_SCENARIO and scenario.fix_attempts >= fix_cap
+    return capped and not any(
+        is_judging(task, stored.id) or is_fixing(task, stored.id) for task in tasks
+    )
+
+
+def _is_out_of_writes(stored: StoredScenario, tasks: Sequence[TaskState]) -> bool:
+    scenario = stored.scenario
+    capped = scenario.status != PASSING_SCENARIO and scenario.write_attempts >= MAX_WRITE_ATTEMPTS
+    return capped and not any(is_repairing(task, stored.id) for task in tasks)
+
+
+def _is_never_written(stored: StoredScenario, tasks: Sequence[TaskState]) -> bool:
+    unwritten = stored.scenario.writing == UNWRITTEN_SCENARIO
+    return unwritten and not any(_is_writing(task) for task in tasks)
+
+
+def _is_writing(task: TaskState) -> bool:
+    return is_background_task(task) and task.status in UNSETTLED_STATUSES
+
+
+def word_stuck(goal_scenarios: Sequence[StoredScenario], stuck: Sequence[tuple[int, str]]) -> str:
+    named = {stored.id: _name_scenario(stored) for stored in goal_scenarios}
+    return "; ".join(f"{named[scenario_id]} {reason}" for scenario_id, reason in stuck)
+
+
+@dataclass(frozen=True)
+class ScenarioFacts:
+    """What holds a goal marked done open: the session's ``scenarios``, the fixes each may take,
+    ``fix_cap``, and the ids of those a run is going or due for, ``running``, which aren't stuck
+    while it is."""
+
+    scenarios: tuple[StoredScenario, ...]
+    fix_cap: int
+    running: frozenset[int] = frozenset()
+
+
+NO_SCENARIOS = ScenarioFacts((), 0)
+
+
 MAX_PHASES = 10
 
-StopOutcome = Literal["phase_cap", "nothing_landed", "planned_nothing"]
+StopOutcome = Literal["phase_cap", "nothing_landed", "planned_nothing", "scenarios_stuck"]
 
 PlannerTurn = Literal["prompted", "wake_up"]
 
@@ -208,6 +372,7 @@ class Goal:
     summary: str | None = None
     turn: PlannerTurn = "prompted"
     hold: GoalHold = "live"
+    delivered: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -224,9 +389,13 @@ class EndGoal:
 
 @dataclass(frozen=True)
 class StopAuto:
+    """Auto stopped as ``outcome`` says after ``phases``, leaving ``goal``; ``stuck`` words the
+    approved scenarios that can't pass, when they stopped it."""
+
     outcome: StopOutcome
     phases: int
     goal: Goal
+    stuck: str = ""
 
 
 IdleDecision = Wake | EndGoal | StopAuto
@@ -249,7 +418,9 @@ def arm_goal(goal: Goal, task_ids: Sequence[str]) -> Goal:
     if goal.hold == "until_message":
         return goal
     armed = tuple(dict.fromkeys((*goal.armed, *task_ids)))
-    return replace(goal, armed=armed, hold="live" if task_ids else goal.hold)
+    delivered = tuple(dict.fromkeys((*goal.delivered, *task_ids)))
+    hold = "live" if task_ids else goal.hold
+    return replace(goal, armed=armed, delivered=delivered, hold=hold)
 
 
 def hold_goal(goal: Goal) -> Goal:
@@ -282,8 +453,10 @@ def hear_message(goal: Goal) -> Goal:
     return replace(goal, in_a_row=0, turn="prompted", hold=hold)
 
 
-def stop_auto(outcome: StopOutcome, phases: int) -> StopAuto:
-    return StopAuto(outcome, phases, Goal(finished=phases))
+def stop_auto(outcome: StopOutcome, goal: Goal, phases: int, stuck: str = "") -> StopAuto:
+    """Auto's stop as ``outcome`` says after ``phases``, keeping the tasks ``goal`` delivered for
+    the goal a message carries on."""
+    return StopAuto(outcome, phases, Goal(finished=phases, delivered=goal.delivered), stuck)
 
 
 def end_turn(
@@ -294,7 +467,7 @@ def end_turn(
     if isinstance(decision, CarryOn) or goal.turn != "wake_up":
         return goal
     if _is_planning_nothing(goal, turn, decision):
-        return goal if awaiting_reply else stop_auto("planned_nothing", goal.finished)
+        return goal if awaiting_reply else stop_auto("planned_nothing", goal, goal.finished)
     return replace(goal, turn="prompted")
 
 
@@ -316,16 +489,31 @@ def decide_idle(
     tasks: Sequence[TaskState],
     carried: CarriedTurns = NO_CARRIED,
     turn_pending: bool = False,
+    held: ScenarioFacts = NO_SCENARIOS,
 ) -> IdleDecision | None:
     """What to do as the session is idle with ``tasks`` on the board; none while a task other
-    than a scenario writer's waits, while the ``carried`` turns carry on, or while the goal's
-    wake-up is held or has nothing armed and the goal isn't done."""
+    than a scenario writer's waits, while the ``carried`` turns carry on, while the goal's
+    wake-up is held or has nothing armed and the goal isn't done, or while the goal is done but
+    the approved scenarios of ``held`` it delivered for don't all pass, none of them stuck."""
     if is_carrying_on(carried, turn_pending) or not _is_due(goal, tasks):
         return None
     phases = count_phases(goal)
     if goal.summary is not None:
-        return EndGoal(phases, goal.summary)
+        return _decide_end(goal, EndGoal(phases, goal.summary), tasks, held)
     return _decide_phase(goal, phases, _find_armed(goal, tasks))
+
+
+def _decide_end(
+    goal: Goal, end: EndGoal, tasks: Sequence[TaskState], held: ScenarioFacts
+) -> EndGoal | StopAuto | None:
+    waiting = _find_unpassed(find_goal_scenarios(held.scenarios, goal.delivered))
+    if not waiting:
+        return end
+    unrun = [stored for stored in waiting if stored.id not in held.running]
+    stuck = find_stuck_scenarios(unrun, tasks, held.fix_cap)
+    if not stuck:
+        return None
+    return stop_auto("scenarios_stuck", goal, end.phases, word_stuck(unrun, stuck))
 
 
 def _find_armed(goal: Goal, tasks: Sequence[TaskState]) -> list[TaskState]:
@@ -336,10 +524,11 @@ def _find_armed(goal: Goal, tasks: Sequence[TaskState]) -> list[TaskState]:
 def _decide_phase(goal: Goal, phases: int, phase: Sequence[TaskState]) -> Wake | StopAuto:
     in_a_row = goal.in_a_row + 1
     if _is_landing_nothing(phase):
-        return stop_auto("nothing_landed", phases)
+        return stop_auto("nothing_landed", goal, phases)
     if in_a_row >= MAX_PHASES:
-        return stop_auto("phase_cap", phases)
-    return Wake(word_phase(phases, phase), Goal(phases, in_a_row, turn="wake_up"))
+        return stop_auto("phase_cap", goal, phases)
+    woken = Goal(phases, in_a_row, turn="wake_up", delivered=goal.delivered)
+    return Wake(word_phase(phases, phase), woken)
 
 
 def _is_landing_nothing(phase: Sequence[TaskState]) -> bool:
@@ -364,11 +553,14 @@ _STOPPED: Mapping[StopOutcome, str] = {
     "planned_nothing": (
         "Auto stopped: the planner planned nothing more without saying the goal is done."
     ),
+    "scenarios_stuck": (
+        "Auto stopped: approved scenarios can't pass: {stuck}. Send a message to carry on."
+    ),
 }
 
 
-def word_stopped(outcome: StopOutcome, phases: int) -> str:
-    return _STOPPED[outcome].format(cap=MAX_PHASES, phases=phases)
+def word_stopped(outcome: StopOutcome, phases: int, stuck: str = "") -> str:
+    return _STOPPED[outcome].format(cap=MAX_PHASES, phases=phases, stuck=stuck)
 
 
 def word_phase(number: int, tasks: Sequence[TaskState]) -> str:

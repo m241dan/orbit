@@ -34,6 +34,7 @@ from orbit.protocol import (
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
+    AUTO_SCENARIOS_STUCK,
     BUSY,
     UNKNOWN,
     ActivateSession,
@@ -128,6 +129,7 @@ def test_auto_ending_a_stage_moves_the_repository_on(
         (AUTO_PHASE_CAP, "auto reached its phase cap without a message from you"),
         (AUTO_NOTHING_LANDED, "a phase landed nothing"),
         (AUTO_PLANNED_NOTHING, "the planner planned nothing more"),
+        (AUTO_SCENARIOS_STUCK, "approved scenarios couldn't pass"),
         ("depth_changed", "auto stopped: depth_changed"),
     ],
 )

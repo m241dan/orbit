@@ -101,7 +101,7 @@ from orbit.agent.application.schedules import (
     Schedules,
 )
 from orbit.agent.application.session_state import SessionStates, StateParts
-from orbit.agent.application.set_runs import SetRuns, SetSite
+from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.spec_steps import SpecSteps
@@ -177,6 +177,7 @@ from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles, role_t
 from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, refuse_workspace_work
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
+from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.triggers import (
@@ -477,8 +478,17 @@ class WorkspaceHost:
             )
         )
         self._desk.judge_scenario = judging.judge
-        self._scenarios.changed = judging.hear_changed
+        self._scenarios.changed = self._hear_scenario_changed
         return judging
+
+    def _hear_scenario_changed(self, stored: StoredScenario) -> None:
+        self._judging.hear_changed(stored)
+        self._autopilot.note_scenarios()
+
+    async def _hear_set_ended(self, result: SetResult) -> None:
+        await self._scenario_runs.hear(result)
+        if result.check_set.name == SCENARIO_SET:
+            self._autopilot.note_scenarios()
 
     def _make_scenario_writing(self) -> ScenarioWriting:
         return ScenarioWriting(
@@ -757,6 +767,7 @@ class WorkspaceHost:
             self._fire_scenario_saved,
         )
         desk.held_scenarios = lambda: self._scenarios.stored
+        desk.answer_finish_goal = lambda: self._autopilot.answer_finish_goal()
         self._events.find_agent = desk.describe
         return desk
 
@@ -1089,6 +1100,9 @@ class WorkspaceHost:
             phase_queued=lambda task_ids: self._writing.queue_phase(
                 task_ids, self._autopilot.phase
             ),
+            scenarios=lambda: self._scenarios.stored,
+            fix_cap=lambda: self._verifier.verification.fallback_fixes,
+            running=lambda: self._scenario_runs.running,
         )
         return Autopilot(parts)
 
@@ -1204,7 +1218,7 @@ class WorkspaceHost:
             self._make_background_seat(),
             self._images,
             self._scenario_runs.read_hidden_files,
-            self._scenario_runs.hear,
+            self._hear_set_ended,
             self._scenario_runs.read_hidden_variables,
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))

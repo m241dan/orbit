@@ -41,6 +41,7 @@ from orbit.protocol import (
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
+    AUTO_SCENARIOS_STUCK,
     PLANNER,
     SCENARIO_WRITER,
     PlannerDepth,
@@ -132,7 +133,7 @@ def test_the_wake_up_note_names_tasks_by_their_first_non_blank_line_stripped() -
 
 
 def test_the_stop_outcomes_are_the_protocols_auto_stop_outcomes() -> None:
-    stops = {AUTO_PHASE_CAP, AUTO_NOTHING_LANDED, AUTO_PLANNED_NOTHING}
+    stops = {AUTO_PHASE_CAP, AUTO_NOTHING_LANDED, AUTO_PLANNED_NOTHING, AUTO_SCENARIOS_STUCK}
     assert set(get_args(StopOutcome)) == stops
 
 
@@ -154,7 +155,7 @@ def test_holding_the_goal_awaits_no_wake_up_turn() -> None:
 
 def test_arming_tasks_releases_a_held_goal_and_arming_none_keeps_it_held() -> None:
     held = hold_goal(Goal(1, armed=("1",)))
-    assert arm_goal(held, ["2"]) == Goal(1, armed=("1", "2"))
+    assert arm_goal(held, ["2"]) == Goal(1, armed=("1", "2"), delivered=("2",))
     assert arm_goal(held, []) == held
 
 
@@ -165,7 +166,8 @@ def test_reopening_holds_the_goal_and_carries_nothing_on() -> None:
 
 
 def test_arming_adds_the_tasks_each_once_in_order() -> None:
-    assert arm_goal(Goal(armed=("1", "2")), ("2", "3")) == Goal(armed=("1", "2", "3"))
+    goal = Goal(armed=("1", "2"), delivered=("1", "2"))
+    assert arm_goal(goal, ("2", "3")) == Goal(armed=("1", "2", "3"), delivered=("1", "2", "3"))
 
 
 def test_disarming_clears_the_armed_tasks_and_keeps_the_phases_and_summary() -> None:
@@ -202,7 +204,7 @@ def test_a_stopped_goal_stays_held_as_the_session_runs() -> None:
 
 def test_a_stopped_goal_is_armed_again_once_the_planner_hears_a_message() -> None:
     released = hear_message(stop_goal(Goal(1, in_a_row=1, armed=("1",))))
-    assert arm_goal(released, ["2"]) == Goal(1, armed=("2",))
+    assert arm_goal(released, ["2"]) == Goal(1, armed=("2",), delivered=("2",))
 
 
 def test_a_message_leaves_a_goal_held_until_the_session_runs_held() -> None:

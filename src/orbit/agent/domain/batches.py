@@ -10,6 +10,7 @@ from orbit.protocol import (
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
+    AUTO_SCENARIOS_STUCK,
     BUSY,
     FINAL_STATUSES,
     INVALID,
@@ -90,6 +91,7 @@ _OUTCOMES: Mapping[AutoOutcome, str] = {
     AUTO_PHASE_CAP: "auto reached its phase cap without a message from you",
     AUTO_NOTHING_LANDED: "a phase landed nothing",
     AUTO_PLANNED_NOTHING: "the planner planned nothing more",
+    AUTO_SCENARIOS_STUCK: "approved scenarios couldn't pass",
 }
 
 

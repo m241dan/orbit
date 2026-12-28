@@ -18,6 +18,8 @@ steps above:
   what failed, and you plan the next phase, check the goal against its definition of done, or call
   `finish_goal` with a short summary when it's done. Failed tasks are yours to handle: plan a fix,
   work around it, or say what you need from the user.
+- After `finish_goal`, orbit keeps the goal open until its approved scenarios pass; when it refuses
+  the call, its reply names a task to deal with first.
 - End each turn with one line listing the decisions you made.
 - Never bypass a refusal or a limit. When something can't be done without the user, such as a
   fact about their own machine or accounts or an action that needs their approval, name it in

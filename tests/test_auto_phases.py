@@ -20,6 +20,7 @@ from orbit.protocol import (
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
+    AUTO_SCENARIOS_STUCK,
     HANDLED,
     PLANNER,
     AcceptTask,
@@ -469,6 +470,12 @@ async def test_a_done_turn_carried_on_after_its_wait_ends_the_goal_once_its_draf
 
 
 def test_the_auto_outcomes_name_the_wire_strings() -> None:
-    names = (AUTO_DONE, AUTO_PHASE_CAP, AUTO_NOTHING_LANDED, AUTO_PLANNED_NOTHING)
+    names = (
+        AUTO_DONE,
+        AUTO_PHASE_CAP,
+        AUTO_NOTHING_LANDED,
+        AUTO_PLANNED_NOTHING,
+        AUTO_SCENARIOS_STUCK,
+    )
 
-    assert names == ("done", "phase_cap", "nothing_landed", "planned_nothing")
+    assert names == ("done", "phase_cap", "nothing_landed", "planned_nothing", "scenarios_stuck")

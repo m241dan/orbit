@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Callable
 from orbit.agent.application.autopilot import AutopilotParts, HandleCommand, WorkLaneState
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.usage_limits import Outages
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import Event
@@ -19,6 +20,18 @@ def carry_on_none() -> bool:
 
 def await_no_reply() -> bool:
     return False
+
+
+def hold_no_scenarios() -> tuple[StoredScenario, ...]:
+    return ()
+
+
+def run_no_scenarios() -> frozenset[int]:
+    return frozenset()
+
+
+def allow_three_fixes() -> int:
+    return 3
 
 
 def autopilot_parts(
@@ -44,4 +57,7 @@ def autopilot_parts(
         announce=ignore_change,
         save=ignore_awaited,
         phase_queued=ignore_awaited,
+        scenarios=hold_no_scenarios,
+        fix_cap=allow_three_fixes,
+        running=run_no_scenarios,
     )

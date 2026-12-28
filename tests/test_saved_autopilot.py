@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from orbit.agent.domain.autopilot import (
@@ -62,3 +63,9 @@ def test_a_record_with_a_negative_phase_count_is_unreadable() -> None:
     data = json.loads(record_json(record_with(SavedAutopilot(finished=1))))
     read = parse_record(json.dumps(data | {"autopilot": {"finished": -1}}))
     assert isinstance(read, Unreadable) and read.reason.startswith("autopilot.finished")
+
+
+def test_a_restart_keeps_the_tasks_the_goal_delivered() -> None:
+    goal = Goal(2, 1, summary="Built.", delivered=("1", "3"))
+    record = reread(record_with(save_autopilot(AutoState(goal))))
+    assert load_autopilot(record).goal == replace(goal, hold="until_run")

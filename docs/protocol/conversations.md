@@ -121,20 +121,23 @@ state as they are; `orbit overview` ignores it too. Claude Code's thinking becom
 ## The auto depth's goal ending or stopping
 
 At the `auto` depth (see [The auto depth](../planning/auto-depth.md)), when the planner has
-marked the goal done with `finish_goal`, in a turn that completed, and the session is idle, the backend publishes `Notice`
+marked the goal done with `finish_goal`, in a turn that completed, the session is idle and the
+goal's approved scenarios all pass, the backend publishes `Notice`
 (`Auto: the goal is done after 2 phases.`, then the planner's summary) and
 `AutoEnded(outcome, phases, summary)` to the connections viewing the session: `outcome`, an
 `AutoOutcome`, is `done`, `phases` how many phases ran, and `summary` what the planner said of
 the goal. It's published once per goal, and never in a session at another depth.
 
 When auto stops a runaway run instead, after 10 phases in a row with no message, after a phase
-that landed nothing, or after a wake-up turn that planned nothing without saying the goal is
-done, the backend publishes the stop's `Notice` and `AutoEnded` with `outcome` `phase_cap`,
-`nothing_landed` or `planned_nothing`, the phases so far, and an empty `summary`. The web app
+that landed nothing, after a wake-up turn that planned nothing without saying the goal is
+done, or when an approved scenario holding a goal marked done can't get a result, the backend
+publishes the stop's `Notice` and `AutoEnded` with `outcome` `phase_cap`, `nothing_landed`,
+`planned_nothing` or `scenarios_stuck`, the phases so far, and an empty `summary`. The web app
 shows the notice in the conversation, and accepts `AutoEnded` and takes no action on it; a
 frontend may tell its user more from `AutoEnded`, as orbit-tui does with a toast wording the
 outcome.
 
 `AutoOutcome` is an open set, a plain string: `orbit.protocol` names the known outcomes
-`AUTO_DONE`, `AUTO_PHASE_CAP`, `AUTO_NOTHING_LANDED` and `AUTO_PLANNED_NOTHING`, and a newer
+`AUTO_DONE`, `AUTO_PHASE_CAP`, `AUTO_NOTHING_LANDED`, `AUTO_PLANNED_NOTHING` and
+`AUTO_SCENARIOS_STUCK`, and a newer
 peer may send others, which an older one decodes as they are rather than refusing the event.

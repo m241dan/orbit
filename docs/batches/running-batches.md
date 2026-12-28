@@ -164,9 +164,12 @@ The repository is `running` that stage, and a refusal, such as from a workspace 
 planner, leaves it `stuck` with the refusal's message.
 
 **Moving on.** When auto ends the stage's goal in its batch session, `done` sends the next stage
-the same way, or, after the last, makes the repository `done`. Any other ending makes it `stuck`,
-with the ending in words: `a phase landed nothing`, `the planner planned nothing more`, or `auto
-reached its phase cap without a message from you`. Its `phase` is the phases auto ran, and starts
+the same way, or, after the last, makes the repository `done`; a stage's goal marked done ends
+only once its approved hidden scenarios pass (see [The auto
+depth](../planning/auto-depth.md#holding-the-goal-open-on-its-scenarios)). Any other ending makes
+it `stuck`, with the ending in words: `a phase landed nothing`, `the planner planned nothing
+more`, `auto reached its phase cap without a message from you`, or `approved scenarios couldn't
+pass`. Its `phase` is the phases auto ran, and starts
 at 0 with each stage. Auto ending in another session of the same workspace, such as one you
 made there, moves no repository: only the repositories whose batch session it's of, as
 `SessionPlaces` indexes them, are moved, and `is_relaunched` says one left `running` gets its next stage. In a

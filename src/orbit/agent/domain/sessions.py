@@ -35,7 +35,7 @@ from orbit.protocol import (
 )
 from orbit.wording import counted, noun
 
-FORMAT_VERSION = 54
+FORMAT_VERSION = 55
 
 OLDEST_READABLE_VERSION = 44
 
@@ -118,6 +118,7 @@ class SavedAutopilot(BaseModel):
     summary: str | None = None
     carried: tuple[str, ...] = ()
     carried_summary: str | None = None
+    delivered: tuple[str, ...] = ()
 
 
 class SessionRecord(BaseModel):
@@ -175,7 +176,9 @@ def load_appeals(record: SessionRecord) -> AppealBook:
 
 def load_autopilot(record: SessionRecord) -> AutoState:
     saved = record.autopilot or SavedAutopilot()
-    goal = Goal(saved.finished, saved.in_a_row, saved.armed, saved.summary)
+    goal = Goal(
+        saved.finished, saved.in_a_row, saved.armed, saved.summary, delivered=saved.delivered
+    )
     return reopen_auto(AutoState(goal, CarriedTurns(saved.carried, saved.carried_summary)))
 
 
@@ -188,6 +191,7 @@ def save_autopilot(state: AutoState) -> SavedAutopilot | None:
         summary=goal.summary,
         carried=carried.drafts,
         carried_summary=carried.summary,
+        delivered=goal.delivered,
     )
     return None if saved == SavedAutopilot() else saved
 

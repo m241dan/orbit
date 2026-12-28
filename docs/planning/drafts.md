@@ -47,7 +47,9 @@ refused (`A draft can't move before itself.`).
 
 `finish_goal(summary)` comes with them, and marks the goal done at the `auto` depth (`Marked the
 goal done.`), so orbit stops waking the planner for further phases and says the goal is done
-once the session is idle (see [The auto depth](auto-depth.md)). It's refused for any other
+once the session is idle and the goal's approved scenarios pass; the reply names those still to
+pass, and the call is refused while one covers a task of the goal that didn't land (see [The auto
+depth](auto-depth.md#holding-the-goal-open-on-its-scenarios)). It's refused for any other
 role, and for the planner at any other depth (`finish_goal works only for the planner at the
 auto depth.`). A role's `tools` naming a draft tool, or `finish_goal`, is refused (`read_draft
 comes with propose_task; list that instead.`).

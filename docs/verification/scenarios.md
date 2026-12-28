@@ -484,7 +484,8 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
   leaves the scenario `disputed` with the question, so it isn't run and `decide_arbiter` queues
   it no other arbiter, and no fix or repair is queued; one `ScenarioChanged` carries the question
   to frontends, and the owner is told `S<id> waits for your answer, as its requirement is
-  unclear: <question>` (`word_question_waiting`). Stopping the goal on it comes later.
+  unclear: <question>` (`word_question_waiting`). At the auto depth, a question waiting stops
+  the goal it holds open (see [Holding the goal open](#holding-the-goal-open)).
 
 The owner answers with the `AnswerScenario` command (see
 [Scenarios on the wire](../protocol/scenarios.md#answering-questions)), from the web app's
@@ -508,6 +509,22 @@ leaves the scenario the fix's title names `waiting` if it's `failing` (`find_fix
 afresh; a save that fails is noted `orbit.scenario.unsaved`. Each `judge_scenario` call's span
 records the scenario and its outcome (`judged`, `stale`, `refused`, `unknown`, `unread` or
 `unsaved`).
+
+## Holding the goal open
+
+At the [auto depth](../planning/auto-depth.md#holding-the-goal-open-on-its-scenarios), a goal
+the planner marks done with `finish_goal` ends only once each approved, unretired scenario
+needing a task the goal delivered passes (`find_goal_scenarios`); a draft's failure holds
+nothing. `finish_goal` is refused while one of them covers a task that didn't land, and its reply
+names those still to pass. The goal is decided afresh at each scenario change and at the end of
+each `scenarios` run; a scenario whose command is being read to run, or that the run going or due
+holds (`ScenarioRuns.running`, from `find_running_scenarios`), isn't judged until that run is
+heard. One that can't get a result stops auto with the outcome `scenarios_stuck`, naming it and
+why (`find_stuck_scenarios`, in `orbit.agent.domain.autopilot`): its question waits for the
+owner's answer; it's `failing` after `fallback_fixes` fixes with no arbiter or fix going; it isn't
+passing after `MAX_WRITE_ATTEMPTS` writes with no repair going; or it has no files with no
+writer's task going. A title approved after the goal ended queues its fix as an ordinary task,
+and the goal isn't opened again.
 
 ## Seeds
 

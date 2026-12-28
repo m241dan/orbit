@@ -17,9 +17,11 @@ from orbit.agent.domain.autopilot import (
     CarryOn,
     EndedTurn,
     EndGoal,
+    FinishAnswer,
     Goal,
     IdleDecision,
     LeaveDrafts,
+    ScenarioFacts,
     StartRefused,
     StopAuto,
     Wake,
@@ -28,6 +30,7 @@ from orbit.agent.domain.autopilot import (
     carry_on_note,
     count_phases,
     decide_drafts,
+    decide_finish_goal,
     decide_idle,
     decide_start,
     decide_started,
@@ -51,6 +54,7 @@ from orbit.agent.domain.autopilot import (
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.habitat_waits import RunPause
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.usage_limits import (
     Outages,
     RuntimeStop,
@@ -85,12 +89,16 @@ class WorkLaneState(Protocol):
 
 
 def _word_stop(stop: StopAuto) -> tuple[Notice, AutoEnded]:
-    notice = Notice(message=word_stopped(stop.outcome, stop.phases))
+    notice = Notice(message=word_stopped(stop.outcome, stop.phases, stop.stuck))
     return notice, AutoEnded(outcome=stop.outcome, phases=stop.phases, summary="")
 
 
 @dataclass(frozen=True)
 class AutopilotParts:
+    """What :class:`Autopilot` works with; among them, the session's ``scenarios``, the fixes each
+    may take, ``fix_cap``, and the ids of those a run is going or due for, ``running``, which hold
+    a goal marked done open until its approved ones pass."""
+
     board: TaskBoard
     handle: HandleCommand
     lane: WorkLaneState
@@ -107,6 +115,9 @@ class AutopilotParts:
     announce: Callable[[Event], None]
     save: Callable[[], Awaitable[None]]
     phase_queued: Callable[[Sequence[str]], Awaitable[None]]
+    scenarios: Callable[[], Sequence[StoredScenario]]
+    fix_cap: Callable[[], int]
+    running: Callable[[], frozenset[int]]
 
 
 class Autopilot:
@@ -225,10 +236,23 @@ class Autopilot:
     def note_run(self) -> None:
         self._goal = run_goal(self._goal)
 
+    def answer_finish_goal(self) -> FinishAnswer:
+        parts = self._parts
+        return decide_finish_goal(self._goal.delivered, parts.scenarios(), parts.board.tasks)
+
+    def note_scenarios(self) -> None:
+        """Decide afresh, as :meth:`note_idle` does, while the goal is marked done, so that the
+        goal its approved scenarios hold open ends or stops as soon as it can."""
+        if self._goal.summary is not None:
+            self.note_idle()
+
     def note_idle(self) -> None:
-        carrying_on = self._parts.carrying_on()
-        decision = decide_idle(self._goal, self._parts.board.tasks, self._carried, carrying_on)
-        if decision is not None and self._parts.depth() == "auto":
+        parts = self._parts
+        held = ScenarioFacts(tuple(parts.scenarios()), parts.fix_cap(), parts.running())
+        decision = decide_idle(
+            self._goal, parts.board.tasks, self._carried, parts.carrying_on(), held
+        )
+        if decision is not None and parts.depth() == "auto":
             self._carry_out_idle(decision)
             self._goal_saving.start(self._save())
 

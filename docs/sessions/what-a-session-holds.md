@@ -74,7 +74,8 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   effect as the one it heard;
 - at the `auto` depth, where its goal stands: how many phases finished and how many of them in a
   row toward the cap, the tasks the
-  next wake-up waits for, the summary the planner marked the goal done with, if it did, and the
+  next wake-up waits for, every task accepted for the goal across its phases (`delivered`, whose
+  approved scenarios hold a goal marked done open), the summary the planner marked the goal done with, if it did, and the
   drafts of planner turns a limit or an outage cut off, with the summary one of them held. A
   session with no goal saves none. The waits to carry on aren't saved, as runs' aren't; see [The
   auto depth](../planning/auto-depth.md#switching-sessions-and-quitting);
@@ -94,8 +95,12 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 54 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves with each batch review job its scope (`scope`, `full`
+Each record carries a format version, 55 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with the auto depth's goal the tasks it delivered
+(the `autopilot` record's `delivered`, see [Holding the goal open on its
+scenarios](../planning/auto-depth.md#holding-the-goal-open-on-its-scenarios)); version 54 kept
+none, and its goal opens having delivered nothing, every other field as saved. Since version 54
+it saves with each batch review job its scope (`scope`, `full`
 or `verdicts` for the verdict-only check of the last round, see
 [Batches and rounds](../reviews/batches.md#rounds)); version 53 kept none, and its batch reviews
 open as full reviews. Since version 53 it saves the findings each batch review's lens task gives a

@@ -78,6 +78,7 @@ SESSION_V51 = FIXTURES / "session-v51.json"
 SESSION_V52 = FIXTURES / "session-v52.json"
 SESSION_V53 = FIXTURES / "session-v53.json"
 SESSION_V54 = FIXTURES / "session-v54.json"
+SESSION_V55 = FIXTURES / "session-v55.json"
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
 
@@ -124,6 +125,8 @@ USAGE = Usage(
     turns=6,
     duration_ms=7000,
 )
+
+DELIVERED = ("2", "3")
 
 SPENT = Usage(
     input_tokens=300,
@@ -448,7 +451,7 @@ def golden(
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=54,
+        version=55,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -456,7 +459,9 @@ def golden(
         **conversing(),
         last_tool_call=3,
         last_task=7,
-        autopilot=SavedAutopilot(finished=2, in_a_row=1, armed=("3",), carried=("4",)),
+        autopilot=SavedAutopilot(
+            finished=2, in_a_row=1, armed=("3",), carried=("4",), delivered=DELIVERED
+        ),
         tasks=tasks(proofs),
         waiting=(
             SavedWaiting(state=WRITTEN, count=2, subjects=("Add the parser", "Test the parser")),
@@ -472,7 +477,14 @@ def golden(
     )
 
 
-def golden_rows(fixture: Path = SESSION_V54) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def undelivered(record: SessionRecord) -> SessionRecord:
+    autopilot = record.autopilot
+    assert autopilot is not None
+    kept = autopilot.model_copy(update={"delivered": ()})
+    return record.model_copy(update={"autopilot": kept})
+
+
+def golden_rows(fixture: Path = SESSION_V55) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -482,47 +494,53 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_54_session_file_reads_as_its_record() -> None:
+def test_a_version_55_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_54_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_55_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V54.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V55.name)
+
+
+def test_a_version_54_session_file_reads_as_its_record_its_goal_having_delivered_nothing() -> None:
+    record, rows = golden_rows(SESSION_V54)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == undelivered(golden())
 
 
 def test_a_version_53_session_file_reads_as_its_record_its_batch_reviews_full() -> None:
     record, rows = golden_rows(SESSION_V53)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(proofs="verdicts")
+    assert read == undelivered(golden(proofs="verdicts"))
 
 
 def test_a_version_52_session_file_reads_as_its_record_without_verdicts() -> None:
     record, rows = golden_rows(SESSION_V52)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(proofs="kinds")
+    assert read == undelivered(golden(proofs="kinds"))
 
 
 def test_a_version_51_session_file_reads_as_its_record_its_findings_without_kinds_or_cap() -> None:
     record, rows = golden_rows(SESSION_V51)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(proofs="states")
+    assert read == undelivered(golden(proofs="states"))
 
 
 def test_a_version_50_session_file_reads_as_its_record_its_appeals_without_repairs() -> None:
     record, rows = golden_rows(SESSION_V50)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(appeals=APPEALS, proofs="states")
+    assert read == undelivered(golden(appeals=APPEALS, proofs="states"))
 
 
 def test_a_version_49_session_file_reads_as_its_record_without_appeals() -> None:
     record, rows = golden_rows(SESSION_V49)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(appeals=(), proofs="states")
+    assert read == undelivered(golden(appeals=(), proofs="states"))
 
 
-def test_a_version_54_session_files_task_rows_read_as_its_tasks_alone() -> None:
+def test_a_version_55_session_files_task_rows_read_as_its_tasks_alone() -> None:
     _, rows = golden_rows()
     assert parse_tasks([json.dumps(row) for row in rows]) == golden().tasks
 
@@ -545,19 +563,21 @@ def test_a_task_row_that_isnt_a_task_leaves_the_tasks_unreadable() -> None:
 def test_a_version_48_session_file_reads_as_its_record_without_proofs_or_provers() -> None:
     record, rows = golden_rows(SESSION_V48)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(proofs="none", appeals=())
+    assert read == undelivered(golden(proofs="none", appeals=()))
 
 
 def test_a_version_47_session_file_reads_as_its_record_without_reviews_of_their_own() -> None:
     record, rows = golden_rows(SESSION_V47)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, proofs="none", appeals=())
+    assert read == undelivered(golden(JOBS_BEFORE_OWN_REVIEWS, proofs="none", appeals=()))
 
 
 def test_a_version_46_session_file_reads_as_its_record_its_findings_of_no_kind() -> None:
     record, rows = golden_rows(SESSION_V46)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, kind=None, proofs="none", appeals=())
+    assert read == undelivered(
+        golden(JOBS_BEFORE_OWN_REVIEWS, kind=None, proofs="none", appeals=())
+    )
 
 
 def test_a_version_45_session_file_reads_as_its_record_its_suggested_titles_in_saved_order() -> (
@@ -565,7 +585,9 @@ def test_a_version_45_session_file_reads_as_its_record_its_suggested_titles_in_s
 ):
     record, rows = golden_rows(SESSION_V45)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden(JOBS_BEFORE_OWN_REVIEWS, ("fix the parser",), None, "none", ())
+    assert read == undelivered(
+        golden(JOBS_BEFORE_OWN_REVIEWS, ("fix the parser",), None, "none", ())
+    )
 
 
 def read_suggested(fixture: Path, titles: list[str]) -> tuple[str, ...]:
@@ -592,7 +614,7 @@ def test_a_version_45_session_with_too_many_suggested_titles_keeps_the_last_by_p
 def test_a_version_44_session_file_reads_as_its_record_its_whole_review_a_super_review() -> None:
     record, rows = golden_rows(SESSION_V44)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == golden({"3": SUPER_JOB}, ("fix the parser",), None, "none", ())
+    assert read == undelivered(golden({"3": SUPER_JOB}, ("fix the parser",), None, "none", ()))
 
 
 def old_job(**fields: Any) -> dict[str, Any]:

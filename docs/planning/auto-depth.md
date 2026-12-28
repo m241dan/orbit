@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The auto depth
-description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, proposes its tasks in the same turn, in phases, and orbit accepts and runs them, carrying on turns cut off by limits or outages, waking the planner as each phase ends until it marks the goal done or auto stops a runaway run.
+description: The planner's auto depth, where you prompt once and steer after, it asks only for the goal's definition of done, proposes its tasks in the same turn, in phases, and orbit accepts and runs them, carrying on turns cut off by limits or outages, waking the planner as each phase ends until it marks the goal done, which ends once the goal's approved scenarios pass, or auto stops a runaway run.
 covers:
   - src/orbit/agent/external/instructions/planner-auto.md
   - src/orbit/agent/domain/autopilot.py
@@ -178,9 +178,47 @@ The phases counted include the one the done turn's own drafts make. A message to
 after it marked the goal done starts a new goal: the pending end is dropped, and phases count
 from 1 again.
 
+#### Holding the goal open on its scenarios
+
+The goal remembers every task auto accepted for it, across its phases (`Goal.delivered`): its
+[hidden scenarios](../verification/scenarios.md) are the approved, unretired ones that need at
+least one of them (`find_goal_scenarios`); drafts hold nothing. `finish_goal` answers from them
+(`decide_finish_goal`):
+
+- while one of them covers a task of the goal that failed, gave up, ended unverified or was
+  cancelled, the call is refused, `S1 covers task 4, which didn't land; deal with that task before
+  finishing the goal.`, and the goal isn't marked done;
+- while some don't pass yet, the goal is marked done and the reply names them: `Marked the goal
+  done. Orbit keeps it open until these approved scenarios pass: S1 (A late login is refused).`;
+- with none waiting, the reply is `Marked the goal done.` as before.
+
+Once the session is idle, a goal marked done ends only when every one of its scenarios passes,
+with the planner's summary and no further planner turn. Until then idle decides nothing: no
+wake-up, no phase counted. While the goal is held open, each change to a scenario and the end of
+each `scenarios` run decide afresh (`Autopilot.note_scenarios`, wired in `WorkspaceHost`), so the
+goal ends as soon as the last one passes. A scenario a run is going or due for, or whose command
+is being read to run, isn't judged yet (`ScenarioRuns.running`). One that can't get a result stops
+auto instead of holding the goal without end (`find_stuck_scenarios`):
+
+- an arbiter's question waits for your answer: `waits for your answer`;
+- it fails after as many fixes as `fallback_fixes` allows, with no arbiter or fix going for it:
+  `still fails after 3 fixes`;
+- it doesn't pass after three writes, with no repair going: `couldn't be written in 3 tries`;
+- it has no files, with no `scenario-writer` task going: `was never written`.
+
+Orbit then says `Auto stopped: approved scenarios can't pass: S1 (A late login is refused) still
+fails after 3 fixes. Send a message to carry on.` and publishes `AutoEnded` with the outcome
+`scenarios_stuck`. A stop keeps the tasks the goal delivered, so the goal a message carries on
+is still held by its scenarios; the goal's end, or a message after it, forgets them. Approving a
+scenario's title after the goal ended queues its fix as an ordinary task and doesn't open the
+goal again. In a [batch](../batches/running-batches.md), a stage's or app's goal ends the same
+way, once its approved scenarios pass.
+
 ### Stopping a runaway run
 
-Auto stops instead of waking the planner in three cases:
+Auto stops instead of waking the planner in three cases, besides a goal marked done whose
+scenarios can't pass (see [Holding the goal open on its
+scenarios](#holding-the-goal-open-on-its-scenarios)):
 
 - Ten phases in a row have finished with no message from you: once the 10th phase's tasks have
   ended and the session is idle, orbit says `Auto stopped after 10 phases without a message from
@@ -198,8 +236,8 @@ Auto stops instead of waking the planner in three cases:
   `ConversationSeats.is_awaiting_reply` tells.
 
 A goal marked done ends as done even if its last phase landed nothing. Each stop publishes
-`AutoEnded` with its outcome, `phase_cap`, `nothing_landed` or `planned_nothing`, the phases so
-far and an empty summary, and nothing is armed, so orbit doesn't wake the planner again by
+`AutoEnded` with its outcome, `phase_cap`, `nothing_landed`, `planned_nothing` or
+`scenarios_stuck`, the phases so far and an empty summary, and nothing is armed, so orbit doesn't wake the planner again by
 itself. Your next message carries on: its turn's drafts are accepted and run and arm the wake-up
 again, the phase count going on from where it was and the count toward the cap starting afresh.
 The cap, `MAX_PHASES`, is in `orbit.agent.domain.autopilot`.
@@ -210,15 +248,15 @@ The backend sends `AutoEnded` beside the notice to every connection viewing the 
 read-only ones included, and to no other. The notice is what the web app shows, in the
 conversation; it accepts `AutoEnded` and takes no action on it. A frontend may tell its user
 more from `AutoEnded`, as orbit-tui does with a toast wording the outcome: a goal done with its
-summary, or a stop by its outcome, `phase_cap`, `nothing_landed` or `planned_nothing`, or one a
-newer backend names.
+summary, or a stop by its outcome, `phase_cap`, `nothing_landed`, `planned_nothing` or
+`scenarios_stuck`, or one a newer backend names.
 
 ## Switching sessions and quitting
 
 The goal is saved with the session, as its record's `autopilot` (see [What a session
 holds](../sessions/what-a-session-holds.md)): the phase count and the count toward the cap, the
-tasks the wake-up waits for, whether the planner marked the goal done, and the cut-off turns'
-drafts and held summary. A stop leaves nothing armed, so a session saved after auto stopped
+tasks the wake-up waits for, the tasks the goal delivered, whether the planner marked the goal
+done, and the cut-off turns' drafts and held summary. A stop leaves nothing armed, so a session saved after auto stopped
 reopens stopped. The session is saved after each `auto` planner turn, after each change the
 session going idle makes to the goal (a wake-up, a goal done, auto stopping), after `ctrl+s`
 disarms the wake-up, and as it's switched away from or orbit quits, once the work has stopped;
