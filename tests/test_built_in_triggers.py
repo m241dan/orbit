@@ -14,6 +14,7 @@ from orbit.agent.domain.reviews import (
     OwnReview,
     ReviewJob,
     SuperReview,
+    commit_review,
     finished_values,
     quote_diff,
     review_values,
@@ -24,6 +25,8 @@ from orbit.agent.domain.triggers import (
     EVENTS,
     FINDINGS_REPORTED,
     REVIEWS_FINISHED,
+    SCENARIO_SAVED,
+    TASK_LANDED,
     GuardName,
     Trigger,
     TriggerEvent,
@@ -37,7 +40,7 @@ from orbit.agent.external.built_in_triggers import (
     read_built_in_triggers,
     read_template_files,
 )
-from orbit.protocol import BUILT_IN_ROLE_NAMES
+from orbit.protocol import BUILT_IN_ROLE_NAMES, CODER
 
 FOLDER = files("orbit.agent.external") / "triggers"
 READS = ["docs/triggers/built-in.md"]
@@ -165,6 +168,15 @@ def test_the_shipped_triggers_are_the_records_in_order() -> None:
             label="Update overview",
             tab="overview",
         ),
+        "scenarios": Trigger(
+            on="task_landed",
+            checks="scenarios",
+            when={"review": "commit"},
+            guards=("scenario-ready",),
+        ),
+        "scenario-saved": Trigger(
+            on="scenario_saved", checks="scenarios", guards=("scenario-ready",)
+        ),
     }
 
 
@@ -206,6 +218,20 @@ def test_a_finished_review_with_findings_queues_one_merge_pass_in_its_kinds_tab(
 def test_a_finished_review_without_findings_queues_nothing(review: str) -> None:
     event = TriggerEvent(REVIEWS_FINISHED, {"findings": "none", "review": review})
     assert listening(SHIPPED, event, BUILT_IN_ROLE_NAMES, None) == []
+
+
+@pytest.mark.parametrize(("review", "fired"), [("commit", ["scenarios"]), ("batch", [])])
+def test_a_landings_own_review_runs_the_scenarios_and_a_batchs_review_doesnt_again(
+    review: str, fired: list[str]
+) -> None:
+    event = TriggerEvent(TASK_LANDED, {"role": CODER, "origin": "manual", "review": review})
+    found = listening(SHIPPED, event, BUILT_IN_ROLE_NAMES, commit_review("1", "c1"))
+    assert [name for name, trigger in found if trigger.checks is not None] == fired
+
+
+def test_a_saved_scenario_runs_the_scenarios() -> None:
+    found = listening(SHIPPED, TriggerEvent(SCENARIO_SAVED, {}), BUILT_IN_ROLE_NAMES, None)
+    assert [(name, trigger.checks) for name, trigger in found] == [("scenario-saved", "scenarios")]
 
 
 def test_the_overview_template_names_the_page_and_its_assets_and_takes_no_variables() -> None:

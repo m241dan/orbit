@@ -91,6 +91,7 @@ def test_the_events_are_the_records_with_their_when_fields() -> None:
         "reviews_finished",
         "findings_reported",
         "set_finished",
+        "scenario_saved",
         "schedule",
     )
     assert {name: event.fields for name, event in EVENTS.items()} == {
@@ -102,6 +103,7 @@ def test_the_events_are_the_records_with_their_when_fields() -> None:
         "reviews_finished": ("findings", "review"),
         "findings_reported": ("review",),
         "set_finished": ("set", "status"),
+        "scenario_saved": (),
         "schedule": (),
     }
 
@@ -174,6 +176,7 @@ def test_every_event_gives_its_trigger_and_its_own_variables() -> None:
             "spec",
         ),
         "set_finished": ("trigger", "set", "status", "commit", "output"),
+        "scenario_saved": ("trigger",),
         "schedule": ("trigger",),
     }
 
@@ -268,6 +271,7 @@ def test_the_guards_are_the_records() -> None:
         "code-changed",
         "bundle-present",
         "checks-configured",
+        "scenario-ready",
     )
 
 
@@ -300,13 +304,13 @@ def test_every_field_has_a_description() -> None:
             {"on": "landed"},
             "triggers.x.on: landed isn't an event; the events are session_started, task_landed,"
             " task_finished, commits, manual, reviews_finished, findings_reported, set_finished,"
-            " schedule.",
+            " scenario_saved, schedule.",
         ),
         (
             {"on": "commits", "guards": ["review-rounds", "nightly"]},
             "triggers.x.guards: nightly isn't a guard; the guards are review-rounds,"
             " raised-finding, suggestions-pending, not-queued, dedupe, code-changed,"
-            " bundle-present, checks-configured.",
+            " bundle-present, checks-configured, scenario-ready.",
         ),
         ({"on": "commits", "every": 0}, "triggers.x.every: Input should be greater than 0"),
         ({"on": "commits", "colour": "red"}, "triggers.x.colour: Extra inputs are not permitted"),
@@ -395,6 +399,7 @@ def test_valid_triggers_pass() -> None:
 
 GO = {"role": "coder", "prompt": "Go"}
 RUN = {"checks": "slow"}
+RUN_SCENARIOS = {"checks": "scenarios"}
 BY_HAND = {"on": "manual", "manual": True}
 OPENED = {"on": "session_started", **RUN}
 NOT_A_ROLE = "isn't a role; the roles are coder, reviewer."
@@ -409,6 +414,7 @@ NEEDS_LANDING = 'guards: review-rounds needs on = "task_landed".'
 NEEDS_ROUNDS = 'guards: raised-finding needs review-rounds and on = "task_landed".'
 NEEDS_ROLE = "guards: raised-finding needs a role; a trigger running a set has none."
 RAISED = ("review-rounds", "raised-finding")
+NEEDS_SCENARIO_EVENT = 'guards: scenario-ready needs on = "task_landed" or "scenario_saved".'
 
 
 @pytest.mark.parametrize(
@@ -468,6 +474,16 @@ RAISED = ("review-rounds", "raised-finding")
             'guards: bundle-present needs on = "commits".',
         ),
         ({"on": "task_landed", **GO, "guards": ("raised-finding",)}, NEEDS_ROUNDS),
+        ({"on": "commits", **GO, "guards": ("scenario-ready",)}, NEEDS_SCENARIO_EVENT),
+        ({**RUN, "guards": ("scenario-ready",)}, NEEDS_SCENARIO_EVENT),
+        (
+            {"on": "scenario_saved", **GO, "prompt": "{commit}"},
+            "prompt: {commit} isn't a variable of scenario_saved; its variables are {trigger}.",
+        ),
+        (
+            {"on": "scenario_saved", **RUN, "when": {"review": "commit"}},
+            "when: review isn't a field of scenario_saved; it has none.",
+        ),
         ({"on": "task_landed", **RUN, "guards": RAISED}, NEEDS_ROLE),
     ],
 )
@@ -518,6 +534,12 @@ def test_a_list_of_distinct_roles_passes_and_keeps_its_order() -> None:
 
 def test_a_trigger_runs_a_set_a_step_is_in() -> None:
     check_triggers({"slow": Trigger(on="commits", checks="slow")}, ROLES, ("slow", "fast"))
+
+
+@pytest.mark.parametrize("on", ["task_landed", "scenario_saved"])
+def test_a_trigger_running_orbits_scenarios_set_passes_with_no_step_in_a_set(on: str) -> None:
+    guarded = Trigger.model_validate({"on": on, **RUN_SCENARIOS, "guards": ["scenario-ready"]})
+    check_triggers({"x": guarded}, ROLES)
 
 
 def test_a_trigger_running_a_set_no_step_is_in_is_refused_naming_the_sets() -> None:

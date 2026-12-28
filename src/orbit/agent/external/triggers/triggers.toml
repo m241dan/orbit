@@ -142,3 +142,17 @@ guards = ["not-queued"]
 manual = true
 label = "Update overview"
 tab = "overview"
+
+# Orbit's own scenarios set runs the hidden scenarios ready once a task they need lands, a
+# landing's own review only, so a batch's review doesn't run them again.
+[triggers.scenarios]
+on = "task_landed"
+checks = "scenarios"
+when = { review = "commit" }
+guards = ["scenario-ready"]
+
+# It runs them too once a scenario's files are saved, if the tasks it needs have landed.
+[triggers.scenario-saved]
+on = "scenario_saved"
+checks = "scenarios"
+guards = ["scenario-ready"]

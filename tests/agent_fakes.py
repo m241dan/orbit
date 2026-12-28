@@ -1785,8 +1785,12 @@ async def find_nothing_parked() -> Sequence[str]:
     return ()
 
 
+def count_none_ready() -> int:
+    return 0
+
+
 def triggers_for(desk: AgentDesk, tasks: Tasks) -> TriggerEngine:
-    return TriggerEngine(desk, tasks, TriggerHooks(ignore_change, ignore_change))
+    return TriggerEngine(desk, tasks, TriggerHooks(ignore_change, ignore_change, count_none_ready))
 
 
 def name_planners_lane() -> tuple[BusyLane, ...]:

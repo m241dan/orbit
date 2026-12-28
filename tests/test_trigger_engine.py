@@ -85,6 +85,7 @@ class Engine:
         self.events: list[Event] = []
         self.kicked: list[str] = []
         self.checks_run: list[str] = []
+        self.ready = 0
         self.tree = tree or FakeTree()
         desk = desk_for(
             self.publish,
@@ -96,7 +97,7 @@ class Engine:
         self.desk = desk
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.board = self.tasks.board
-        hooks = TriggerHooks(self.kicked.append, self.run_checks)
+        hooks = TriggerHooks(self.kicked.append, self.run_checks, lambda: self.ready)
         self.engine = TriggerEngine(desk, self.tasks, hooks)
 
     async def publish(self, event: Event) -> None:

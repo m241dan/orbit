@@ -53,6 +53,8 @@ TRIGGER_NAMES = (
     "lessons",
     "super-fix-review",
     "overview",
+    "scenarios",
+    "scenario-saved",
 )
 
 TESTS = "".join(f"Line {number}.\n" for number in range(1, 43))

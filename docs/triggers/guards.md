@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Guards
-description: The named rules that may hold a trigger back, review-rounds, raised-finding, not-queued, dedupe, suggestions-pending, code-changed, bundle-present and checks-configured.
+description: The named rules that may hold a trigger back, review-rounds, raised-finding, not-queued, dedupe, suggestions-pending, code-changed, bundle-present, checks-configured and scenario-ready.
 covers:
   - src/orbit/agent/domain/triggers.py
   - src/orbit/agent/domain/code_changes.py
@@ -79,6 +79,15 @@ A trigger's `guards` name the rules that may hold it back:
   back on `commits`, the trigger isn't counted. It's decided from the trigger and whether task
   checks are configured (`is_held_for_checks` in `orbit.agent.domain.triggers`), wherever an event
   decides what fires, by hand included.
+
+- `scenario-ready`: on `task_landed` or `scenario_saved`, holds the trigger back while no hidden
+  scenario is ready to run: one not disputed or retired, with files and a command, every task it
+  needs that's still on the board landed (see
+  [Hidden scenarios](../verification/scenarios.md#running-them)). So the shipped `scenarios` and
+  `scenario-saved` triggers run Orbit's own `scenarios` set only once there's a scenario to run,
+  and a scenario with one of its two tasks landed waits, with nothing said. It's decided from the
+  scenarios and the board as the event fires (`ScenarioRuns.count_ready`, and `is_held_for_scenarios`
+  and `drop_unready` in `orbit.agent.domain.triggers`).
 
 A `commits` trigger's guards are judged before its task's prompt is rendered, so `dedupe` holds
 none back. Where each guard may go, and what's refused, is in

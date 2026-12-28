@@ -269,6 +269,16 @@ def test_holds_merges_has_its_description() -> None:
             " another name.",
         ),
         (
+            {"steps": [A, C | {"set": "scenarios"}]},
+            "verification.steps.2.set: scenarios is Orbit's own set of hidden scenarios; a set"
+            " takes another name.",
+        ),
+        (
+            {"steps": [A], "sets": {"scenarios": {}}},
+            "verification.sets.scenarios: scenarios is Orbit's own set of hidden scenarios; a set"
+            " takes another name.",
+        ),
+        (
             {"steps": [C | {"set": "slow.er"}]},
             "verification.steps.1.set: a set's name is a plain name: letters, digits, - and _",
         ),

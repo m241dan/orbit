@@ -2,7 +2,7 @@ import shlex
 import signal
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from typing import Annotated, Literal, assert_never
+from typing import Annotated, Final, Literal, assert_never
 
 from pydantic import AfterValidator, Field
 from pydantic_core import PydanticCustomError
@@ -13,17 +13,24 @@ from orbit.agent.domain.trees import GitFailed, NotTaken, PathsChanged, Tree
 from orbit.protocol import TASK_CHECKS, SkipReason, StepState, StepStatus, TaskSpec, output_tail
 from orbit.wording import OUTPUT_CUT_MARK, keep_head_and_tail
 
+SCENARIO_SET: Final = "scenarios"
 
-def _refuse_task_checks(name: str) -> str:
+
+def _refuse_reserved_names(name: str) -> str:
     if name == TASK_CHECKS:
         raise PydanticCustomError(
             "set_name", f"{TASK_CHECKS} names the steps in no set; a set takes another name."
+        )
+    if name == SCENARIO_SET:
+        raise PydanticCustomError(
+            "set_name",
+            f"{SCENARIO_SET} is Orbit's own set of hidden scenarios; a set takes another name.",
         )
     return name
 
 
 SetName = Annotated[
-    str, check_plain("set_name", "a set's name"), AfterValidator(_refuse_task_checks)
+    str, check_plain("set_name", "a set's name"), AfterValidator(_refuse_reserved_names)
 ]
 
 

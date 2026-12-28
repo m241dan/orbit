@@ -26,7 +26,8 @@ A `[triggers.<name>]` table sets these:
 - `checks`: in place of a role, the checks it runs rather than queue a task: a named set (see
   [Check sets](../verification/check-sets.md)), run each time the trigger fires, or as you fire
   it by hand, shown in the verification panel and as `checker`, not in the task list.
-  `"task-checks"`, and `"gate"`, the task checks' old name, are refused as the config loads
+  `"scenarios"` names Orbit's own set of hidden scenarios, known with no step in it (see
+  [Hidden scenarios](../verification/scenarios.md#running-them)). `"task-checks"`, and `"gate"`, the task checks' old name, are refused as the config loads
   (`triggers.at-open.checks = "task-checks" was removed: every task runs the task checks, and the
   habitat's proof runs them when the habitat is built; delete this trigger from your
   config.toml.`): such a trigger ran nothing once the habitat's proof replaced the startup check

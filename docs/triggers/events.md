@@ -23,6 +23,7 @@ name in braces (see [Template variables](variables.md)):
 | `reviews_finished` | every finding role's task of a review has ended, and every prover queued for its findings (see [Findings](../reviews/findings.md)) | `findings`: `some` or `none`; `review`: `commit`, `batch`, `super` or `set` | `{title}`, `{commit}`, `{findings}`, `{cap}`, `{queued}`, `{landed_since}`, `{messages}` |
 | `findings_reported` | a commit's or a batch's lenses have all ended, raised once for each finding chosen for a prover (see [Provers](../reviews/provers.md)) | `review`: `commit`, `batch`, `super` or `set` | `{finding}`, `{title}`, `{body}`, `{lens}`, `{severity}`, `{kind}`, `{commit}`, `{spec}` |
 | `set_finished` | a run of a named set ends, passed or failed (not one cancelled, nor the task checks) | `set`: any set's name; `status`: `passed` or `failed` | `{set}`, `{status}`, `{commit}`, `{output}` |
+| `scenario_saved` | a scenario's files are saved, by a successful `save_scenario` (never a refused or failed one; see [Hidden scenarios](../verification/scenarios.md)) | none | none |
 | `schedule` | its `cron` comes due while the workspace is open, or came due while it was closed | none | none |
 
 There's no event for a task starting. `startup_check_failed`, which a failed step of the startup

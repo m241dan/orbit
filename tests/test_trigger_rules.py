@@ -20,9 +20,11 @@ from orbit.agent.domain.triggers import (
     classify_whole_review,
     count_landing,
     drop_held_for_checks,
+    drop_unready,
     fires_by_hand,
     held_back,
     is_held_for_checks,
+    is_held_for_scenarios,
     keep_due,
     listening,
     needs_bundle,
@@ -610,6 +612,26 @@ def test_the_triggers_checks_configured_holds_back_are_dropped_the_rest_kept_in_
     }
     assert list(drop_held_for_checks(triggers, "missing")) == ["first", "last"]
     assert drop_held_for_checks(triggers, "configured") == triggers
+
+
+def test_scenario_ready_holds_a_trigger_back_with_no_scenario_ready_and_lets_it_fire_with_one() -> (
+    None
+):
+    guarded = trigger(guards=("scenario-ready",))
+    assert is_held_for_scenarios(guarded, 0)
+    assert not is_held_for_scenarios(guarded, 1)
+    assert not is_held_for_scenarios(trigger(), 0)
+
+
+def test_the_triggers_scenario_ready_holds_back_are_dropped_the_rest_kept_in_order() -> None:
+    triggers = {
+        "first": trigger(),
+        "scenarios": SHIPPED_TRIGGERS["scenarios"],
+        "scenario-saved": SHIPPED_TRIGGERS["scenario-saved"],
+        "last": trigger(guards=("dedupe",)),
+    }
+    assert list(drop_unready(triggers, 0)) == ["first", "last"]
+    assert drop_unready(triggers, 2) == triggers
 
 
 LESSONS_TRIGGER = SHIPPED_TRIGGERS["lessons"]

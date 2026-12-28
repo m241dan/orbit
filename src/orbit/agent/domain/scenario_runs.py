@@ -8,10 +8,13 @@ from orbit.agent.domain.scenarios import (
     name_scenario,
     parse_scenario_name,
 )
-from orbit.agent.domain.verification import CheckSet, StepVerdict, VerificationStep
+from orbit.agent.domain.verification import (
+    SCENARIO_SET,
+    CheckSet,
+    StepVerdict,
+    VerificationStep,
+)
 from orbit.protocol import TaskState
-
-SCENARIO_SET = "scenarios"
 
 Verdicts = Sequence[tuple[str, StepVerdict]]
 

@@ -45,7 +45,10 @@ them. Every event, what its `when` can match and the variables it gives are in
 
 A trigger with a `role` and a `prompt` queues a task for that role. One with `checks` runs checks
 instead: it names a set, fires on any event, and runs that set (see
-[Check sets](../verification/check-sets.md)). The task checks need no trigger, as every task runs
+[Check sets](../verification/check-sets.md)). `checks = "scenarios"` names Orbit's own set of
+hidden scenarios, which no step is in and which is never refused for that; the shipped
+`scenarios` and `scenario-saved` triggers run it, on `task_landed` and `scenario_saved`, guarded
+by `scenario-ready` (see [Hidden scenarios](../verification/scenarios.md#running-them)). The task checks need no trigger, as every task runs
 them and the habitat's proof runs them when the habitat is built, so `checks = "task-checks"` is
 refused as removed (see [A trigger's fields](fields.md)). A check run shows in the verification panel and as
 `checker`, not in the task list, so the list doesn't fill with check runs. This one runs the set

@@ -75,7 +75,12 @@ from orbit.agent.domain.template_variables import (
     TOUCHED_CONCEPTS,
     TRIGGER,
 )
-from orbit.agent.domain.verification import SetVisibility, VerificationStep, word_run_report
+from orbit.agent.domain.verification import (
+    SCENARIO_SET,
+    SetVisibility,
+    VerificationStep,
+    word_run_report,
+)
 from orbit.protocol import (
     KNOWLEDGE_REVIEW,
     KNOWLEDGE_SWEEP,
@@ -100,6 +105,7 @@ EventName = Literal[
     "reviews_finished",
     "findings_reported",
     "set_finished",
+    "scenario_saved",
     "schedule",
 ]
 
@@ -112,6 +118,7 @@ GuardName = Literal[
     "code-changed",
     "bundle-present",
     "checks-configured",
+    "scenario-ready",
 ]
 
 EVENT_NAMES: tuple[str, ...] = get_args(EventName)
@@ -132,6 +139,8 @@ SET_FINISHED: Final = "set_finished"
 MANUAL: Final = "manual"
 
 SCHEDULE: Final = "schedule"
+
+SCENARIO_SAVED: Final = "scenario_saved"
 
 SetStatus = Literal["passed", "failed"]
 
@@ -158,6 +167,8 @@ CODE_CHANGED = "code-changed"
 BUNDLE_PRESENT = "bundle-present"
 
 CHECKS_CONFIGURED: Final = "checks-configured"
+
+SCENARIO_READY: Final = "scenario-ready"
 
 CONCEPT_VARIABLES: Final = frozenset({TOUCHED_CONCEPTS, CONCEPT_SAMPLE, ALL_CONCEPTS})
 OWN_VARIABLES: Final = frozenset({LAST_COMMIT, LAST_RUN})
@@ -245,6 +256,7 @@ EVENTS: Mapping[str, Event] = {
         ),
     ),
     SET_FINISHED: Event(("set", "status"), (TRIGGER, SET, STATUS, COMMIT, OUTPUT)),
+    SCENARIO_SAVED: Event((), (TRIGGER,)),
     SCHEDULE: Event((), (TRIGGER,)),
 }
 
@@ -536,7 +548,7 @@ def _how_often(count: int) -> str:
 def _checks_problems(checks: str | None, sets: Collection[str]) -> list[tuple[str, str]]:
     if checks is None:
         return [("role", "a trigger needs a role, or checks naming a set.")]
-    if checks in sets:
+    if checks in sets or checks == SCENARIO_SET:
         return []
     known = f"the sets are {', '.join(sets)}" if sets else "no step is in a set"
     return [("checks", f"{checks} isn't a set a step is in; {known}.")]
@@ -627,13 +639,24 @@ def _not_values(field: str, values: Sequence[str], known: Sequence[str]) -> list
     ]
 
 
+GUARD_EVENTS: Mapping[str, tuple[str, ...]] = {
+    REVIEW_ROUNDS: (TASK_LANDED,),
+    CODE_CHANGED: (TASK_LANDED,),
+    BUNDLE_PRESENT: (COMMITS,),
+    SCENARIO_READY: (TASK_LANDED, SCENARIO_SAVED),
+}
+
+
 def _guard_problems(trigger: Trigger) -> list[tuple[str, str]]:
-    needs = {REVIEW_ROUNDS: TASK_LANDED, CODE_CHANGED: TASK_LANDED, BUNDLE_PRESENT: COMMITS}
     return [
-        ("guards", f'{guard} needs on = "{event}".')
-        for guard, event in needs.items()
-        if guard in trigger.guards and trigger.on != event
+        ("guards", f"{guard} needs on = {_word_events(events)}.")
+        for guard, events in GUARD_EVENTS.items()
+        if guard in trigger.guards and trigger.on not in events
     ]
+
+
+def _word_events(events: Sequence[str]) -> str:
+    return join_in_words([f'"{event}"' for event in events], conjunction="or")
 
 
 _NEEDS_ROUNDS = f'{RAISED_FINDING} needs {REVIEW_ROUNDS} and on = "{TASK_LANDED}".'
@@ -970,6 +993,20 @@ def drop_held_for_checks(
         name: trigger
         for name, trigger in triggers.items()
         if not is_held_for_checks(trigger, verification)
+    }
+
+
+def is_held_for_scenarios(trigger: Trigger, ready_count: int) -> bool:
+    return SCENARIO_READY in trigger.guards and ready_count == 0
+
+
+def drop_unready(triggers: Mapping[str, Trigger], ready_count: int) -> dict[str, Trigger]:
+    """The ``triggers`` that ``scenario-ready`` doesn't hold back with ``ready_count`` scenarios
+    ready to run, by name, in their order."""
+    return {
+        name: trigger
+        for name, trigger in triggers.items()
+        if not is_held_for_scenarios(trigger, ready_count)
     }
 
 

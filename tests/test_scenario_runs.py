@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.scenario_runs import (
-    SCENARIO_SET,
     build_scenario_set,
     find_ready_scenarios,
     list_landed_tasks,
@@ -19,7 +18,12 @@ from orbit.agent.domain.scenarios import (
     StoredScenario,
     parse_scenario_name,
 )
-from orbit.agent.domain.verification import CheckSet, StepVerdict, VerificationStep
+from orbit.agent.domain.verification import (
+    SCENARIO_SET,
+    CheckSet,
+    StepVerdict,
+    VerificationStep,
+)
 from orbit.protocol import TaskSpec, TaskState, TaskStatus
 
 SCENARIO = Scenario(

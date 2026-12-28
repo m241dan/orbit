@@ -33,9 +33,12 @@ holds_merges = true
 `holds_merges` says whether the set's failure holds merges until a fix lands (see
 [Merge holds](merge-holds.md)); left out, it only reports. A set's name is a plain name (letters,
 digits, `-` and `_`) other than `task-checks`, the task checks' own name, which a trigger's
-`checks` once took and is now refused for (see [The startup check](startup-check.md)). A
-`[verification.sets.<name>]` table for a set no step is in, and a trigger whose `checks` names no
-set a step is in (`triggers.nightly.checks: nightly isn't a set a step is in; the sets are
+`checks` once took and is now refused for (see [The startup check](startup-check.md)), and other
+than `scenarios`, Orbit's own set of hidden scenarios (see [Hidden scenarios](scenarios.md#running-them)):
+a step's `set = "scenarios"` or a `[verification.sets.scenarios]` table is refused
+(`verification.steps.2.set: scenarios is Orbit's own set of hidden scenarios; a set takes another
+name.`). A `[verification.sets.<name>]` table for a set no step is in, and a trigger whose
+`checks` names no set a step is in but `scenarios` (`triggers.nightly.checks: nightly isn't a set a step is in; the sets are
 mutation.`), are refused at load, naming the setting; a set no enabled trigger runs is allowed, with a notice as
 the workspace opens (`The set mutation has no trigger, so it never runs.`).
 

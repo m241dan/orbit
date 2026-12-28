@@ -51,6 +51,21 @@ def refusal(triggers: dict[str, Any], **data: Any) -> str:
     return str(raised.value)
 
 
+def test_a_project_with_no_step_in_a_set_runs_orbits_scenarios_set_from_any_trigger() -> None:
+    config = loaded(
+        {
+            "verification": {"steps": [{"name": "Lint", "command": ["ruff", "check"]}]},
+            "triggers": {"again": {"on": "task_landed", "checks": "scenarios"}},
+        }
+    )
+    assert config.verification.set_names == ()
+    assert [name for name, t in config.triggers.items() if t.checks == "scenarios"] == [
+        "scenarios",
+        "scenario-saved",
+        "again",
+    ]
+
+
 def test_without_a_projects_triggers_they_are_the_packages_from_the_package() -> None:
     result = layered({})
     assert result.config.triggers == SHIPPED
@@ -65,6 +80,8 @@ def test_without_a_projects_triggers_they_are_the_packages_from_the_package() ->
         "lessons",
         "super-fix-review",
         "overview",
+        "scenarios",
+        "scenario-saved",
     ]
     review = result.trigger_layers["bugs-review"]
     assert (review["on"], review["role"], review["prompt"], review["guards"]) == (PACKAGE,) * 4
@@ -130,7 +147,7 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
             NIGHTLY | {"on": "someday"},
             "triggers.nightly.on: someday isn't an event; the events are session_started,"
             " task_landed, task_finished, commits, manual, reviews_finished, findings_reported,"
-            " set_finished, schedule.",
+            " set_finished, scenario_saved, schedule.",
         ),
         (
             NIGHTLY | {"role": []},
@@ -140,7 +157,7 @@ def test_a_trigger_for_a_projects_own_role_is_valid() -> None:
             NIGHTLY | {"guards": ["weekly"]},
             "triggers.nightly.guards: weekly isn't a guard; the guards are review-rounds,"
             " raised-finding, suggestions-pending, not-queued, dedupe, code-changed,"
-            " bundle-present, checks-configured.",
+            " bundle-present, checks-configured, scenario-ready.",
         ),
         (
             NIGHTLY | {"when": {"branch": "main"}},

@@ -1154,6 +1154,8 @@ def test_without_a_file_the_triggers_are_those_orbit_ships(tmp_path: Path) -> No
         "lessons",
         "super-fix-review",
         "overview",
+        "scenarios",
+        "scenario-saved",
     ]
     assert triggers == BUILT_IN_TRIGGERS
 

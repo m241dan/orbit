@@ -210,6 +210,8 @@ def test_update_says_what_it_added_where(tmp_path: Path) -> None:
                 "[triggers.lessons]",
                 "[triggers.super-fix-review]",
                 "[triggers.overview]",
+                "[triggers.scenarios]",
+                "[triggers.scenario-saved]",
                 "[[skills]]",
                 "[mcp.github]",
                 "[mcp.semgrep]",

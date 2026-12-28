@@ -46,6 +46,7 @@ from orbit.agent.domain.triggers import (
     MANUAL,
     REVIEW_FIELD,
     REVIEW_ROUNDS,
+    SCENARIO_SAVED,
     SCHEDULE,
     SESSION_STARTED,
     TASK_FINISHED,
@@ -57,6 +58,7 @@ from orbit.agent.domain.triggers import (
     TriggerEvent,
     count_landing,
     drop_held_for_checks,
+    drop_unready,
     fires_by_hand,
     firing_roles,
     held_back,
@@ -98,6 +100,9 @@ Kick = Callable[[str], None]
 
 RunChecks = Callable[[str, str], None]
 """Run the set named first, as the trigger named second fired, in the background."""
+
+CountReady = Callable[[], int]
+"""Count the scenarios ready to run now, as ``scenario-ready`` decides from them."""
 
 
 @dataclass(frozen=True)
@@ -156,6 +161,7 @@ class _Firing:
 class TriggerHooks:
     kick: Kick
     run_checks: RunChecks
+    count_ready: CountReady
 
 
 async def _no_values() -> Mapping[str, str]:
@@ -175,6 +181,7 @@ class TriggerEngine:
         self._tasks = tasks
         self._kick = hooks.kick
         self._run_checks = hooks.run_checks
+        self._count_ready = hooks.count_ready
 
     async def started(self) -> tuple[str, ...]:
         """Raise ``session_started``; returns the ids of the tasks queued."""
@@ -275,6 +282,11 @@ class TriggerEngine:
         values = partial(_given, set_finished_values(outcome))
         firing = await self._firing(self._list_firing_triggers(), event, values, review)
         return () if firing is None else await self._queue(replace(firing, books="lenses"))
+
+    async def fire_scenario_saved(self) -> tuple[str, ...]:
+        """Raise ``scenario_saved`` for a scenario whose files were saved; returns the ids of the
+        tasks queued, for :meth:`run`."""
+        return await self.fire(TriggerEvent(SCENARIO_SAVED, {}), _no_values)
 
     async def scheduled(self, names: Collection[str]) -> tuple[str, ...]:
         """Raise ``schedule`` for the triggers ``names``, whose cron expressions came due; returns
@@ -421,7 +433,8 @@ class TriggerEngine:
 
     def _list_firing_triggers(self) -> dict[str, Trigger]:
         verification = verification_state(self._desk.agents.checks.task_checks)
-        return drop_held_for_checks(self._desk.agents.triggers, verification)
+        checked = drop_held_for_checks(self._desk.agents.triggers, verification)
+        return drop_unready(checked, self._count_ready())
 
     async def _firing(
         self,

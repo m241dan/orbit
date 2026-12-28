@@ -1670,6 +1670,70 @@ every = 300
 # With on = "schedule", when it fires: five cron fields, in local time.
 # cron: unset
 
+# [triggers.scenarios]
+# The event it fires on, such as "task_landed", "commits" or "manual".
+# on = "task_landed"
+# The role of the task it queues, or a list of roles, queuing one task each.
+# role: unset
+# Instead of a role, the checks it runs: a named set.
+# checks = "scenarios"
+# The task's prompt: the text, or a Markdown file under .orbit/ it names.
+# prompt: unset
+# The events it takes, by their fields, each a value or a list of values.
+# when = {review = "commit"}
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
+# guards = ["scenario-ready"]
+# With on = "commits", how many matching landings it fires after.
+# every: unset
+# Whether you can fire it yourself.
+# manual = false
+# What it's called where you fire it; a manual trigger needs one.
+# label: unset
+# Whether its task is added as a draft, for you to accept.
+# draft = false
+# Whether it fires at all.
+# enabled = true
+# The tab its agents share, a plain name; without one, their role's or their own.
+# tab: unset
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
+# With on = "task_landed", globs of the paths a commit must change to fire.
+# paths: unset
+# With on = "schedule", when it fires: five cron fields, in local time.
+# cron: unset
+
+# [triggers.scenario-saved]
+# The event it fires on, such as "task_landed", "commits" or "manual".
+# on = "scenario_saved"
+# The role of the task it queues, or a list of roles, queuing one task each.
+# role: unset
+# Instead of a role, the checks it runs: a named set.
+# checks = "scenarios"
+# The task's prompt: the text, or a Markdown file under .orbit/ it names.
+# prompt: unset
+# The events it takes, by their fields, each a value or a list of values.
+# when = {}
+# The guards that may hold it back, such as "review-rounds"; docs/triggers/guards.md lists them.
+# guards = ["scenario-ready"]
+# With on = "commits", how many matching landings it fires after.
+# every: unset
+# Whether you can fire it yourself.
+# manual = false
+# What it's called where you fire it; a manual trigger needs one.
+# label: unset
+# Whether its task is added as a draft, for you to accept.
+# draft = false
+# Whether it fires at all.
+# enabled = true
+# The tab its agents share, a plain name; without one, their role's or their own.
+# tab: unset
+# Where the tasks its merge pass files go: "next", after the running task, or "end".
+# place = "end"
+# With on = "task_landed", globs of the paths a commit must change to fire.
+# paths: unset
+# With on = "schedule", when it fires: five cron fields, in local time.
+# cron: unset
+
 # Skills for the code under some paths, given to every agent along with its role's.
 [[skills]]
 paths = ["src", "tests", "skills"]

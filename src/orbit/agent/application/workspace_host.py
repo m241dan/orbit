@@ -186,7 +186,7 @@ from orbit.agent.domain.triggers import (
 )
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
 from orbit.agent.domain.usage_totals import UsageRow
-from orbit.agent.domain.verification import CheckSet
+from orbit.agent.domain.verification import SCENARIO_SET, CheckSet
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.execution.pending import PendingWrites
 from orbit.execution.sleeping import Sleep, sleep_for
@@ -717,7 +717,11 @@ class WorkspaceHost:
         desk.container_memory = lambda: self.container_memory
         desk.pairs = self._pairs
         desk.scenario_tools = ScenarioTools(
-            self._scenarios, lambda: self._keeper.id, parts.clock, _make_scenario_copies(parts)
+            self._scenarios,
+            lambda: self._keeper.id,
+            parts.clock,
+            _make_scenario_copies(parts),
+            self._fire_scenario_saved,
         )
         desk.held_scenarios = lambda: self._scenarios.stored
         self._events.find_agent = desk.describe
@@ -1241,6 +1245,10 @@ class WorkspaceHost:
         queued = await self._switcher.between_switches(lambda: engine.scheduled(names))
         engine.run(queued)
 
+    async def _fire_scenario_saved(self) -> None:
+        engine = self._triggers
+        engine.run(await engine.fire_scenario_saved())
+
     async def _set_finished(self, outcome: SetOutcome) -> bool:
         engine = self._triggers
         lane = self._lane
@@ -1518,7 +1526,11 @@ class WorkspaceHost:
         self._tool_calls.unpause()
 
     def _trigger_engine(self) -> TriggerEngine:
-        hooks = TriggerHooks(lambda role: self._lanes.kick_for(role), self._run_check)
+        hooks = TriggerHooks(
+            lambda role: self._lanes.kick_for(role),
+            self._run_check,
+            lambda: self._scenario_runs.count_ready(),
+        )
         return TriggerEngine(self._desk, self._tasks, hooks)
 
     def _review_lane(self, parts: HostParts) -> ReviewLane | None:
@@ -1759,7 +1771,9 @@ class WorkspaceHost:
         await self._switcher.between_switches(self._work.recheck_habitat)
 
     def _run_check(self, checks: str, trigger: str) -> None:
-        if self._sets is not None:
+        if checks == SCENARIO_SET:
+            self._scenario_runs.fire(trigger)
+        elif self._sets is not None:
             self._sets.run(checks, trigger)
 
     def _read_startup_notes(self) -> tuple[str, ...]:

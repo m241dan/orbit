@@ -17,7 +17,6 @@ from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.scenario_runs import SCENARIO_SET
 from orbit.agent.domain.scenarios import (
     WRITER_AUTHOR,
     Scenario,
@@ -27,6 +26,7 @@ from orbit.agent.domain.scenarios import (
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
+    SCENARIO_SET,
     CheckSet,
     StepFailed,
     StepKilled,

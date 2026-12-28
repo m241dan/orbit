@@ -70,6 +70,8 @@ So is `review-rounds` on a trigger that isn't on `task_landed`
 (`triggers.tidy-up.guards: review-rounds needs on = "task_landed".`), as is `code-changed`
 (`triggers.tidy-up.guards: code-changed needs on = "task_landed".`), `bundle-present` on a
 trigger that isn't on `commits` (`triggers.tidy-up.guards: bundle-present needs on = "commits".`),
+`scenario-ready` on a trigger on neither `task_landed` nor `scenario_saved`
+(`triggers.tidy-up.guards: scenario-ready needs on = "task_landed" or "scenario_saved".`),
 and `raised-finding` on a
 trigger that isn't guarded by `review-rounds` and on `task_landed`, since only those hear a
 batch's review (`triggers.tidy-up.guards: raised-finding needs review-rounds and on =

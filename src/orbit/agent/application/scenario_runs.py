@@ -4,7 +4,6 @@ from orbit.agent.application.ports import HiddenFilesUnread, StoreFailed
 from orbit.agent.application.scenarios import Scenarios, ScenarioTransition
 from orbit.agent.application.set_runs import SetResult, SetRuns
 from orbit.agent.domain.scenario_runs import (
-    SCENARIO_SET,
     build_scenario_set,
     find_ready_scenarios,
     list_landed_tasks,
@@ -19,6 +18,7 @@ from orbit.agent.domain.scenarios import (
     parse_scenario_name,
     record_scenario_run,
 )
+from orbit.agent.domain.verification import SCENARIO_SET
 from orbit.protocol import TaskState
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
@@ -64,6 +64,9 @@ class ScenarioRuns:
         sets.use_sets((build_scenario_set(ready),))
         sets.run(SCENARIO_SET, trigger)
         return True
+
+    def count_ready(self) -> int:
+        return len(self._find_ready())
 
     def _find_ready(self) -> tuple[StoredScenario, ...]:
         scenarios, tasks = self._scenarios.stored, self._tasks()

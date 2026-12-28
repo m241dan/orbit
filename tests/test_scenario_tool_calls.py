@@ -109,15 +109,20 @@ class Written:
     errors: list[bool]
     published: list[Event]
     scenarios: Scenarios
+    saves: int
 
 
 async def write(writing: Writing) -> Written:
     replies: list[str] = []
     errors: list[bool] = []
     published: list[Event] = []
+    saves: list[None] = []
 
     async def publish(event: Event) -> None:
         published.append(event)
+
+    async def hear_saved() -> None:
+        saves.append(None)
 
     async def script(call: Call) -> TurnEndReason:
         await call(GET_TASK)
@@ -139,12 +144,12 @@ async def write(writing: Writing) -> Written:
     telemetry = {} if writing.traced is None else {"telemetry": writing.traced.telemetry}
     desk, _ = build_desk(publish, script, roles=roles, **telemetry)
     copies = ScenarioCopies(FakeTree(), writing.checkouts)
-    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, copies)
+    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, copies, hear_saved)
     desk.scenario_tools = tools if writing.wired else None
     run = AgentRun(task_id, Tasks(board, publish), None, desk)
     place = RunPlace(COPY, COPY, ())
     await asyncio.wait_for(run.run(NotTaken(), COPY, place=place), 5)
-    return Written(replies, errors, published, scenarios)
+    return Written(replies, errors, published, scenarios, len(saves))
 
 
 def find_changes(published: Sequence[Event]) -> list[ScenarioChanged]:
@@ -227,6 +232,7 @@ async def test_saving_reads_the_files_from_the_copy_keyed_inside_the_hidden_fold
     assert (saved.write_attempts, saved.status) == (1, "waiting")
     assert checkouts.asked == [(COPY, (".orbit-hidden/test_x.py",))]
     assert len(find_changes(written.published)) == 1
+    assert written.saves == 1
 
 
 @pytest.mark.parametrize(
@@ -267,6 +273,7 @@ async def test_saving_another_sessions_scenario_is_refused_with_nothing_stored()
     written = await write(Writing([("save_scenario", SAVE)], store, hold_test_file()))
     assert (written.replies, written.errors) == (["No scenario S1."], [True])
     assert store.scenarios == {1: other}
+    assert written.saves == 0
 
 
 async def test_saving_when_the_store_fails_leaves_the_row_and_publishes_nothing() -> None:
@@ -301,7 +308,7 @@ async def test_tools_with_no_copies_to_read_refuse_saving() -> None:
     scenarios = Scenarios(FakeStore(), ignore_awaited)
     await scenarios.open(SESSION)
     await scenarios.add(SCENARIO)
-    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None)
+    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, ignore_awaited)
     reply = await tools.save(SAVED, COPY)
     assert reply.text == "Only an agent working in a copy can save a scenario's files."
     assert reply.is_error
@@ -475,6 +482,7 @@ async def test_each_failing_calls_span_records_the_scenario_and_failure(
     written = await write(replace(writing(), traced=traced))
     requests = sorted(traced.spans("orbit.agent.request"), key=lambda span: span.start_time or 0)
     assert written.errors == [True]
+    assert written.saves == 0
     assert [read_scenario_attributes(span) for span in requests] == [
         (None, None),
         recorded,

@@ -1,4 +1,4 @@
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
@@ -77,7 +77,7 @@ class ScenarioCopies:
 class ScenarioTools:
     """The scenario tools' answers over the open session's ``scenarios``: proposals are of the
     session ``session`` names, written at the ``clock``'s time, and files are read through
-    ``copies``, none being saved without them."""
+    ``copies``, none being saved without them; ``saved`` hears each save that succeeds."""
 
     def __init__(
         self,
@@ -85,11 +85,13 @@ class ScenarioTools:
         session: Callable[[], str],
         clock: Callable[[], datetime],
         copies: ScenarioCopies | None,
+        saved: Callable[[], Awaitable[None]],
     ) -> None:
         self._scenarios = scenarios
         self._session = session
         self._clock = clock
         self._copies = copies
+        self._saved = saved
 
     async def propose(self, proposal: ScenarioProposal, author: str) -> Reply:
         scenario = Scenario(
@@ -157,6 +159,7 @@ class ScenarioTools:
             record_scenario_call("refused", scenario_id)
             return Reply(changed.reason, is_error=True)
         record_scenario_call("saved", scenario_id)
+        await self._saved()
         return Reply(word_scenario_saved(scenario_id, len(files)))
 
     def list(self) -> Reply:

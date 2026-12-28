@@ -167,7 +167,8 @@ def test_update_adds_what_the_file_doesnt_mention_and_says_what(project: Path) -
         " [triggers.security-review], [triggers.performance-review], [triggers.prove],"
         " [triggers.merge-pass], [triggers.super-merge-pass], [triggers.super-review],"
         " [triggers.knowledge-review], [triggers.knowledge-sweep], [triggers.lessons],"
-        " [triggers.super-fix-review], [triggers.overview],"
+        " [triggers.super-fix-review], [triggers.overview], [triggers.scenarios],"
+        " [triggers.scenario-saved],"
         " [[skills]], [mcp.github],"
         " [mcp.semgrep],"
         " [roles.license-reviewer.tools], [models.local-coder]",

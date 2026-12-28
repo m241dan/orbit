@@ -212,8 +212,18 @@ orbit, only the sentences its Done part cites.
 
 ## Running them
 
-Orbit's own check set named `scenarios` (`SCENARIO_SET`, in `orbit.agent.domain.scenario_runs`)
-has its steps made from the store when it's fired, never from `.orbit/config.toml`.
+Orbit's own check set named `scenarios` (`SCENARIO_SET`, in `orbit.agent.domain.verification`)
+has its steps made from the store when it's fired, never from `.orbit/config.toml`; a project
+can't name a set of its own `scenarios`, and a trigger with `checks = "scenarios"` loads with no
+step in any set. Two shipped triggers fire it (see [The built-in triggers](../triggers/built-in.md)):
+`scenarios`, on a landing's own `task_landed` (`review = "commit"`, so a batch's review doesn't
+run them again), and `scenario-saved`, on `scenario_saved`, which `ScenarioTools` raises after a
+successful `save_scenario`, never a refused or failed one. Both are guarded by `scenario-ready`
+(see [Guards](../triggers/guards.md)), which holds them back while no scenario is ready, so a
+scenario saved while its task runs waits for the task to land, and one whose task landed first
+runs on its save. The host's `run_checks` hands `checks = "scenarios"` to `ScenarioRuns.fire`,
+and every other set to the set runs; halted, the run waits as any set's does. Coders' landings
+never wait on it.
 `ScenarioRuns.fire(trigger)` (`orbit.agent.application.scenario_runs`) takes the scenarios that
 are ready (`find_ready_scenarios`): not disputed or retired, with files and a command, and with at
 least one need left once the tasks removed from the board are set aside, every one of which has

@@ -32,9 +32,16 @@ it. A project changes the fields it sets of any of them (see
 | `lessons` | `commits` | `origin = ["manual", "planner"]` | a `lessons-writer` task, from `lessons.md`, a review of its own | `every = 10`, guard `suggestions-pending`, `manual = true` and `label = "Lessons"`, `tab = "lessons"` |
 | `super-fix-review` | `task_landed` | `review = "batch"` | a `style-reviewer`, `drift-reviewer` and `scaling-reviewer` task, from `lens-review.md` | guards `review-rounds` and `raised-finding`, `tab = "review"` |
 | `overview` | `manual` | fired by hand | an `overview-writer` task, from `overview.md` | guard `not-queued`, `manual = true` and `label = "Update overview"` (`ctrl+a`), `tab = "overview"` |
+| `scenarios` | `task_landed` | `review = "commit"` | runs Orbit's own `scenarios` set, the hidden scenarios ready | guard `scenario-ready` |
+| `scenario-saved` | `scenario_saved` | every one | runs Orbit's own `scenarios` set, the hidden scenarios ready | guard `scenario-ready` |
 
-No shipped trigger sets `paths`, runs checks, adds a draft, is scheduled, or listens on
-`session_started`, `task_finished` or `set_finished`. The `startup-check` and `startup-fix`
+`scenarios` and `scenario-saved` are the only shipped triggers that run checks: Orbit's own
+`scenarios` set, whose steps are the hidden scenarios ready to run (see
+[Hidden scenarios](../verification/scenarios.md#running-them)), so a scenario first runs once
+it's saved and the tasks it needs have landed, whichever comes last. `scenarios` takes only a
+landing's own `task_landed`, `review = "commit"`, so a batch's review doesn't run them again.
+Coders' landings never wait on their run. No shipped trigger sets `paths`, adds a draft, is
+scheduled, or listens on `session_started`, `task_finished` or `set_finished`. The `startup-check` and `startup-fix`
 triggers of earlier versions are removed, and a config that still sets either is told so (see
 [The startup check](../verification/startup-check.md)).
 
