@@ -204,6 +204,11 @@ class SetRun:
         return self._running_set if self._background.running else None
 
     @property
+    def due_set(self) -> CheckSet | None:
+        """The set the run due will take as it starts; none while no run is due."""
+        return self._set if self._run_due else None
+
+    @property
     def panel(self) -> VerificationChanged:
         output = withhold_output(self._set.visibility, self._failing_output)
         return VerificationChanged(steps=self._progress.steps, title=self._set.name, output=output)
@@ -417,6 +422,12 @@ class SetRuns:
         """The set the run of ``name`` going took, if one is going."""
         run = self._runs.get(name)
         return None if run is None else run.running_set
+
+    def find_due_set(self, name: str) -> CheckSet | None:
+        """The set the run of ``name`` due will take, if one is due behind a run going or a
+        halt."""
+        run = self._runs.get(name)
+        return None if run is None else run.due_set
 
     def restart(self) -> None:
         """Start the runs due that a halt kept from starting, as it lifts."""

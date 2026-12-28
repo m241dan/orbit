@@ -1,5 +1,5 @@
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import assert_never
 
 from orbit.agent.application.ports import HiddenFilesUnread, ReadFailed, StoreFailed
@@ -31,6 +31,7 @@ from orbit.agent.domain.scenario_runs import (
     list_landed_tasks,
     list_removed_needs,
     list_unrun_scenarios,
+    merge_due_fire,
     read_scenario_outputs,
     read_scenario_steps,
     record_scenario_version,
@@ -86,9 +87,10 @@ class ScenarioRuns:
     commands are read from the store in the background, which :meth:`close` stops. Each run fired
     is held with its scenarios' versions until it is heard, or until a later one fires while no
     run is going with it, so a step runs, and a verdict counts, only for the version its run
-    fired. A scenario's first failure is run once more, alone with any others to confirm,
-    before it counts; those to confirm are held by id until a run of theirs is heard. One whose
-    step itself couldn't start goes to ``repair``, if approved and still runnable, and
+    fired; a fire takes on the steps it lacks of a run still due, which it replaces. A
+    scenario's first failure is run once more, with any others to confirm and those of a run
+    due, before it counts; those to confirm are held by id until a run of theirs is heard. One
+    whose step itself couldn't start goes to ``repair``, if approved and still runnable, and
     ``confirmed`` hears the approved ones whose failure is confirmed."""
 
     def __init__(
@@ -147,11 +149,16 @@ class ScenarioRuns:
         sets = self._sets()
         if sets is None or not commands:
             return
-        check_set = build_scenario_set(commands)
-        fired = FiredRun(check_set.steps, capture_versions(commands))
+        built = build_scenario_set(commands)
+        due = sets.find_due_set(SCENARIO_SET)
+        fired = merge_due_fire(
+            self._fired,
+            FiredRun(built.steps, capture_versions(commands)),
+            None if due is None else due.steps,
+        )
         going = sets.find_running_set(SCENARIO_SET)
         self._fired = add_fire(self._fired, fired, None if going is None else going.steps)
-        sets.use_sets((check_set,))
+        sets.use_sets((replace(built, steps=fired.steps),))
         sets.run(SCENARIO_SET, trigger)
 
     async def _read_commands(self, ready: Sequence[StoredScenario]) -> tuple[ScenarioCommand, ...]:

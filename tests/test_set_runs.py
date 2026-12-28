@@ -1336,3 +1336,22 @@ async def test_a_failing_setup_runs_no_step_and_has_no_verdicts() -> None:
 
     [result] = runs.results
     assert (len(result.failures), result.verdicts) == (1, ())
+
+
+async def test_the_due_set_is_the_one_given_last_while_a_run_waits_and_none_once_it_starts() -> (
+    None
+):
+    steps, gate = gate_steps(True, True)
+    runs = Runs(steps)
+    runs.runs.run("slow", "slow")
+    await eventually(lambda: steps.runs)
+    assert runs.runs.find_due_set("slow") is None
+    later = CheckSet("slow", (MUTATION,), "holds_merges")
+    runs.runs.use_sets((later,))
+    runs.runs.run("slow", "slow")
+
+    assert runs.runs.find_due_set("slow") is later
+    assert runs.runs.find_due_set("nightly") is None
+    gate.set()
+    await runs.ended(2)
+    assert runs.runs.find_due_set("slow") is None

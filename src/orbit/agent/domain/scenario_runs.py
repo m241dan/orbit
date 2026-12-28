@@ -125,6 +125,23 @@ def add_fire(
     return (*kept, fired)[-MAX_HELD_FIRES:]
 
 
+def merge_due_fire(
+    held: Sequence[FiredRun], fired: FiredRun, due: Sequence[VerificationStep] | None
+) -> FiredRun:
+    """The run to fire in place of ``fired``: it with the steps it lacks of the held run still
+    due, whose set's steps are ``due``, and their versions as that run fired, since ``fired``
+    replaces it before any run takes it; ``fired`` itself when no held run is due."""
+    found = next((run for run in held if run.steps is due), None)
+    return fired if found is None else _carry_steps(found, fired)
+
+
+def _carry_steps(found: FiredRun, fired: FiredRun) -> FiredRun:
+    names = {step.name for step in fired.steps}
+    carried = tuple(step for step in found.steps if step.name not in names)
+    versions = {name: version for name, version in found.versions.items() if name not in names}
+    return FiredRun((*fired.steps, *carried), {**versions, **fired.versions})
+
+
 def take_heard_fire(held: Sequence[FiredRun], steps: Sequence[VerificationStep]) -> HeardFire:
     """The versions the run of ``steps`` fired, dropping it and every run fired before it, which
     have all ended; none, dropping nothing, when it isn't held."""

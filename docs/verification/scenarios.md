@@ -306,7 +306,10 @@ transitions in `orbit.agent.domain.scenario_runs`. A fire added (`add_fire`) kee
 held only the run going, the set its run took as `SetRuns.find_running_set` gives it, however
 many fires come while it runs, and drops the rest: a fire no run took has been replaced by the
 new one and never runs, and a cancelled run's is never heard; at most `MAX_HELD_FIRES` (8) are
-held. A run heard (`take_heard_fire`) is dropped with every run fired before it.
+held. So that replacing a fire never loses its steps, a fire first takes on, through
+`merge_due_fire`, the steps it lacks of the held run still due, the set the run due behind a run
+going or a halt will take as `SetRuns.find_due_set` gives it, with their versions as that run
+fired them. A run heard (`take_heard_fire`) is dropped with every run fired before it.
 
 Each step runs as a hidden set's step does (see
 [A hidden set's run](check-sets.md#a-hidden-sets-run)): after the project's setup, in a sealed
@@ -338,8 +341,9 @@ which returns one of a closed union, `RunNext`:
 
 A failure is confirmed by a second run before it counts, so a flaky scenario queues nothing.
 `Confirm()` records nothing: the scenario keeps its status, and once every step of the run is
-heard, `hear` fires one more run, in the background as `fire` does, holding only the scenarios
-to confirm, which it keeps by id in memory until a run of theirs is heard; after a restart, the
+heard, `hear` fires one more run, in the background as `fire` does, holding the scenarios to
+confirm, and those of a run still due that it replaces, as a landing's run due behind the one
+heard, which it keeps by id in memory until a run of theirs is heard; after a restart, the
 next landing's run fires them again anyway. A step of a run heard while its scenario is held is
 `confirming`: a failure then records `failing`, a pass records `passing` with an
 `orbit.scenario.flaky` span event naming the scenario. The ids of the approved scenarios whose

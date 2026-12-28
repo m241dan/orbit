@@ -72,7 +72,8 @@ can cancel; a storage halt cancels it too, and a set fired while the session
 is halted runs once storage resumes. If the trigger fires again while its set runs, one more run is
 queued, on the latest commit as it starts; further firings meanwhile fold into that one, which
 takes the set as given last. `SetRuns.find_running_set` gives the set a run going took as it
-started, as `ScenarioRuns` asks to keep that run's fire held. Sets run
+started, as `ScenarioRuns` asks to keep that run's fire held, and `SetRuns.find_due_set` the set
+the run due will take, whose steps `ScenarioRuns` carries into the fire replacing it. Sets run
 only in a git repository, which the mirror is made from. Each run is
 traced as an `orbit.check_set` span naming the set in `orbit.verify.set` (see
 [Check spans](../telemetry/check-spans.md)).

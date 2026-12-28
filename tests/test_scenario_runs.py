@@ -28,6 +28,7 @@ from orbit.agent.domain.scenario_runs import (
     list_landed_tasks,
     list_removed_needs,
     list_unrun_scenarios,
+    merge_due_fire,
     read_scenario_outputs,
     read_scenario_steps,
     record_scenario_version,
@@ -314,6 +315,33 @@ def test_the_fires_held_never_pass_the_bound() -> None:
     held = (going,) * MAX_HELD_FIRES
 
     assert add_fire(held, THIRD, going.steps) == (*held[1:], THIRD)
+
+
+def test_a_fire_carries_the_steps_it_lacks_of_the_run_due_with_their_versions_then() -> None:
+    confirming = fire_of("confirming", "S1")
+
+    merged = merge_due_fire((FIRST, SECOND), confirming, SECOND.steps)
+
+    assert merged.steps == (*confirming.steps, SECOND.steps[1])
+    assert merged.steps[1] is SECOND.steps[1]
+    assert merged.versions == {"S1": confirming.versions["S1"], "S2": SECOND.versions["S2"]}
+
+
+@pytest.mark.parametrize(
+    "due",
+    [None, fire_of("second", "S1", "S2").steps],
+    ids=["no run due", "the run due isn't held"],
+)
+def test_a_fire_is_left_as_it_is_without_a_held_run_due(
+    due: tuple[VerificationStep, ...] | None,
+) -> None:
+    assert merge_due_fire((FIRST, SECOND), THIRD, due) is THIRD
+
+
+def test_a_fire_holding_every_step_of_the_run_due_keeps_its_own_versions() -> None:
+    assert merge_due_fire((FIRST, SECOND), fire_of("third", "S2", "S1"), SECOND.steps) == (
+        fire_of("third", "S2", "S1")
+    )
 
 
 @pytest.mark.parametrize(
