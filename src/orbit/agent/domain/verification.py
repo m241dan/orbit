@@ -75,14 +75,19 @@ class StepPassed:
     output: str
 
 
+type UnstartedCause = Literal["step", "unprepared"]
+
+
 @dataclass(frozen=True)
 class StepFailed:
     """``exit_status`` is ``None`` when the step couldn't start, and ``unstarted_program`` names the
-    program it lacked, if that's why."""
+    program it lacked, if that's why; ``unstarted_cause`` says whether the step itself couldn't
+    start or orbit couldn't prepare it, its files or its workroom."""
 
     output: str
     exit_status: int | None = None
     unstarted_program: str | None = None
+    unstarted_cause: UnstartedCause = "step"
 
 
 @dataclass(frozen=True)
@@ -95,6 +100,17 @@ StepOutcome = StepPassed | StepFailed | StepKilled
 StepVerdict = Literal["passed", "failed", "killed", "unstarted"]
 
 Verdicts = tuple[tuple[str, StepVerdict], ...]
+
+
+def list_unprepared(
+    steps: Sequence[VerificationStep], outcomes: Sequence[StepOutcome]
+) -> frozenset[str]:
+    """The names of ``steps``, paired in order with ``outcomes``, that orbit couldn't prepare."""
+    return frozenset(
+        step.name
+        for step, outcome in zip(steps, outcomes, strict=False)
+        if isinstance(outcome, StepFailed) and outcome.unstarted_cause == "unprepared"
+    )
 
 
 def classify_step_exit(returncode: int, text: str) -> StepOutcome:

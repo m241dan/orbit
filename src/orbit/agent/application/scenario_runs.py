@@ -15,6 +15,7 @@ from orbit.agent.domain.scenario_runs import (
     Record,
     Repair,
     ScenarioUnrecorded,
+    ScenarioVerdict,
     ScenarioVersion,
     UnrecordedReason,
     add_fire,
@@ -44,7 +45,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioRunResult,
     StoredScenario,
 )
-from orbit.agent.domain.verification import SCENARIO_SET, StepVerdict, VerificationStep
+from orbit.agent.domain.verification import SCENARIO_SET, VerificationStep
 from orbit.execution.crew import Crew
 from orbit.protocol import TaskState
 from orbit.protocol.scenarios import name_scenario, parse_scenario_name
@@ -74,7 +75,7 @@ class _HeardStep:
     failure."""
 
     scenario_id: int
-    verdict: StepVerdict
+    verdict: ScenarioVerdict
     snapshot: ScenarioVersion
     confirming: bool
 
@@ -87,8 +88,8 @@ class ScenarioRuns:
     run is going with it, so a step runs, and a verdict counts, only for the version its run
     fired. A scenario's first failure is run once more, alone with any others to confirm,
     before it counts; those to confirm are held by id until a run of theirs is heard. One whose
-    run couldn't start goes to ``repair``, if approved, and ``confirmed`` hears the approved
-    ones whose failure is confirmed."""
+    step itself couldn't start goes to ``repair``, if approved and still runnable, and
+    ``confirmed`` hears the approved ones whose failure is confirmed."""
 
     def __init__(
         self,
@@ -176,14 +177,15 @@ class ScenarioRuns:
         """Act on what each scenario of a ``scenarios`` run came out as, if it is still the
         version that run fired: record a pass, or a failure a second run confirmed, firing that
         second run for a first failure, and save each failed or unstarted step's output; send an
-        approved scenario whose step couldn't start to its writer. A step killed or unstarted is
-        noted on the span, a scenario changed since is noted unrecorded, and one whose save
-        fails is skipped."""
+        approved scenario whose step itself couldn't start to its writer. A scenario no step may
+        run now is left as it is. A step killed, unstarted or unprepared by orbit is noted on the
+        span, a scenario changed since is noted unrecorded, and one whose save fails is
+        skipped."""
         if result.check_set.name != SCENARIO_SET:
             return
         heard = take_heard_fire(self._fired, result.check_set.steps)
         self._fired = heard.held
-        steps = read_scenario_steps(result.verdicts)
+        steps = read_scenario_steps(result.verdicts, result.unprepared)
         confirming = self._confirming
         self._confirming = confirming - {scenario_id for scenario_id, _ in steps}
         _note_unrun(result)
@@ -286,12 +288,12 @@ def _list_confirmed(followed: Sequence[_Followed]) -> list[int]:
     return [found.scenario_id for found in followed if isinstance(found, _Confirmed)]
 
 
-def _is_run_result(verdict: StepVerdict) -> bool:
+def _is_run_result(verdict: ScenarioVerdict) -> bool:
     return verdict in ("passed", "failed")
 
 
 def _find_snapshot(
-    versions: Mapping[str, ScenarioVersion], scenario_id: int, verdict: StepVerdict
+    versions: Mapping[str, ScenarioVersion], scenario_id: int, verdict: ScenarioVerdict
 ) -> ScenarioVersion | None:
     snapshot = versions.get(name_scenario(scenario_id))
     if snapshot is None and _is_run_result(verdict):
@@ -306,7 +308,7 @@ def _note_gone(step: _HeardStep) -> _Followed:
 
 
 def _note_unrun(result: SetResult) -> None:
-    for scenario_id, verdict in list_unrun_scenarios(result.verdicts):
+    for scenario_id, verdict in list_unrun_scenarios(result.verdicts, result.unprepared):
         current_span().event(
             SpanEventName.SCENARIO_UNRUN,
             {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: verdict},

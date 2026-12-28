@@ -12,6 +12,7 @@ from orbit.agent.domain.scenario_runs import (
     Repair,
     RunNext,
     ScenarioUnrecorded,
+    ScenarioVerdict,
     ScenarioVersion,
     add_fire,
     build_scenario_set,
@@ -153,9 +154,14 @@ def test_only_killed_and_unstarted_steps_are_unrun() -> None:
         ("S2", "failed"),
         ("S3", "killed"),
         ("S4", "unstarted"),
+        ("S5", "unstarted"),
         ("setup", "failed"),
     )
-    assert list_unrun_scenarios(verdicts) == ((3, "killed"), (4, "unstarted"))
+    assert list_unrun_scenarios(verdicts, {"S5"}) == (
+        (3, "killed"),
+        (4, "unstarted"),
+        (5, "unprepared"),
+    )
 
 
 @pytest.mark.parametrize(
@@ -365,6 +371,13 @@ APPROVED = replace(SCENARIO, approval="approved")
         (SCENARIO, "unstarted", False, Ignore()),
         (APPROVED, "killed", False, Ignore()),
         (APPROVED, "killed", True, Ignore()),
+        (APPROVED, "unprepared", False, Ignore()),
+        (APPROVED, "unprepared", True, Ignore()),
+        (replace(APPROVED, status="retired"), "unstarted", False, Ignore()),
+        (replace(APPROVED, status="disputed"), "unstarted", False, Ignore()),
+        (replace(APPROVED, status="retired"), "passed", False, Ignore()),
+        (replace(APPROVED, status="disputed"), "failed", True, Ignore()),
+        (replace(APPROVED, writing="unwritten"), "unstarted", False, Ignore()),
     ],
     ids=[
         "passed",
@@ -379,10 +392,17 @@ APPROVED = replace(SCENARIO, approval="approved")
         "unstarted draft",
         "killed",
         "killed while confirming",
+        "unprepared by orbit",
+        "unprepared by orbit while confirming",
+        "unstarted and retired since",
+        "unstarted and disputed since",
+        "passed and retired since",
+        "failure while confirming of a scenario disputed since",
+        "unstarted and being rewritten",
     ],
 )
 def test_a_failure_counts_once_confirmed_and_an_unstarted_approved_step_is_repaired(
-    scenario: Scenario, verdict: StepVerdict, confirming: bool, decided: RunNext
+    scenario: Scenario, verdict: ScenarioVerdict, confirming: bool, decided: RunNext
 ) -> None:
     assert decide_run(StoredScenario(7, scenario), verdict, confirming) == decided
 
@@ -413,7 +433,20 @@ def test_scenario_steps_are_read_by_id_in_order_whatever_their_verdict() -> None
         ("lint", "passed"),
         ("S1", "unstarted"),
     )
-    assert read_scenario_steps(verdicts) == ((2, "killed"), (1, "unstarted"))
+    assert read_scenario_steps(verdicts, ()) == ((2, "killed"), (1, "unstarted"))
+
+
+def test_an_unstarted_step_orbit_couldnt_prepare_is_read_unprepared() -> None:
+    verdicts: tuple[tuple[str, StepVerdict], ...] = (
+        ("S1", "unstarted"),
+        ("S2", "unstarted"),
+        ("S3", "passed"),
+    )
+    assert read_scenario_steps(verdicts, {"S2", "S3"}) == (
+        (1, "unstarted"),
+        (2, "unprepared"),
+        (3, "passed"),
+    )
 
 
 @pytest.mark.parametrize(

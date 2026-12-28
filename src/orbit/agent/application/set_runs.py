@@ -46,6 +46,7 @@ from orbit.agent.domain.verification import (
     can_raise_triggers,
     choose_found,
     choose_visibility,
+    list_unprepared,
     show_status,
     trim_output,
     withhold_output,
@@ -85,10 +86,15 @@ Found = StepFailure | Killed
 class StepsRan:
     failures: tuple[Found, ...] = ()
     verdicts: Verdicts = ()
+    unprepared: frozenset[str] = frozenset()
 
 
 def _judge_steps(steps: Sequence[VerificationStep], outcomes: Sequence[StepOutcome]) -> StepsRan:
-    return StepsRan(list_failures(steps, outcomes), judge_steps(steps, outcomes))
+    return StepsRan(
+        list_failures(steps, outcomes),
+        judge_steps(steps, outcomes),
+        list_unprepared(steps, outcomes),
+    )
 
 
 @dataclass(frozen=True)
@@ -96,13 +102,15 @@ class SetResult:
     """``check_set`` is the set as the run ran it, hidden if it was hidden then or is now;
     ``failures`` is every step that failed or was killed, in order, ``found`` the first that
     failed, else the first killed; ``verdicts`` says how each step that ran came out, by its
-    name, in order."""
+    name, in order, and ``unprepared`` names those unstarted because orbit couldn't prepare
+    them."""
 
     check_set: CheckSet
     commit: str
     trigger: str
     failures: tuple[Found, ...] = ()
     verdicts: Verdicts = ()
+    unprepared: frozenset[str] = frozenset()
 
     @property
     def found(self) -> Found | None:
@@ -147,7 +155,7 @@ class SetSite:
 def _refuse_unprepared(name: str, exc: Exception) -> StepFailed:
     reason = word_hidden_files_unprepared(name)
     current_span().error(reason, exc)
-    return StepFailed(reason)
+    return StepFailed(reason, unstarted_cause="unprepared")
 
 
 class SetRun:
@@ -270,7 +278,9 @@ class SetRun:
             return "crashed"
         visibility = choose_visibility(check_set.visibility, self._set.visibility)
         ran_as = replace(check_set, visibility=visibility)
-        await self._report(SetResult(ran_as, commit, trigger, ran.failures, ran.verdicts))
+        await self._report(
+            SetResult(ran_as, commit, trigger, ran.failures, ran.verdicts, ran.unprepared)
+        )
         return "finished"
 
     async def _verify_base(self, check_set: CheckSet) -> tuple[str, StepsRan]:

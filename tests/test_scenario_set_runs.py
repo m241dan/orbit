@@ -252,7 +252,7 @@ async def test_a_run_whose_workroom_cant_be_made_gives_every_step_unstarted() ->
     assert result.verdicts == ((f"S{first}", "unstarted"), (f"S{second}", "unstarted"))
     assert (run.status(first), run.status(second)) == ("waiting", "waiting")
     assert unrun_events(run.set_span()) == [
-        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: "unstarted"}
+        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: "unprepared"}
         for scenario_id in (first, second)
     ]
 
@@ -492,7 +492,7 @@ async def test_a_step_whose_scenario_is_rewritten_before_it_starts_fails_unstart
     assert (run.status(first), run.status(third)) == ("passing", "waiting")
     assert unrun_events(run.set_span())[-1] == {
         AttributeKey.SCENARIO_ID: third,
-        AttributeKey.SCENARIO_VERDICT: "unstarted",
+        AttributeKey.SCENARIO_VERDICT: "unprepared",
     }
 
 
@@ -512,7 +512,7 @@ async def test_a_step_whose_scenario_is_disputed_after_its_run_fired_fails_unsta
     assert (run.status(first), run.status(third)) == ("passing", "disputed")
     assert unrun_events(run.set_span())[-1] == {
         AttributeKey.SCENARIO_ID: third,
-        AttributeKey.SCENARIO_VERDICT: "unstarted",
+        AttributeKey.SCENARIO_VERDICT: "unprepared",
     }
 
 

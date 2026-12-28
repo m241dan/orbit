@@ -108,7 +108,8 @@ ends, and the run's `SetResult.failures` lists every step that failed or was kil
 leaves a later step's real failure to raise `set_finished` and to word the hold's fix. A step
 whose files can't be read (`HiddenFilesUnread`) or written (`SpecCopyFailed`), or whose
 workroom can't be made (`TreeFailed`), fails without starting, its reason `Orbit couldn't prepare acceptance's hidden files.`
-(`word_hidden_files_unprepared`), while the steps before it keep how they came out and the later
+(`word_hidden_files_unprepared`), its `StepFailed.unstarted_cause` `unprepared` rather than
+`step`, while the steps before it keep how they came out and the later
 steps still run. The error goes on the run's span, without any file's text. A set made hidden while a shown run
 goes, or shown while a hidden run goes, ends as it started, its output withheld as below. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the requirements
@@ -124,7 +125,8 @@ beside it pairs the steps with their outcomes, in order, into `Verdicts`, the on
 list, in `orbit.agent.domain.verification` beside `StepVerdict`. A shown set
 has verdicts for the steps up to its first failure, a hidden one for all of them, a step whose
 workroom couldn't be made `unstarted`, and a run whose setup fails has
-none. `SetSite.ended` hears every run's result as it ends, before a hold or a
+none. Its `unprepared` names the steps that are `unstarted` because orbit couldn't prepare them
+(`list_unprepared`), so a listener can tell orbit's failure from the step's own. `SetSite.ended` hears every run's result as it ends, before a hold or a
 trigger does; the host gives it `ScenarioRuns.hear`.
 
 A failing run of any set shows the last 10 lines of the failing step's output, trimmed as a fix

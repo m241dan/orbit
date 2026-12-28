@@ -27,6 +27,10 @@ from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
 type UnrecordedReason = Literal["changed", "unfired", "unknown"]
 
+type ScenarioVerdict = StepVerdict | Literal["unprepared"]
+"""How a scenario's step came out, ``unprepared`` when it didn't start because orbit couldn't
+prepare its files or its workroom."""
+
 CHANGED_VERSION: Final = "changed"
 UNFIRED_VERSION: Final = "unfired"
 UNKNOWN_SCENARIO: Final = "unknown"
@@ -189,11 +193,13 @@ def build_scenario_set(ready: Sequence[ScenarioCommand]) -> CheckSet:
     return CheckSet(SCENARIO_SET, steps, "reports", "hidden")
 
 
-def list_unrun_scenarios(verdicts: Verdicts) -> tuple[tuple[int, StepVerdict], ...]:
+def list_unrun_scenarios(
+    verdicts: Verdicts, unprepared: Collection[str]
+) -> tuple[tuple[int, ScenarioVerdict], ...]:
     return tuple(
         (scenario_id, verdict)
-        for scenario_id, verdict in read_scenario_steps(verdicts)
-        if verdict == "killed" or verdict == "unstarted"
+        for scenario_id, verdict in read_scenario_steps(verdicts, unprepared)
+        if verdict in ("killed", "unstarted", "unprepared")
     )
 
 
@@ -222,24 +228,31 @@ class Ignore:
 type RunNext = Record | Confirm | Repair | Ignore
 
 
-def decide_run(stored: StoredScenario, verdict: StepVerdict, confirming: bool) -> RunNext:
-    """What follows ``stored``'s step coming out as ``verdict``: a failure counts only once a
-    second run confirms it, the ``confirming`` one or an earlier, which left it failing; a step
-    that couldn't start goes back to the writer, if the scenario is approved."""
+def decide_run(stored: StoredScenario, verdict: ScenarioVerdict, confirming: bool) -> RunNext:
+    """What follows ``stored``'s step coming out as ``verdict``: nothing for a scenario no step
+    may run now, as one settled since its run fired; a failure counts only once a second run
+    confirms it, the ``confirming`` one or an earlier, which left it failing; a step that
+    couldn't start goes back to the writer, if the scenario is approved, but not one orbit
+    couldn't prepare."""
+    return _decide_verdict(stored, verdict, confirming) if can_run_scenario(stored) else Ignore()
+
+
+def _decide_verdict(stored: StoredScenario, verdict: ScenarioVerdict, confirming: bool) -> RunNext:
     match verdict:
         case "passed":
             return Record("passed")
         case "failed":
             return _decide_failure(stored, confirming)
-        case "unstarted" | "killed":
-            return _decide_unrun(stored, verdict)
+        case "unstarted":
+            return _decide_unstarted(stored)
+        case "killed" | "unprepared":
+            return Ignore()
         case unexpected:
             assert_never(unexpected)
 
 
-def _decide_unrun(stored: StoredScenario, verdict: Literal["unstarted", "killed"]) -> RunNext:
-    approved = stored.scenario.approval == APPROVED_SCENARIO
-    return Repair() if verdict == "unstarted" and approved else Ignore()
+def _decide_unstarted(stored: StoredScenario) -> RunNext:
+    return Repair() if stored.scenario.approval == APPROVED_SCENARIO else Ignore()
 
 
 def _decide_failure(stored: StoredScenario, confirming: bool) -> RunNext:
@@ -267,13 +280,20 @@ def read_scenario_outputs(failures: Sequence[StepFailure | Killed]) -> Mapping[i
     }
 
 
-def read_scenario_steps(verdicts: Verdicts) -> tuple[tuple[int, StepVerdict], ...]:
-    """How each scenario step of ``verdicts`` came out, by its scenario's id, in order."""
+def read_scenario_steps(
+    verdicts: Verdicts, unprepared: Collection[str]
+) -> tuple[tuple[int, ScenarioVerdict], ...]:
+    """How each scenario step of ``verdicts`` came out, by its scenario's id, in order; one
+    unstarted and named in ``unprepared`` came out unprepared."""
     return tuple(
-        (scenario_id, verdict)
+        (scenario_id, _read_verdict(name, verdict, unprepared))
         for name, verdict in verdicts
         if (scenario_id := parse_scenario_name(name)) is not None
     )
+
+
+def _read_verdict(name: str, verdict: StepVerdict, unprepared: Collection[str]) -> ScenarioVerdict:
+    return "unprepared" if verdict == "unstarted" and name in unprepared else verdict
 
 
 def word_scenario_files_unread(step: str) -> str:

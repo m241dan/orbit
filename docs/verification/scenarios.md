@@ -167,8 +167,8 @@ write plain tests under `.orbit-hidden/` whose docstrings are the scenarios' sen
 no network, and to keep every file, value and output out of its reports, notes and summary,
 which name scenarios by title only.
 
-A scenario whose run couldn't start, a harness error rather than a failure of the code, goes
-straight back to the writer when it's approved: `ScenarioRuns` hands it to
+A scenario whose own step couldn't start, a harness error rather than a failure of the code,
+goes straight back to the writer when it's approved and still runnable: `ScenarioRuns` hands it to
 `ScenarioRepairs.repair`, which asks `ScenarioWriting.queue_repair` to queue a `scenario-writer` task with origin `scenarios`
 and kick the writer's lane, unless a writer's task repairing that scenario is already pending or
 running (`decide_repair` and `is_repairing`, in `orbit.agent.domain.scenario_writing`, which
@@ -179,7 +179,9 @@ again, and gives the scenario's sentence and interface; never its files or outpu
 is queued. Once a scenario has taken three writes (`MAX_WRITE_ATTEMPTS`), Orbit queues no more
 repairs: `ScenarioRepairs` publishes, once per scenario while orbit runs, the notice `S<id> couldn't run after 3
 tries to write it, so Orbit has stopped repairing it: <title>.` (`word_repair_capped`). A draft
-whose run couldn't start is only shown.
+whose run couldn't start is only shown. A step orbit couldn't prepare, its files unread or its
+workroom unmade, is orbit's failure rather than the scenario's, so it goes to no writer and
+spends no write; nor does a scenario retired, disputed or being rewritten since its run fired.
 
 Nothing waits for the writer. Its task isn't armed, so the phase ends on its own tasks, and a
 running or waiting writer's task holds neither the goal's wake-up (`decide_idle`) nor the idle
@@ -319,17 +321,20 @@ does, while its status and approval may have changed), fails without starting
 run. The run is told by its steps themselves, the very objects of the set it took, so a run queued
 behind another, or fired again after a rewrite, judges each step by its own fire. Its output stays withheld as every hidden set's does.
 
-As the run ends, `ScenarioRuns.hear` reads its `SetResult.verdicts` (`read_scenario_steps`) and
-decides what follows each scenario's step with `decide_run(stored, verdict, confirming)`, in
-`orbit.agent.domain.scenario_runs`, which returns one of a closed union, `RunNext`:
+As the run ends, `ScenarioRuns.hear` reads its `SetResult.verdicts` with the names of the steps
+orbit couldn't prepare, `SetResult.unprepared` (`read_scenario_steps`, which reads an `unstarted`
+step named there as `unprepared`, a `ScenarioVerdict`), and decides what follows each scenario's
+step with `decide_run(stored, verdict, confirming)`, in `orbit.agent.domain.scenario_runs`,
+which returns one of a closed union, `RunNext`:
 
 | Step | Decided |
 |---|---|
+| any, of a scenario `can_run_scenario` rejects now: retired, disputed or unwritten | `Ignore()` |
 | passed | `Record("passed")` |
 | failed, while confirming, or of a scenario already `failing` | `Record("failed")` |
 | failed, the first time, of a scenario not `failing` | `Confirm()` |
-| couldn't start, of an approved scenario | `Repair()` |
-| couldn't start, of a draft, or killed every time | `Ignore()` |
+| couldn't start itself, of an approved scenario | `Repair()` |
+| couldn't start, of a draft; unprepared by orbit; or killed every time | `Ignore()` |
 
 A failure is confirmed by a second run before it counts, so a flaky scenario queues nothing.
 `Confirm()` records nothing: the scenario keeps its status, and once every step of the run is
@@ -361,7 +366,8 @@ Each failed or unstarted step's output, trimmed (`read_scenario_outputs`), is sa
 scenario's last output with `Scenarios.save_output`, as a failure is recorded, confirmed or
 repaired; a pass recorded clears it. A step killed every time, or one that couldn't start, leaves
 the scenario's status as it was, and the run's span gets an `orbit.scenario.unrun` event with
-`orbit.scenario.id` and `orbit.scenario.verdict` (`killed` or `unstarted`), never its output. A
+`orbit.scenario.id` and `orbit.scenario.verdict` (`killed`, `unstarted`, or `unprepared` when
+orbit couldn't prepare it), never its output. A
 save that fails, of a result or an output, is noted on the span as `orbit.scenario.unsaved`, with
 the scenario's id and the store's error, and skips that save while the rest go on. A run cut
 short, by cancelling it or closing the host, records nothing, so each scenario keeps the status

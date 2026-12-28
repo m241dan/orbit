@@ -42,7 +42,7 @@ async def test_a_later_steps_workroom_failure_keeps_the_ran_steps_pass() -> None
     assert list_failed_steps(result) == [f"S{second}"]
     assert (run.status(first), run.status(second)) == ("passing", "waiting")
     assert list_unrun_events(run) == [
-        {AttributeKey.SCENARIO_ID: second, AttributeKey.SCENARIO_VERDICT: "unstarted"}
+        {AttributeKey.SCENARIO_ID: second, AttributeKey.SCENARIO_VERDICT: "unprepared"}
     ]
 
 

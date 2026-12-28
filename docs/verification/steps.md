@@ -144,7 +144,9 @@ status and output: passed on 0, killed on SIGKILL, failed otherwise, with `No ou
 N.` in place of output it didn't print. A failed step's result (`StepFailed`) carries its exit
 status beside its output, none for a step that couldn't start, so a step that failed for want of
 a program can be told from one that failed otherwise (see
-[Habitat needs](../habitats/needs.md#a-missing-program)).
+[Habitat needs](../habitats/needs.md#a-missing-program)), and its `unstarted_cause`, `step` unless
+orbit couldn't prepare a hidden step's files or workroom, when it's `unprepared` (see
+[Check sets](check-sets.md)).
 
 The spawner is a `ContainerSpawner`, which starts the step through the habitat runtime (see [The runner](../habitats/runner.md#the-client)); a
 runtime that fails to start it, as it opens the process or by refusing it once it's waited on
