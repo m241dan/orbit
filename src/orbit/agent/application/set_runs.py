@@ -338,10 +338,12 @@ class SetRun:
     async def _fail_unprepared(self, check_set: CheckSet, exc: Exception) -> StepsRan:
         reason = word_hidden_files_unprepared(check_set.name)
         current_span().error(reason, exc)
-        failures = tuple(StepFailure(step, reason) for step in check_set.steps)
+        steps = check_set.steps
+        failures = tuple(StepFailure(step, reason) for step in steps)
+        verdicts: Verdicts = tuple((step.name, "unstarted") for step in steps)
         self._progress = self._progress.fail_all()
         await self._show()
-        return StepsRan(failures)
+        return StepsRan(failures, verdicts)
 
     def _make_runner(self, image: StepImage, mode: MountMode, env: RunEnv) -> RunStep:
         site = self._site

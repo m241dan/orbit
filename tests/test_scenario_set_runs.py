@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Collection, Sequence
+from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -162,7 +162,9 @@ class FiringSetRuns(SetRuns):
 
 class Run:
     """The ``scenarios`` set run through :class:`ScenarioRuns` over scenarios in :attr:`store`,
-    its steps coming out as :attr:`outcomes` say by name, each printing :data:`MARKER`."""
+    its steps coming out as :attr:`outcomes` say by name, each printing :data:`MARKER`, each
+    result ended noted in :attr:`results`; once :attr:`no_room` is set, reading a step's files
+    leaves no room for its workroom."""
 
     def __init__(self, tasks: tuple[TaskState, ...] = (LANDED,)) -> None:
         self.events: list[Event] = []
@@ -174,6 +176,9 @@ class Run:
         self.commands: list[tuple[str, ...]] = []
         self.gate: asyncio.Event | None = None
         self.copies = FakeSpecCopies()
+        self.checkouts = FakeCheckouts()
+        self.results: list[SetResult] = []
+        self.no_room = False
         self.scenarios = Scenarios(self.store, self.publish)
         self.runs = ScenarioRuns(self.scenarios, lambda: self.tasks, lambda: self.sets)
         slots = CheckSlots()
@@ -186,8 +191,8 @@ class Run:
             self.finish,
             CheckSeat(lambda: slots, "ws", lambda: BACKGROUND),
             self.images(),
-            self.runs.read_hidden_files,
-            self.runs.hear,
+            self.read_hidden_files,
+            self.hear,
         )
         self.firing = FiringSetRuns(site, SetTracing(self.traced.telemetry, "ws"))
         self.sets: SetRuns | None = self.firing
@@ -196,7 +201,7 @@ class Run:
         record = prove_habitat("ws", None, ("Dockerfile",))
         run = RunSite(LocalRuntime(), addresses=RunAddresses())
         site = ContainerSite(
-            run, "ws", LOCAL_MIRROR, lambda: record, FakeCheckouts(), spec_copies=self.copies
+            run, "ws", LOCAL_MIRROR, lambda: record, self.checkouts, spec_copies=self.copies
         )
         return StepImages(site)
 
@@ -209,6 +214,16 @@ class Run:
 
     async def ignore(self, result: SetResult) -> None:
         pass
+
+    async def hear(self, result: SetResult) -> None:
+        self.results.append(result)
+        await self.runs.hear(result)
+
+    async def read_hidden_files(self, set_name: str, step: VerificationStep) -> Mapping[str, str]:
+        files = await self.runs.read_hidden_files(set_name, step)
+        if self.no_room:
+            self.checkouts.make_failure = "disk full"
+        return files
 
     async def finish(self, outcome: SetOutcome) -> bool:
         return False
@@ -267,6 +282,16 @@ async def test_firing_with_no_scenario_ready_runs_nothing() -> None:
 
     assert run.runs.fire("scenarios") is False
     assert run.events[2:] == [] and run.ran == []
+
+
+async def test_a_scenario_needing_a_task_gone_from_the_board_runs_once_the_rest_land() -> None:
+    run = Run(tasks=(LANDED,))
+    scenario_id = await run.add(replace(SCENARIO, needs=("1", "9")))
+
+    assert run.runs.fire("scenarios") is True
+    await run.ended()
+
+    assert run.ran == [f"S{scenario_id}"]
 
 
 async def test_firing_without_set_runs_runs_nothing() -> None:
@@ -350,6 +375,23 @@ async def test_a_step_that_cant_start_leaves_its_scenario_as_it_was() -> None:
     assert run.status(scenario_id) == "waiting"
     assert unrun_events(run.set_span()) == [
         {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: "unstarted"}
+    ]
+
+
+async def test_a_run_whose_workroom_cant_be_made_gives_every_step_unstarted() -> None:
+    run = Run()
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    run.no_room = True
+
+    run.runs.fire("scenarios")
+    await run.ended()
+
+    [result] = run.results
+    assert result.verdicts == ((f"S{first}", "unstarted"), (f"S{second}", "unstarted"))
+    assert (run.status(first), run.status(second)) == ("waiting", "waiting")
+    assert unrun_events(run.set_span()) == [
+        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: "unstarted"}
+        for scenario_id in (first, second)
     ]
 
 
