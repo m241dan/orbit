@@ -179,7 +179,7 @@ export function ScenariosPanel({
             <span className={`scenario-state${row.tone === null ? "" : ` tone-${row.tone}`}`}>
               {row.state}
             </span>
-            {row.draft ? (
+            {row.waitsForApproval ? (
               <button
                 type="button"
                 className="btn btn-sm"

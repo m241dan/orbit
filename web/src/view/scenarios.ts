@@ -23,7 +23,7 @@ export interface ScenarioRow {
   readonly tooltip: string;
   readonly state: string;
   readonly tone: ScenarioTone;
-  readonly draft: boolean;
+  readonly waitsForApproval: boolean;
 }
 
 export function putScenario(
@@ -56,7 +56,7 @@ export function listScenarioRows(scenarios: readonly ScenarioChanged[]): Scenari
     tooltip: `${scenario.title}\n${scenario.sentence}`,
     state: wordScenarioState(scenario),
     tone: STATUS_TONES[scenario.status] ?? null,
-    draft: isDraft(scenario),
+    waitsForApproval: isWaitingForApproval(scenario.approval, scenario.status),
   }));
 }
 

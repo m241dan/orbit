@@ -1,3 +1,4 @@
+import cases from "../link/scenarios.cases.json";
 import type { ScenarioChanged } from "../protocol";
 import {
   canApproveAll,
@@ -25,7 +26,7 @@ function buildScenario(
   };
 }
 
-test("a draft failing scenario reads draft · failing, marked as a draft, in the error colour", () => {
+test("a draft failing scenario reads draft · failing, waits for approval, in the error colour", () => {
   expect(
     listScenarioRows([buildScenario(3, "draft", "failing", "A late login is refused")]),
   ).toEqual([
@@ -36,18 +37,27 @@ test("a draft failing scenario reads draft · failing, marked as a draft, in the
       tooltip: "A late login is refused\nGiven 3, then it holds.",
       state: "draft · failing",
       tone: "error",
-      draft: true,
+      waitsForApproval: true,
     },
   ]);
 });
 
-test("an approved passing scenario reads passing, not a draft, in the ok colour", () => {
+test("an approved passing scenario reads passing, waits for no approval, in the ok colour", () => {
   const [row] = listScenarioRows([buildScenario(1, "approved", "passing")]);
 
   expect(row?.state).toBe("passing");
-  expect(row?.draft).toBe(false);
+  expect(row?.waitsForApproval).toBe(false);
   expect(row?.tone).toBe("ok");
 });
+
+test.each(cases.waiting_for_approval.filter(({ status }) => status !== "retired"))(
+  "a $approval $status scenario's row offers approval: $waits, as the shared rule says",
+  ({ approval, status, waits }) => {
+    const [row] = listScenarioRows([buildScenario(1, approval, status)]);
+
+    expect(row?.waitsForApproval).toBe(waits);
+  },
+);
 
 test.each(["waiting", "disputed"])("a %s scenario has no colour", (status) => {
   expect(listScenarioRows([buildScenario(1, "approved", status)])[0]?.tone).toBeNull();
