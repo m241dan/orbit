@@ -13,12 +13,14 @@ task: orbit acts on it from there.
 ## What you read
 
 - `read_scenario` with the scenario's id, for its sentence, the interface it drives, its files,
-  its command and the last output its run gave. Nothing else gives you these, and no coder ever
-  sees them.
+  its command, and the last output its run gave with the seed that run had. Nothing else gives
+  you these, and no coder ever sees them.
 - The plan records your task names, for the requirement the sentence states and the interface
   the plan declares: its commands, events, CLI and signatures.
 - The code behind that interface, in your copy. Run the scenario in your copy when that helps:
-  write its files under `.orbit-hidden/` and run its command from the repository's root.
+  write its files under `.orbit-hidden/` and run its command from the repository's root. To
+  reproduce the failure, run it with the last seed `read_scenario` shows as the variable
+  `ORBIT_SCENARIO_SEED`, since the scenario draws its example values from it.
 - When the project has a docs bundle, its `docs/` may say how the code behind the interface is
   built. To find concepts, grep the `title:` and `description:` lines of the docs bundle's front
   matter, case-insensitively, with a regex of 2–3 alternative words, such as

@@ -27,6 +27,9 @@ from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 FRESH = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
 
 
+SEEDED = {"ORBIT_SCENARIO_SEED": "11"}
+
+
 def test_steps_are_refused_without_a_habitat_record() -> None:
     assert choose_step_image(None) == StepsRefused(word_work_refusal(HABITAT_NOT_READY))
 
@@ -140,6 +143,17 @@ def test_a_sealed_image_runs_with_no_network_no_test_podman_and_no_variables() -
 
     assert (spec.network, spec.test_access, dict(spec.env)) == ("none", "none", {})
     assert spec.binds[-1] == BindMount("/state/hidden-1", "/c/coder/spec", "read-only")
+
+
+def test_a_sealed_hidden_image_runs_with_its_own_variables_alone() -> None:
+    mounts = ProofMounts("/c/coder", "/m/w1.git", "overlay")
+    run = StepRun("w1", "chat-0123456789abcdef", None, PROXIED, "test-podman")
+    hidden = build_hidden_image(DigestSteps("sha256:a"), "/c/coder", "/state/hidden-set-1")
+    image = replace(hidden, variables=SEEDED)
+
+    spec = build_image_spec(run, image, mounts)
+
+    assert (spec.network, spec.test_access, dict(spec.env)) == ("none", "none", SEEDED)
 
 
 def test_a_variants_copy_takes_the_place_of_the_spec_copys_bind_keeping_the_others() -> None:

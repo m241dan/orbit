@@ -6,7 +6,7 @@ from contextlib import (
     asynccontextmanager,
     nullcontext,
 )
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import assert_never
 
 from orbit.agent.application.cleanups import clean_up, enter_container
@@ -238,12 +238,12 @@ class StepImages:
 
     @asynccontextmanager
     async def enter_hidden(
-        self, image: StepImage, root: str, files: Mapping[str, str]
+        self, image: StepImage, root: str, files: Mapping[str, str], variables: Mapping[str, str]
     ) -> AsyncIterator[StepImage]:
         """``image`` sealed with a hidden set's ``files`` written into a workroom of their own,
-        bound read-only over the hidden folder of the checkout at ``root``; the workroom is
-        dropped however the body ends. Raises :class:`TreeFailed` or :class:`SpecCopyFailed`
-        when the files can't be laid out."""
+        bound read-only over the hidden folder of the checkout at ``root``, and ``variables`` its
+        only ones; the workroom is dropped however the body ends. Raises :class:`TreeFailed` or
+        :class:`SpecCopyFailed` when the files can't be laid out."""
         if not isinstance(image, DigestSteps):
             yield image
             return
@@ -254,7 +254,7 @@ class StepImages:
         )
         try:
             await site.spec_copies.write_hidden(directory, files)
-            yield build_hidden_image(image, root, directory)
+            yield replace(build_hidden_image(image, root, directory), variables=variables)
         finally:
             await clean_up(site.checkouts.drop(directory))
 

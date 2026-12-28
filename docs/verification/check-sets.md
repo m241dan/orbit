@@ -84,17 +84,21 @@ A hidden set's files, its scenarios, live where no coder can read them: never in
 record, a report, a finding or a prompt. `SetSite.hidden_files`, the `ReadHiddenFiles` port in
 `application/ports.py`, reads the files of the set named for the step given, the very step of
 the set the run took, each by its path inside the hidden folder to its text, raising
-`HiddenFilesUnread` when it can't. The host gives
-`ScenarioRuns.read_hidden_files`: Orbit's own `scenarios` set reads each step's scenario from the
-store (see [Hidden scenarios](scenarios.md#running-them)), and a project's own hidden set finds
-no files, so its steps mount an empty folder.
+`HiddenFilesUnread` when it can't; once they're read, `SetSite.hidden_variables`, the
+`ReadHiddenVariables` port, gives the variables that step's sealed container gets, its only ones,
+raising the same. The host gives `ScenarioRuns.read_hidden_files` and
+`ScenarioRuns.read_hidden_variables`: Orbit's own `scenarios` set reads each step's scenario
+from the store, with its seed as its one variable (see [Hidden scenarios](scenarios.md#seeds)),
+and a project's own hidden set finds no files and no variables, so its steps mount an empty
+folder and get none.
 
 A run of a set hidden as the run starts runs the project's setup command first, as any set does,
 with no hidden files and unsealed. Then, for each step alone, it reads that step's files, writes
 them with `SpecCopies.write_hidden` into a workroom of the step's own,
 `<state>/checkouts/<workspace-id>/hidden-set-<n>` (`StepImages.enter_hidden`), and runs the
 step, even with no files read, in a sealed container of its own,
-as a proof's hidden variant runs: no network, no test Podman, none of the run's variables and no
+as a proof's hidden variant runs: no network, no test Podman, none of the run's variables, only
+the step's own (`DigestSteps.variables`, set by `StepImages.enter_hidden`), and no
 writable bind that outlasts the run, so the set's kept directory reaches only its setup
 (`build_variant_image` drops every writable bind). Only
 that step's container binds the workroom, read-only, at `<checkout>/.orbit-hidden`

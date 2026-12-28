@@ -346,6 +346,7 @@ def _host_maker(
                 habitat_checkouts=habitat_checkouts,
                 orbit_id=backend.orbit_id,
                 run_addresses=addresses,
+                draw_seed=functools.partial(secrets.randbits, 64),
             )
         )
 

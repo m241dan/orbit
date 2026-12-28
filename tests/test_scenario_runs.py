@@ -23,6 +23,7 @@ from orbit.agent.domain.scenario_runs import (
     can_run_scenario,
     capture_version,
     capture_versions,
+    choose_seeds,
     decide_run,
     find_ready_scenarios,
     find_step_version,
@@ -34,6 +35,7 @@ from orbit.agent.domain.scenario_runs import (
     is_same_version,
     list_landed_tasks,
     list_removed_needs,
+    list_seed_variables,
     list_unrun_scenarios,
     merge_due_fire,
     read_recorded_run,
@@ -258,20 +260,37 @@ def rewrite(scenario: Scenario, command: tuple[str, ...] = WRITTEN.command) -> L
 def test_a_scenario_is_the_version_fired_until_its_writes_title_sentence_or_command_change(
     loaded: LoadedScenario, is_same: bool
 ) -> None:
-    assert is_same_version(capture_version(FIRED_COMMAND), loaded) is is_same
+    assert is_same_version(capture_version(FIRED_COMMAND, 11), loaded) is is_same
 
 
 def test_a_fired_versions_repr_leaves_out_its_command() -> None:
-    assert WRITTEN.command[1] not in repr(capture_version(FIRED_COMMAND))
+    assert WRITTEN.command[1] not in repr(capture_version(FIRED_COMMAND, 11))
 
 
 def test_the_versions_fired_are_keyed_by_step_name() -> None:
     other = ScenarioCommand(StoredScenario(9, SCENARIO), WRITTEN.command)
 
-    assert capture_versions((FIRED_COMMAND, other)) == {
-        "S7": capture_version(FIRED_COMMAND),
-        "S9": capture_version(other),
+    assert capture_versions((FIRED_COMMAND, other), {7: 11, 9: 22}) == {
+        "S7": capture_version(FIRED_COMMAND, 11),
+        "S9": capture_version(other, 22),
     }
+
+
+def test_a_ready_scenario_is_given_the_next_seed_drawn_and_one_to_confirm_its_runs_seed() -> None:
+    other = ScenarioCommand(StoredScenario(9, SCENARIO), WRITTEN.command)
+    third = ScenarioCommand(StoredScenario(10, SCENARIO), WRITTEN.command)
+    drawn = iter((22, 33))
+
+    seeds = choose_seeds(
+        (FIRED_COMMAND, other, third), {7: capture_version(FIRED_COMMAND, 11)}, drawn
+    )
+
+    assert seeds == {7: 11, 9: 22, 10: 33}
+    assert next(drawn, None) is None
+
+
+def test_a_seeds_variables_are_the_seed_alone_in_decimal() -> None:
+    assert list_seed_variables(2**64 - 1) == {"ORBIT_SCENARIO_SEED": "18446744073709551615"}
 
 
 @pytest.mark.parametrize(
@@ -289,11 +308,11 @@ def test_the_versions_fired_are_keyed_by_step_name() -> None:
 def test_a_scenarios_state_is_the_version_fired_until_its_writes_title_or_sentence_change(
     scenario: Scenario, is_same: bool
 ) -> None:
-    assert is_same_state(capture_version(FIRED_COMMAND), StoredScenario(7, scenario)) is is_same
+    assert is_same_state(capture_version(FIRED_COMMAND, 11), StoredScenario(7, scenario)) is is_same
 
 
 def test_a_verdict_is_recorded_on_the_version_fired_and_left_changed_on_another() -> None:
-    fired = capture_version(FIRED_COMMAND)
+    fired = capture_version(FIRED_COMMAND, 11)
     rewritten = StoredScenario(7, replace(SCENARIO, write_attempts=2))
 
     recorded = record_scenario_version(FIRED.stored, fired, "passed")
@@ -303,7 +322,7 @@ def test_a_verdict_is_recorded_on_the_version_fired_and_left_changed_on_another(
 
 def fire_of(title: str, *names: str) -> FiredRun:
     steps = tuple(VerificationStep(name, ("pytest",), SCENARIO_SET) for name in names)
-    return FiredRun(steps, {name: ScenarioVersion(1, title, "", ("pytest",)) for name in names})
+    return FiredRun(steps, {name: ScenarioVersion(1, title, "", ("pytest",), 11) for name in names})
 
 
 FIRST, SECOND, THIRD = fire_of("first", "S1"), fire_of("second", "S1", "S2"), fire_of("third", "S2")

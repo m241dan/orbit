@@ -72,6 +72,7 @@ from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
     CoderTree,
     ContractFilesFailed,
+    DrawSeed,
     Fallback,
     HabitatRuntime,
     MountContract,
@@ -89,7 +90,7 @@ from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_judging import JudgingParts, ScenarioJudging
-from orbit.agent.application.scenario_runs import ScenarioRuns
+from orbit.agent.application.scenario_runs import ScenarioRunParts, ScenarioRuns
 from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
 from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
 from orbit.agent.application.scenarios import Scenarios
@@ -321,6 +322,7 @@ class HostParts:
     schedule_clock: ScheduleClock
     habitats: HabitatSettings
     run_addresses: RunAddresses
+    draw_seed: DrawSeed
     workspace: str | None = None
     opens_session: bool = False
     workspace_id: str = UNREGISTERED_WORKSPACE
@@ -429,7 +431,7 @@ class WorkspaceHost:
         self._appeals = self._make_appeals(parts)
         self._writing = self._make_scenario_writing()
         self._judging = self._make_scenario_judging()
-        self._scenario_runs = self._make_scenario_runs()
+        self._scenario_runs = self._make_scenario_runs(parts.draw_seed)
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()
         self._work = self._work_lane()
@@ -449,13 +451,16 @@ class WorkspaceHost:
         self._accounting = self._usage_accounting()
         self._watch_background()
 
-    def _make_scenario_runs(self) -> ScenarioRuns:
+    def _make_scenario_runs(self, draw_seed: DrawSeed) -> ScenarioRuns:
         return ScenarioRuns(
-            self._scenarios,
-            lambda: self._board.tasks,
-            lambda: self._sets,
-            self._repairs.repair,
-            self._judging.hear_confirmed,
+            ScenarioRunParts(
+                self._scenarios,
+                lambda: self._board.tasks,
+                lambda: self._sets,
+                self._repairs.repair,
+                self._judging.hear_confirmed,
+                draw_seed,
+            )
         )
 
     def _make_scenario_judging(self) -> ScenarioJudging:
@@ -1200,6 +1205,7 @@ class WorkspaceHost:
             self._images,
             self._scenario_runs.read_hidden_files,
             self._scenario_runs.hear,
+            self._scenario_runs.read_hidden_variables,
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
 

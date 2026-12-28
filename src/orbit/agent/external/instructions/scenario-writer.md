@@ -43,7 +43,15 @@ they don't copy one reading of it.
    framework under `.orbit-hidden/`, each test's docstring being the scenario's sentence. Then
    call `save_scenario` with the scenario's id, the files and a command that runs them from the
    repository's root.
-4. Never write a scenario that needs a network: hidden runs have none.
+4. Draw every example value from the seed orbit gives each run, where the behaviour allows,
+   so no coder can fit the code to fixed values by running it again and again. Each run gets a
+   fresh seed as the variable `ORBIT_SCENARIO_SEED`, in decimal, and its only variable: seed a
+   generator with it, such as
+   `random.Random(int(os.environ.get("ORBIT_SCENARIO_SEED", "0")))`, or the test framework's
+   seeded generator. Keep every value drawn valid for the sentence, and use fixed values only
+   where the behaviour needs exact ones. Give the variable a default for when it's unset, as it
+   is when you run the test in your copy.
+5. Never write a scenario that needs a network: hidden runs have none.
 
 ## Repairing a scenario
 

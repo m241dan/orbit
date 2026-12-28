@@ -2,7 +2,12 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import assert_never
 
-from orbit.agent.application.ports import HiddenFilesUnread, ReadFailed, StoreFailed
+from orbit.agent.application.ports import (
+    DrawSeed,
+    HiddenFilesUnread,
+    ReadFailed,
+    StoreFailed,
+)
 from orbit.agent.application.scenarios import Scenarios, ScenarioTransition
 from orbit.agent.application.set_runs import SetResult, SetRuns
 from orbit.agent.domain.scenario_runs import (
@@ -24,6 +29,7 @@ from orbit.agent.domain.scenario_runs import (
     build_scenario_set,
     can_run_scenario,
     capture_versions,
+    choose_seeds,
     decide_run,
     find_ready_scenarios,
     find_step_version,
@@ -35,6 +41,7 @@ from orbit.agent.domain.scenario_runs import (
     is_same_version,
     list_landed_tasks,
     list_removed_needs,
+    list_seed_variables,
     list_unrun_scenarios,
     merge_due_fire,
     read_recorded_run,
@@ -46,6 +53,7 @@ from orbit.agent.domain.scenario_runs import (
     word_scenario_files_unread,
 )
 from orbit.agent.domain.scenarios import (
+    LastRun,
     LoadedScenario,
     ScenarioCommand,
     ScenarioRefused,
@@ -88,33 +96,41 @@ class _HeardStep:
     confirming: bool
 
 
-class ScenarioRuns:
-    """Orbit's own ``scenarios`` set, made from the ready ones of ``scenarios``, whose needs land
-    as the tasks ``tasks`` gives say, and run by the set runs ``sets`` gives, if any. Their
-    commands are read from the store in the background, which :meth:`close` stops. Each run fired
-    is held with its scenarios' versions until it is heard, or until a later one fires while no
-    run is going with it, so a step runs, and a verdict counts, only for the version its run
-    fired; a fire takes on the steps it lacks of a run still due, which it replaces. A
-    scenario's first failure is run once more, with any others to confirm and those of a run
-    due, before it counts; those to confirm are held by id, with the version asked for and the
-    run fired for them, until a run of theirs is heard, and let go when that run never fires or
-    is replaced or cancelled. One whose step itself couldn't start goes to ``repair``, if
-    approved and still runnable, and ``confirmed`` hears the approved ones whose failure is
-    confirmed."""
+@dataclass(frozen=True)
+class ScenarioRunParts:
+    """What :class:`ScenarioRuns` works with: the ``scenarios``, the ``tasks`` on the board, the
+    set runs ``sets`` gives, if any, ``repair`` and ``confirmed`` to hear what follows a run, and
+    ``draw_seed`` for each step's fresh seed."""
 
-    def __init__(
-        self,
-        scenarios: Scenarios,
-        tasks: Callable[[], Sequence[TaskState]],
-        sets: Callable[[], SetRuns | None],
-        repair: RepairScenario,
-        confirmed: HearConfirmed,
-    ) -> None:
-        self._scenarios = scenarios
-        self._tasks = tasks
-        self._sets = sets
-        self._repair = repair
-        self._confirmed = confirmed
+    scenarios: Scenarios
+    tasks: Callable[[], Sequence[TaskState]]
+    sets: Callable[[], SetRuns | None]
+    repair: RepairScenario
+    confirmed: HearConfirmed
+    draw_seed: DrawSeed
+
+
+class ScenarioRuns:
+    """Orbit's own ``scenarios`` set, made from the ready ones of ``scenarios``, whose needs land as
+    the tasks ``tasks`` gives say, and run by the set runs ``sets`` gives, if any, each step given a
+    fresh seed from ``draw_seed``. Their commands are read from the store in the background, which
+    :meth:`close` stops. Each run fired is held with its scenarios' versions until it is heard, or
+    until a later one fires while no run is going with it, so a step runs, and a verdict counts,
+    only for the version its run fired; a fire takes on the steps it lacks of a run still due, which
+    it replaces. A scenario's first failure is run once more, with any others to confirm and those
+    of a run due, before it counts; those to confirm are held by id, with the version asked for and
+    the run fired for them, until a run of theirs is heard, and let go when that run never fires or
+    is replaced or cancelled; a confirmation's step is given the seed of the run it confirms. One
+    whose step itself couldn't start goes to ``repair``, if approved and still runnable, and
+    ``confirmed`` hears the approved ones whose failure is confirmed."""
+
+    def __init__(self, parts: ScenarioRunParts) -> None:
+        self._scenarios = parts.scenarios
+        self._tasks = parts.tasks
+        self._sets = parts.sets
+        self._repair = parts.repair
+        self._confirmed = parts.confirmed
+        self._draw_seed = parts.draw_seed
         self._loading = Crew()
         self._fired: tuple[FiredRun, ...] = ()
         self._confirming: Confirmations = {}
@@ -132,6 +148,17 @@ class ScenarioRuns:
         if not is_same_version(snapshot, loaded):
             raise HiddenFilesUnread(word_scenario_changed(step.name))
         return loaded.written.files
+
+    def read_hidden_variables(self, set_name: str, step: VerificationStep) -> Mapping[str, str]:
+        """The variables of the scenario ``step`` of the ``scenarios`` set runs: the seed its run
+        fired it with, alone; none for any other set. Raises :class:`HiddenFilesUnread` for a
+        step of no run held."""
+        if set_name != SCENARIO_SET:
+            return {}
+        snapshot = find_step_version(self._fired, step)
+        if snapshot is None:
+            raise HiddenFilesUnread(word_scenario_files_unread(step.name))
+        return list_seed_variables(snapshot.seed)
 
     async def _load_step(self, step: VerificationStep) -> LoadedScenario | None:
         scenario_id = parse_scenario_name(step.name)
@@ -161,10 +188,11 @@ class ScenarioRuns:
         if sets is None or not commands:
             return
         built = build_scenario_set(commands)
+        seeds = choose_seeds(commands, asked, iter(self._draw_seed, None))
         due = sets.find_due_set(SCENARIO_SET)
         fired = merge_due_fire(
             self._fired,
-            FiredRun(built.steps, capture_versions(commands)),
+            FiredRun(built.steps, capture_versions(commands, seeds)),
             None if due is None else due.steps,
         )
         going = sets.find_running_set(SCENARIO_SET)
@@ -215,7 +243,7 @@ class ScenarioRuns:
             for step in _list_heard_steps(steps, heard.versions, confirming)
             if (found := await self._hear_step(step, outputs.get(step.scenario_id))) is not None
         ]
-        await self._save_outputs({found.scenario_id: found.output for found in acted})
+        await self._save_outputs({found.scenario_id: found.last_run for found in acted})
         await self._follow_up([found.followed for found in acted], result.trigger)
 
     def _let_go_confirmations(
@@ -240,7 +268,8 @@ class ScenarioRuns:
         if not is_same_state(step.snapshot, stored):
             _note_unrecorded(step.scenario_id, CHANGED_VERSION)
             return None
-        return _Acted(step.scenario_id, output, _follow(next_step, stored, step.snapshot))
+        last_run = _keep_last_run(output, step.snapshot)
+        return _Acted(step.scenario_id, last_run, _follow(next_step, stored, step.snapshot))
 
     async def _record_run(
         self, step: _HeardStep, result: ScenarioRunResult, output: str | None
@@ -253,7 +282,7 @@ class ScenarioRuns:
             _note_flaky(step.scenario_id)
         confirmed = is_confirmed_failure(recorded, result)
         followed = _Confirmed(step.scenario_id) if confirmed else None
-        return _Acted(step.scenario_id, kept.output, followed)
+        return _Acted(step.scenario_id, _keep_last_run(kept.output, step.snapshot), followed)
 
     async def _follow_up(self, followed: Sequence[_Followed], trigger: str) -> None:
         for found in _list_to_repair(followed):
@@ -281,7 +310,7 @@ class ScenarioRuns:
         _note_unrecorded(scenario_id, reason)
         return None
 
-    async def _save_outputs(self, outputs: Mapping[int, str | None]) -> None:
+    async def _save_outputs(self, outputs: Mapping[int, LastRun | None]) -> None:
         try:
             await self._scenarios.save_outputs(outputs)
         except StoreFailed as error:
@@ -310,12 +339,16 @@ type _Followed = _ToConfirm | _ToRepair | _Confirmed | None
 
 @dataclass(frozen=True)
 class _Acted:
-    """A scenario a run's step was acted on for: its id, the last ``output`` to save for it, and
+    """A scenario a run's step was acted on for: its id, the ``last_run`` to save for it, and
     what ``followed`` once the run's outputs are saved."""
 
     scenario_id: int
-    output: str | None
+    last_run: LastRun | None
     followed: _Followed
+
+
+def _keep_last_run(output: str | None, snapshot: ScenarioVersion) -> LastRun | None:
+    return None if output is None else LastRun(output, snapshot.seed)
 
 
 def _follow(

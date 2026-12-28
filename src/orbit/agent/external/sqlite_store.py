@@ -32,6 +32,7 @@ from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, 
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.scenarios import (
+    LastRun,
     LoadedScenario,
     Scenario,
     ScenarioCommand,
@@ -663,7 +664,7 @@ class WorkspaceStore:
         function = self._bind(sqlite_scenarios.save_files)
         return await self._run(message, function, stored, written, write=True)
 
-    async def save_scenario_outputs(self, outputs: Mapping[int, str | None]) -> int:
+    async def save_scenario_outputs(self, outputs: Mapping[int, LastRun | None]) -> int:
         message = "Couldn't save the scenarios' last outputs in"
         function = self._bind(sqlite_scenarios.save_outputs)
         return await self._run(message, function, outputs, write=True)

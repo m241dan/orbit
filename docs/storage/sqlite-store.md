@@ -47,7 +47,11 @@ the files, by id (`load_scenario`), and written only by id, a run's outputs at o
 writes leave it alone, and listing states or reading commands never selects it. Stores from before
 it upgrade with every scenario kept and no output. A nullable `question` column, one of the
 state's, keeps the arbiter's question waiting for the owner; every state write keeps it as the
-state holds it, and stores from before it upgrade with every scenario kept and no question.
+state holds it, and stores from before it upgrade with every scenario kept and no question. A
+nullable `last_seed` column keeps the seed of the last failed or unstarted step, saved and
+cleared with `last_output`, in the same writes, and kept by status-only writes; it's decimal
+text, as SQLite's integers stop short of a 64-bit unsigned seed, and stores from before it
+upgrade with every scenario kept and no seed.
 
 A `TaskListChanged` is logged as it is, its `json` holding the tasks that changed and the order,
 with no `version_ids`. Each `TasksChanged`, which orbits before protocol version 7 logged, lists

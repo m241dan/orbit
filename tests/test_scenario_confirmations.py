@@ -4,7 +4,7 @@ from dataclasses import replace
 from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.domain.scenario_tools import word_scenario
-from orbit.agent.domain.scenarios import Scenario, approve_scenario
+from orbit.agent.domain.scenarios import LastRun, Scenario, approve_scenario
 from orbit.agent.domain.verification import StepFailed, StepPassed
 from orbit.protocol import SCENARIO_ORIGIN, SCENARIO_WRITER, Notice, TaskState
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
@@ -232,15 +232,16 @@ async def test_a_runs_outputs_are_saved_in_one_call_setting_failures_and_clearin
     run = ScenarioSetRun(FakeStore())
     passing = await add_approved(run)
     failing = await add_approved(run)
-    await run.store.save_scenario_outputs({passing: "E   old"})
+    await run.store.save_scenario_outputs({passing: LastRun("E   old", 7)})
     run.store.scenario_output_writes.clear()
     run.series = {f"S{failing}": [FAILED, FAILED]}
 
     run.runs.fire("scenarios")
     await run.ended(2)
 
-    assert run.store.scenario_output_writes == [{passing: None, failing: FAILED.output}, {}]
-    assert run.store.scenario_outputs == {failing: FAILED.output}
+    failed = LastRun(FAILED.output, 2)
+    assert run.store.scenario_output_writes == [{passing: None, failing: failed}, {}]
+    assert run.store.scenario_outputs == {failing: failed}
 
 
 async def test_an_output_that_cant_be_saved_is_noted_and_the_failure_still_confirmed() -> None:

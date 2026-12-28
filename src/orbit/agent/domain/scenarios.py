@@ -73,11 +73,22 @@ class StoredScenario:
 class LoadedScenario:
     """The scenario ``stored`` with the files and command ``written`` for it, none if it has
     none yet, and the trimmed output of its last failed or unstarted step, ``last_output``,
-    none once it passes; the output stays out of the ``repr``."""
+    with the seed that step was given, ``last_seed``, both none once it passes; the output
+    stays out of the ``repr``."""
 
     stored: StoredScenario
     written: ScenarioFiles
     last_output: str | None = field(default=None, repr=False)
+    last_seed: int | None = None
+
+
+@dataclass(frozen=True)
+class LastRun:
+    """The trimmed ``output`` of a scenario's step that failed or couldn't start, kept out of
+    the ``repr``, and the ``seed`` that step was given."""
+
+    output: str = field(repr=False)
+    seed: int
 
 
 @dataclass(frozen=True)

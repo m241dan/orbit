@@ -739,6 +739,23 @@ def test_serving_labels_its_workspaces_turns_with_its_own_orbit_id(
     assert [parts.orbit_id for parts in host_parts] == [orbit_id]
 
 
+def test_serving_gives_its_workspaces_a_seed_source_drawing_fresh_64_bit_seeds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_parts: list[HostParts]
+) -> None:
+    root = repository(tmp_path, "first")
+    config_dir = user_config(tmp_path, "")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
+
+    with served.serve_workspaces(FLAGS, [root], tmp_path / "state", config_dir, CLONES) as serving:
+        serving.build(Browsing(DirectoryLister(), str(tmp_path)))
+
+    [parts] = host_parts
+    seeds = {parts.draw_seed() for _ in range(8)}
+    assert len(seeds) == 8
+    assert all(0 <= seed < 2**64 for seed in seeds)
+
+
 async def start_and_close(plane: ControlPlane) -> None:
     await plane.start()
     await plane.close()

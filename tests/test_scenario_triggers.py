@@ -5,7 +5,7 @@ from typing import Any
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace
-from orbit.agent.application.scenario_runs import ScenarioRuns
+from orbit.agent.application.scenario_runs import ScenarioRunParts, ScenarioRuns
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.tasks import Tasks
@@ -36,6 +36,7 @@ from tests.agent_fakes import (
     board,
     checking,
     claims_done,
+    count_seeds,
     desk_for,
     events_until,
     session_for,
@@ -79,11 +80,14 @@ class Engine:
         self.board = self.tasks.board
         self.scenarios = Scenarios(FakeStore(), self.publish)
         runs = ScenarioRuns(
-            self.scenarios,
-            lambda: self.board.tasks,
-            find_no_set_runs,
-            ignore_awaited,
-            ignore_awaited,
+            ScenarioRunParts(
+                self.scenarios,
+                lambda: self.board.tasks,
+                find_no_set_runs,
+                ignore_awaited,
+                ignore_awaited,
+                count_seeds(),
+            )
         )
         desk = desk_for(self.publish, tree=FakeTree(), triggers=triggers)
         hooks = TriggerHooks(self.kick, self.run_checks, runs.count_ready, ignore_awaited)

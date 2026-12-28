@@ -46,6 +46,7 @@ from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import Capabilities, Failure
 from orbit.agent.domain.scenario_judging import ScenarioJudgement
 from orbit.agent.domain.scenarios import (
+    LastRun,
     LoadedScenario,
     Scenario,
     ScenarioCommand,
@@ -764,6 +765,20 @@ async def read_no_hidden_files(name: str, step: VerificationStep) -> Mapping[str
     return {}
 
 
+ReadHiddenVariables = Callable[[str, VerificationStep], Mapping[str, str]]
+"""The variables of the set named first's step second, the very step of the set its run took,
+read once its files are: the only ones its sealed container gets. Raises
+:class:`HiddenFilesUnread` when the step isn't one they can be read for."""
+
+
+def read_no_hidden_variables(name: str, step: VerificationStep) -> Mapping[str, str]:
+    return {}
+
+
+DrawSeed = Callable[[], int]
+"""A fresh random 64-bit seed, unsigned, for a scenario's step to draw its example values from."""
+
+
 MakeUploads = Callable[[], Awaitable[str | None]]
 """The workspace's uploads folder, made if it's missing, if it's a real directory inside the
 workspace; none when it can't be made there, is or lies through a symlink, or can't be looked at."""
@@ -1394,18 +1409,19 @@ class SessionStore(EventLog, Protocol):
         database failed, when it can't."""
         ...
 
-    async def save_scenario_outputs(self, outputs: Mapping[int, str | None]) -> int:
-        """Set the last output of each of the workspace's scenarios ``outputs`` names to its
-        value, none to clear it, in one write that touches only those it has whose output
-        changes, leaving their state, files and command as they are; returns how many changed.
+    async def save_scenario_outputs(self, outputs: Mapping[int, LastRun | None]) -> int:
+        """Set the last output and seed of each of the workspace's scenarios ``outputs`` names
+        to its value, none to clear both, in one write that touches only those it has whose
+        output or seed changes, leaving their state, files and command as they are; returns how
+        many changed.
         Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it
         can't, saving none of them."""
         ...
 
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
-        """The workspace's scenario ``scenario_id`` with its files, command and last output, if
-        it has one. Raises :class:`ReadFailed`, naming the scenario but none of its files' text,
-        when it can't be read or isn't a valid scenario."""
+        """The workspace's scenario ``scenario_id`` with its files, command, last output and last
+        seed, if it has one. Raises :class:`ReadFailed`, naming the scenario but none of its files'
+        text, when it can't be read or isn't a valid scenario."""
         ...
 
     async def read_scenario_commands(

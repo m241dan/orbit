@@ -49,6 +49,7 @@ from orbit.agent.application.ports import (
     CoderTree,
     ContainerPlace,
     ContainerScan,
+    DrawSeed,
     EventLog,
     Fallback,
     HabitatRuntime,
@@ -155,6 +156,7 @@ from orbit.agent.domain.runtimes import (
     starting_with,
 )
 from orbit.agent.domain.scenarios import (
+    LastRun,
     LoadedScenario,
     Scenario,
     ScenarioCommand,
@@ -830,9 +832,9 @@ class FakeStore:
     :class:`StorageFailed`, as the database's are, and ``scenario_output_failure`` only by saving
     outputs; ``scenario_files`` keeps each scenario's files and command apart from its state,
     whose ``writing`` is read from them, as the database does, ``scenario_outputs`` each one's
-    last output, and ``scenario_output_writes`` the outputs each save of outputs changed, one
-    entry per call. A session in
-    ``broken`` has both its record and its tasks unreadable."""
+    last output and seed, and ``scenario_output_writes`` the outputs each save of outputs
+    changed, one entry per call. A session in ``broken`` has both its record and its tasks
+    unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
         self.workspace_id = workspace_id
@@ -903,11 +905,11 @@ class FakeStore:
         self.last_finding_proof_id = 0
         self.scenarios: dict[int, Scenario] = {}
         self.scenario_files: dict[int, ScenarioFiles] = {}
-        self.scenario_outputs: dict[int, str] = {}
+        self.scenario_outputs: dict[int, LastRun] = {}
         self.last_scenario_id = 0
         self.scenario_failure: str | None = None
         self.scenario_output_failure: str | None = None
-        self.scenario_output_writes: list[dict[int, str | None]] = []
+        self.scenario_output_writes: list[dict[int, LastRun | None]] = []
         self.scenario_read_failure: str | None = None
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []
@@ -1381,18 +1383,20 @@ class FakeStore:
         self.scenarios[stored.id] = stored.scenario
         return True
 
-    async def save_scenario_outputs(self, outputs: Mapping[int, str | None]) -> int:
+    async def save_scenario_outputs(self, outputs: Mapping[int, LastRun | None]) -> int:
         await take_a_while()
         self._fail_scenario_write()
         self._fail_storage(self.scenario_output_failure)
         changed = self._find_changed_outputs(outputs)
-        kept = {key: text for key, text in self.scenario_outputs.items() if key not in changed}
-        saved = {key: text for key, text in changed.items() if text is not None}
+        kept = {key: last for key, last in self.scenario_outputs.items() if key not in changed}
+        saved = {key: last for key, last in changed.items() if last is not None}
         self.scenario_outputs = {**kept, **saved}
         self.scenario_output_writes.append(changed)
         return len(changed)
 
-    def _find_changed_outputs(self, outputs: Mapping[int, str | None]) -> dict[int, str | None]:
+    def _find_changed_outputs(
+        self, outputs: Mapping[int, LastRun | None]
+    ) -> dict[int, LastRun | None]:
         return {
             scenario_id: output
             for scenario_id, output in outputs.items()
@@ -1405,7 +1409,10 @@ class FakeStore:
             return None
         stored = self._hold_scenario(scenario_id)
         written = self._find_scenario_files(scenario_id)
-        return LoadedScenario(stored, written, self.scenario_outputs.get(scenario_id))
+        last = self.scenario_outputs.get(scenario_id)
+        if last is None:
+            return LoadedScenario(stored, written)
+        return LoadedScenario(stored, written, last.output, last.seed)
 
     async def read_scenario_commands(
         self, scenario_ids: Collection[int]
@@ -2111,6 +2118,18 @@ def desk_for(publish: Publish, *scripts: Script, **options: Any) -> AgentDesk:
     return desk
 
 
+def count_seeds(first: int = 1) -> DrawSeed:
+    """A stand-in seed source drawing ``first`` and each number after it in turn."""
+    seeds = itertools.count(first)
+    return lambda: next(seeds)
+
+
+def draw_seeds(*seeds: int) -> DrawSeed:
+    """A stand-in seed source drawing ``seeds`` in turn, failing the test past the last."""
+    drawn = iter(seeds)
+    return lambda: next(drawn)
+
+
 HOST_STAND_INS: Mapping[str, Callable[[], Any]] = {
     "ledger": lambda: FakeLedger(),
     "settings": Settings,
@@ -2121,6 +2140,7 @@ HOST_STAND_INS: Mapping[str, Callable[[], Any]] = {
     "telemetry": NoTelemetry,
     "schedule_clock": ScheduleClock,
     "run_addresses": RunAddresses,
+    "draw_seed": count_seeds,
 }
 """What makes each part every host has that a test's options leave out, but its store, by the
 part's name: a stand-in of the test's own, or the value orbit starts with."""

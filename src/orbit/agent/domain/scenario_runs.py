@@ -1,4 +1,4 @@
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Final, Literal, assert_never
 
@@ -35,6 +35,7 @@ CHANGED_VERSION: Final = "changed"
 UNFIRED_VERSION: Final = "unfired"
 UNKNOWN_SCENARIO: Final = "unknown"
 MAX_HELD_FIRES: Final = 8
+SCENARIO_SEED_VARIABLE: Final = "ORBIT_SCENARIO_SEED"
 
 
 @dataclass(frozen=True)
@@ -46,25 +47,53 @@ class ScenarioUnrecorded:
 
 @dataclass(frozen=True)
 class ScenarioVersion:
-    """What a scenario was when its run fired: its ``write_attempts``, ``title``, ``sentence``
-    and the ``command`` its step runs, which stays out of the ``repr``."""
+    """What a scenario was when its run fired: its ``write_attempts``, ``title``, ``sentence``,
+    the ``command`` its step runs, which stays out of the ``repr``, and the ``seed`` its step is
+    given."""
 
     write_attempts: int
     title: str
     sentence: str
     command: tuple[str, ...] = field(repr=False)
+    seed: int
 
 
-def capture_version(ready: ScenarioCommand) -> ScenarioVersion:
+def capture_version(ready: ScenarioCommand, seed: int) -> ScenarioVersion:
     scenario = ready.stored.scenario
     return ScenarioVersion(
-        scenario.write_attempts, scenario.title, scenario.sentence, ready.command
+        scenario.write_attempts, scenario.title, scenario.sentence, ready.command, seed
     )
 
 
-def capture_versions(ready: Sequence[ScenarioCommand]) -> Mapping[str, ScenarioVersion]:
-    """The version of each of ``ready`` as fired, by the name of the step that runs it."""
-    return {name_scenario(command.stored.id): capture_version(command) for command in ready}
+def capture_versions(
+    ready: Sequence[ScenarioCommand], seeds: Mapping[int, int]
+) -> Mapping[str, ScenarioVersion]:
+    """The version of each of ``ready`` as fired, by the name of the step that runs it, with the
+    seed ``seeds`` gives its scenario's id, which names every one of them."""
+    return {
+        name_scenario(command.stored.id): capture_version(command, seeds[command.stored.id])
+        for command in ready
+    }
+
+
+def choose_seeds(
+    ready: Sequence[ScenarioCommand], asked: Mapping[int, ScenarioVersion], drawn: Iterator[int]
+) -> Mapping[int, int]:
+    """The seed of each of ``ready``, by its scenario's id: the one its run fired with for a
+    failure ``asked`` to confirm, so the confirmation reproduces it, else the next of ``drawn``,
+    taken only for those."""
+    return {
+        command.stored.id: _choose_seed(asked.get(command.stored.id), drawn) for command in ready
+    }
+
+
+def _choose_seed(asked: ScenarioVersion | None, drawn: Iterator[int]) -> int:
+    return next(drawn) if asked is None else asked.seed
+
+
+def list_seed_variables(seed: int) -> Mapping[str, str]:
+    """The variables of a scenario's sealed step given ``seed``: only the seed, in decimal."""
+    return {SCENARIO_SEED_VARIABLE: str(seed)}
 
 
 def is_same_version(snapshot: ScenarioVersion, loaded: LoadedScenario) -> bool:

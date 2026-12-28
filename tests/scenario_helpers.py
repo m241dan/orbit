@@ -7,10 +7,10 @@ from opentelemetry.sdk.trace import ReadableSpan
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
-from orbit.agent.application.ports import ContainerPlace
+from orbit.agent.application.ports import ContainerPlace, DrawSeed
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_judging import JudgingParts, ScenarioJudging
-from orbit.agent.application.scenario_runs import ScenarioRuns
+from orbit.agent.application.scenario_runs import ScenarioRunParts, ScenarioRuns
 from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
@@ -31,7 +31,7 @@ from orbit.protocol import (
     TaskState,
 )
 from orbit.tracing import SpanName
-from tests.agent_fakes import ROLES, FakeStore, FakeTree
+from tests.agent_fakes import ROLES, FakeStore, FakeTree, count_seeds
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
@@ -101,7 +101,8 @@ class ScenarioSetRun[S: FakeStore]:
     that step's workroom alone. A scenario sent to repair gets a writer's task on :attr:`board`,
     and each confirmation of failures heard is noted in :attr:`confirmed` and goes to
     :attr:`judging`, which queues the arbiter's and the fixes' tasks there, up to
-    :attr:`fallback_fixes`, each in its role of :attr:`roles`."""
+    :attr:`fallback_fixes`, each in its role of :attr:`roles`. Each step's seed is drawn from
+    :attr:`draw_seed`, and each container started is noted by :attr:`runtime`."""
 
     def __init__(self, store: S, tasks: tuple[TaskState, ...] = (LANDED,)) -> None:
         self.events: list[Event] = []
@@ -115,6 +116,7 @@ class ScenarioSetRun[S: FakeStore]:
         self.gate: asyncio.Event | None = None
         self.no_room_for: set[str] = set()
         self.copies = FakeSpecCopies()
+        self.runtime = LocalRuntime()
         self.checkouts = FakeCheckouts()
         self.results: list[SetResult] = []
         self.scenarios = Scenarios(self.store, self.publish)
@@ -142,12 +144,16 @@ class ScenarioSetRun[S: FakeStore]:
             )
         )
         self.scenarios.changed = self.judging.hear_changed
+        self.draw_seed: DrawSeed = count_seeds()
         self.runs = ScenarioRuns(
-            self.scenarios,
-            lambda: self.tasks,
-            lambda: self.sets,
-            repairs.repair,
-            self.confirm,
+            ScenarioRunParts(
+                self.scenarios,
+                lambda: self.tasks,
+                lambda: self.sets,
+                repairs.repair,
+                self.confirm,
+                lambda: self.draw_seed(),
+            )
         )
         slots = CheckSlots()
         site = SetSite(
@@ -161,13 +167,14 @@ class ScenarioSetRun[S: FakeStore]:
             self.images(),
             self.read_hidden_files,
             self.hear,
+            self.runs.read_hidden_variables,
         )
         self.firing = RecordingSetRuns(site, SetTracing(self.traced.telemetry, "ws"))
         self.sets: SetRuns | None = self.firing
 
     def images(self) -> StepImages:
         record = prove_habitat("ws", None, ("Dockerfile",))
-        run = RunSite(LocalRuntime(), addresses=RunAddresses())
+        run = RunSite(self.runtime, addresses=RunAddresses())
         site = ContainerSite(
             run, "ws", LOCAL_MIRROR, lambda: record, self.checkouts, spec_copies=self.copies
         )

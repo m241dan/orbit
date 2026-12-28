@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them, confirms a failure with a second run and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, and how its files and last output stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -25,8 +25,9 @@ A hidden scenario is a behaviour test a coder must pass without seeing it: the c
 its one-line title and its Given/When/Then sentence. So far orbit stores scenarios, decides
 their states, sends them to frontends, queues the scenario writer beside each phase, has the
 planner propose their lines, tells coders they exist, offers agents the tools to propose and
-write them, and runs the ready ones as its own `scenarios` set, confirming each first failure
-with a second run before recording it, sending a scenario whose run couldn't start back to
+write them, and runs the ready ones as its own `scenarios` set, each step with a fresh seed for
+its example values, confirming each first failure with a second run at the same seed before
+recording it, sending a scenario whose run couldn't start back to
 its writer, and having the arbiter judge each confirmed failure of an approved scenario, which
 files a fix worded by behaviour, sends the scenario back to its writer, or asks the owner when
 the requirement is unclear. The
@@ -51,15 +52,18 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
 `ScenarioFiles`, in the same row, with its `last_output`: the trimmed output (`trim_output`) of
-its last failed or unstarted step, cleared when it passes. A `LoadedScenario` is a scenario's
-state with them and its last output, which its `repr` leaves out.
+its last failed or unstarted step, and its `last_seed`, the seed that step was given (see
+[Seeds](#seeds)), both saved together as a `LastRun` and cleared when it passes. The seed is
+kept as decimal text, as SQLite's integers stop short of 64 unsigned bits; rows written before
+it was kept read none. A `LoadedScenario` is a scenario's state with them and its last output
+and seed, its `repr` leaving out the output.
 
 Since states and attempts are in the store, they survive a restart. The store's
 `add_scenario`, `update_scenario`, `save_scenario_files`, `save_scenario_outputs`, `load_scenario`
 and `list_scenarios` (oldest first) are the only way in or out. The last output is written only by
-id, a run's outputs in one call with `save_scenario_outputs`, which updates only the rows whose
-output changes, and read only by id, with `load_scenario`; `update_scenario` and
-`save_scenario_files` leave it as it was, and listing states or reading commands never reads it. `writing` is a state column like `approval` and
+id, a run's outputs with their seeds in one call with `save_scenario_outputs`, which updates only
+the rows whose output or seed changes, and read only by id, with `load_scenario`;
+`update_scenario` and `save_scenario_files` leave both as they were, and listing states or reading commands never reads it. `writing` is a state column like `approval` and
 `status`: the store keeps the value Domain decided (`save_scenario_files` sets it to `written`)
 and reads it back as written, never working it out from the files. `list_scenarios` selects only
 the state's columns, so listing never reads or decodes a file; only `load_scenario` reads them,
@@ -132,7 +136,7 @@ before proposing another.`, saving nothing. `change` applies a transition to the
 returns a refusal without saving, and otherwise saves its state with `update_scenario`, holds it,
 then publishes it and tells its `changed` hook, which ignores it until set and which the host
 sets to `ScenarioJudging.hear_changed`, one change at a time; `save_files` does the same with `save_scenario_files`,
-saving the files and command with the state. `save_outputs` saves the last outputs of
+saving the files and command with the state. `save_outputs` saves the last outputs and seeds of
 the held scenarios it's given, or clears them, in one store call, none when it holds none of them,
 and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
 lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown id is refused with
@@ -243,7 +247,8 @@ calling one is refused as for any tool it hasn't. Each is answered by `ScenarioT
 - `read_scenario(id)`: one scenario of the session, read from the store by id: its title,
   sentence, interface, needs, approval, status, both attempt counts, its command, then each file's
   path and text, exactly as saved, after a restart or a takeover too, and last, when it has one,
-  `Last output:` with its last failed or unstarted step's trimmed output. A store that can't read it
+  `Last seed: <n>`, the seed of its last failed or unstarted step, and `Last output:` with that
+  step's trimmed output. A store that can't read it
   is replied as `Orbit couldn't read S<id>: <error>`. It's the only way a scenario's files and output
   leave the store for an agent.
 
@@ -309,7 +314,7 @@ with none left, nothing runs, and closing the host stops the reads, starting no 
 already going finishes with the steps it started with, and the set runs once more after it, with
 the scenarios ready at the last firing. `ScenarioRuns` holds each run fired as a `FiredRun`, its
 steps with the version of each scenario as it fired (`capture_versions`: a `ScenarioVersion` of
-its `write_attempts`, title, sentence and command, by step name), through the held fires'
+its `write_attempts`, title, sentence, command and seed, by step name), through the held fires'
 transitions in `orbit.agent.domain.scenario_runs`. A fire added (`add_fire`) keeps of those
 held only the run going, the set its run took as `SetRuns.find_running_set` gives it, however
 many fires come while it runs, and drops the rest: a fire no run took has been replaced by the
@@ -323,7 +328,7 @@ Each step runs as a hidden set's step does (see
 [A hidden set's run](check-sets.md#a-hidden-sets-run)): after the project's setup, in a sealed
 container of its own, with only its own scenario's files mounted at `<checkout>/.orbit-hidden`,
 read from the store by id through `ScenarioRuns.read_hidden_files`, so two scenarios can each
-have a `test_x.py`. A step whose scenario is missing, disputed or retired by then
+have a `test_x.py`, and with its seed as its one variable (see [Seeds](#seeds)). A step whose scenario is missing, disputed or retired by then
 (`can_run_scenario`, the rule `find_ready_scenarios` chooses by, needs aside), whose files the store
 can't read, or of no run held, or whose scenario isn't the version its own run fired
 (`is_same_version`: its writes, title, sentence or command changed since, as a save or an edit
@@ -383,8 +388,8 @@ failure to confirm or step to repair is. A verdict of a run no fire holds is not
 `unfired`, and one whose scenario has left the store with `unknown`, never a refusal's sentence.
 
 Each failed or unstarted step's output, trimmed (`read_scenario_outputs`), is saved as its
-scenario's last output, as a failure is recorded, confirmed or repaired; a pass recorded clears
-it. A run's outputs are saved together, in one `Scenarios.save_outputs` call once every step is
+scenario's last output, with the seed its run fired it with, as a failure is recorded, confirmed
+or repaired; a pass recorded clears both. A run's outputs are saved together, in one `Scenarios.save_outputs` call once every step is
 heard and before any repair is queued or confirmation heard, so a run of scenarios that all pass
 with none stored writes no row. A step killed every time, or one that couldn't start, leaves
 the scenario's status as it was, and the run's span gets an `orbit.scenario.unrun` event with
@@ -503,6 +508,30 @@ leaves the scenario the fix's title names `waiting` if it's `failing` (`find_fix
 afresh; a save that fails is noted `orbit.scenario.unsaved`. Each `judge_scenario` call's span
 records the scenario and its outcome (`judged`, `stale`, `refused`, `unknown`, `unread` or
 `unsaved`).
+
+## Seeds
+
+A scenario draws its example values afresh on each run where its behaviour allows, so a coder
+can't fit the code to fixed values by running it again and again. Each step of a run fired gets
+a fresh seed from the `DrawSeed` port (`application/ports.py`), which the CLI wires to
+`secrets.randbits(64)`: `choose_seeds`, in `orbit.agent.domain.scenario_runs`, gives each ready
+scenario the next seed drawn, and the seed is kept in the step's `ScenarioVersion`, so a run
+queued behind another, or a run due that a fire takes on, keeps the seeds it fired with.
+`ScenarioRuns.read_hidden_variables` gives the step's sealed container the seed its run fired it
+with as its one variable, `ORBIT_SCENARIO_SEED` (`SCENARIO_SEED_VARIABLE`), in decimal
+(`list_seed_variables`); it gets no other, as every hidden step gets none of the run's
+variables. A project's own hidden set gets no seed.
+
+A confirmation must reproduce the failure it confirms, so its run reuses each scenario's seed
+from the run whose failure it confirms (`choose_seeds` takes it from the version asked for)
+rather than drawing a new one. The seed of a failed or unstarted step is saved as the scenario's
+`last_seed` with its last output, and `read_scenario` shows it as `Last seed: <n>`, so the
+writer and the arbiter can run the scenario in their copy with the values that failed. The
+writer's instructions tell it to draw every example value from `ORBIT_SCENARIO_SEED` where the
+behaviour allows, keeping them valid for the sentence, with a default for when it's unset; the
+arbiter's, to reproduce a failure with the last seed `read_scenario` shows. A seed holds nothing
+of the scenario, but it never reaches a frontend, a notice or a prompt: it's kept and read as the
+last output is.
 
 ## Files stay in the store
 

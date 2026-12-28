@@ -1,5 +1,6 @@
 import posixpath
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from typing import Literal, assert_never
 
 from orbit.agent.domain.containers import BindMount, ContainerSpec
@@ -16,11 +17,13 @@ StepIsolation = Literal["shared", "sealed"]
 @dataclass(frozen=True)
 class DigestSteps:
     """Steps run from the image ``digest`` with ``binds`` beside the checkout; ``sealed`` ones get
-    no network, no test Podman and none of the run's variables."""
+    no network, no test Podman and none of the run's variables, their ``variables`` being their
+    only ones."""
 
     digest: str
     binds: tuple[BindMount, ...] = ()
     isolation: StepIsolation = "shared"
+    variables: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -62,11 +65,12 @@ def build_step_spec(
 
 
 def build_image_spec(run: StepRun, image: DigestSteps, mounts: ProofMounts) -> ContainerSpec:
-    """The spec of a step's container from ``image``, with its binds, and sealed as it says."""
+    """The spec of a step's container from ``image``, with its binds, and sealed as it says, with
+    only the image's own variables."""
     spec = build_step_spec(run, image.digest, mounts, image.binds)
     if image.isolation == "shared":
         return spec
-    return replace(spec, network="none", test_access="none", env={})
+    return replace(spec, network="none", test_access="none", env=dict(image.variables))
 
 
 def build_variant_image(image: DigestSteps, checkout: str, folder: str, copy: str) -> DigestSteps:

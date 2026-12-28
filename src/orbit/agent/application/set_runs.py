@@ -12,10 +12,12 @@ from orbit.agent.application.ports import (
     HiddenFilesUnread,
     Publish,
     ReadHiddenFiles,
+    ReadHiddenVariables,
     RunStep,
     SpecCopyFailed,
     StepRunner,
     TreeFailed,
+    read_no_hidden_variables,
 )
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.verifier import (
@@ -150,6 +152,7 @@ class SetSite:
     images: StepImages
     hidden_files: ReadHiddenFiles
     ended: Callable[[SetResult], Awaitable[None]]
+    hidden_variables: ReadHiddenVariables = read_no_hidden_variables
 
 
 def _refuse_unprepared(name: str, exc: Exception) -> StepFailed:
@@ -327,14 +330,17 @@ class SetRun:
 
     def _make_hidden_runner(self, name: str, env: RunEnv) -> RunStep:
         """The runner of each step of the hidden set ``name`` in a container of its own, sealed
-        with that step's own files alone, whose workroom is dropped when the step ends; a step
-        whose files can't be read or written, or whose workroom can't be made, fails unstarted."""
+        with that step's own files and variables alone, whose workroom is dropped when the step
+        ends; a step whose files can't be read or written, or whose workroom can't be made, fails
+        unstarted."""
         site = self._site
 
         async def run(step: VerificationStep, root: str) -> StepOutcome:
             try:
                 files = await site.hidden_files(name, step)
-                async with site.images.enter_hidden(self._image, root, files) as sealed:
+                variables = site.hidden_variables(name, step)
+                hidden = site.images.enter_hidden(self._image, root, files, variables)
+                async with hidden as sealed:
                     return await self._make_runner(sealed, "overlay", env)(step, root)
             except (HiddenFilesUnread, SpecCopyFailed, TreeFailed) as exc:
                 return _refuse_unprepared(name, exc)

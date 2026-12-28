@@ -247,7 +247,12 @@ def word_scenario(loaded: LoadedScenario) -> str:
         f"Fix attempts: {scenario.fix_attempts}",
         f"Command: {command}",
     )
-    return "\n".join((*head, *_word_files(written.files), *_word_last_output(loaded.last_output)))
+    last = (*_word_last_seed(loaded.last_seed), *_word_last_output(loaded.last_output))
+    return "\n".join((*head, *_word_files(written.files), *last))
+
+
+def _word_last_seed(seed: int | None) -> tuple[str, ...]:
+    return () if seed is None else (f"\nLast seed: {seed}",)
 
 
 def _word_last_output(output: str | None) -> tuple[str, ...]:

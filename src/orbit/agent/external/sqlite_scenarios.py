@@ -1,11 +1,12 @@
 import json
 import sqlite3
 from collections.abc import Collection, Mapping
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import Field, TypeAdapter, ValidationError
 
 from orbit.agent.domain.scenarios import (
+    LastRun,
     LoadedScenario,
     Scenario,
     ScenarioCommand,
@@ -37,6 +38,7 @@ _STATE_SELECT = f"id, {', '.join(_STATE_COLUMNS)}"
 _SCENARIO = TypeAdapter(Scenario)
 _FILES = TypeAdapter(dict[str, str])
 _COMMAND = TypeAdapter(tuple[str, ...])
+_SEED = TypeAdapter(Annotated[int, Field(ge=0, lt=2**64)])
 _NO_FILES = ScenarioFiles({}, ())
 
 
@@ -107,35 +109,50 @@ def _set(
 
 
 def save_outputs(
-    connection: sqlite3.Connection, workspace: str, outputs: Mapping[int, str | None]
+    connection: sqlite3.Connection, workspace: str, outputs: Mapping[int, LastRun | None]
 ) -> int:
-    """Set the last output of each of the workspace ``workspace``'s scenarios ``outputs`` names
-    to its value, none to clear it, in one transaction that updates only the rows whose output
-    changes, leaving their state, files and command as they are; returns how many changed."""
+    """Set the last output and seed of each of the workspace ``workspace``'s scenarios
+    ``outputs`` names to its value, none to clear both, in one transaction that updates only the
+    rows whose output or seed changes, leaving their state, files and command as they are;
+    returns how many changed. A seed is kept as decimal text, as SQLite's integers stop short
+    of 64 unsigned bits."""
     with transaction(connection):
         cursor = connection.executemany(
-            "UPDATE scenarios SET last_output = ?"
-            " WHERE workspace_id = ? AND id = ? AND last_output IS NOT ?",
-            [(output, workspace, scenario_id, output) for scenario_id, output in outputs.items()],
+            "UPDATE scenarios SET last_output = ?, last_seed = ?"
+            " WHERE workspace_id = ? AND id = ?"
+            " AND (last_output IS NOT ? OR last_seed IS NOT ?)",
+            [_encode_last_run(workspace, *saved) for saved in outputs.items()],
         )
     return cursor.rowcount
 
 
+def _encode_last_run(
+    workspace: str, scenario_id: int, last: LastRun | None
+) -> tuple[str | int | None, ...]:
+    output, seed = (None, None) if last is None else (last.output, str(last.seed))
+    return (output, seed, workspace, scenario_id, output, seed)
+
+
 def load(connection: sqlite3.Connection, workspace: str, scenario_id: int) -> LoadedScenario | None:
-    """The workspace ``workspace``'s scenario ``scenario_id`` with its files, command and last
-    output, if it has one. Raises :class:`UndecodableScenario` if its row isn't a valid
-    scenario."""
+    """The workspace ``workspace``'s scenario ``scenario_id`` with its files, command, last
+    output and last seed, if it has one. Raises :class:`UndecodableScenario` if its row isn't a
+    valid scenario."""
     row = connection.execute(
-        f"SELECT {_STATE_SELECT}, {', '.join(_FILE_COLUMNS)}, last_output FROM scenarios"
-        " WHERE workspace_id = ? AND id = ?",
+        f"SELECT {_STATE_SELECT}, {', '.join(_FILE_COLUMNS)}, last_output, last_seed"
+        " FROM scenarios WHERE workspace_id = ? AND id = ?",
         (workspace, scenario_id),
     ).fetchone()
     if row is None:
         return None
-    *state, files, command, last_output = row
+    *state, files, command, last_output, last_seed = row
     stored = _decode(tuple(state))
     written = _decode_files(stored.id, files, command)
-    return LoadedScenario(stored, written, None if last_output is None else str(last_output))
+    output = None if last_output is None else str(last_output)
+    return LoadedScenario(stored, written, output, _decode_seed(stored.id, last_seed))
+
+
+def _decode_seed(scenario_id: int, seed: str | None) -> int | None:
+    return None if seed is None else _validate(scenario_id, _SEED, seed)
 
 
 def read_commands(

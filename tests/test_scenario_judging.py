@@ -14,6 +14,7 @@ from orbit.agent.domain.scenario_judging import (
 )
 from orbit.agent.domain.scenario_writing import word_disputed_repair
 from orbit.agent.domain.scenarios import (
+    LastRun,
     LoadedScenario,
     ScenarioFiles,
     StoredScenario,
@@ -472,7 +473,7 @@ class GatedOutputsStore(FakeStore):
         super().__init__()
         self.gate: asyncio.Event | None = None
 
-    async def save_scenario_outputs(self, outputs: Mapping[int, str | None]) -> int:
+    async def save_scenario_outputs(self, outputs: Mapping[int, LastRun | None]) -> int:
         if self.gate is not None:
             await self.gate.wait()
         return await super().save_scenario_outputs(outputs)

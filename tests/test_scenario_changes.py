@@ -7,6 +7,7 @@ from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.domain.scenario_tools import MAX_LIVE_SCENARIOS, TOO_MANY_LIVE
 from orbit.agent.domain.scenarios import (
+    LastRun,
     LoadedScenario,
     Scenario,
     ScenarioCommand,
@@ -322,10 +323,10 @@ async def test_an_output_saved_is_never_published_and_another_sessions_isnt_save
     scenarios, published = await opened_with(store, SCENARIO)
     await store.add_scenario(replace(SECOND, session_id="other"))
 
-    await scenarios.save_outputs({1: "E   assert 1 == 2", 2: "E   other"})
+    await scenarios.save_outputs({1: LastRun("E   assert 1 == 2", 11), 2: LastRun("E   other", 22)})
 
-    assert store.scenario_outputs == {1: "E   assert 1 == 2"}
-    assert store.scenario_output_writes == [{1: "E   assert 1 == 2"}]
+    assert store.scenario_outputs == {1: LastRun("E   assert 1 == 2", 11)}
+    assert store.scenario_output_writes == [{1: LastRun("E   assert 1 == 2", 11)}]
     assert published == []
 
 
@@ -334,7 +335,7 @@ async def test_outputs_of_no_held_scenario_make_no_store_call() -> None:
     scenarios, _ = await opened_with(store, SCENARIO)
     await store.add_scenario(replace(SECOND, session_id="other"))
 
-    await scenarios.save_outputs({2: "E   other", 9: None})
+    await scenarios.save_outputs({2: LastRun("E   other", 22), 9: None})
     await scenarios.save_outputs({})
 
     assert store.scenario_output_writes == []

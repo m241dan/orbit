@@ -343,6 +343,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     ),
     ("ALTER TABLE scenarios ADD COLUMN last_output TEXT",),
     ("ALTER TABLE scenarios ADD COLUMN question TEXT",),
+    ("ALTER TABLE scenarios ADD COLUMN last_seed TEXT",),
 )
 
 
