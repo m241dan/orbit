@@ -31,8 +31,10 @@ from orbit.agent.domain.scenarios import (
     ScenarioFiles,
     ScenarioStatus,
     StoredScenario,
+    approve_scenario,
     edit_scenario,
     retire_scenario,
+    word_unknown_scenario,
 )
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.triggers import SetOutcome
@@ -97,7 +99,7 @@ class SavingFails(FakeStore):
     """A store whose saves of the scenarios named in :attr:`refused` fail, whose reads of those
     in :attr:`unreadable` fail, whose reads wait for :attr:`load_gate` while it's set, noting
     one began in :attr:`loading` and one ended in :attr:`loaded`, and noting the ids each read
-    of commands asked for in :attr:`command_reads`."""
+    of commands asked for in :attr:`command_reads` and each scenario loaded in :attr:`loads`."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -107,6 +109,7 @@ class SavingFails(FakeStore):
         self.loading = asyncio.Event()
         self.loaded = asyncio.Event()
         self.command_reads: list[list[int]] = []
+        self.loads: list[int] = []
 
     async def update_scenario(self, stored: StoredScenario) -> bool:
         if stored.id in self.refused:
@@ -114,6 +117,7 @@ class SavingFails(FakeStore):
         return await super().update_scenario(stored)
 
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
+        self.loads.append(scenario_id)
         async with self._reading((scenario_id,)):
             return await super().load_scenario(scenario_id)
 
@@ -665,18 +669,34 @@ async def test_a_scenarios_run_no_fire_made_records_nothing() -> None:
     assert unrecorded_events(span) == [unrecorded(scenario_id, "unfired")]
 
 
-async def test_a_verdict_whose_scenario_cant_be_read_as_the_run_ends_is_not_recorded() -> None:
+async def test_hearing_a_run_records_its_verdicts_without_loading_a_scenario() -> None:
+    run = Run()
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    run.outcomes[f"S{second}"] = StepFailed(MARKER, 1)
+
+    assert run.runs.fire("scenarios") is True
+    await run.ended()
+
+    assert (run.status(first), run.status(second)) == ("passing", "failing")
+    assert run.store.loads == [first, second]
+
+
+async def test_a_status_or_approval_change_while_it_ran_still_records_its_verdict() -> None:
     run = Run()
     scenario_id = await run.add(SCENARIO)
     await hold_first_step(run)
 
-    run.store.unreadable = {scenario_id}
+    await run.scenarios.change(
+        scenario_id,
+        lambda stored: replace(stored, scenario=replace(stored.scenario, status="failing")),
+    )
+    await run.scenarios.change(scenario_id, approve_scenario)
     assert run.gate is not None
     run.gate.set()
     await run.ended()
 
-    assert run.status(scenario_id) == "waiting"
-    assert list_unread_ids(run.set_span()) == [scenario_id]
+    assert run.status(scenario_id) == "passing"
+    assert unrecorded_events(run.set_span()) == []
 
 
 async def test_a_verdict_whose_scenario_left_the_store_as_the_run_ends_is_not_recorded() -> None:
@@ -690,7 +710,9 @@ async def test_a_verdict_whose_scenario_left_the_store_as_the_run_ends_is_not_re
     await run.ended()
 
     assert run.status(scenario_id) == "waiting"
-    assert unrecorded_events(run.set_span()) == []
+    assert unrecorded_events(run.set_span()) == [
+        unrecorded(scenario_id, word_unknown_scenario(scenario_id))
+    ]
 
 
 def hosted(steps: Steps, copies: FakeSpecCopies) -> WorkspaceHost:

@@ -15,6 +15,7 @@ from orbit.agent.domain.scenario_runs import (
     capture_versions,
     find_ready_scenarios,
     find_step_version,
+    is_same_state,
     is_same_version,
     list_landed_tasks,
     list_removed_needs,
@@ -221,11 +222,29 @@ def test_the_versions_fired_are_keyed_by_step_name() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("scenario", "is_same"),
+    [
+        (SCENARIO, True),
+        (replace(SCENARIO, write_attempts=1), False),
+        (replace(SCENARIO, title="An early login is refused"), False),
+        (replace(SCENARIO, sentence="Given a token, then it's refused."), False),
+        (replace(SCENARIO, status="passing"), True),
+        (replace(SCENARIO, approval="approved"), True),
+    ],
+    ids=["unchanged", "write attempts", "title", "sentence", "status alone", "approval alone"],
+)
+def test_a_scenarios_state_is_the_version_fired_until_its_writes_title_or_sentence_change(
+    scenario: Scenario, is_same: bool
+) -> None:
+    assert is_same_state(capture_version(FIRED_COMMAND), StoredScenario(7, scenario)) is is_same
+
+
 def test_a_verdict_is_recorded_on_the_version_fired_and_refused_on_another() -> None:
     fired = capture_version(FIRED_COMMAND)
-    rewritten = rewrite(replace(SCENARIO, write_attempts=2))
+    rewritten = StoredScenario(7, replace(SCENARIO, write_attempts=2))
 
-    recorded = record_scenario_version(FIRED, fired, "passed")
+    recorded = record_scenario_version(FIRED.stored, fired, "passed")
     assert isinstance(recorded, StoredScenario) and recorded.scenario.status == "passing"
     assert record_scenario_version(rewritten, fired, "passed") == ScenarioRefused(CHANGED_VERSION)
 

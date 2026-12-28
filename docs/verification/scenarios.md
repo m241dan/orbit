@@ -291,14 +291,15 @@ behind another, or fired again after a rewrite, judges each step by its own fire
 
 As the run ends, `ScenarioRuns.hear` reads its `SetResult.verdicts` (`read_scenario_verdicts`):
 a step that passed records `passed` and one that failed records `failed`, through
-`Scenarios.change` with `record_scenario_version`, which reads the scenario's command from the
-store and records with `record_scenario_run` only while the scenario is still the version that run
-fired, so the scenario becomes `passing` or `failing`, a draft staying a draft, and each change is
+`Scenarios.change` with `record_scenario_version`, which records with `record_scenario_run` only
+while the scenario is still the version that run fired, judged from its state alone without
+loading its files or command (`is_same_state`: its writes, title and sentence, since only a save
+changes the command and every save adds to its `write_attempts`), so the scenario becomes `passing` or `failing`, a draft staying a draft, and each change is
 published as `ScenarioChanged`. A verdict on a scenario rewritten or edited since its run fired
 changes nothing, leaving the `waiting` the rewrite set for the triggers to run again, and is noted
 on the span as `orbit.scenario.unrecorded` with `orbit.scenario.reason` `changed`; a verdict of a
-run no fire holds is noted with `unfired`, and one whose scenario can't be read then as
-`orbit.scenario.unread`. A step killed every
+run no fire holds is noted with `unfired`, and one whose scenario has left the store with the
+refusal naming it unknown. A step killed every
 time, or one that couldn't start, changes nothing: the run's span gets an `orbit.scenario.unrun`
 event with `orbit.scenario.id` and `orbit.scenario.verdict` (`killed` or `unstarted`), never its
 output. A save that fails is noted on the span as `orbit.scenario.unsaved`, with the scenario's id

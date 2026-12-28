@@ -56,17 +56,28 @@ def capture_versions(ready: Sequence[ScenarioCommand]) -> Mapping[str, ScenarioV
 def is_same_version(snapshot: ScenarioVersion, loaded: LoadedScenario) -> bool:
     """Whether ``loaded`` is still the version ``snapshot`` took; its approval and status may
     have changed."""
-    return capture_version(ScenarioCommand(loaded.stored, loaded.written.command)) == snapshot
+    return is_same_state(snapshot, loaded.stored) and loaded.written.command == snapshot.command
+
+
+def is_same_state(snapshot: ScenarioVersion, stored: StoredScenario) -> bool:
+    """Whether ``stored`` is still the version ``snapshot`` took, judged by its state alone: its
+    command changes only with its files, and every save of those adds to its ``write_attempts``."""
+    scenario = stored.scenario
+    return (scenario.write_attempts, scenario.title, scenario.sentence) == (
+        snapshot.write_attempts,
+        snapshot.title,
+        snapshot.sentence,
+    )
 
 
 def record_scenario_version(
-    loaded: LoadedScenario, snapshot: ScenarioVersion, result: ScenarioRunResult
+    stored: StoredScenario, snapshot: ScenarioVersion, result: ScenarioRunResult
 ) -> StoredScenario | ScenarioRefused:
-    """The state of ``loaded`` once ``result`` is recorded for it, refused with
+    """The state of ``stored`` once ``result`` is recorded for it, refused with
     :data:`CHANGED_VERSION` when it isn't the version ``snapshot`` took when its run fired."""
-    if not is_same_version(snapshot, loaded):
+    if not is_same_state(snapshot, stored):
         return ScenarioRefused(CHANGED_VERSION)
-    return record_scenario_run(loaded.stored, result)
+    return record_scenario_run(stored, result)
 
 
 @dataclass(frozen=True)

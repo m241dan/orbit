@@ -25,7 +25,6 @@ from orbit.agent.domain.scenario_runs import (
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioCommand,
-    ScenarioFiles,
     ScenarioRefused,
     ScenarioRunResult,
     StoredScenario,
@@ -39,11 +38,9 @@ from orbit.protocol import TaskState
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 
-def _record_as(
-    written: ScenarioFiles, snapshot: ScenarioVersion, result: ScenarioRunResult
-) -> ScenarioTransition:
+def _record_as(snapshot: ScenarioVersion, result: ScenarioRunResult) -> ScenarioTransition:
     def record(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
-        return record_scenario_version(LoadedScenario(stored, written), snapshot, result)
+        return record_scenario_version(stored, snapshot, result)
 
     return record
 
@@ -125,16 +122,6 @@ class ScenarioRuns:
             return ()
         return tuple(command for command in commands if not is_retired(command.stored))
 
-    async def _load(self, scenario_id: int) -> LoadedScenario | None:
-        try:
-            return await self._scenarios.load(scenario_id)
-        except ReadFailed as error:
-            current_span().event(
-                SpanEventName.SCENARIO_UNREAD,
-                {AttributeKey.SCENARIO_ID: scenario_id, "error": str(error)},
-            )
-            return None
-
     def count_ready(self) -> int:
         return len(self._find_ready())
 
@@ -167,13 +154,8 @@ class ScenarioRuns:
     async def _record(
         self, scenario_id: int, snapshot: ScenarioVersion, result: ScenarioRunResult
     ) -> None:
-        loaded = await self._load(scenario_id)
-        if loaded is None:
-            return
         try:
-            changed = await self._scenarios.change(
-                scenario_id, _record_as(loaded.written, snapshot, result)
-            )
+            changed = await self._scenarios.change(scenario_id, _record_as(snapshot, result))
         except StoreFailed as error:
             current_span().event(
                 SpanEventName.SCENARIO_UNSAVED,
