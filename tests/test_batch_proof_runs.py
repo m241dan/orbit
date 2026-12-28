@@ -46,7 +46,7 @@ from orbit.protocol import (
     TaskStatus,
     TurnEndReason,
 )
-from orbit.tracing import Span, SpanEventName
+from orbit.tracing import AttributeKey, Span, SpanEventName
 from orbit.wording import NO_STEPS_NOTE
 from tests.agent_fakes import (
     REVIEW,
@@ -361,7 +361,10 @@ async def test_a_proof_with_no_habitat_to_run_in_reopens_nothing_and_is_shown_no
         briefs
     )
     assert [(f.id, f.outcome) for f in tasks[4].findings] == [("F1", "verified")]
-    unrun = (SpanEventName.PROOF_UNRUN, {"proof": PROOF_STEP, "error": NO_HABITAT_TO_RUN})
+    unrun = (
+        SpanEventName.PROOF_UNRUN,
+        {AttributeKey.PROOF_STEP: PROOF_STEP, AttributeKey.ERROR_MESSAGE: NO_HABITAT_TO_RUN},
+    )
     assert unrun in span_events(traced)
 
 
@@ -636,8 +639,14 @@ async def test_a_failed_setup_leaves_every_landed_proof_not_run_and_reopens_noth
         ("F2", "verified"),
     ]
     events = span_events(traced)
-    assert (SpanEventName.PROOF_UNRUN, {"proof": PROOF_STEP, "error": unstarted}) in events
-    assert (SpanEventName.PROOF_UNRUN, {"proof": SECOND_PROOF_STEP, "error": unstarted}) in events
+    assert (
+        SpanEventName.PROOF_UNRUN,
+        {AttributeKey.PROOF_STEP: PROOF_STEP, AttributeKey.ERROR_MESSAGE: unstarted},
+    ) in events
+    assert (
+        SpanEventName.PROOF_UNRUN,
+        {AttributeKey.PROOF_STEP: SECOND_PROOF_STEP, AttributeKey.ERROR_MESSAGE: unstarted},
+    ) in events
 
 
 async def test_a_checkout_git_cant_make_leaves_every_landed_proof_not_run() -> None:
@@ -720,9 +729,9 @@ async def test_a_cancel_cuts_every_landed_proof_of_a_batch_short_and_reopens_not
         attributes for name, attributes in span_events(traced) if name == SpanEventName.PROOF_UNRUN
     ]
     assert unrun == [
-        {"proof": PROOF_STEP, "error": RUN_CUT_SHORT},
-        {"proof": SECOND_PROOF_STEP, "error": RUN_CUT_SHORT},
-        {"proof": THIRD_PROOF_STEP, "error": RUN_CUT_SHORT},
+        {AttributeKey.PROOF_STEP: PROOF_STEP, AttributeKey.ERROR_MESSAGE: RUN_CUT_SHORT},
+        {AttributeKey.PROOF_STEP: SECOND_PROOF_STEP, AttributeKey.ERROR_MESSAGE: RUN_CUT_SHORT},
+        {AttributeKey.PROOF_STEP: THIRD_PROOF_STEP, AttributeKey.ERROR_MESSAGE: RUN_CUT_SHORT},
     ]
 
 

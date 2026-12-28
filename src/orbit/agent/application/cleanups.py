@@ -12,7 +12,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.execution.cancelling import shielded, waited_out
-from orbit.tracing import SpanEventName, current_span
+from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 
 async def clean_up(work: Coroutine[Any, Any, None]) -> None:
@@ -25,7 +25,9 @@ async def _note_failure(work: Coroutine[Any, Any, None]) -> None:
     try:
         await work
     except (RuntimeFailed, TreeFailed) as error:
-        current_span().event(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": str(error)})
+        current_span().event(
+            SpanEventName.HABITAT_CLEANUP_FAILED, {AttributeKey.ERROR_MESSAGE: str(error)}
+        )
 
 
 @asynccontextmanager

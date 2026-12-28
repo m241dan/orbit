@@ -922,7 +922,11 @@ def _measure(result: StepReport, started: float) -> float:
 
 
 def _record_step(name: str, result: StepReport, duration_ms: float) -> None:
-    attributes: Attributes = {"name": name, "result": result, "duration_ms": duration_ms}
+    attributes: Attributes = {
+        AttributeKey.STEP_NAME: name,
+        AttributeKey.STEP_RESULT: result,
+        AttributeKey.STEP_DURATION_MS: duration_ms,
+    }
     current_span().event(SpanEventName.VERIFY_STEP, attributes)
 
 

@@ -19,7 +19,7 @@ from orbit.protocol import (
     FireTrigger,
     TaskState,
 )
-from orbit.tracing import SpanEventName, SpanName
+from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.agent_fakes import (
     SHIPPED_TRIGGERS,
     WORKSPACE,
@@ -274,7 +274,10 @@ async def test_a_bundle_git_fails_to_read_queues_the_review_and_goes_on_the_span
     assert noted == [
         (
             SpanEventName.TRIGGER_BUNDLE_UNREAD,
-            {"orbit.trigger": KNOWLEDGE, "error": "git cat-file failed: unknown switch `z'"},
+            {
+                AttributeKey.TRIGGER: KNOWLEDGE,
+                AttributeKey.ERROR_MESSAGE: "git cat-file failed: unknown switch `z'",
+            },
         )
     ]
 

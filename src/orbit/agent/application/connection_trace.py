@@ -24,7 +24,13 @@ def heard(span: Span, hello: Hello, last_seq: int) -> None:
     )
     span.event("hello")
     if hello.since is not None:
-        span.event("reconnect", {"since": hello.since, "gap": last_seq - hello.since})
+        span.event(
+            "reconnect",
+            {
+                AttributeKey.RECONNECT_SINCE: hello.since,
+                AttributeKey.RECONNECT_GAP: last_seq - hello.since,
+            },
+        )
 
 
 def attached(span: Span, workspace: str, session: str) -> None:
@@ -36,4 +42,4 @@ def detached(span: Span) -> None:
 
 
 def closed(span: Span, code: int, reason: str) -> None:
-    span.event("close", {"code": code, "reason": reason})
+    span.event("close", {AttributeKey.CLOSE_CODE: code, AttributeKey.CLOSE_REASON: reason})

@@ -503,7 +503,10 @@ async def test_a_failed_read_of_the_commands_is_noted_once_and_starts_no_run() -
         dict(e.attributes or {}) for e in span.events if e.name == SpanEventName.SCENARIO_UNREAD
     ]
     assert unread == [
-        {AttributeKey.SCENARIO_COUNT: 2, "error": f"Couldn't read the scenario S{first}"}
+        {
+            AttributeKey.SCENARIO_COUNT: 2,
+            AttributeKey.ERROR_MESSAGE: f"Couldn't read the scenario S{first}",
+        }
     ]
     assert (run.firing.fired, run.ran) == ([], [])
 

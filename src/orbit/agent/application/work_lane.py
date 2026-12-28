@@ -647,7 +647,10 @@ class WorkLane:
             case ProofsPassed():
                 return await self._close_proven(task_id, tree, find_earliest_commit(proofs))
             case ProofUnstarted(step=step, reason=reason):
-                current_span().event(SpanEventName.PROOF_UNRUN, {"proof": step, "error": reason})
+                current_span().event(
+                    SpanEventName.PROOF_UNRUN,
+                    {AttributeKey.PROOF_STEP: step, AttributeKey.ERROR_MESSAGE: reason},
+                )
                 return None
             case ProofFailed():
                 return None

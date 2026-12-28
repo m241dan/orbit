@@ -6,7 +6,7 @@ import pytest
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.ports import RuntimeFailed
 from orbit.agent.domain.memory import Memory, MemoryRank, MemoryWait, convert_megabytes
-from orbit.tracing import SpanEventName, use_span
+from orbit.tracing import AttributeKey, SpanEventName, use_span
 from tests.habitat_fakes import EventSpan
 from tests.waiting import eventually
 
@@ -206,7 +206,10 @@ async def test_a_capacity_that_cant_be_found_lets_every_container_through_and_is
         holders = [await started(memory, f"t{number}") for number in range(3)]
 
     assert memory.find_waits("a", "s") == ()
-    assert span.events[0] == (SpanEventName.HABITAT_CAPACITY_UNREAD, {"error": CAPACITY_FAILURE})
+    assert span.events[0] == (
+        SpanEventName.HABITAT_CAPACITY_UNREAD,
+        {AttributeKey.ERROR_MESSAGE: CAPACITY_FAILURE},
+    )
     for holder in holders:
         await holder.remove()
 

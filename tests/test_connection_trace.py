@@ -33,7 +33,7 @@ from orbit.protocol import (
     decode_event,
     encode,
 )
-from orbit.tracing import SpanName
+from orbit.tracing import AttributeKey, SpanName
 from tests.agent_fakes import ROOMY_HABITAT, host_for
 from tests.plane_fakes import FakeSource
 from tests.server_fakes import LOOPBACK, TOKEN, serving_plane, the_token
@@ -116,7 +116,7 @@ def events(span: ReadableSpan) -> Recorded:
 
 
 def closing(code: int, reason: str = "") -> tuple[str, Mapping[str, Any]]:
-    return "close", {"code": code, "reason": reason}
+    return "close", {AttributeKey.CLOSE_CODE: code, AttributeKey.CLOSE_REASON: reason}
 
 
 async def test_a_connection_is_one_root_span_with_its_hello_attach_and_close_in_order() -> None:
@@ -160,7 +160,7 @@ async def test_a_reconnect_records_the_seq_it_gives_and_how_many_were_stamped_si
     ]
     assert events(reconnected)[:2] == [
         ("hello", {}),
-        ("reconnect", {"since": last - 1, "gap": 1}),
+        ("reconnect", {AttributeKey.RECONNECT_SINCE: last - 1, AttributeKey.RECONNECT_GAP: 1}),
     ]
 
 

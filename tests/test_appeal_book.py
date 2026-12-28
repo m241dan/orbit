@@ -630,7 +630,7 @@ async def test_an_agreed_repair_answers_the_appeal_posts_its_notice_and_resumes_
         (
             SpanEventName.SPEC_APPEAL_ANSWERED,
             {
-                "appeal": "A1",
+                AttributeKey.APPEAL_ID: "A1",
                 AttributeKey.APPEAL_KIND: "repair",
                 AttributeKey.APPEAL_VERDICT: "change",
                 AttributeKey.APPEAL_ANSWERER: "prover",

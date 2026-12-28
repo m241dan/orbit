@@ -36,7 +36,7 @@ from orbit.protocol import (
     VerificationResult,
     VerificationStarted,
 )
-from orbit.tracing import AttributeValue, SpanEventName, use_span
+from orbit.tracing import AttributeKey, AttributeValue, SpanEventName, use_span
 from tests.agent_fakes import (
     RUN_PLACE,
     STEP,
@@ -90,7 +90,11 @@ class EditedTree:
 
 def find_steps(span: EventSpan) -> list[tuple[AttributeValue, AttributeValue, AttributeValue]]:
     return [
-        (event["name"], event["result"], event["duration_ms"])
+        (
+            event[AttributeKey.STEP_NAME],
+            event[AttributeKey.STEP_RESULT],
+            event[AttributeKey.STEP_DURATION_MS],
+        )
         for name, event in span.events
         if name == SpanEventName.VERIFY_STEP
     ]

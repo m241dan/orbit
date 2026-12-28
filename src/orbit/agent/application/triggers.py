@@ -622,11 +622,13 @@ def note_triggers(
     span = current_span()
     for name, trigger in fired:
         if selects(trigger):
-            span.event(event, {AttributeKey.TRIGGER: name, "error": str(error)})
+            span.event(event, {AttributeKey.TRIGGER: name, AttributeKey.ERROR_MESSAGE: str(error)})
 
 
 def _note_test_changes_failed(error: TreeFailed) -> None:
-    current_span().event(SpanEventName.TRIGGER_TEST_CHANGES_FAILED, {"error": str(error)})
+    current_span().event(
+        SpanEventName.TRIGGER_TEST_CHANGES_FAILED, {AttributeKey.ERROR_MESSAGE: str(error)}
+    )
 
 
 def _is_bundle_guarded(trigger: Trigger) -> bool:

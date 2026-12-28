@@ -418,6 +418,111 @@ def test_fixed_sleeps_are_found_however_they_are_written() -> None:
     assert _unexplained_fixed_sleeps(source) == [3, 4, 5, 10, 11, 12]
 
 
+SPAN_ATTRIBUTE_CALLS = frozenset({"event", "set_attribute", "set_attributes"})
+
+
+def _is_span_attribute_call(node: ast.AST) -> TypeIs[ast.Call]:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in SPAN_ATTRIBUTE_CALLS
+    )
+
+
+def _passed_values(call: ast.Call) -> list[ast.expr]:
+    return [*call.args, *(keyword.value for keyword in call.keywords)]
+
+
+def _literal_keys(value: ast.AST) -> list[int]:
+    return [
+        key.lineno
+        for node in ast.walk(value)
+        if isinstance(node, ast.Dict)
+        for key in node.keys
+        if isinstance(key, ast.Constant) and isinstance(key.value, str)
+    ]
+
+
+def _assigned(node: ast.AST) -> tuple[list[ast.expr], ast.expr | None]:
+    match node:
+        case ast.Assign(targets=targets, value=value):
+            return targets, value
+        case ast.AnnAssign(target=target, value=value):
+            return [target], value
+    return [], None
+
+
+def _span_attribute_values(scope: ast.AST) -> list[ast.expr]:
+    calls = [node for node in ast.walk(scope) if _is_span_attribute_call(node)]
+    return [value for call in calls for value in _passed_values(call)]
+
+
+def _passed_names(scope: ast.AST) -> set[str]:
+    return {value.id for value in _span_attribute_values(scope) if isinstance(value, ast.Name)}
+
+
+def _assigns_to(targets: list[ast.expr], names: Set[str]) -> bool:
+    return any(isinstance(target, ast.Name) and target.id in names for target in targets)
+
+
+def _literal_keys_in(values: Iterable[ast.expr | None]) -> list[int]:
+    return [line for value in values if value is not None for line in _literal_keys(value)]
+
+
+def _literal_keys_in_passed_names(scope: ast.AST) -> list[int]:
+    passed = _passed_names(scope)
+    assignments = [_assigned(node) for node in ast.walk(scope)]
+    return _literal_keys_in(value for targets, value in assignments if _assigns_to(targets, passed))
+
+
+def _function_scopes(tree: ast.AST) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
+    return [
+        node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    ]
+
+
+def _literal_span_attribute_keys(source: str) -> list[int]:
+    tree = ast.parse(source)
+    direct = _literal_keys_in(_span_attribute_values(tree))
+    named = [
+        line
+        for function in _function_scopes(tree)
+        for line in _literal_keys_in_passed_names(function)
+    ]
+    return sorted({*direct, *named})
+
+
+def test_no_span_attribute_key_is_a_string_literal() -> None:
+    literal = [
+        f"{path.relative_to(ROOT)}:{line}"
+        for path in sorted((ROOT / "src" / "orbit").rglob("*.py"))
+        for line in _literal_span_attribute_keys(path.read_text())
+    ]
+    assert not literal, (
+        f"{', '.join(literal)} key a span event's or span's attribute with a string literal; "
+        "name the key in orbit.tracing.names' AttributeKey and use it"
+    )
+
+
+def test_literal_span_attribute_keys_are_found_however_they_are_passed() -> None:
+    source = (
+        "def note(span, error, step) -> None:\n"
+        "    span.event(Name.FAILED, {'error': str(error)})\n"
+        "    current_span().set_attributes({AttributeKey.TASK_ID: 1, 'proof': step})\n"
+        "    span.set_attribute(attributes={'gap': 1})\n"
+        "    span.event(Name.FETCHED, drop_unknown({'url': step}))\n"
+        "    attributes: Attributes\n"
+        "    attributes: Attributes = {'name': step}\n"
+        "    span.event(Name.STEP, attributes)\n"
+        "    span.event(Name.STEP, {AttributeKey.ERROR_MESSAGE: str(error), **attributes})\n"
+        "    span.event('hello')\n"
+        "    other = {'error': 1}\n"
+        "    print({'error': other})\n"
+        "    span.set_attributes({KEYS[step]: 1})\n"
+    )
+    assert _literal_span_attribute_keys(source) == [2, 3, 4, 5, 7]
+
+
 WEB = TESTS.parent / "web"
 WEB_SOURCES = ("src", "bench")
 WEB_SUFFIXES = (".ts", ".tsx", ".js", ".mjs")

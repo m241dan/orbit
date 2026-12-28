@@ -31,7 +31,7 @@ from orbit.agent.domain.trees import ComparedTrees, GitFailed, NotTaken
 from orbit.agent.domain.verification import StepFailure
 from orbit.protocol import Notice
 from orbit.tracing import current_span
-from orbit.tracing.names import SpanEventName
+from orbit.tracing.names import AttributeKey, SpanEventName
 
 FAILS_BEFORE_PREFIX = "fails-before-"
 
@@ -98,7 +98,7 @@ class FailsBefore:
 
     async def _note_unstarted(self, unstarted: RunsUnstarted) -> None:
         notice = word_fails_before_unstarted(unstarted)
-        current_span().event(SpanEventName.FAILS_BEFORE_UNRUN, {"error": notice})
+        current_span().event(SpanEventName.FAILS_BEFORE_UNRUN, {AttributeKey.ERROR_MESSAGE: notice})
         await self._site.publish(Notice(message=notice))
 
     async def _list_runs(

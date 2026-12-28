@@ -68,6 +68,7 @@ from orbit.protocol import (
     TaskState,
     TaskStatus,
 )
+from orbit.tracing.names import AttributeKey
 from tests.agent_fakes import ROLES, SHIPPED_TRIGGERS, TRIGGERS, FakeTree, desk_for
 from tests.telemetry_helpers import Traced
 
@@ -472,7 +473,10 @@ async def test_changed_paths_git_cannot_list_fire_the_trigger_and_go_on_its_span
     assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
         (
             "orbit.trigger.paths_failed",
-            {"orbit.trigger": "security-review", "error": "git diff failed: bad revision"},
+            {
+                AttributeKey.TRIGGER: "security-review",
+                AttributeKey.ERROR_MESSAGE: "git diff failed: bad revision",
+            },
         )
     ]
 
@@ -730,7 +734,10 @@ async def test_tracked_files_git_cannot_list_fire_the_guarded_trigger_and_go_on_
     assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
         (
             "orbit.trigger.bundle_failed",
-            {"orbit.trigger": "knowledge-review", "error": "git ls-tree failed: bad revision"},
+            {
+                AttributeKey.TRIGGER: "knowledge-review",
+                AttributeKey.ERROR_MESSAGE: "git ls-tree failed: bad revision",
+            },
         )
     ]
 
@@ -742,7 +749,10 @@ def test_noting_triggers_notes_only_those_the_predicate_selects_on_the_span_curr
         note_triggers("orbit.trigger.noted", fired, reads_paths, TreeFailed("git failed"))
     [span] = traced.spans("landing")
     assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
-        ("orbit.trigger.noted", {"orbit.trigger": name, "error": "git failed"})
+        (
+            "orbit.trigger.noted",
+            {AttributeKey.TRIGGER: name, AttributeKey.ERROR_MESSAGE: "git failed"},
+        )
         for name in ("security-review", "again")
     ]
 
@@ -1170,7 +1180,10 @@ async def test_changed_paths_git_cannot_list_brief_the_tests_lens_without_the_fl
     assert engine.board.get(task_id).task.role == TESTS_REVIEWER
     [span] = traced.spans("review")
     assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
-        ("orbit.trigger.test_changes_failed", {"error": "git diff failed: bad revision"})
+        (
+            "orbit.trigger.test_changes_failed",
+            {AttributeKey.ERROR_MESSAGE: "git diff failed: bad revision"},
+        )
     ]
 
 
@@ -1262,5 +1275,8 @@ async def test_a_diff_git_cannot_read_still_flags_the_shared_fixtures(failing: s
     ) in prompt_of(engine, TESTS_REVIEWER)
     [span] = traced.spans("review")
     assert [(event.name, dict(event.attributes or {})) for event in span.events] == [
-        ("orbit.trigger.test_changes_failed", {"error": "git show failed: bad revision"})
+        (
+            "orbit.trigger.test_changes_failed",
+            {AttributeKey.ERROR_MESSAGE: "git show failed: bad revision"},
+        )
     ]

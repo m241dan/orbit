@@ -291,7 +291,10 @@ class _QueuedJob:
 
 
 def _note_undecided(undecided: ProofUndecidedAt) -> ProofUndecidedAt:
-    attributes = {"proof": name_proof_step(undecided.proof), "error": undecided.reason}
+    attributes = {
+        AttributeKey.PROOF_STEP: name_proof_step(undecided.proof),
+        AttributeKey.ERROR_MESSAGE: undecided.reason,
+    }
     current_span().event(SpanEventName.PROOF_UNRUN, attributes)
     return undecided
 

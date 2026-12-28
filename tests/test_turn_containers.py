@@ -72,7 +72,7 @@ from orbit.protocol import (
     TurnStarted,
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
-from orbit.tracing import SpanEventName, use_span
+from orbit.tracing import AttributeKey, SpanEventName, use_span
 from tests.agent_fakes import (
     ROLES,
     ROOMY_HABITAT,
@@ -306,7 +306,9 @@ async def test_a_turn_whose_container_wont_stop_keeps_its_outcome() -> None:
         outcome = await run_in_role_workspace(task_id, tasks, contained.desk)
     assert outcome.status == "completed"
     assert runtime.asked_to_stop == ["container-1"]
-    assert span.events == [(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": STOP_FAILURE})]
+    assert span.events == [
+        (SpanEventName.HABITAT_CLEANUP_FAILED, {AttributeKey.ERROR_MESSAGE: STOP_FAILURE})
+    ]
 
 
 async def test_a_failing_turns_container_is_removed() -> None:

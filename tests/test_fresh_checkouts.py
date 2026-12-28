@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from orbit.agent.application.fresh_checkouts import enter_fresh_checkout, make_fresh_checkout
-from orbit.tracing import SpanEventName, use_span
+from orbit.tracing import AttributeKey, SpanEventName, use_span
 from tests.habitat_fakes import CHECKOUTS, EventSpan, FakeCheckouts
 
 PATH = f"{CHECKOUTS}/w1/run-1"
@@ -97,7 +97,9 @@ async def test_a_failed_drop_is_recorded_and_the_bodys_result_stands() -> None:
 
     assert done == "done"
     assert fake.dropped == [PATH]
-    assert span.events == [(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": "rm: busy"})]
+    assert span.events == [
+        (SpanEventName.HABITAT_CLEANUP_FAILED, {AttributeKey.ERROR_MESSAGE: "rm: busy"})
+    ]
 
 
 async def test_a_failed_drop_is_recorded_and_the_bodys_exception_stands() -> None:
@@ -107,4 +109,6 @@ async def test_a_failed_drop_is_recorded_and_the_bodys_exception_stands() -> Non
         async with enter_fresh_checkout(fake, "w1", "abc", "run-1"):
             raise ValueError("broke")
 
-    assert span.events == [(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": "rm: busy"})]
+    assert span.events == [
+        (SpanEventName.HABITAT_CLEANUP_FAILED, {AttributeKey.ERROR_MESSAGE: "rm: busy"})
+    ]

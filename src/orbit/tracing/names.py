@@ -208,6 +208,17 @@ class AttributeKey:
     GEN_AI_CACHE_READ_TOKENS: Final = "gen_ai.usage.cache_read.input_tokens"
 
     ERROR_TYPE: Final = "error.type"
+    ERROR_MESSAGE: Final = "error"
+
+    PROOF_STEP: Final = "proof"
+    APPEAL_ID: Final = "appeal"
+    STEP_NAME: Final = "name"
+    STEP_RESULT: Final = "result"
+    STEP_DURATION_MS: Final = "duration_ms"
+    RECONNECT_SINCE: Final = "since"
+    RECONNECT_GAP: Final = "gap"
+    CLOSE_CODE: Final = "code"
+    CLOSE_REASON: Final = "reason"
 
 
 class CommandOutcomeValue:

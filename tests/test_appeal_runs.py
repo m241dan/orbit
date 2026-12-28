@@ -206,7 +206,7 @@ async def test_an_accepted_appeal_is_counted_on_the_task_span_with_its_kind_and_
     assert (
         SpanEventName.SPEC_APPEALED,
         {
-            "appeal": "A1",
+            AttributeKey.APPEAL_ID: "A1",
             AttributeKey.APPEAL_KIND: "repair",
             AttributeKey.APPEAL_LENS: "bugs-reviewer",
         },

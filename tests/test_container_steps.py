@@ -25,7 +25,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, word_work_refusal
-from orbit.tracing import SpanEventName, use_span
+from orbit.tracing import AttributeKey, SpanEventName, use_span
 from tests.habitat_fakes import (
     EventSpan,
     FakeBuildRuntime,
@@ -197,7 +197,9 @@ async def test_a_container_that_fails_to_stop_leaves_the_steps_outcome_and_is_re
         outcome = await run(LINT, CHECKOUT)
 
     assert outcome == StepPassed("ok")
-    assert span.events == [(SpanEventName.HABITAT_CLEANUP_FAILED, {"error": "podman went away"})]
+    assert span.events == [
+        (SpanEventName.HABITAT_CLEANUP_FAILED, {AttributeKey.ERROR_MESSAGE: "podman went away"})
+    ]
 
 
 async def test_a_step_cancelled_as_its_container_starts_stops_the_container_started() -> None:

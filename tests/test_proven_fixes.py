@@ -44,7 +44,7 @@ from orbit.protocol import (
     TaskState,
     TurnEndReason,
 )
-from orbit.tracing import SpanEventName, SpanName
+from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.agent_fakes import (
     LINT,
     ROLES,
@@ -426,7 +426,10 @@ async def test_a_proof_that_cant_start_leaves_the_coder_to_run_and_is_on_the_spa
     assert len(fix.coders()) == 1
     assert (
         SpanEventName.PROOF_UNRUN,
-        {"proof": PROOF_STEP, "error": "no space left on device"},
+        {
+            AttributeKey.PROOF_STEP: PROOF_STEP,
+            AttributeKey.ERROR_MESSAGE: "no space left on device",
+        },
     ) in fix.task_span_events()
 
 

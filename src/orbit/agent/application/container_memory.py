@@ -15,7 +15,7 @@ from orbit.agent.domain.memory import (
     is_passing_at_once,
 )
 from orbit.execution import ignore_change
-from orbit.tracing import SpanEventName, current_span
+from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 HoldMemory = Callable[[Memory | None], AbstractAsyncContextManager[None]]
 
@@ -178,7 +178,9 @@ async def _find(find_capacity: FindCapacity) -> Memory | None:
     try:
         return await find_capacity()
     except RuntimeFailed as error:
-        current_span().event(SpanEventName.HABITAT_CAPACITY_UNREAD, {"error": str(error)})
+        current_span().event(
+            SpanEventName.HABITAT_CAPACITY_UNREAD, {AttributeKey.ERROR_MESSAGE: str(error)}
+        )
         return None
 
 

@@ -35,6 +35,12 @@ on an agent turn's container in `orbit.agent.domain.turn_specs`); another fails 
 `orbit.telemetry.metrics` compares with a bare `"accepted"` or `"refused"` rather than
 `CommandOutcomeValue`. Metric instruments' names, such as `orbit.tasks` and
 `gen_ai.client.token.usage`, stay where each instrument is created.
+The keys of span events' and spans' attributes are
+`AttributeKey` members too, the short ones included (`error`, `proof`, `appeal`, the
+`orbit.verify.step` event's `name`, `result` and `duration_ms`, and the connection's `since`,
+`gap`, `code` and `reason`): a third contract fails on a string literal keying a dict passed to
+`.event(`, `set_attribute(` or `set_attributes(` under `src/orbit`, directly or through a local
+name.
 
 Nothing a person or an agent wrote travels on a span beyond what is listed in these concepts: no
 prompt, agent message, tool arguments or replies, diff or check output. The one exception from a

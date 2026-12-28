@@ -980,7 +980,7 @@ class AgentRun:
         self._span.event(
             SpanEventName.SPEC_APPEALED,
             {
-                "appeal": opened.id,
+                AttributeKey.APPEAL_ID: opened.id,
                 AttributeKey.APPEAL_KIND: opened.kind,
                 AttributeKey.APPEAL_LENS: opened.lens or "",
             },

@@ -121,7 +121,7 @@ class ScenarioRuns:
         except ReadFailed as error:
             current_span().event(
                 SpanEventName.SCENARIO_UNREAD,
-                {AttributeKey.SCENARIO_COUNT: len(ready), "error": str(error)},
+                {AttributeKey.SCENARIO_COUNT: len(ready), AttributeKey.ERROR_MESSAGE: str(error)},
             )
             return ()
         return tuple(command for command in commands if can_run_scenario(command.stored))
@@ -163,7 +163,7 @@ class ScenarioRuns:
         except StoreFailed as error:
             current_span().event(
                 SpanEventName.SCENARIO_UNSAVED,
-                {AttributeKey.SCENARIO_ID: scenario_id, "error": str(error)},
+                {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)},
             )
             return
         if isinstance(changed, StoredScenario):

@@ -202,7 +202,9 @@ class Appeals:
         try:
             base = await self._read_base()
         except TreeFailed as error:
-            current_span().event(SpanEventName.PROOFS_UNREAD, {"error": str(error)})
+            current_span().event(
+                SpanEventName.PROOFS_UNREAD, {AttributeKey.ERROR_MESSAGE: str(error)}
+            )
             return False
         return base is not None and choose_guarded_folder(base.listed, base.folder, 0) is not None
 
@@ -482,7 +484,7 @@ def _count_answer(appeal: Appeal) -> None:
     current_span().event(
         SpanEventName.SPEC_APPEAL_ANSWERED,
         {
-            "appeal": appeal.id,
+            AttributeKey.APPEAL_ID: appeal.id,
             AttributeKey.APPEAL_KIND: appeal.kind,
             AttributeKey.APPEAL_VERDICT: appeal.verdict or "",
             AttributeKey.APPEAL_ANSWERER: appeal.answered_by or "",
