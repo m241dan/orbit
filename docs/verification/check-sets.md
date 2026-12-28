@@ -106,10 +106,10 @@ ends, and the run's `SetResult.failures` lists every step that failed or was kil
 `found` (`choose_found`) the first that failed, else the first killed, which a hold,
 `set_finished` and the notice go by; a killed step is run again as in any set, and a step killed every time
 leaves a later step's real failure to raise `set_finished` and to word the hold's fix. A step
-whose files can't be read (`HiddenFilesUnread`) or written (`SpecCopyFailed`) fails without
-starting, its reason `Orbit couldn't prepare acceptance's hidden files.`
-(`word_hidden_files_unprepared`), and the later steps still run; if a workroom can't be made at
-all, every step fails so. Either way the error goes on the run's span, without any file's text. A set made hidden while a shown run
+whose files can't be read (`HiddenFilesUnread`) or written (`SpecCopyFailed`), or whose
+workroom can't be made (`TreeFailed`), fails without starting, its reason `Orbit couldn't prepare acceptance's hidden files.`
+(`word_hidden_files_unprepared`), while the steps before it keep how they came out and the later
+steps still run. The error goes on the run's span, without any file's text. A set made hidden while a shown run
 goes, or shown while a hidden run goes, ends as it started, its output withheld as below. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the requirements
 (decisions 14, 15 and 29).
@@ -122,8 +122,8 @@ order: `passed`, `failed` (with an exit status), `killed` (killed every time it 
 in `orbit.agent.domain.proofs` gives by the rule a proof's steps are classified by. `judge_steps`
 beside it pairs the steps with their outcomes, in order, into `Verdicts`, the one alias of that
 list, in `orbit.agent.domain.verification` beside `StepVerdict`. A shown set
-has verdicts for the steps up to its first failure, a hidden one for all of them, each
-`unstarted` when the run's workroom couldn't be made at all, and a run whose setup fails has
+has verdicts for the steps up to its first failure, a hidden one for all of them, a step whose
+workroom couldn't be made `unstarted`, and a run whose setup fails has
 none. `SetSite.ended` hears every run's result as it ends, before a hold or a
 trigger does; the host gives it `ScenarioRuns.hear`.
 

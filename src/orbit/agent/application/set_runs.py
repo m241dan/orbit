@@ -307,17 +307,13 @@ class SetRun:
     async def _verify_hidden(self, check_set: CheckSet, root: str, env: RunEnv) -> StepsRan:
         runner = self._make_hidden_runner(check_set.name, env)
         steps = check_set.steps
-        try:
-            outcomes = await run_every_step(steps, runner, root, self._set_step)
-        except TreeFailed as exc:
-            return await self._fail_unprepared(check_set, exc)
+        outcomes = await run_every_step(steps, runner, root, self._set_step)
         return _judge_steps(steps, outcomes)
 
     def _make_hidden_runner(self, name: str, env: RunEnv) -> RunStep:
         """The runner of each step of the hidden set ``name`` in a container of its own, sealed
         with that step's own files alone, whose workroom is dropped when the step ends; a step
-        whose files can't be read or written fails unstarted. Its runs raise :class:`TreeFailed`
-        when the workroom can't be made."""
+        whose files can't be read or written, or whose workroom can't be made, fails unstarted."""
         site = self._site
 
         async def run(step: VerificationStep, root: str) -> StepOutcome:
@@ -325,20 +321,10 @@ class SetRun:
                 files = await site.hidden_files(name, step)
                 async with site.images.enter_hidden(self._image, root, files) as sealed:
                     return await self._make_runner(sealed, "overlay", env)(step, root)
-            except (HiddenFilesUnread, SpecCopyFailed) as exc:
+            except (HiddenFilesUnread, SpecCopyFailed, TreeFailed) as exc:
                 return _refuse_unprepared(name, exc)
 
         return run
-
-    async def _fail_unprepared(self, check_set: CheckSet, exc: Exception) -> StepsRan:
-        reason = word_hidden_files_unprepared(check_set.name)
-        current_span().error(reason, exc)
-        steps = check_set.steps
-        failures = tuple(StepFailure(step, reason) for step in steps)
-        verdicts: Verdicts = tuple((step.name, "unstarted") for step in steps)
-        self._progress = self._progress.fail_all()
-        await self._show()
-        return StepsRan(failures, verdicts)
 
     def _make_runner(self, image: StepImage, mode: MountMode, env: RunEnv) -> RunStep:
         site = self._site

@@ -301,7 +301,7 @@ changes nothing, leaving the `waiting` the rewrite set for the triggers to run a
 on the span as `orbit.scenario.unrecorded` with `orbit.scenario.reason` `changed`; a verdict of a
 run no fire holds is noted with `unfired`, and one whose scenario has left the store with the
 refusal naming it unknown. A step killed every
-time, or one that couldn't start, as every step does when the run's workroom couldn't be made,
+time, or one that couldn't start, as a step does when its workroom couldn't be made,
 changes nothing: the run's span gets an `orbit.scenario.unrun`
 event with `orbit.scenario.id` and `orbit.scenario.verdict` (`killed` or `unstarted`), never its
 output. A save that fails is noted on the span as `orbit.scenario.unsaved`, with the scenario's id

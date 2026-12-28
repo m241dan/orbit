@@ -211,11 +211,6 @@ class StepProgress:
             self, steps=tuple(s.model_copy(update={"status": "skipped"}) for s in self.steps)
         )
 
-    def fail_all(self) -> StepProgress:
-        return replace(
-            self, steps=tuple(s.model_copy(update={"status": "failed"}) for s in self.steps)
-        )
-
     def cancel_running(self) -> StepProgress:
         return replace(
             self,
