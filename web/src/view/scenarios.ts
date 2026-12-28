@@ -1,3 +1,4 @@
+import { isWaitingForApproval } from "../link/scenarios";
 import type { ScenarioChanged } from "../protocol";
 
 export const SCENARIOS_TITLE = "Scenarios";
@@ -61,7 +62,7 @@ export function listScenarioRows(scenarios: readonly ScenarioChanged[]): Scenari
 
 export function listDraftIds(scenarios: readonly ScenarioChanged[]): number[] {
   return scenarios
-    .filter((scenario) => isShown(scenario) && isDraft(scenario))
+    .filter((scenario) => isWaitingForApproval(scenario.approval, scenario.status))
     .map((scenario) => scenario.scenario_id);
 }
 

@@ -192,7 +192,7 @@ the steps' icons are. Nothing waits for approval: a draft still runs and its sta
 The card's head counts the drafts, `2 to approve`, or says nothing when none waits
 (`wordScenarioCount`). A draft's row has an `Approve` button sending `ApproveScenarios` with its
 id, and while two or more drafts wait the head has `Approve all`, sending every draft's id in one
-command (`listDraftIds`, `ScenarioApproval` in `web/src/control/scenarios.ts`). A row turns
+command (`listDraftIds`, which asks `isWaitingForApproval` in `web/src/link/scenarios.ts`, `ScenarioApproval` in `web/src/control/scenarios.ts`). A row turns
 approved only when its `ScenarioChanged` says so; a refusal shows in the conversation as other
 refused commands do, and the row stays a draft. While the session is viewed read-only (see
 [Read-only views and orbits in the web app](read-only.md)) or the link is down, the buttons are

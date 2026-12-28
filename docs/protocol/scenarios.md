@@ -8,6 +8,7 @@ covers:
   - src/orbit/protocol/names.py
   - src/orbit/protocol/scenarios.py
   - web/src/link/scenarios.cases.json
+  - web/src/link/scenarios.ts
   - src/orbit/agent/application/scenarios.py
   - src/orbit/agent/application/work_commands.py
 ---
@@ -37,8 +38,9 @@ read from the store, none when they can't be read. They're empty by default, for
 A scenario's title waits for the owner's approval while its `approval` is `draft` and its
 `status` isn't `retired`. Every frontend shares that rule, written once as
 `is_waiting_for_approval(approval, status)` in `orbit.protocol.scenarios`, with its cases in
-`web/src/link/scenarios.cases.json` for the web app to mirror; the driving-orbit skill's driver
-asks it.
+`web/src/link/scenarios.cases.json`; the driving-orbit skill's driver asks it, and the web app
+mirrors it as `isWaitingForApproval` in `web/src/link/scenarios.ts`, whose table test reads the
+same cases, so a change to the rule and its cases fails the web tests until the mirror follows.
 
 ## When it goes out
 
