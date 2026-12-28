@@ -520,6 +520,21 @@ async def test_a_set_changed_while_it_runs_ends_as_it_started_and_runs_as_change
     )
 
 
+async def test_the_running_set_is_the_one_its_run_took_and_none_once_it_ends() -> None:
+    steps, gate = gate_steps(True, True)
+    runs = Runs(steps)
+    assert runs.runs.find_running_set("slow") is None
+    runs.runs.run("slow", "slow")
+    await eventually(lambda: steps.runs)
+    runs.runs.use_sets((CheckSet("slow", (MUTATION,), "holds_merges"),))
+
+    assert runs.runs.find_running_set("slow") is SLOW
+    assert runs.runs.find_running_set("nightly") is None
+    gate.set()
+    await runs.ended()
+    assert runs.runs.find_running_set("slow") is None
+
+
 async def test_firings_while_a_set_runs_fold_into_one_more_run_on_the_latest_commit() -> None:
     steps, gate = gate_steps(True, True, True, True)
     runs = Runs(steps)

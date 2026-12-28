@@ -1,22 +1,24 @@
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 
 from orbit.agent.application.ports import HiddenFilesUnread, ReadFailed, StoreFailed
 from orbit.agent.application.scenarios import Scenarios, ScenarioTransition
 from orbit.agent.application.set_runs import SetResult, SetRuns
 from orbit.agent.domain.scenario_runs import (
     UNFIRED_VERSION,
+    FiredRun,
     ScenarioVersion,
+    add_fire,
     build_scenario_set,
     capture_versions,
     find_ready_scenarios,
+    find_step_version,
     is_same_version,
-    keep_latest_fires,
     list_landed_tasks,
     list_removed_needs,
     list_unrun_scenarios,
     read_scenario_verdicts,
     record_scenario_version,
+    take_heard_fire,
     word_scenario_changed,
     word_scenario_files_unread,
 )
@@ -46,24 +48,13 @@ def _record_as(
     return record
 
 
-@dataclass(frozen=True)
-class FiredRun:
-    """A run fired with the set whose ``steps`` are these very objects, and the ``versions`` of
-    its scenarios then, by step name."""
-
-    steps: tuple[VerificationStep, ...]
-    versions: Mapping[str, ScenarioVersion]
-
-    def has_step(self, step: VerificationStep) -> bool:
-        return any(held is step for held in self.steps)
-
-
 class ScenarioRuns:
     """Orbit's own ``scenarios`` set, made from the ready ones of ``scenarios``, whose needs land
     as the tasks ``tasks`` gives say, and run by the set runs ``sets`` gives, if any. Their
     commands are read from the store in the background, which :meth:`close` stops. Each run fired
-    is held with its scenarios' versions until it is heard, so a step runs, and a verdict counts,
-    only for the version its run fired."""
+    is held with its scenarios' versions until it is heard, or until a later one fires while no
+    run is going with it, so a step runs, and a verdict counts, only for the version its run
+    fired."""
 
     def __init__(
         self,
@@ -84,7 +75,7 @@ class ScenarioRuns:
         if set_name != SCENARIO_SET:
             return {}
         loaded = await self._load_step(step)
-        snapshot = self._find_version(step)
+        snapshot = find_step_version(self._fired, step)
         if loaded is None or is_retired(loaded.stored) or snapshot is None:
             raise HiddenFilesUnread(word_scenario_files_unread(step.name))
         if not is_same_version(snapshot, loaded):
@@ -97,10 +88,6 @@ class ScenarioRuns:
             return None if scenario_id is None else await self._scenarios.load(scenario_id)
         except ReadFailed as error:
             raise HiddenFilesUnread(str(error)) from error
-
-    def _find_version(self, step: VerificationStep) -> ScenarioVersion | None:
-        found = next((fired for fired in self._fired if fired.has_step(step)), None)
-        return None if found is None else found.versions.get(step.name)
 
     def fire(self, trigger: str) -> bool:
         """Run the scenarios ready now, as a fired set runs, once their commands are read from
@@ -122,7 +109,8 @@ class ScenarioRuns:
             return
         check_set = build_scenario_set(commands)
         fired = FiredRun(check_set.steps, capture_versions(commands))
-        self._fired = keep_latest_fires(self._fired, fired)
+        going = sets.find_running_set(SCENARIO_SET)
+        self._fired = add_fire(self._fired, fired, None if going is None else going.steps)
         sets.use_sets((check_set,))
         sets.run(SCENARIO_SET, trigger)
 
@@ -161,7 +149,9 @@ class ScenarioRuns:
         noted on the span, and a scenario whose save fails is skipped."""
         if result.check_set.name != SCENARIO_SET:
             return
-        versions = self._take_fired(result.check_set.steps)
+        heard = take_heard_fire(self._fired, result.check_set.steps)
+        self._fired = heard.held
+        versions = heard.versions
         for scenario_id, verdict in list_unrun_scenarios(result.verdicts):
             current_span().event(
                 SpanEventName.SCENARIO_UNRUN,
@@ -173,16 +163,6 @@ class ScenarioRuns:
                 _note_unrecorded(scenario_id, UNFIRED_VERSION)
             else:
                 await self._record(scenario_id, snapshot, run_result)
-
-    def _take_fired(self, steps: tuple[VerificationStep, ...]) -> Mapping[str, ScenarioVersion]:
-        """The versions the run of ``steps`` fired, dropping it and every run fired before it,
-        which have all ended; none when it isn't held."""
-        held = self._fired
-        found = next((n for n, fired in enumerate(held) if fired.steps is steps), None)
-        if found is None:
-            return {}
-        self._fired = held[found + 1 :]
-        return held[found].versions
 
     async def _record(
         self, scenario_id: int, snapshot: ScenarioVersion, result: ScenarioRunResult

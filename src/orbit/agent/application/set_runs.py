@@ -175,6 +175,7 @@ class SetRun:
         self._progress = _start_progress(check_set)
         self._agent: RunningAgent | None = None
         self._run_due = False
+        self._running_set = check_set
         self._shown_in_panel = False
         self._background = Background(f"{check_set.name} set", site.publish)
         self._background.ended = self.start_due
@@ -193,6 +194,11 @@ class SetRun:
     @property
     def agent(self) -> RunningAgent | None:
         return self._agent
+
+    @property
+    def running_set(self) -> CheckSet | None:
+        """The set the run going took when it started; none while no run is going."""
+        return self._running_set if self._background.running else None
 
     @property
     def panel(self) -> VerificationChanged:
@@ -214,7 +220,8 @@ class SetRun:
         if not self._run_due or self._background.running or self._site.halted():
             return
         self._run_due = False
-        self._background.start(self._run(self._trigger_name))
+        self._running_set = self._set
+        self._background.start(self._run(self._set, self._trigger_name))
 
     def release_panel(self) -> None:
         self._shown_in_panel = False
@@ -232,8 +239,7 @@ class SetRun:
         self._run_due = False
         await self._background.close()
 
-    async def _run(self, trigger: str) -> None:
-        check_set = self._set
+    async def _run(self, check_set: CheckSet, trigger: str) -> None:
         with self._tracing.run(check_set.name):
             self._image = self._site.images.choose_image()
             self._progress = _start_progress(check_set)
@@ -413,6 +419,11 @@ class SetRuns:
         run = self._runs.get(name)
         if run is not None:
             run.fire(trigger)
+
+    def find_running_set(self, name: str) -> CheckSet | None:
+        """The set the run of ``name`` going took, if one is going."""
+        run = self._runs.get(name)
+        return None if run is None else run.running_set
 
     def restart(self) -> None:
         """Start the runs due that a halt kept from starting, as it lifts."""

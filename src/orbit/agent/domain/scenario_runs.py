@@ -69,10 +69,51 @@ def record_scenario_version(
     return record_scenario_run(loaded.stored, result)
 
 
-def keep_latest_fires[T](held: Sequence[T], fired: T) -> tuple[T, ...]:
-    """The runs ``held`` with ``fired`` after them, the oldest dropped past
-    :data:`MAX_HELD_FIRES`."""
-    return (*held, fired)[-MAX_HELD_FIRES:]
+@dataclass(frozen=True)
+class FiredRun:
+    """A run fired with the set whose ``steps`` are these very objects, and the ``versions`` of
+    its scenarios then, by step name."""
+
+    steps: tuple[VerificationStep, ...]
+    versions: Mapping[str, ScenarioVersion]
+
+    def has_step(self, step: VerificationStep) -> bool:
+        return any(held is step for held in self.steps)
+
+
+@dataclass(frozen=True)
+class HeardFire:
+    """The ``versions`` a run heard fired, none when it wasn't held, and the runs still ``held``
+    once it and every run fired before it are dropped."""
+
+    versions: Mapping[str, ScenarioVersion]
+    held: tuple[FiredRun, ...]
+
+
+def add_fire(
+    held: Sequence[FiredRun], fired: FiredRun, going: Sequence[VerificationStep] | None
+) -> tuple[FiredRun, ...]:
+    """The runs ``held`` once ``fired`` is added after them: only the run going, whose set's steps
+    are ``going``, is kept, since a run fired that none took is replaced by ``fired`` and never
+    runs, and a run cancelled never ends; at most :data:`MAX_HELD_FIRES` are kept, the latest."""
+    kept = tuple(run for run in held if run.steps is going)
+    return (*kept, fired)[-MAX_HELD_FIRES:]
+
+
+def take_heard_fire(held: Sequence[FiredRun], steps: Sequence[VerificationStep]) -> HeardFire:
+    """The versions the run of ``steps`` fired, dropping it and every run fired before it, which
+    have all ended; none, dropping nothing, when it isn't held."""
+    found = next((n for n, fired in enumerate(held) if fired.steps is steps), None)
+    if found is None:
+        return HeardFire({}, tuple(held))
+    return HeardFire(held[found].versions, tuple(held[found + 1 :]))
+
+
+def find_step_version(held: Sequence[FiredRun], step: VerificationStep) -> ScenarioVersion | None:
+    """The version of ``step``'s scenario as the held run whose set has this very ``step``
+    fired; none when no run held has it."""
+    found = next((fired for fired in held if fired.has_step(step)), None)
+    return None if found is None else found.versions.get(step.name)
 
 
 def find_ready_scenarios(

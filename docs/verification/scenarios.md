@@ -264,14 +264,18 @@ commands from the store in one read, without their files (`Scenarios.read_comman
 store's `read_scenario_commands`); a read that fails starts no run, noted once as
 `orbit.scenario.unread` with `orbit.scenario.count`, the number of scenarios ready, and the error
 on the span current where it was fired, and a scenario retired or gone by then is left out. Then
-`build_scenario_set` makes a hidden set that reports, one step per scenario named
-`S<id>` and running its command, and the set is given to the session's set runs and run, as a
-fired set is. `ScenarioRuns` holds each run fired, its steps with the version of each scenario as
-it fired (`capture_versions`: a `ScenarioVersion` of its `write_attempts`, title, sentence and
-command, by step name), until that run is heard, dropping it and every run fired before it then,
-and keeping at most the latest `MAX_HELD_FIRES` (8); with none left, nothing runs, and closing the host stops the reads, starting no
-run: a run already going finishes with the steps it started with, and the set runs once
-more after it, with the scenarios ready at the last firing.
+`build_scenario_set` makes a hidden set that reports, one step per scenario named `S<id>` and
+running its command, and the set is given to the session's set runs and run, as a fired set is;
+with none left, nothing runs, and closing the host stops the reads, starting no run: a run
+already going finishes with the steps it started with, and the set runs once more after it, with
+the scenarios ready at the last firing. `ScenarioRuns` holds each run fired as a `FiredRun`, its
+steps with the version of each scenario as it fired (`capture_versions`: a `ScenarioVersion` of
+its `write_attempts`, title, sentence and command, by step name), through the held fires'
+transitions in `orbit.agent.domain.scenario_runs`. A fire added (`add_fire`) keeps of those
+held only the run going, the set its run took as `SetRuns.find_running_set` gives it, however
+many fires come while it runs, and drops the rest: a fire no run took has been replaced by the
+new one and never runs, and a cancelled run's is never heard; at most `MAX_HELD_FIRES` (8) are
+held. A run heard (`take_heard_fire`) is dropped with every run fired before it.
 
 Each step runs as a hidden set's step does (see
 [A hidden set's run](check-sets.md#a-hidden-sets-run)): after the project's setup, in a sealed

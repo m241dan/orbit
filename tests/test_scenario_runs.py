@@ -6,17 +6,22 @@ import pytest
 from orbit.agent.domain.scenario_runs import (
     CHANGED_VERSION,
     MAX_HELD_FIRES,
+    FiredRun,
+    HeardFire,
+    ScenarioVersion,
+    add_fire,
     build_scenario_set,
     capture_version,
     capture_versions,
     find_ready_scenarios,
+    find_step_version,
     is_same_version,
-    keep_latest_fires,
     list_landed_tasks,
     list_removed_needs,
     list_unrun_scenarios,
     read_scenario_verdicts,
     record_scenario_version,
+    take_heard_fire,
 )
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
@@ -225,8 +230,78 @@ def test_a_verdict_is_recorded_on_the_version_fired_and_refused_on_another() -> 
     assert record_scenario_version(rewritten, fired, "passed") == ScenarioRefused(CHANGED_VERSION)
 
 
-def test_the_held_fires_keep_only_the_latest() -> None:
-    held = tuple(range(MAX_HELD_FIRES))
+def fire_of(title: str, *names: str) -> FiredRun:
+    steps = tuple(VerificationStep(name, ("pytest",), SCENARIO_SET) for name in names)
+    return FiredRun(steps, {name: ScenarioVersion(1, title, "", ("pytest",)) for name in names})
 
-    assert keep_latest_fires((), 1) == (1,)
-    assert keep_latest_fires(held, MAX_HELD_FIRES) == (*held[1:], MAX_HELD_FIRES)
+
+FIRST, SECOND, THIRD = fire_of("first", "S1"), fire_of("second", "S1", "S2"), fire_of("third", "S2")
+
+
+@pytest.mark.parametrize(
+    ("held", "going", "kept"),
+    [
+        ((), None, (THIRD,)),
+        ((FIRST, SECOND), None, (THIRD,)),
+        ((FIRST, SECOND), FIRST.steps, (FIRST, THIRD)),
+        ((FIRST, SECOND), SECOND.steps, (SECOND, THIRD)),
+        ((FIRST,), fire_of("first", "S1").steps, (THIRD,)),
+    ],
+    ids=[
+        "none held",
+        "none going drops every fire none took",
+        "the run going keeps its fire and drops the one it replaces",
+        "the latest taken is kept",
+        "equal steps of another fire are not the run going",
+    ],
+)
+def test_a_fire_added_keeps_only_the_run_going_before_it(
+    held: tuple[FiredRun, ...],
+    going: tuple[VerificationStep, ...] | None,
+    kept: tuple[FiredRun, ...],
+) -> None:
+    assert add_fire(held, THIRD, going) == kept
+
+
+def test_the_fires_held_never_pass_the_bound() -> None:
+    going = fire_of("first", "S1")
+    held = (going,) * MAX_HELD_FIRES
+
+    assert add_fire(held, THIRD, going.steps) == (*held[1:], THIRD)
+
+
+@pytest.mark.parametrize(
+    ("steps", "heard"),
+    [
+        (FIRST.steps, HeardFire(FIRST.versions, (SECOND, THIRD))),
+        (SECOND.steps, HeardFire(SECOND.versions, (THIRD,))),
+        (THIRD.steps, HeardFire(THIRD.versions, ())),
+        (fire_of("first", "S1").steps, HeardFire({}, (FIRST, SECOND, THIRD))),
+    ],
+    ids=["the first", "a middle one drops those before it", "the last", "one not held"],
+)
+def test_hearing_a_run_drops_it_and_every_run_fired_before_it(
+    steps: tuple[VerificationStep, ...], heard: HeardFire
+) -> None:
+    assert take_heard_fire((FIRST, SECOND, THIRD), steps) == heard
+
+
+@pytest.mark.parametrize(
+    ("step", "found"),
+    [
+        (SECOND.steps[1], SECOND.versions["S2"]),
+        (FIRST.steps[0], FIRST.versions["S1"]),
+        (VerificationStep("S1", ("pytest",), SCENARIO_SET), None),
+    ],
+    ids=["a step of a held run", "the same name in another run", "an equal step of no run held"],
+)
+def test_a_steps_version_is_the_one_its_own_run_fired(
+    step: VerificationStep, found: ScenarioVersion | None
+) -> None:
+    assert find_step_version((FIRST, SECOND), step) == found
+
+
+def test_a_step_named_for_no_version_of_its_run_has_none() -> None:
+    fired = FiredRun(fire_of("first", "S1").steps, {})
+
+    assert find_step_version((fired,), fired.steps[0]) is None
