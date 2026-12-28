@@ -6,6 +6,8 @@ covers:
   - src/orbit/protocol/events.py
   - src/orbit/protocol/commands.py
   - src/orbit/protocol/names.py
+  - src/orbit/protocol/scenarios.py
+  - web/src/link/scenarios.cases.json
   - src/orbit/agent/application/scenarios.py
   - src/orbit/agent/application/work_commands.py
 ---
@@ -31,6 +33,12 @@ command are never in the event, nor in any other protocol model: `describe_scena
 A `Snapshot`'s `scenarios` are the session's scenarios, oldest first, each as `ScenarioChanged`
 has it: the open session's as `Scenarios` holds them, and a saved session's read-only view's
 read from the store, none when they can't be read. They're empty by default, for an older peer.
+
+A scenario's title waits for the owner's approval while its `approval` is `draft` and its
+`status` isn't `retired`. Every frontend shares that rule, written once as
+`is_waiting_for_approval(approval, status)` in `orbit.protocol.scenarios`, with its cases in
+`web/src/link/scenarios.cases.json` for the web app to mirror; the driving-orbit skill's driver
+asks it.
 
 ## When it goes out
 

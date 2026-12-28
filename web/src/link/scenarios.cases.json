@@ -1,0 +1,12 @@
+{
+  "waiting_for_approval": [
+    { "approval": "draft", "status": "waiting", "waits": true },
+    { "approval": "draft", "status": "failing", "waits": true },
+    { "approval": "draft", "status": "passing", "waits": true },
+    { "approval": "draft", "status": "disputed", "waits": true },
+    { "approval": "draft", "status": "retired", "waits": false },
+    { "approval": "approved", "status": "waiting", "waits": false },
+    { "approval": "approved", "status": "passing", "waits": false },
+    { "approval": "approved", "status": "retired", "waits": false }
+  ]
+}

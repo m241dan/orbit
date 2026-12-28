@@ -8,10 +8,8 @@ from typing import Any, Literal
 
 from orbit.headless.exchange_progress import Failed
 from orbit.protocol import (
-    DRAFT_SCENARIO,
     ENDED_FOR_GOOD_STATUSES,
     PLANNER,
-    RETIRED_SCENARIO,
     STORAGE_FAILED,
     AgentStarted,
     ApprovalRequested,
@@ -35,6 +33,7 @@ from orbit.protocol import (
     extract_title,
     with_state,
 )
+from orbit.protocol.scenarios import is_waiting_for_approval
 from orbit.protocol.status_words import word_session_pause
 
 
@@ -169,7 +168,7 @@ def is_for_owner(event: Event, drafts: frozenset[int]) -> bool:
 
 
 def is_waiting_scenario(scenario: ScenarioChanged) -> bool:
-    return scenario.approval == DRAFT_SCENARIO and scenario.status != RETIRED_SCENARIO
+    return is_waiting_for_approval(scenario.approval, scenario.status)
 
 
 def word_held(event: ToolCallHeld | ApprovalRequested) -> str:
