@@ -4,17 +4,25 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.scenario_runs import (
+    CHANGED_VERSION,
+    MAX_HELD_FIRES,
     build_scenario_set,
+    capture_version,
+    capture_versions,
     find_ready_scenarios,
+    is_same_version,
+    keep_latest_fires,
     list_landed_tasks,
     list_removed_needs,
     list_unrun_scenarios,
     read_scenario_verdicts,
+    record_scenario_version,
 )
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
     ScenarioFiles,
+    ScenarioRefused,
     ScenarioStatus,
     StoredScenario,
     parse_scenario_name,
@@ -155,3 +163,68 @@ STATUSES: tuple[ScenarioStatus, ...] = ("waiting", "failing", "passing")
 @pytest.mark.parametrize("status", STATUSES)
 def test_an_unsettled_scenario_of_any_status_runs(status: ScenarioStatus) -> None:
     assert ready(replace(SCENARIO, status=status), ("3", "4"))
+
+
+FIRED = LoadedScenario(StoredScenario(7, SCENARIO), WRITTEN)
+
+
+def rewrite(scenario: Scenario, command: tuple[str, ...] = WRITTEN.command) -> LoadedScenario:
+    return LoadedScenario(StoredScenario(7, scenario), replace(WRITTEN, command=command))
+
+
+@pytest.mark.parametrize(
+    ("loaded", "is_same"),
+    [
+        (FIRED, True),
+        (rewrite(replace(SCENARIO, write_attempts=1)), False),
+        (rewrite(replace(SCENARIO, title="An early login is refused")), False),
+        (rewrite(replace(SCENARIO, sentence="Given a token, then it's refused.")), False),
+        (rewrite(SCENARIO, ("pytest",)), False),
+        (rewrite(replace(SCENARIO, status="passing")), True),
+        (rewrite(replace(SCENARIO, approval="approved")), True),
+        (LoadedScenario(StoredScenario(7, SCENARIO), replace(WRITTEN, files={})), True),
+    ],
+    ids=[
+        "unchanged",
+        "write attempts",
+        "title",
+        "sentence",
+        "command",
+        "status alone",
+        "approval alone",
+        "files alone",
+    ],
+)
+def test_a_scenario_is_the_version_fired_until_its_writes_title_sentence_or_command_change(
+    loaded: LoadedScenario, is_same: bool
+) -> None:
+    assert is_same_version(capture_version(FIRED), loaded) is is_same
+
+
+def test_a_fired_versions_repr_leaves_out_its_command() -> None:
+    assert WRITTEN.command[1] not in repr(capture_version(FIRED))
+
+
+def test_the_versions_fired_are_keyed_by_step_name() -> None:
+    other = LoadedScenario(StoredScenario(9, SCENARIO), WRITTEN)
+
+    assert capture_versions((FIRED, other)) == {
+        "S7": capture_version(FIRED),
+        "S9": capture_version(other),
+    }
+
+
+def test_a_verdict_is_recorded_on_the_version_fired_and_refused_on_another() -> None:
+    fired = capture_version(FIRED)
+    rewritten = rewrite(replace(SCENARIO, write_attempts=2))
+
+    recorded = record_scenario_version(FIRED, fired, "passed")
+    assert isinstance(recorded, StoredScenario) and recorded.scenario.status == "passing"
+    assert record_scenario_version(rewritten, fired, "passed") == ScenarioRefused(CHANGED_VERSION)
+
+
+def test_the_held_fires_keep_only_the_latest() -> None:
+    held = tuple(range(MAX_HELD_FIRES))
+
+    assert keep_latest_fires((), 1) == (1,)
+    assert keep_latest_fires(held, MAX_HELD_FIRES) == (*held[1:], MAX_HELD_FIRES)

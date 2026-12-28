@@ -78,7 +78,7 @@ class HiddenRuns:
     async def publish(self, event: Event) -> None:
         self.events.append(event)
 
-    async def read_hidden(self, name: str, step: str) -> Mapping[str, str]:
+    async def read_hidden(self, name: str, step: VerificationStep) -> Mapping[str, str]:
         return {}
 
     async def hear(self, result: SetResult) -> None:

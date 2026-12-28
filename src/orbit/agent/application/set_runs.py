@@ -321,7 +321,7 @@ class SetRun:
 
         async def run(step: VerificationStep, root: str) -> StepOutcome:
             try:
-                files = await site.hidden_files(name, step.name)
+                files = await site.hidden_files(name, step)
                 async with site.images.enter_hidden(self._image, root, files) as sealed:
                     return await self._make_runner(sealed, "overlay", env)(step, root)
             except (HiddenFilesUnread, SpecCopyFailed) as exc:

@@ -79,8 +79,9 @@ traced as an `orbit.check_set` span naming the set in `orbit.verify.set` (see
 
 A hidden set's files, its scenarios, live where no coder can read them: never in git, a plan
 record, a report, a finding or a prompt. `SetSite.hidden_files`, the `ReadHiddenFiles` port in
-`application/ports.py`, reads the files of the set named for the step named, each by its path
-inside the hidden folder to its text, raising `HiddenFilesUnread` when it can't. The host gives
+`application/ports.py`, reads the files of the set named for the step given, the very step of
+the set the run took, each by its path inside the hidden folder to its text, raising
+`HiddenFilesUnread` when it can't. The host gives
 `ScenarioRuns.read_hidden_files`: Orbit's own `scenarios` set reads each step's scenario from the
 store (see [Hidden scenarios](scenarios.md#running-them)), and a project's own hidden set finds
 no files, so its steps mount an empty folder.

@@ -1,14 +1,18 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Final
 
 from orbit.agent.domain.scenarios import (
     SETTLED_STATUSES,
     WRITTEN_SCENARIO,
     LoadedScenario,
     Scenario,
+    ScenarioRefused,
     ScenarioRunResult,
     StoredScenario,
     name_scenario,
     parse_scenario_name,
+    record_scenario_run,
 )
 from orbit.agent.domain.verification import (
     SCENARIO_SET,
@@ -19,6 +23,55 @@ from orbit.agent.domain.verification import (
 from orbit.protocol import TaskState
 
 Verdicts = Sequence[tuple[str, StepVerdict]]
+
+CHANGED_VERSION: Final = "changed"
+UNFIRED_VERSION: Final = "unfired"
+MAX_HELD_FIRES: Final = 8
+
+
+@dataclass(frozen=True)
+class ScenarioVersion:
+    """What a scenario was when its run fired: its ``write_attempts``, ``title``, ``sentence``
+    and the ``command`` its step runs, which stays out of the ``repr``."""
+
+    write_attempts: int
+    title: str
+    sentence: str
+    command: tuple[str, ...] = field(repr=False)
+
+
+def capture_version(loaded: LoadedScenario) -> ScenarioVersion:
+    scenario = loaded.stored.scenario
+    return ScenarioVersion(
+        scenario.write_attempts, scenario.title, scenario.sentence, loaded.written.command
+    )
+
+
+def capture_versions(ready: Sequence[LoadedScenario]) -> Mapping[str, ScenarioVersion]:
+    """The version of each of ``ready`` as fired, by the name of the step that runs it."""
+    return {name_scenario(loaded.stored.id): capture_version(loaded) for loaded in ready}
+
+
+def is_same_version(snapshot: ScenarioVersion, loaded: LoadedScenario) -> bool:
+    """Whether ``loaded`` is still the version ``snapshot`` took; its approval and status may
+    have changed."""
+    return capture_version(loaded) == snapshot
+
+
+def record_scenario_version(
+    loaded: LoadedScenario, snapshot: ScenarioVersion, result: ScenarioRunResult
+) -> StoredScenario | ScenarioRefused:
+    """The state of ``loaded`` once ``result`` is recorded for it, refused with
+    :data:`CHANGED_VERSION` when it isn't the version ``snapshot`` took when its run fired."""
+    if not is_same_version(snapshot, loaded):
+        return ScenarioRefused(CHANGED_VERSION)
+    return record_scenario_run(loaded.stored, result)
+
+
+def keep_latest_fires[T](held: Sequence[T], fired: T) -> tuple[T, ...]:
+    """The runs ``held`` with ``fired`` after them, the oldest dropped past
+    :data:`MAX_HELD_FIRES`."""
+    return (*held, fired)[-MAX_HELD_FIRES:]
 
 
 def find_ready_scenarios(
@@ -95,3 +148,7 @@ def _read_ids(verdicts: Verdicts) -> tuple[tuple[int, StepVerdict], ...]:
 
 def word_scenario_files_unread(step: str) -> str:
     return f"No scenario {step} to run is held."
+
+
+def word_scenario_changed(step: str) -> str:
+    return f"Scenario {step} changed since its run fired."

@@ -147,8 +147,8 @@ class Runs:
     async def publish(self, event: Event) -> None:
         self.events.append(event)
 
-    async def read_hidden(self, name: str, step: str) -> Mapping[str, str]:
-        self.reads.append((name, step))
+    async def read_hidden(self, name: str, step: VerificationStep) -> Mapping[str, str]:
+        self.reads.append((name, step.name))
         if self.unread is not None:
             raise self.unread
         return self.hidden
@@ -1118,7 +1118,7 @@ async def test_hidden_files_orbit_cannot_write_fail_every_step_and_drop_each_wor
 class NoRoomRuns(Runs):
     """Runs whose checkouts can make no more once a hidden set's files are read."""
 
-    async def read_hidden(self, name: str, step: str) -> Mapping[str, str]:
+    async def read_hidden(self, name: str, step: VerificationStep) -> Mapping[str, str]:
         self.checkouts.make_failure = "disk full"
         return await super().read_hidden(name, step)
 
@@ -1182,11 +1182,11 @@ class PerStepRuns(Runs):
         self.files: dict[str, dict[str, str]] = {}
         self.unread_steps: set[str] = set()
 
-    async def read_hidden(self, name: str, step: str) -> Mapping[str, str]:
-        self.reads.append((name, step))
-        if step in self.unread_steps:
+    async def read_hidden(self, name: str, step: VerificationStep) -> Mapping[str, str]:
+        self.reads.append((name, step.name))
+        if step.name in self.unread_steps:
             raise HiddenFilesUnread("the store is locked")
-        return self.files.get(step, {})
+        return self.files.get(step.name, {})
 
 
 class FailingOnceCopies(FakeSpecCopies):

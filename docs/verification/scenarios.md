@@ -260,7 +260,10 @@ the store by id; one that can't be read is left out, noted as `orbit.scenario.un
 and the error on the span current where it was fired, and one retired or gone by then is left
 out too. Then `build_scenario_set` makes a hidden set that reports, one step per scenario named
 `S<id>` and running its command, and the set is given to the session's set runs and run, as a
-fired set is; with none left, nothing runs, and closing the host stops the reads, starting no
+fired set is. `ScenarioRuns` holds each run fired, its steps with the version of each scenario as
+it fired (`capture_versions`: a `ScenarioVersion` of its `write_attempts`, title, sentence and
+command, by step name), until that run is heard, dropping it and every run fired before it then,
+and keeping at most the latest `MAX_HELD_FIRES` (8); with none left, nothing runs, and closing the host stops the reads, starting no
 run: a run already going finishes with the steps it started with, and the set runs once
 more after it, with the scenarios ready at the last firing.
 
@@ -268,14 +271,24 @@ Each step runs as a hidden set's step does (see
 [A hidden set's run](check-sets.md#a-hidden-sets-run)): after the project's setup, in a sealed
 container of its own, with only its own scenario's files mounted at `<checkout>/.orbit-hidden`,
 read from the store by id through `ScenarioRuns.read_hidden_files`, so two scenarios can each
-have a `test_x.py`. A step whose scenario is missing or retired by then, or whose files the store
-can't read (`HiddenFilesUnread`), fails without starting,
-and the others still run. Its output stays withheld as every hidden set's does.
+have a `test_x.py`. A step whose scenario is missing or retired by then, whose files the store
+can't read, or of no run held, or whose scenario isn't the version its own run fired
+(`is_same_version`: its writes, title, sentence or command changed since, as a save or an edit
+does, while its status and approval may have changed), fails without starting
+(`HiddenFilesUnread`), so a run never mixes new files with an old command, and the others still
+run. The run is told by its steps themselves, the very objects of the set it took, so a run queued
+behind another, or fired again after a rewrite, judges each step by its own fire. Its output stays withheld as every hidden set's does.
 
 As the run ends, `ScenarioRuns.hear` reads its `SetResult.verdicts` (`read_scenario_verdicts`):
 a step that passed records `passed` and one that failed records `failed`, through
-`Scenarios.change` with `record_scenario_run`, so the scenario becomes `passing` or `failing`, a
-draft staying a draft, and each change is published as `ScenarioChanged`. A step killed every
+`Scenarios.change` with `record_scenario_version`, which reads the scenario's command from the
+store and records with `record_scenario_run` only while the scenario is still the version that run
+fired, so the scenario becomes `passing` or `failing`, a draft staying a draft, and each change is
+published as `ScenarioChanged`. A verdict on a scenario rewritten or edited since its run fired
+changes nothing, leaving the `waiting` the rewrite set for the triggers to run again, and is noted
+on the span as `orbit.scenario.unrecorded` with `orbit.scenario.reason` `changed`; a verdict of a
+run no fire holds is noted with `unfired`, and one whose scenario can't be read then as
+`orbit.scenario.unread`. A step killed every
 time, or one that couldn't start, changes nothing: the run's span gets an `orbit.scenario.unrun`
 event with `orbit.scenario.id` and `orbit.scenario.verdict` (`killed` or `unstarted`), never its
 output. A save that fails is noted on the span as `orbit.scenario.unsaved`, with the scenario's id

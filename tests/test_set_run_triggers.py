@@ -173,7 +173,7 @@ async def test_without_the_set_configured_no_set_runs() -> None:
 
 
 async def test_reading_no_hidden_files_finds_none() -> None:
-    assert await read_no_hidden_files("slow", MUTATION.name) == {}
+    assert await read_no_hidden_files("slow", MUTATION) == {}
 
 
 async def test_in_a_plain_directory_no_set_runs_as_its_trigger_fires() -> None:

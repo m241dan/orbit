@@ -28,6 +28,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioFiles,
     ScenarioStatus,
     StoredScenario,
+    edit_scenario,
     retire_scenario,
 )
 from orbit.agent.domain.storage_halt import StorageErrorKind
@@ -371,7 +372,7 @@ async def test_a_run_going_finishes_as_it_started_and_runs_once_more_with_those_
 
 async def test_another_sets_steps_read_no_files() -> None:
     run = Run()
-    assert await run.runs.read_hidden_files("other", "x") == {}
+    assert await run.runs.read_hidden_files("other", VerificationStep("x", ("x",))) == {}
 
 
 @pytest.mark.parametrize("step", ["S9", "S1", "setup"])
@@ -381,14 +382,16 @@ async def test_files_of_a_scenario_unknown_or_retired_cant_be_read(step: str) ->
     await run.scenarios.change(scenario_id, retire_scenario)
 
     with pytest.raises(HiddenFilesUnread):
-        await run.runs.read_hidden_files("scenarios", step)
+        await run.runs.read_hidden_files("scenarios", VerificationStep(step, FILES.command))
 
 
-async def test_a_held_scenarios_files_are_read_for_its_step() -> None:
+async def test_a_step_of_no_run_fired_reads_no_files() -> None:
     run = Run()
     scenario_id = await run.add(SCENARIO)
+    step = VerificationStep(f"S{scenario_id}", FILES.command)
 
-    assert await run.runs.read_hidden_files("scenarios", f"S{scenario_id}") == FILES.files
+    with pytest.raises(HiddenFilesUnread, match=f"No scenario S{scenario_id} to run is held"):
+        await run.runs.read_hidden_files("scenarios", step)
 
 
 async def test_files_the_store_cant_read_for_a_step_fail_it_unread() -> None:
@@ -396,8 +399,10 @@ async def test_files_the_store_cant_read_for_a_step_fail_it_unread() -> None:
     scenario_id = await run.add(SCENARIO)
     run.store.unreadable = {scenario_id}
 
+    step = VerificationStep(f"S{scenario_id}", FILES.command)
+
     with pytest.raises(HiddenFilesUnread, match=f"Couldn't read the scenario S{scenario_id}"):
-        await run.runs.read_hidden_files("scenarios", f"S{scenario_id}")
+        await run.runs.read_hidden_files("scenarios", step)
 
 
 async def test_a_scenario_whose_command_cant_be_read_is_left_out_and_noted() -> None:
@@ -498,6 +503,166 @@ async def test_another_sets_run_records_no_scenario() -> None:
     await run.runs.hear(SetResult(other, "base", "x", verdicts=((f"S{scenario_id}", "passed"),)))
 
     assert run.status(scenario_id) == "waiting"
+
+
+def unrecorded_events(span: ReadableSpan) -> list[dict[str, Any]]:
+    return [
+        dict(event.attributes or {})
+        for event in span.events
+        if event.name == SpanEventName.SCENARIO_UNRECORDED
+    ]
+
+
+def unrecorded(scenario_id: int, reason: str) -> dict[str, Any]:
+    return {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_REASON: reason}
+
+
+async def hold_first_step(run: Run) -> None:
+    run.gate = asyncio.Event()
+    assert run.runs.fire("scenarios") is True
+    await eventually(lambda: len(run.ran) == 1)
+
+
+async def test_a_step_whose_scenario_is_rewritten_before_it_starts_fails_unstarted() -> None:
+    run = Run()
+    first, third = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    await hold_first_step(run)
+
+    await run.scenarios.save_files(third, FILES)
+    assert run.gate is not None
+    run.gate.set()
+    await run.ended()
+
+    assert (run.ran, run.commands) == ([f"S{first}"], [FILES.command])
+    assert [files for _, files in run.copies.hidden] == [FILES.files]
+    assert (run.status(first), run.status(third)) == ("passing", "waiting")
+    assert unrun_events(run.set_span())[-1] == {
+        AttributeKey.SCENARIO_ID: third,
+        AttributeKey.SCENARIO_VERDICT: "unstarted",
+    }
+
+
+async def test_a_verdict_on_a_scenario_edited_while_it_ran_is_not_recorded() -> None:
+    run = Run()
+    first, third = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    await hold_first_step(run)
+    assert run.gate is not None
+    run.gate.set()
+    run.gate = asyncio.Event()
+    await eventually(lambda: len(run.ran) == 2)
+
+    edited = await run.scenarios.change(
+        third, lambda stored: edit_scenario(stored, "A new title", SCENARIO.sentence)
+    )
+    before = len(run.changes())
+    run.gate.set()
+    await run.ended()
+
+    stored = run.scenarios.find(third)
+    assert stored is not None and isinstance(edited, StoredScenario)
+    assert (stored.scenario.approval, stored.scenario.status) == ("draft", "waiting")
+    assert [c for c in run.changes()[before:] if c.scenario_id == third] == []
+    assert run.status(first) == "passing"
+    assert unrecorded_events(run.set_span()) == [unrecorded(third, "changed")]
+
+
+async def test_a_run_fired_again_after_a_rewrite_drops_the_old_runs_verdict_and_runs_the_new() -> (
+    None
+):
+    run = Run()
+    scenario_id = await run.add(SCENARIO)
+    await hold_first_step(run)
+
+    await run.scenarios.save_files(scenario_id, OTHER_FILES)
+    assert run.runs.fire("scenarios") is True
+    assert run.gate is not None
+    run.gate.set()
+    await run.ended(2)
+
+    assert run.commands == [FILES.command, OTHER_FILES.command]
+    assert run.status(scenario_id) == "passing"
+    assert [c.status for c in run.changes() if c.scenario_id == scenario_id][-1] == "passing"
+    [old_run, _] = run.traced.spans(SpanName.CHECK_SET)
+    assert unrecorded_events(old_run) == [unrecorded(scenario_id, "changed")]
+
+
+async def test_a_queued_run_of_a_rewrite_keeps_the_run_going_from_its_unstarted_step() -> None:
+    run = Run()
+    first, third = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    await hold_first_step(run)
+
+    await run.scenarios.save_files(third, FILES)
+    assert run.runs.fire("scenarios") is True
+    assert run.gate is not None
+    run.gate.set()
+    await run.ended(2)
+
+    assert run.ran == [f"S{first}", f"S{first}", f"S{third}"]
+    assert run.commands[-1] == FILES.command
+    assert (run.status(first), run.status(third)) == ("passing", "passing")
+
+
+async def test_a_run_after_a_cancelled_one_of_the_same_steps_is_judged_on_its_own_versions() -> (
+    None
+):
+    run = Run()
+    scenario_id = await run.add(SCENARIO)
+    await hold_first_step(run)
+    assert run.firing.cancel("set-scenarios") is True
+    await run.ended()
+
+    await run.scenarios.change(
+        scenario_id, lambda stored: edit_scenario(stored, "A new title", SCENARIO.sentence)
+    )
+    run.gate = None
+    assert run.runs.fire("scenarios") is True
+    await run.ended(2)
+
+    assert run.status(scenario_id) == "passing"
+
+
+async def test_a_scenarios_run_no_fire_made_records_nothing() -> None:
+    run = Run()
+    scenario_id = await run.add(SCENARIO)
+    step = VerificationStep(f"S{scenario_id}", FILES.command)
+    check_set = CheckSet(SCENARIO_SET, (step,), visibility="hidden")
+    traced = Traced()
+
+    with traced.telemetry.span(SpanName.CHECK_SET, {}):
+        await run.runs.hear(SetResult(check_set, "base", "x", verdicts=((step.name, "passed"),)))
+    traced.close()
+
+    [span] = traced.spans(SpanName.CHECK_SET)
+    assert run.status(scenario_id) == "waiting"
+    assert unrecorded_events(span) == [unrecorded(scenario_id, "unfired")]
+
+
+async def test_a_verdict_whose_scenario_cant_be_read_as_the_run_ends_is_not_recorded() -> None:
+    run = Run()
+    scenario_id = await run.add(SCENARIO)
+    await hold_first_step(run)
+
+    run.store.unreadable = {scenario_id}
+    assert run.gate is not None
+    run.gate.set()
+    await run.ended()
+
+    assert run.status(scenario_id) == "waiting"
+    assert list_unread_ids(run.set_span()) == [scenario_id]
+
+
+async def test_a_verdict_whose_scenario_left_the_store_as_the_run_ends_is_not_recorded() -> None:
+    run = Run()
+    scenario_id = await run.add(SCENARIO)
+    await hold_first_step(run)
+
+    del run.store.scenarios[scenario_id]
+    assert run.gate is not None
+    run.gate.set()
+    await run.ended()
+
+    assert run.status(scenario_id) == "waiting"
+    assert unrecorded_events(run.set_span()) == []
 
 
 def hosted(steps: Steps, copies: FakeSpecCopies) -> WorkspaceHost:

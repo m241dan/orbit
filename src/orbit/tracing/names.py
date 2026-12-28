@@ -59,6 +59,7 @@ class SpanEventName:
     SCENARIO_UNRUN: Final = "orbit.scenario.unrun"
     SCENARIO_UNSAVED: Final = "orbit.scenario.unsaved"
     SCENARIO_UNREAD: Final = "orbit.scenario.unread"
+    SCENARIO_UNRECORDED: Final = "orbit.scenario.unrecorded"
 
 
 class AttributeKey:
@@ -178,6 +179,7 @@ class AttributeKey:
     SCENARIO_ID: Final = "orbit.scenario.id"
     SCENARIO_OUTCOME: Final = "orbit.scenario.outcome"
     SCENARIO_VERDICT: Final = "orbit.scenario.verdict"
+    SCENARIO_REASON: Final = "orbit.scenario.reason"
 
     BATCH_NAME: Final = "orbit.batch.name"
     BATCH_STAGE: Final = "orbit.batch.stage"
