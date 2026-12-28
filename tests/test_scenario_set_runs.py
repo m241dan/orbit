@@ -524,6 +524,21 @@ async def test_a_scenario_retired_while_its_command_is_read_is_left_out() -> Non
     assert run.ran == [f"S{second}"]
 
 
+async def test_a_scenario_disputed_while_its_command_is_read_is_left_out() -> None:
+    run = Run()
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    run.store.load_gate = asyncio.Event()
+
+    assert run.runs.fire("scenarios") is True
+    await asyncio.wait_for(run.store.loading.wait(), 5)
+    await run.scenarios.change(first, dispute_scenario)
+    run.store.load_gate.set()
+    await run.ended()
+
+    assert run.firing.given == [[f"S{second}"]]
+    assert run.ran == [f"S{second}"]
+
+
 async def test_a_scenario_gone_from_the_store_while_its_command_is_read_is_left_out() -> None:
     run = Run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)

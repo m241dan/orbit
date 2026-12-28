@@ -263,7 +263,8 @@ false. Otherwise it returns true and, in the background, reads the ready scenari
 commands from the store in one read, without their files (`Scenarios.read_commands`, through the
 store's `read_scenario_commands`); a read that fails starts no run, noted once as
 `orbit.scenario.unread` with `orbit.scenario.count`, the number of scenarios ready, and the error
-on the span current where it was fired, and a scenario retired or gone by then is left out. Then
+on the span current where it was fired, and a scenario gone by then, or no longer runnable
+(disputed, retired or unwritten, as `can_run_scenario` says), is left out. Then
 `build_scenario_set` makes a hidden set that reports, one step per scenario named `S<id>` and
 running its command, and the set is given to the session's set runs and run, as a fired set is;
 with none left, nothing runs, and closing the host stops the reads, starting no run: a run

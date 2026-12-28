@@ -29,7 +29,6 @@ from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     ScenarioRunResult,
     StoredScenario,
-    is_retired,
     name_scenario,
     parse_scenario_name,
 )
@@ -121,7 +120,7 @@ class ScenarioRuns:
                 {AttributeKey.SCENARIO_COUNT: len(ready), "error": str(error)},
             )
             return ()
-        return tuple(command for command in commands if not is_retired(command.stored))
+        return tuple(command for command in commands if can_run_scenario(command.stored))
 
     def count_ready(self) -> int:
         return len(self._find_ready())
