@@ -22,6 +22,7 @@ export interface ProtocolMessages {
   AgentsChanged?: AgentsChanged;
   ApprovalDecided?: ApprovalDecided;
   ApprovalRequested?: ApprovalRequested;
+  ApproveScenarios?: ApproveScenarios;
   AssistantMessage?: AssistantMessage;
   Attach?: Attach;
   AttachedFile?: AttachedFile;
@@ -366,6 +367,18 @@ export interface ApprovalRequested {
   title: string;
   type: "approval_requested";
 }
+/**
+ * Approve the one-line titles of the open session's hidden scenarios ``scenario_ids``, so
+ * they count. One already approved is left as it is. Refused, changing nothing, when any id
+ * isn't one of the session's scenarios or is retired.
+ */
+export interface ApproveScenarios {
+  /**
+   * @minItems 1
+   */
+  scenario_ids: [number, ...number[]];
+  type: "approve_scenarios";
+}
 export interface AssistantMessage {
   agent_id?: string | null;
   text: string;
@@ -676,6 +689,7 @@ export interface CommandEnvelope {
     | ReleaseHold
     | FireTrigger
     | AcceptTask
+    | ApproveScenarios
     | RemoveTask
     | CancelAgent
     | DecideApproval

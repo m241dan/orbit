@@ -30,6 +30,7 @@ from orbit.headless.drive_progress import (
     Place,
     Teller,
     Watch,
+    check_answer,
     decide_end,
     decide_idle,
     decide_opened,
@@ -55,6 +56,7 @@ from orbit.protocol import (
     PLANNER,
     AcceptTask,
     ActivateSession,
+    ApproveScenarios,
     Attach,
     Attachment,
     CancelTurn,
@@ -248,13 +250,18 @@ def build_message(run: Run) -> SendMessage:
     return SendMessage(agent=run.args.to, text=run.args.text, attachments=(file,))
 
 
-def build_decision(run: Run) -> Command:
+def build_decision(run: Run) -> Command | Failed:
+    refused = check_answer(run.args.what, run.args.decision)
+    if refused is not None:
+        return refused
+    if run.args.what == "scenario":
+        return ApproveScenarios(scenario_ids=(run.args.number,))
     if run.args.what == "consultation":
         return DecideApproval(consultation=run.args.number, decision=run.args.decision)
     return DecideToolCall(call=run.args.number, decision=run.args.decision)
 
 
-type Build = Callable[[Run, Place], Command]
+type Build = Callable[[Run, Place], Command | Failed]
 
 BUILDS: dict[str, Build] = {
     "accept": lambda run, _: AcceptTask(task_id=run.args.task),
@@ -271,6 +278,8 @@ BUILDS: dict[str, Build] = {
 
 async def act(run: Run, place: Place, items: asyncio.Queue[Item]) -> Exit | Failed:
     command = BUILDS[run.args.command](run, place)
+    if isinstance(command, Failed):
+        return command
     opened = await attach(run.channel, items, place)
     if isinstance(opened, Failed):
         return opened
@@ -346,7 +355,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("run", "run the task list")
     add("stop", "stop the work in a lane").add_argument("--lane", default="work")
     decide = add("decide", "give the owner's answer to what waits")
-    decide.add_argument("what", choices=("tool-call", "consultation"))
+    decide.add_argument("what", choices=("tool-call", "consultation", "scenario"))
     decide.add_argument("number", type=int)
     decide.add_argument("decision", choices=("allow", "allow_hour", "deny"))
     return parser

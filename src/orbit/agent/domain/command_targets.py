@@ -1,6 +1,7 @@
 from orbit.protocol import (
     AcceptTask,
     AddTask,
+    ApproveScenarios,
     CancelAgent,
     CancelTurn,
     Command,
@@ -15,6 +16,7 @@ from orbit.protocol import (
 _DECISIONS: dict[type[Command], str] = {
     AddTask: "added",
     AcceptTask: "accepted",
+    ApproveScenarios: "approved",
     EditTask: "edited",
     RemoveTask: "removed",
     CancelAgent: "cancelled",

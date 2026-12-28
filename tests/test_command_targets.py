@@ -11,6 +11,7 @@ from orbit.agent.domain.command_targets import (
 from orbit.protocol import (
     AcceptTask,
     AddTask,
+    ApproveScenarios,
     Attach,
     CancelAgent,
     CancelTurn,
@@ -57,6 +58,7 @@ def test_a_command_names_the_task_it_accepts_edits_or_removes(
     [
         (AddTask(task=TASK), "added"),
         (AcceptTask(task_id="t3"), "accepted"),
+        (ApproveScenarios(scenario_ids=(1,)), "approved"),
         (EditTask(task_id="t3", task=TASK), "edited"),
         (RemoveTask(task_id="t3"), "removed"),
         (CancelAgent(agent_id="agent-7"), "cancelled"),

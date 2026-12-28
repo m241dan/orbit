@@ -596,6 +596,32 @@
       "title": "ApprovalRequested",
       "type": "object"
     },
+    "ApproveScenarios": {
+      "description": "Approve the one-line titles of the open session's hidden scenarios ``scenario_ids``, so\nthey count. One already approved is left as it is. Refused, changing nothing, when any id\nisn't one of the session's scenarios or is retired.",
+      "properties": {
+        "scenario_ids": {
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Scenario Ids",
+          "type": "array"
+        },
+        "type": {
+          "const": "approve_scenarios",
+          "default": "approve_scenarios",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario_ids",
+        "type"
+      ],
+      "title": "ApproveScenarios",
+      "type": "object"
+    },
     "AssistantMessage": {
       "properties": {
         "agent_id": {
@@ -1156,6 +1182,7 @@
               "activate_session": "#/$defs/ActivateSession",
               "add_task": "#/$defs/AddTask",
               "add_workspace": "#/$defs/AddWorkspace",
+              "approve_scenarios": "#/$defs/ApproveScenarios",
               "attach": "#/$defs/Attach",
               "build_habitat": "#/$defs/BuildHabitat",
               "cancel_agent": "#/$defs/CancelAgent",
@@ -1227,6 +1254,9 @@
             },
             {
               "$ref": "#/$defs/AcceptTask"
+            },
+            {
+              "$ref": "#/$defs/ApproveScenarios"
             },
             {
               "$ref": "#/$defs/RemoveTask"

@@ -12,7 +12,9 @@ from orbit.agent.domain.scenarios import (
     ScenarioRunResult,
     ScenarioStatus,
     StoredScenario,
+    approve_draft,
     approve_scenario,
+    check_approval,
     count_scenario_fix,
     describe_scenario,
     dispute_scenario,
@@ -282,3 +284,35 @@ def test_a_scenarios_description_holds_none_of_its_files_or_command() -> None:
 
 def test_an_unknown_scenario_is_worded_by_its_name() -> None:
     assert word_unknown_scenario(4) == "No scenario S4."
+
+
+def test_approving_a_draft_title_approves_it() -> None:
+    before = stored("failing")
+    assert approve_draft(before) == changed(before, approval="approved")
+
+
+def test_approving_an_approved_title_leaves_it_as_it_is() -> None:
+    before = stored("passing", "approved")
+    assert approve_draft(before) is before
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+def test_approving_a_retired_title_is_refused(approval: ScenarioApproval) -> None:
+    assert approve_draft(stored("retired", approval)) == RETIRED
+
+
+def test_titles_of_held_drafts_and_approved_scenarios_may_be_approved() -> None:
+    held = (stored(), StoredScenario(8, replace(SCENARIO, approval="approved")))
+    assert check_approval(held, (7, 8)) is None
+
+
+def test_approving_a_title_the_session_hasnt_is_refused_by_its_name() -> None:
+    assert check_approval((stored(),), (7, 9)) == ScenarioRefused("No scenario S9.")
+
+
+def test_approving_a_retired_scenarios_title_is_refused() -> None:
+    assert check_approval((stored("retired"),), (7,)) == RETIRED
+
+
+def test_the_first_id_refused_names_the_refusal() -> None:
+    assert check_approval((stored("retired"),), (9, 7)) == ScenarioRefused("No scenario S9.")

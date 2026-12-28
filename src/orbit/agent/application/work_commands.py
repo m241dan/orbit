@@ -12,6 +12,7 @@ from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.message_files import MessageFiles, decode_message
 from orbit.agent.application.outbox import EventSink
 from orbit.agent.application.review_lane import ReviewLane
+from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.set_runs import SetRuns
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.tasks import Tasks
@@ -31,6 +32,12 @@ from orbit.agent.domain.run_images import (
     is_exempt_trigger,
     refuse_work,
 )
+from orbit.agent.domain.scenarios import (
+    ScenarioRefused,
+    StoredScenario,
+    approve_draft,
+    check_approval,
+)
 from orbit.agent.domain.skills import check_task_skills
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import (
@@ -42,6 +49,7 @@ from orbit.protocol import (
     UNKNOWN,
     AcceptTask,
     AddTask,
+    ApproveScenarios,
     CancelAgent,
     CancelTurn,
     DecideApproval,
@@ -77,6 +85,7 @@ WorkCommand = (
     | ReleaseHold
     | EditTask
     | AcceptTask
+    | ApproveScenarios
     | RemoveTask
     | FireTrigger
     | CancelAgent
@@ -125,6 +134,7 @@ class CommandParts:
     clock: Callable[[], datetime]
     refuse_work: Callable[[str | None], WorkRefusal | None]
     pairs: WorkspacePairs
+    scenarios: Scenarios
 
 
 class WorkCommands:
@@ -212,7 +222,7 @@ class WorkCommands:
                 await self._handle_prompts(command, command_id)
             case AddTask() | RunTasks() | ReleaseHold():
                 await self._handle_tasks(command)
-            case EditTask() | AcceptTask() | RemoveTask():
+            case EditTask() | AcceptTask() | ApproveScenarios() | RemoveTask():
                 await self._handle_board(command)
             case FireTrigger() | CancelAgent() | ResetConversation():
                 await self._handle_agents(command)
@@ -336,16 +346,27 @@ class WorkCommands:
             raise Refused(INVALID, NOT_HELD)
         return holds
 
-    async def _handle_board(self, command: EditTask | AcceptTask | RemoveTask) -> None:
+    async def _handle_board(
+        self, command: EditTask | AcceptTask | ApproveScenarios | RemoveTask
+    ) -> None:
         match command:
             case EditTask(task_id=task_id, task=task):
                 await self._edit(task_id, task)
             case AcceptTask(task_id=task_id):
                 await self._accept(task_id)
+            case ApproveScenarios(scenario_ids=scenario_ids):
+                await self._approve_scenarios(scenario_ids)
             case RemoveTask(task_id=task_id):
                 await self._remove(task_id)
             case _:
                 assert_never(command)
+
+    async def _approve_scenarios(self, scenario_ids: tuple[int, ...]) -> None:
+        scenarios = self._parts.scenarios
+        _refuse_scenario(check_approval(scenarios.stored, scenario_ids))
+        for scenario_id in scenario_ids:
+            approved = await scenarios.change(scenario_id, approve_draft)
+            _refuse_scenario(approved)
 
     async def _accept(self, task_id: str) -> None:
         draft = self._parts.tasks.board.find(task_id)
@@ -473,3 +494,8 @@ class WorkCommands:
     def _check_reviews(self, trigger: str) -> None:
         if self._parts.lane is None:
             raise Refused(NOT_CONFIGURED, word_reviews_needed(trigger))
+
+
+def _refuse_scenario(outcome: StoredScenario | ScenarioRefused | None) -> None:
+    if isinstance(outcome, ScenarioRefused):
+        raise Refused(INVALID, outcome.reason)

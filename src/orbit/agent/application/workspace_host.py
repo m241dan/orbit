@@ -1018,6 +1018,7 @@ class WorkspaceHost:
             clock,
             self._refuse_work,
             self._pairs,
+            self._scenarios,
         )
         return WorkCommands(parts)
 

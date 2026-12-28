@@ -164,4 +164,6 @@ came within version 6 too, which an older backend doesn't know.
 
 `ScenarioChanged`, a hidden scenario as it now stands, and the Snapshot's `scenarios`,
 defaulting to empty, came within version 7; an older frontend skips the event as one it doesn't
-know, and ignores the field (see [Scenarios on the wire](scenarios.md)).
+know, and ignores the field (see [Scenarios on the wire](scenarios.md)). `ApproveScenarios`, the
+command approving scenarios' titles, came within version 7 too, which an older backend doesn't
+know.

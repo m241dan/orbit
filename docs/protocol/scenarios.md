@@ -1,11 +1,13 @@
 ---
 type: concept
 title: Scenarios on the wire
-description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status and needs to frontends, never its files or command, and the Snapshot's scenarios, added within version 7.
+description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status and needs to frontends, never its files or command, the Snapshot's scenarios, and ApproveScenarios, the command approving titles, added within version 7.
 covers:
   - src/orbit/protocol/events.py
+  - src/orbit/protocol/commands.py
   - src/orbit/protocol/names.py
   - src/orbit/agent/application/scenarios.py
+  - src/orbit/agent/application/work_commands.py
 ---
 
 # Scenarios on the wire
@@ -43,4 +45,21 @@ and the frontends as they were. Changes are made one at a time, each to the scen
 left it. When the scenarios can't be read, it holds none, with an
 `ErrorOccurred` coded `internal`: `The scenarios couldn't be read, so none are shown: <why>`.
 
-The web app and `orbit overview` accept the event and ignore it for now.
+The web app and `orbit overview` accept the event and ignore it for now; the driving-orbit
+skill's driver lists a draft's title as waiting for the owner (see
+[Driving orbit from an assistant](../serving/driving-skill.md)).
+
+## Approving titles
+
+`ApproveScenarios(scenario_ids)` approves the one-line titles of the open session's scenarios
+named, at least one, each from 1; a title counts once it's approved. It's one command for many
+ids so that one action can approve all the planner's lines. It's refused as other board
+commands are: by a read-only view of a saved session (`not_active`) and while storage is halted.
+It's refused whole, changing nothing, coded `invalid`, when any id isn't one of the session's
+scenarios (`No scenario S<id>.`) or is retired (`Scenario S<id> is retired.`), as
+`check_approval` (`orbit.agent.domain.scenarios`) decides. Otherwise each draft is approved in
+turn through `Scenarios.change` with `approve_draft`, saved and published as a
+`ScenarioChanged`; one already approved is left as it is, publishing nothing, and the command is
+accepted once. Approving changes only the approval, never the status, attempts, files or command.
+When a save fails partway, the scenarios approved before it stay approved and the command is
+refused with the store's error, coded `internal`, so a retry approves the rest.

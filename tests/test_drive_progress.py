@@ -10,6 +10,7 @@ from orbit.headless.drive_progress import (
     Verdict,
     Watch,
     WatchStep,
+    check_answer,
     decide_end,
     decide_idle,
     decide_opened,
@@ -48,6 +49,7 @@ from orbit.protocol import (
     MessageSent,
     Notice,
     RunningAgent,
+    ScenarioChanged,
     SessionSummary,
     TaskListChanged,
     TaskStatus,
@@ -71,6 +73,19 @@ HELD = ToolCallHeld(call=3, agent_id="a", role="coder", server="git", tool="push
 ASKED = ApprovalRequested(
     consultation=2, asker="planner", consultant="security", title="Safe?", asked=9
 )
+
+DRAFT = ScenarioChanged(
+    scenario_id=2,
+    title="Retry the upload",
+    sentence="Given a dropped upload, when the user retries, then the file arrives.",
+    author="planner",
+    approval="draft",
+    status="waiting",
+    needs=("3",),
+)
+APPROVED = DRAFT.model_copy(update={"scenario_id": 4, "approval": "approved"})
+RETIRED_DRAFT = DRAFT.model_copy(update={"scenario_id": 5, "status": "retired"})
+TITLE_WAITS = 'WAITS FOR THE OWNER scenario 2: approve the title "Retry the upload"'
 
 
 def paused_session(reason: str) -> SessionSummary:
@@ -168,6 +183,34 @@ def test_held_calls_consultations_and_a_halt_wait_for_the_owner_in_that_order() 
     )
 
 
+def test_a_draft_scenarios_title_waits_after_the_held_and_before_the_halt() -> None:
+    state = snapshot().model_copy(
+        update={"approvals": (ASKED,), "scenarios": (DRAFT,), "storage_halt": "Disk full."}
+    )
+    assert list_waiting(state) == (
+        "WAITS FOR THE OWNER consultation 2: planner asks security: Safe?",
+        TITLE_WAITS,
+        "HALTED: Disk full.",
+    )
+
+
+def test_an_approved_or_retired_scenario_waits_for_no_one() -> None:
+    state = snapshot().model_copy(update={"scenarios": (APPROVED, RETIRED_DRAFT)})
+    assert list_waiting(state) == ()
+
+
+def test_a_scenario_is_answered_only_by_allowing_it() -> None:
+    assert check_answer("scenario", "allow") is None
+    assert check_answer("scenario", "deny") == Failed(
+        "A scenario's title can only be approved: answer allow."
+    )
+    assert check_answer("scenario", "allow_hour") == check_answer("scenario", "deny")
+
+
+def test_held_calls_and_consultations_take_any_answer() -> None:
+    assert (check_answer("tool-call", "deny"), check_answer("consultation", "deny")) == (None, None)
+
+
 def test_no_tasks_count_as_none() -> None:
     assert word_task_counts(()) == "none"
 
@@ -212,6 +255,8 @@ def test_events_are_worded_one_line_each() -> None:
         AutoEnded(outcome="done", phases=2, summary="All built."),
         HELD,
         ASKED,
+        DRAFT,
+        APPROVED,
     )
     assert [word_event(event) for event in events] == [
         ("to planner: Build this. [spec.md]",),
@@ -221,6 +266,8 @@ def test_events_are_worded_one_line_each() -> None:
         ("auto ended, done: All built.",),
         ("WAITS FOR THE OWNER tool-call 3: coder wants git's push with {}",),
         ("WAITS FOR THE OWNER consultation 2: planner asks security: Safe?",),
+        (TITLE_WAITS,),
+        ('scenario 4 approved, waiting: "Retry the upload"',),
     ]
 
 
@@ -308,6 +355,16 @@ def test_an_event_for_the_owner_moves_the_watch_and_says_what_waits() -> None:
     )
 
 
+def test_a_draft_scenario_moves_the_watch_and_says_its_title_waits() -> None:
+    step = step_watch(Watch(IDLE), DRAFT)
+    assert step == WatchStep(Watch(IDLE, waiting="waiting"), (TITLE_WAITS,), "moved")
+
+
+def test_learning_a_snapshot_with_a_draft_scenario_keeps_the_watch_waiting() -> None:
+    step = step_watch(Watch(IDLE), snapshot().model_copy(update={"scenarios": (DRAFT,)}))
+    assert (step.watch.waiting, step.lines, step.move) == ("waiting", (TITLE_WAITS,), "moved")
+
+
 def test_a_watch_stays_waiting_after_later_events() -> None:
     waiting = step_watch(Watch(IDLE), ASKED).watch
     step = step_watch(waiting, Notice(message="Resumed."))
@@ -338,6 +395,7 @@ def serve(*workspaces: WorkspaceEntry) -> Catalog:
     [
         HELD,
         ASKED,
+        DRAFT,
         ErrorOccurred(code=STORAGE_FAILED, message="Disk full."),
     ],
 )
@@ -350,6 +408,8 @@ def test_held_calls_consultations_and_storage_failures_wait_for_the_owner(event:
     [
         ErrorOccurred(code="bad_command", message="No."),
         TurnFinished(turn_id="t", reason="completed"),
+        APPROVED,
+        RETIRED_DRAFT,
     ],
 )
 def test_other_errors_and_ordinary_events_wait_for_no_one(event: Event) -> None:

@@ -9,6 +9,7 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.outbox import EventSink
 from orbit.agent.application.review_lane import ReviewLane
+from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.settings import SessionSettings
 from orbit.agent.application.tasks import Tasks, read_utc_clock
 from orbit.agent.application.tool_call_approvals import ToolCall, ToolCallApprovals
@@ -53,6 +54,7 @@ from orbit.protocol import (
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from orbit.tracing import NoSpan, Span, current_span, use_span
 from tests.agent_fakes import (
+    FakeStore,
     FakeTree,
     beside_for,
     desk_for,
@@ -179,6 +181,7 @@ def parts_for(
         read_utc_clock,
         refuse_nothing,
         NO_WORKSPACE_PAIRS,
+        Scenarios(FakeStore(), recorded.put),
     )
 
 

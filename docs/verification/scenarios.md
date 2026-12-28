@@ -50,6 +50,14 @@ and its status, `waiting`, `failing`, `passing`, `disputed` or `retired`. Nothin
 approval: an unapproved scenario still runs and shows its result, so a draft scenario can be
 failing, which one field couldn't say. A new scenario is a waiting draft.
 
+The owner approves each scenario's one-line title before it counts, with the `ApproveScenarios`
+command, which approves several at once, so the planner's lines are approved in one action (see
+[Scenarios on the wire](../protocol/scenarios.md#approving-titles)), or from the driving-orbit
+skill, whose `drive show` and `drive watch` list each draft's title as waiting for the owner and
+whose `drive decide WS scenario <id> allow` approves it (see
+[Driving orbit from an assistant](../serving/driving-skill.md)). Approving one already approved
+leaves it as it is; a retired one, or an id the session hasn't, refuses the whole command.
+
 ## Transitions
 
 Each transition is a Domain function of a `StoredScenario`, returning the next one, or a
@@ -58,6 +66,7 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 | Function | Does | Refused |
 |---|---|---|
 | `approve_scenario` | draft → approved | already approved (`Scenario S<id> is already approved.`), retired (`Scenario S<id> is retired.`) |
+| `approve_draft` | draft → approved; an approved scenario stays as it was | retired |
 | `save_scenario_files` | sets the files and command, status → waiting, one more write attempt | retired; no files (`Give the scenario at least one file.`); no command or an empty program (`Give the command that runs the scenario.`) |
 | `record_scenario_run` | a pass → passing, a failure → failing, from waiting, failing or passing, whatever the approval; a disputed or retired scenario stays as it was | never |
 | `dispute_scenario` | status → disputed | retired |

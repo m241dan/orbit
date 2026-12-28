@@ -8,8 +8,10 @@ from typing import Any, Literal
 
 from orbit.headless.exchange_progress import Failed
 from orbit.protocol import (
+    DRAFT_SCENARIO,
     ENDED_FOR_GOOD_STATUSES,
     PLANNER,
+    RETIRED_SCENARIO,
     STORAGE_FAILED,
     AgentStarted,
     ApprovalRequested,
@@ -20,6 +22,7 @@ from orbit.protocol import (
     Event,
     MessageSent,
     Notice,
+    ScenarioChanged,
     SessionStateChanged,
     SessionSummary,
     Snapshot,
@@ -132,6 +135,7 @@ def word_older(seq: int | None) -> str:
     return "This is the start." if seq is None or seq <= 1 else f"Older: log --before {seq}"
 
 
+SCENARIO_ANSWER = "A scenario's title can only be approved: answer allow."
 USAGE_PROBLEMS: tuple[tuple[Mapping[str, object], str], ...] = (
     ({"command": "send", "text": "-", "attached": True}, "--attach takes standard input, not -."),
     ({"command": "open", "session": None}, "open needs --session."),
@@ -145,6 +149,12 @@ def find_usage_problem(args: Mapping[str, object]) -> str | None:
     return next(problems, None)
 
 
+def check_answer(what: str, decision: str) -> Failed | None:
+    if what == "scenario" and decision != "allow":
+        return Failed(SCENARIO_ANSWER)
+    return None
+
+
 def word_task(task: TaskState) -> str:
     reason = f" ({task.reason})" if task.reason else ""
     return f"task {task.id} {task.status}{reason}: {extract_title(task.task.prompt)}"
@@ -153,7 +163,13 @@ def word_task(task: TaskState) -> str:
 def is_for_owner(event: Event) -> bool:
     if isinstance(event, ErrorOccurred):
         return event.code == STORAGE_FAILED
+    if isinstance(event, ScenarioChanged):
+        return is_waiting_scenario(event)
     return isinstance(event, ToolCallHeld | ApprovalRequested)
+
+
+def is_waiting_scenario(scenario: ScenarioChanged) -> bool:
+    return scenario.approval == DRAFT_SCENARIO and scenario.status != RETIRED_SCENARIO
 
 
 def word_held(event: ToolCallHeld | ApprovalRequested) -> str:
@@ -162,6 +178,19 @@ def word_held(event: ToolCallHeld | ApprovalRequested) -> str:
         return f"WAITS FOR THE OWNER tool-call {event.call}: {asked}"
     asked = f"{event.asker} asks {event.consultant}: {event.title}"
     return f"WAITS FOR THE OWNER consultation {event.consultation}: {asked}"
+
+
+def word_scenario_waiting(scenario: ScenarioChanged) -> str:
+    return (
+        f'WAITS FOR THE OWNER scenario {scenario.scenario_id}: approve the title "{scenario.title}"'
+    )
+
+
+def word_scenario(scenario: ScenarioChanged) -> str:
+    if is_waiting_scenario(scenario):
+        return word_scenario_waiting(scenario)
+    state = f"{scenario.approval}, {scenario.status}"
+    return f'scenario {scenario.scenario_id} {state}: "{scenario.title}"'
 
 
 def _word_sent(event: MessageSent) -> str:
@@ -178,6 +207,7 @@ WORDS: dict[type[Event], Callable[[Any], str]] = {
     ErrorOccurred: lambda event: f"error {event.code}: {event.message}",
     MessageSent: _word_sent,
     Notice: lambda event: f"notice: {event.message}",
+    ScenarioChanged: word_scenario,
     TaskMerged: _word_merged,
     ToolCallHeld: word_held,
 }
@@ -236,7 +266,9 @@ def tell_all(teller: Teller, events: Iterable[Event]) -> tuple[str, ...]:
 def list_waiting(snapshot: Snapshot) -> tuple[str, ...]:
     halts = () if snapshot.storage_halt is None else (f"HALTED: {snapshot.storage_halt}",)
     calls = (word_held(call) for call in snapshot.tool_calls)
-    return (*calls, *(word_held(asked) for asked in snapshot.approvals), *halts)
+    asked = (word_held(asked) for asked in snapshot.approvals)
+    titles = (word_scenario_waiting(s) for s in snapshot.scenarios if is_waiting_scenario(s))
+    return (*calls, *asked, *titles, *halts)
 
 
 def word_task_counts(tasks: Iterable[TaskState]) -> str:

@@ -20,6 +20,7 @@ from orbit.protocol import (
     ActivateSession,
     AgentStarted,
     ApprovalRequested,
+    ApproveScenarios,
     AssistantMessage,
     Attach,
     AttachedFile,
@@ -305,6 +306,7 @@ ACTIONS: tuple[tuple[tuple[str, ...], Command], ...] = (
         ("decide", "project", "consultation", "2", "allow_hour"),
         DecideApproval(consultation=2, decision="allow_hour"),
     ),
+    (("decide", "project", "scenario", "3", "allow"), ApproveScenarios(scenario_ids=(3,))),
 )
 
 
@@ -317,6 +319,26 @@ async def test_an_action_views_the_session_then_sends_its_command(
     viewed = Attach(workspace=WORKSPACE, session=SESSION)
     assert driven.connection.commands[1:] == [viewed, command]
     assert driven.said == [f"{argv[0]}: handled, in project."]
+
+
+@pytest.mark.parametrize("decision", ["deny", "allow_hour"])
+async def test_a_scenario_answered_but_allow_fails_sending_nothing(decision: str) -> None:
+    driven = Driven()
+    outcome = await driven.run("decide", "project", "scenario", "3", decision)
+    assert outcome == Failed("A scenario's title can only be approved: answer allow.")
+    assert [type(sent) for sent in driven.connection.commands] == [Hello]
+
+
+@pytest.mark.usefixtures("token_file")
+async def test_a_scenario_answered_deny_exits_1_saying_why(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    plane = ControlPlane([workspace("a")], parts=PLANE_PARTS)
+    async with serving_plane(plane, plane.close) as (url, _):
+        argv = ("--connect", url, "decide", "a", "scenario", "3", "deny")
+        exited = await asyncio.to_thread(main, argv)
+    assert exited == FAILED
+    assert capsys.readouterr().err == "A scenario's title can only be approved: answer allow.\n"
 
 
 async def test_an_action_prints_the_workspace_label_without_its_control_sequences() -> None:

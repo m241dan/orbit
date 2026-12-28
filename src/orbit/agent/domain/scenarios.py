@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
@@ -76,6 +76,28 @@ def approve_scenario(stored: StoredScenario) -> StoredScenario | ScenarioRefused
     if stored.scenario.approval == "approved":
         return ScenarioRefused(f"Scenario {name_scenario(stored.id)} is already approved.")
     return replace(stored, scenario=replace(stored.scenario, approval="approved"))
+
+
+def approve_draft(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+    if stored.scenario.approval == "approved" and stored.scenario.status != "retired":
+        return stored
+    return approve_scenario(stored)
+
+
+def check_approval(
+    scenarios: Sequence[StoredScenario], ids: Sequence[int]
+) -> ScenarioRefused | None:
+    held = {stored.id: stored for stored in scenarios}
+    refusals = (_check_approvable(held.get(scenario_id), scenario_id) for scenario_id in ids)
+    return next((refusal for refusal in refusals if refusal is not None), None)
+
+
+def _check_approvable(stored: StoredScenario | None, scenario_id: int) -> ScenarioRefused | None:
+    if stored is None:
+        return ScenarioRefused(word_unknown_scenario(scenario_id))
+    if stored.scenario.status == "retired":
+        return _refuse_retired(stored)
+    return None
 
 
 def save_scenario_files(
