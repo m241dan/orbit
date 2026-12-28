@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -408,12 +408,89 @@ async def test_each_calls_span_records_the_scenario_and_outcome() -> None:
     ]
 
 
+def fail_store() -> FakeStore:
+    store = FakeStore()
+    store.scenario_failure = "disk full"
+    return store
+
+
+def fail_reading() -> FakeCheckouts:
+    checkouts = hold_test_file()
+    checkouts.read_failure = "test_x.py isn't a regular file of the tree's own."
+    return checkouts
+
+
+def save_with_no_copy() -> Writing:
+    return Writing(
+        [("save_scenario", SAVE)], FakeStore(), hold_test_file(), (SCENARIO,), workspace="worktree"
+    )
+
+
+def save_retired() -> Writing:
+    retired = retire_scenario(StoredScenario(1, SCENARIO)).scenario
+    return Writing([("save_scenario", SAVE)], FakeStore(), hold_test_file(), (retired,))
+
+
+def save_into_failing_store() -> Writing:
+    store = fail_store()
+    store.scenarios[1] = SCENARIO
+    store.last_scenario_id = 1
+    return Writing([("save_scenario", SAVE)], store, hold_test_file())
+
+
+def save_with(checkouts: FakeCheckouts) -> Writing:
+    return Writing([("save_scenario", SAVE)], FakeStore(), checkouts, (SCENARIO,))
+
+
+@pytest.mark.parametrize(
+    ("writing", "recorded"),
+    [
+        (
+            lambda: Writing([("propose_scenario", {**PROPOSAL, "needs": ["1", "7"]})]),
+            (None, "refused"),
+        ),
+        (save_with_no_copy, (1, "refused")),
+        (lambda: save_with(fail_reading()), (1, "unread")),
+        (lambda: save_with(FakeCheckouts()), (1, "refused")),
+        (lambda: save_with(hold_test_file("x" * (MAX_PROOF_BYTES + 1))), (1, "refused")),
+        (save_into_failing_store, (1, "unsaved")),
+        (lambda: Writing([("propose_scenario", PROPOSAL)], fail_store()), (None, "unsaved")),
+        (save_retired, (1, "refused")),
+    ],
+    ids=[
+        "badly-argued-proposal",
+        "save-with-no-copy",
+        "save-git-cant-read",
+        "save-missing-file",
+        "save-oversized-file",
+        "save-store-fails",
+        "proposal-store-fails",
+        "save-retired",
+    ],
+)
+async def test_each_failing_calls_span_records_the_scenario_and_failure(
+    writing: Callable[[], Writing], recorded: tuple[object, object]
+) -> None:
+    traced = Traced()
+    written = await write(replace(writing(), traced=traced))
+    requests = sorted(traced.spans("orbit.agent.request"), key=lambda span: span.start_time or 0)
+    assert written.errors == [True]
+    assert [read_scenario_attributes(span) for span in requests] == [
+        (None, None),
+        recorded,
+        (None, None),
+    ]
+
+
 async def test_a_host_built_desks_tools_reach_the_sessions_scenarios() -> None:
     checkouts = FakeCheckouts()
     checkouts.copy_changes[COPY] = {".orbit-hidden/test_x.py": TEST_TEXT}
     store = FakeStore()
     host, _, _ = session_for(
-        tree=FakeTree(), store=store, habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR)
+        tree=FakeTree(),
+        store=store,
+        habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR),
+        clock=lambda: AT,
     )
     host.start_background()
     tools = host._desk.scenario_tools
@@ -428,6 +505,7 @@ async def test_a_host_built_desks_tools_reach_the_sessions_scenarios() -> None:
     assert titles == [SCENARIO.title]
     assert store.scenarios[1].files == {"test_x.py": TEST_TEXT}
     assert store.scenarios[1].session_id == SESSION
+    assert store.scenarios[1].at == AT
 
 
 @pytest.mark.usefixtures("git_identity")
