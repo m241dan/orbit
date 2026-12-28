@@ -27,7 +27,6 @@ from orbit.agent.domain.scenario_judging import (
     reopen_fixed,
     word_answered_arbiter_prompt,
     word_arbiter_prompt,
-    word_arbiter_unstaffed,
     word_arbiters_capped,
     word_fix_capped,
     word_fix_unstaffed,
@@ -243,26 +242,24 @@ class ScenarioJudging:
         await self._parts.publish(Notice(message=word_question_waiting(asked, question)))
         return None
 
-    async def answer(self, scenario_id: int, answer: str) -> ScenarioRefused | None:
+    async def answer(self, scenario_id: int, answer: str, arbiter: Role) -> ScenarioRefused | None:
         """Pass the owner's ``answer`` to the question the scenario ``scenario_id`` waits on to
-        a new arbiter, leaving it failing. Refused, changing nothing, for a scenario the session
-        hasn't, a retired one, one with no question waiting, or while no arbiter is enabled; a
-        failed save raises :class:`StoreFailed`, queueing nothing."""
+        a new task in the role ``arbiter``, leaving it failing; the caller has checked that role
+        may work. Refused, changing nothing, for a scenario the session hasn't, a retired one or
+        one with no question waiting; a failed save raises :class:`StoreFailed`, queueing
+        nothing."""
         held = self._parts.scenarios.find(scenario_id)
         if held is None:
             return ScenarioRefused(word_unknown_scenario(scenario_id))
         question = read_question(held)
         if isinstance(question, ScenarioRefused):
             return question
-        role = self._find_role(ARBITER)
-        if role is None:
-            return ScenarioRefused(word_arbiter_unstaffed(scenario_id))
         answered = await self._parts.scenarios.change(scenario_id, answer_owner)
         if isinstance(answered, ScenarioRefused):
             return answered
         plans = find_scenario_plans(answered, self._parts.tasks.board.tasks)
         prompt = word_answered_arbiter_prompt(answered, plans, question, answer)
-        await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN)
+        await self._queue(role_task(ARBITER, arbiter, prompt), SCENARIO_ORIGIN)
         return None
 
     async def _change_judged(

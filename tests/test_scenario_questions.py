@@ -1,12 +1,12 @@
 import asyncio
-from collections.abc import Mapping
 from dataclasses import replace
 
 import pytest
 from pydantic import ValidationError
 
+from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.roles import Role
+from orbit.agent.domain.roles import disabled_note
 from orbit.agent.domain.scenario_judging import QUOTED, ScenarioJudgement
 from orbit.agent.domain.scenarios import (
     ScenarioFiles,
@@ -16,12 +16,15 @@ from orbit.agent.domain.scenarios import (
     ask_owner,
     retire_scenario,
 )
+from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.verification import StepFailed
 from orbit.protocol import (
     ARBITER,
     CODER,
+    INTERNAL,
     INVALID,
     NOT_ACTIVE,
+    NOT_CONFIGURED,
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
     AnswerScenario,
@@ -130,7 +133,7 @@ async def test_an_answer_leaves_the_scenario_failing_and_queues_an_arbiter_with_
     await asked(run)
     arbiters = len(tasks_of(run, ARBITER))
 
-    assert await run.judging.answer(1, ANSWER) is None
+    assert await run.judging.answer(1, ANSWER, ROLES[ARBITER]) is None
 
     assert (held(run).scenario.status, held(run).scenario.question) == ("failing", None)
     [*_, arbiter] = tasks_of(run, ARBITER)
@@ -144,7 +147,7 @@ async def test_an_answer_leaves_the_scenario_failing_and_queues_an_arbiter_with_
 async def test_an_answer_never_reaches_a_coders_prompt() -> None:
     run = ScenarioSetRun(FakeStore())
     await asked(run)
-    await run.judging.answer(1, ANSWER)
+    await run.judging.answer(1, ANSWER, ROLES[ARBITER])
 
     await run.judging.judge(ScenarioJudgement(1, "code", "An expired login is let in."))
 
@@ -157,7 +160,7 @@ async def test_an_answer_with_no_question_waiting_is_refused_queueing_nothing() 
     await failing_judged(run)
     arbiters = len(tasks_of(run, ARBITER))
 
-    refused = await run.judging.answer(1, ANSWER)
+    refused = await run.judging.answer(1, ANSWER, ROLES[ARBITER])
 
     assert refused == ScenarioRefused("Scenario S1 has no question waiting.")
     assert held(run).scenario.status == "failing"
@@ -170,8 +173,10 @@ async def test_an_answer_for_a_retired_or_unknown_scenario_is_refused_queueing_n
     arbiters = len(tasks_of(run, ARBITER))
     await run.scenarios.change(1, retire_scenario)
 
-    assert await run.judging.answer(1, ANSWER) == ScenarioRefused("Scenario S1 is retired.")
-    assert await run.judging.answer(9, ANSWER) == ScenarioRefused("No scenario S9.")
+    assert await run.judging.answer(1, ANSWER, ROLES[ARBITER]) == ScenarioRefused(
+        "Scenario S1 is retired."
+    )
+    assert await run.judging.answer(9, ANSWER, ROLES[ARBITER]) == ScenarioRefused("No scenario S9.")
     assert len(tasks_of(run, ARBITER)) == arbiters
 
 
@@ -191,47 +196,22 @@ class GatedStore(FakeStore):
         return await super().update_scenario(stored)
 
 
-class AskedRoles(dict[str, Role]):
-    """Roles that note in :attr:`asked` each name looked up with ``get``."""
-
-    def __init__(self, roles: Mapping[str, Role]) -> None:
-        super().__init__(roles)
-        self.asked: list[str] = []
-
-    def get(self, key: str, default: object = None) -> Role | None:  # type: ignore[override]
-        self.asked.append(key)
-        return super().get(key)
-
-
 async def test_an_answer_to_a_scenario_retired_meanwhile_is_refused_queueing_nothing() -> None:
     store = GatedStore()
     run = ScenarioSetRun(store)
     await asked(run)
     arbiters = len(tasks_of(run, ARBITER))
-    roles = AskedRoles(ROLES)
-    run.roles = roles
     store.gate = asyncio.Event()
     retiring = asyncio.create_task(run.scenarios.change(1, retire_scenario))
     await eventually(lambda: store.waiting == 1, poll=0)
 
-    answering = asyncio.create_task(run.judging.answer(1, ANSWER))
-    await eventually(lambda: ARBITER in roles.asked, poll=0)
+    answering = asyncio.create_task(run.judging.answer(1, ANSWER, ROLES[ARBITER]))
+    await asyncio.sleep(0)
     store.gate.set()
 
     assert isinstance(await retiring, StoredScenario)
     assert await answering == ScenarioRefused("Scenario S1 is retired.")
     assert len(tasks_of(run, ARBITER)) == arbiters
-
-
-async def test_an_answer_with_the_arbiter_disabled_is_refused_keeping_the_question() -> None:
-    run = ScenarioSetRun(FakeStore())
-    await asked(run)
-    run.roles = {**ROLES, ARBITER: ROLES[ARBITER].model_copy(update={"enabled": False})}
-
-    refused = await run.judging.answer(1, ANSWER)
-
-    assert refused == ScenarioRefused("No arbiter is enabled to judge S1 again.")
-    assert held(run).scenario.question == QUESTION
 
 
 async def add_asked(host: WorkspaceHost) -> None:
@@ -252,6 +232,12 @@ async def answer(host: WorkspaceHost, command: AnswerScenario) -> list[Event]:
 
 def arbiters_of(host: WorkspaceHost) -> list[TaskState]:
     return [state for state in host._board.tasks if state.task.role == ARBITER]
+
+
+def held_in(host: WorkspaceHost) -> StoredScenario:
+    found = host.scenarios.find(1)
+    assert found is not None
+    return found
 
 
 def questions(host: WorkspaceHost) -> list[str | None]:
@@ -290,9 +276,48 @@ async def test_answering_with_the_arbiter_disabled_is_refused_keeping_the_questi
     events = await answer(host, AnswerScenario(scenario_id=1, answer=ANSWER))
     await host.close()
 
-    assert isinstance(outcome(events), CommandRefused)
-    assert questions(host) == [QUESTION]
+    assert outcome(events) == CommandRefused(
+        command_id="answer", code=NOT_CONFIGURED, message=disabled_note(ARBITER)
+    )
+    assert (held_in(host).scenario.status, held_in(host).scenario.question) == (
+        "disputed",
+        QUESTION,
+    )
     assert arbiters_of(host) == []
+
+
+class FailingOnce(FakeStore):
+    """A store whose next update of a scenario fails while :attr:`failing` is set, clearing it,
+    and every other works."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.failing = False
+
+    async def update_scenario(self, stored: StoredScenario) -> bool:
+        if self.failing:
+            self.failing = False
+            raise StorageFailed("disk full", "orbit.db", "disk full", StorageErrorKind.UNKNOWN)
+        return await super().update_scenario(stored)
+
+
+async def test_a_failed_save_refuses_the_answer_and_a_retry_queues_one_arbiter() -> None:
+    store = FailingOnce()
+    host = host_over(store)
+    await add_asked(host)
+    store.failing = True
+    failed = await answer(host, AnswerScenario(scenario_id=1, answer=ANSWER))
+    kept = (held_in(host).scenario.status, held_in(host).scenario.question, arbiters_of(host))
+    retried = await answer(host, AnswerScenario(scenario_id=1, answer=ANSWER))
+    await host.close()
+
+    refused = outcome(failed)
+    assert isinstance(refused, CommandRefused)
+    assert (refused.code, "disk full" in refused.message) == (INTERNAL, True)
+    assert kept == ("disputed", QUESTION, [])
+    assert outcome(retried) == CommandAccepted(command_id="answer", disposition="handled")
+    assert (held_in(host).scenario.status, held_in(host).scenario.question) == ("failing", None)
+    assert len(arbiters_of(host)) == 1
 
 
 async def test_a_read_only_views_answer_is_refused_as_not_active() -> None:

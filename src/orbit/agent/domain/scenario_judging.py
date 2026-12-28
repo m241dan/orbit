@@ -363,10 +363,6 @@ def word_question_waiting(stored: StoredScenario, question: str) -> str:
     )
 
 
-def word_arbiter_unstaffed(scenario_id: int) -> str:
-    return f"No arbiter is enabled to judge {name_scenario(scenario_id)} again."
-
-
 def word_fix_unstaffed(stored: StoredScenario) -> str:
     return (
         f"{name_scenario(stored.id)} still fails, and no coder is enabled to fix it:"

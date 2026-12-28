@@ -139,7 +139,7 @@ class CommandParts:
     pairs: WorkspacePairs
     scenarios: Scenarios
     scenario_approved: Callable[[StoredScenario], Awaitable[None]]
-    answer_scenario: Callable[[int, str], Awaitable[ScenarioRefused | None]]
+    answer_scenario: Callable[[int, str, Role], Awaitable[ScenarioRefused | None]]
 
 
 class WorkCommands:
@@ -384,7 +384,8 @@ class WorkCommands:
 
     async def _answer_scenario(self, scenario_id: int, answer: str) -> None:
         check_role_work(self._roles(), ARBITER, self._parts.refuse_work)
-        _refuse_scenario(await self._parts.answer_scenario(scenario_id, answer))
+        arbiter = self._roles()[ARBITER]
+        _refuse_scenario(await self._parts.answer_scenario(scenario_id, answer, arbiter))
 
     async def _accept(self, task_id: str) -> None:
         draft = self._parts.tasks.board.find(task_id)

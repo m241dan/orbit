@@ -484,10 +484,13 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
 The owner answers with the `AnswerScenario` command (see
 [Scenarios on the wire](../protocol/scenarios.md#answering-questions)), from the web app's
 Scenarios card or `drive answer`. `WorkCommands` refuses it as other board commands are, by a
-read-only view and while halted, and with the arbiter role missing or disabled or its work
-refused (`check_role_work`); `ScenarioJudging.answer` refuses an unknown or retired scenario, or
-one with no question waiting (`read_question`), changing nothing. Otherwise `answer_owner` leaves
-it `failing` with the question cleared, and an arbiter's task is queued at once, past
+read-only view and while halted, and with the arbiter role disabled or its work refused
+(`check_role_work`), the one place that rule is decided; it hands the arbiter role to
+`ScenarioJudging.answer`, which refuses an unknown or retired scenario, or one with no question
+waiting (`read_question`), changing nothing. Otherwise `answer_owner` leaves it `failing` with
+the question cleared, and once that's saved an arbiter's task is queued at once; a save that
+fails refuses the command coded `internal`, leaving the scenario `disputed` with its question and
+queueing nothing, so the owner can answer again. The arbiter's task is queued past
 `decide_arbiter`, its prompt `word_arbiter_prompt`'s followed by `The owner answered your question
 "<question>": <answer>` (`word_answered_arbiter_prompt`). That arbiter counts toward the
 arbiters' cap and judges as any other. The question and the answer reach only the owner and

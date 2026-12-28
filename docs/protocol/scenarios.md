@@ -105,9 +105,10 @@ answers it: `answer` is the owner's text, from 1 to 2000 characters
 (`MAX_SCENARIO_ANSWER_CHARACTERS` in `orbit.protocol.commands`, mirrored as the web app's
 `MAX_ANSWER_CHARACTERS` and tied to it through the cases file's `values`), checked by the model.
 It's refused as other board commands are: by a read-only view (`not_active`) and while storage is
-halted, and while the arbiter role is missing, disabled or its work refused. It's refused coded
-`invalid`, changing nothing, for an unknown scenario (`No scenario S<id>.`), a retired one
+halted, and while the arbiter role is disabled (`not_configured`) or its work refused. It's
+refused coded `invalid`, changing nothing, for an unknown scenario (`No scenario S<id>.`), a retired one
 (`Scenario S<id> is retired.`) or one with no question waiting (`Scenario S<id> has no question
 waiting.`). Otherwise the scenario turns `failing` with no question, published as a
-`ScenarioChanged`, and an arbiter's task is queued to judge it again with the answer. Its span's
+`ScenarioChanged`, and an arbiter's task is queued to judge it again with the answer. A save that
+fails refuses it coded `internal`, the question still waiting and no arbiter queued. Its span's
 `orbit.decision` is `answered`.
