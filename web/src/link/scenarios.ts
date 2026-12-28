@@ -1,4 +1,10 @@
 export const DRAFT_SCENARIO = "draft";
+export const APPROVED_SCENARIO = "approved";
+
+export const WAITING_SCENARIO = "waiting";
+export const FAILING_SCENARIO = "failing";
+export const PASSING_SCENARIO = "passing";
+export const DISPUTED_SCENARIO = "disputed";
 export const RETIRED_SCENARIO = "retired";
 
 export function isWaitingForApproval(approval: string, status: string): boolean {

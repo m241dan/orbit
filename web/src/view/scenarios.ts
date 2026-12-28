@@ -1,4 +1,10 @@
-import { DRAFT_SCENARIO, isWaitingForApproval, RETIRED_SCENARIO } from "../link/scenarios";
+import {
+  DRAFT_SCENARIO,
+  FAILING_SCENARIO,
+  isWaitingForApproval,
+  PASSING_SCENARIO,
+  RETIRED_SCENARIO,
+} from "../link/scenarios";
 import type { ScenarioChanged } from "../protocol";
 
 export const SCENARIOS_TITLE = "Scenarios";
@@ -9,8 +15,8 @@ export const APPROVE_ALL_LABEL = "Approve all";
 export type ScenarioTone = "ok" | "error" | null;
 
 const STATUS_TONES: Readonly<Record<string, ScenarioTone>> = {
-  passing: "ok",
-  failing: "error",
+  [PASSING_SCENARIO]: "ok",
+  [FAILING_SCENARIO]: "error",
 };
 
 export interface ScenarioRow {

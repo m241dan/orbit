@@ -41,9 +41,13 @@ A scenario's title waits for the owner's approval while its `approval` is `draft
 `status` isn't `retired`. Every frontend shares that rule, written once as
 `is_waiting_for_approval(approval, status)` in `orbit.protocol.scenarios`, with its cases in
 `web/src/link/scenarios.cases.json`; the driving-orbit skill's driver asks it, and the web app
-mirrors it as `isWaitingForApproval` in `web/src/link/scenarios.ts`, which exports the
-`DRAFT_SCENARIO` and `RETIRED_SCENARIO` its view uses too, and whose table test reads the same
-cases, so a change to the rule and its cases fails the web tests until the mirror follows.
+mirrors it as `isWaitingForApproval` in `web/src/link/scenarios.ts`, whose table test reads the
+same cases, so a change to the rule and its cases fails the web tests until the mirror follows.
+That module is also the web app's one owner of the scenario values, exporting every approval and
+status constant `orbit.protocol` has, which its view and Flow's scenario gate compare with; the
+cases file's `values` hold them, a Python test ties them to `orbit.protocol`'s constants and a
+web test to the module's exports, so a value renamed on one side fails the tests until the other
+follows.
 
 ## When it goes out
 

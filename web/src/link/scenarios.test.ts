@@ -1,3 +1,4 @@
+import * as scenarios from "./scenarios";
 import { isWaitingForApproval } from "./scenarios";
 import cases from "./scenarios.cases.json";
 
@@ -7,3 +8,11 @@ test.each(cases.waiting_for_approval)(
     expect(isWaitingForApproval(approval, status)).toBe(waits);
   },
 );
+
+test("every exported scenario value is the protocol's, as the shared cases hold them", () => {
+  const exported = Object.fromEntries(
+    Object.entries(scenarios).filter(([, value]) => typeof value === "string"),
+  );
+
+  expect(exported).toEqual(cases.values);
+});

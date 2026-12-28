@@ -1,4 +1,13 @@
 {
+  "values": {
+    "DRAFT_SCENARIO": "draft",
+    "APPROVED_SCENARIO": "approved",
+    "WAITING_SCENARIO": "waiting",
+    "FAILING_SCENARIO": "failing",
+    "PASSING_SCENARIO": "passing",
+    "DISPUTED_SCENARIO": "disputed",
+    "RETIRED_SCENARIO": "retired"
+  },
   "waiting_for_approval": [
     { "approval": "draft", "status": "waiting", "waits": true },
     { "approval": "draft", "status": "failing", "waits": true },
