@@ -5,18 +5,21 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 from orbit.agent.domain.mounts import HIDDEN_FOLDER
-from orbit.agent.domain.proving import MAX_PROOF_BYTES, MAX_PROOF_FILES, is_repository_path
+from orbit.agent.domain.proving import (
+    MAX_PROOF_FILES,
+    CopyFilesRefused,
+    is_repository_path,
+    pick_copy_files,
+)
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.scenarios import (
-    NO_COMMAND,
-    NO_FILES,
     ScenarioRefused,
     StoredScenario,
     name_scenario,
+    refuse_scenario_save,
 )
 from orbit.agent.domain.tool_arguments import read_integer, read_strings, read_text
-from orbit.protocol.attachments import word_size
 from orbit.wording import counted
 
 MAX_SCENARIO_PROPOSALS: Final = 30
@@ -126,15 +129,13 @@ def read_scenario_save(arguments: Mapping[str, Any]) -> ScenarioSave | Arguments
         return scenario
     files = read_strings(arguments, "files")
     command = read_strings(arguments, "command")
-    refusal = _refuse_files(files) or _refuse_command(command)
+    refusal = _refuse_file_paths(files) or refuse_scenario_save(files, command)
     if refusal is not None:
         return ArgumentsRefused(refusal)
     return ScenarioSave(scenario, tuple(dict.fromkeys(files)), command)
 
 
-def _refuse_files(files: tuple[str, ...]) -> str | None:
-    if not files:
-        return NO_FILES
+def _refuse_file_paths(files: tuple[str, ...]) -> str | None:
     if len(files) > MAX_PROOF_FILES:
         return TOO_MANY_FILES
     outside = next((path for path in files if not is_hidden_path(path)), None)
@@ -149,10 +150,6 @@ def is_hidden_path(path: str) -> bool:
     """Whether ``path`` names a file inside the hidden folder by its parts from the repository's
     root, with no ``..`` to leave it."""
     return path.startswith(HIDDEN_PREFIX) and is_repository_path(path)
-
-
-def _refuse_command(command: tuple[str, ...]) -> str | None:
-    return NO_COMMAND if not command or not command[0].strip() else None
 
 
 def refuse_scenario_proposal(proposed: int) -> str | None:
@@ -172,32 +169,10 @@ def key_scenario_files(
     """The text of each of ``files`` among the copy's ``changed`` files, keyed by its path inside
     the hidden folder; refused when one isn't among them or they hold more than
     :data:`MAX_PROOF_BYTES` in all."""
-    texts = _read_texts(files, changed)
-    refusal = _refuse_missing(files, texts) or _refuse_size(texts)
-    if refusal is not None:
-        return ScenarioRefused(refusal)
-    return {path.removeprefix(HIDDEN_PREFIX): text for path, text in texts.items()}
-
-
-def _read_texts(files: Sequence[str], changed: Mapping[str, str | None]) -> dict[str, str]:
-    return {path: text for path in files if (text := changed.get(path)) is not None}
-
-
-def _refuse_missing(files: Sequence[str], texts: Mapping[str, str]) -> str | None:
-    missing = next((path for path in files if path not in texts), None)
-    return None if missing is None else f"{missing} isn't among your copy's new files."
-
-
-def _refuse_size(texts: Mapping[str, str]) -> str | None:
-    size = sum(len(text.encode()) for text in texts.values())
-    return None if size <= MAX_PROOF_BYTES else word_scenario_size(size)
-
-
-def word_scenario_size(size: int) -> str:
-    return (
-        f"Your scenario's files hold {word_size(size)}, over the {word_size(MAX_PROOF_BYTES)} a"
-        " scenario may hold."
-    )
+    picked = pick_copy_files(files, changed, "scenario")
+    if isinstance(picked, CopyFilesRefused):
+        return ScenarioRefused(picked.reason)
+    return {path.removeprefix(HIDDEN_PREFIX): text for path, text in picked.items()}
 
 
 def word_scenario_unread(error: str) -> str:

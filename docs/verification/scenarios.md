@@ -170,7 +170,12 @@ calling one is refused as for any tool it hasn't. Each is answered by `ScenarioT
   checkouts' `read_files`, as the copy changed them since the commit it shares with the base,
   reading only the paths named, never a file reached through a symlink, at most 256 KB in all
   (`MAX_PROOF_BYTES`). A file the copy didn't add, one over the cap, or one git can't read as
-  text is refused, with nothing stored. The files are keyed by their path inside `.orbit-hidden/`
+  text is refused, with nothing stored; the first two by `pick_copy_files`, the rule a proof's
+  files are checked by too, its size refusal naming the scenario: `Your scenario's files hold
+  <size>, over the 262 KB a scenario may hold.` No files (`Give the scenario at least one file.`)
+  and a blank first argument (`Give the command that runs the scenario.`) are refused by
+  `refuse_scenario_save`, both as the call's arguments are read and again by
+  `save_scenario_files`. The files are keyed by their path inside `.orbit-hidden/`
   and applied with `save_scenario_files` through `Scenarios.change`; the reply is `Saved S<id>:
   <n> files. It runs once it's written and the tasks it needs have landed.` An id the session
   hasn't is refused with `No scenario S<id>.`, a transition's refusal, such as a retired

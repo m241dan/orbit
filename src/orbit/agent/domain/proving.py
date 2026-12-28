@@ -76,6 +76,8 @@ BAD_EXAMPLES = (
     " accept, named accept.<ext>."
 )
 
+CopyOwner = Literal["proof", "scenario"]
+
 MAX_PROOF_FILES: Final = 20
 MAX_PROOF_BYTES: Final = 256 * 1024
 TEST_RUNS: Final = 3
@@ -85,6 +87,11 @@ TOO_MANY_FILES = f"A proof adds at most {MAX_PROOF_FILES} files."
 PROOF_SKIPPED_KINDS: Final = frozenset(
     {MISPLACED_RULE_KIND, DUPLICATE_RULE_KIND, STALE_DOCS_KIND, WEAK_TEST_KIND}
 )
+
+
+@dataclass(frozen=True)
+class CopyFilesRefused:
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -482,8 +489,8 @@ def check_proof(attachment: ProofAttachment, changed: Mapping[str, str | None]) 
     it runs, or none: its files, its hidden variant's included, must be among the copy's
     ``changed`` files with their text, at most :data:`MAX_PROOF_BYTES` in all, and then a rule's
     command as :func:`refuse_rule_command` says."""
-    files = list_attached_files(attachment)
-    refusal = _refuse_missing(files, changed) or _refuse_size(files, changed)
+    picked = pick_copy_files(list_attached_files(attachment), changed, "proof")
+    refusal = picked.reason if isinstance(picked, CopyFilesRefused) else None
     match attachment:
         case ProofByTest():
             return refusal
@@ -546,20 +553,31 @@ def _refuse_tracked(files: Sequence[str], tracked: Collection[str]) -> str | Non
     )
 
 
-def _refuse_missing(files: Sequence[str], changed: Mapping[str, str | None]) -> str | None:
-    missing = next((path for path in files if changed.get(path) is None), None)
+def pick_copy_files(
+    files: Sequence[str], changed: Mapping[str, str | None], owner: CopyOwner
+) -> dict[str, str] | CopyFilesRefused:
+    """The text of each of ``files`` among the copy's ``changed`` files, by its path; refused,
+    worded for ``owner``, when one isn't among them or they hold more than
+    :data:`MAX_PROOF_BYTES` in all."""
+    texts = {path: text for path in files if (text := changed.get(path)) is not None}
+    refusal = _refuse_missing(files, texts) or _refuse_size(texts, owner)
+    return texts if refusal is None else CopyFilesRefused(refusal)
+
+
+def _refuse_missing(files: Sequence[str], texts: Mapping[str, str]) -> str | None:
+    missing = next((path for path in files if path not in texts), None)
     return None if missing is None else f"{missing} isn't among your copy's new files."
 
 
-def _refuse_size(files: Sequence[str], changed: Mapping[str, str | None]) -> str | None:
-    size = sum(len((changed.get(path) or "").encode()) for path in files)
-    return None if size <= MAX_PROOF_BYTES else word_proof_size(size)
+def _refuse_size(texts: Mapping[str, str], owner: CopyOwner) -> str | None:
+    size = sum(len(text.encode()) for text in texts.values())
+    return None if size <= MAX_PROOF_BYTES else word_copy_size(size, owner)
 
 
-def word_proof_size(size: int) -> str:
+def word_copy_size(size: int, owner: CopyOwner) -> str:
     return (
-        f"Your proof's files hold {word_size(size)}, over the {word_size(MAX_PROOF_BYTES)} a"
-        " proof may hold."
+        f"Your {owner}'s files hold {word_size(size)}, over the {word_size(MAX_PROOF_BYTES)} a"
+        f" {owner} may hold."
     )
 
 

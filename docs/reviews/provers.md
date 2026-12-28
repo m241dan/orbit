@@ -185,7 +185,9 @@ read, and files past the cap are refused with the size wording below without bei
 Git failing to read either, or one of the proof's files that isn't a regular file of the copy's
 own or UTF-8 text, refuses with `Git failed reading your proof:` and its message. `check_proof`
 then refuses a file that isn't among the copy's changes and files of more than 256 KB in all
-(`MAX_PROOF_BYTES`), and goes on, for a rule, to its command:
+(`MAX_PROOF_BYTES`), through `pick_copy_files`, the rule a scenario's files are read by too, its
+size refusal (`word_copy_size`) naming the proof: `Your proof's files hold <size>, over the 262 KB
+a proof may hold.`, and goes on, for a rule, to its command:
 `refuse_rule_command` refuses a rule's command that runs Ruff without
 `--ignore-noqa`, or ESLint without `--no-inline-config`, so a suppression comment can't hide the
 bug, and a rule's folder command the same way.

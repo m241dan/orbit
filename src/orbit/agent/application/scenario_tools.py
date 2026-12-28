@@ -13,7 +13,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.scenarios import Scenarios
-from orbit.agent.domain.proving import MAX_PROOF_BYTES
+from orbit.agent.domain.proving import MAX_PROOF_BYTES, word_copy_size
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.scenario_tools import (
     NO_COPY,
@@ -27,7 +27,6 @@ from orbit.agent.domain.scenario_tools import (
     word_scenario_list,
     word_scenario_proposed,
     word_scenario_saved,
-    word_scenario_size,
     word_scenario_unproposed,
     word_scenario_unread,
     word_scenario_unsaved,
@@ -136,7 +135,7 @@ class ScenarioTools:
             record_scenario_call("unread", save.scenario)
             return ScenarioRefused(word_scenario_unread(str(error)))
         keyed = (
-            ScenarioRefused(word_scenario_size(copy.size))
+            ScenarioRefused(word_copy_size(copy.size, "scenario"))
             if isinstance(copy, FilesTooLarge)
             else key_scenario_files(save.files, copy.files)
         )

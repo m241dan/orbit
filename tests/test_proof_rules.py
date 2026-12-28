@@ -11,6 +11,8 @@ from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     MAX_PROOF_FILES,
     NOTHING_RAN_MARKERS,
+    CopyFilesRefused,
+    CopyOwner,
     ImagesRefused,
     ProofAttachment,
     ProofByRule,
@@ -30,6 +32,7 @@ from orbit.agent.domain.proving import (
     is_repository_path,
     list_attached_files,
     mark_proven,
+    pick_copy_files,
     read_proof_attachment,
     read_proof_files,
     refuse_folder_command,
@@ -37,6 +40,7 @@ from orbit.agent.domain.proving import (
     refuse_proof_paths,
     refuse_proof_reuse,
     refuse_rule_command,
+    word_copy_size,
     word_hidden_refusal,
     word_proof_confirmed,
     word_proof_note,
@@ -294,6 +298,41 @@ def test_files_over_256_kb_in_all_are_refused() -> None:
 def test_files_of_exactly_256_kb_are_a_proof() -> None:
     copy = changed(*TEST.files, text="x" * MAX_PROOF_BYTES)
     assert check_proof(TEST, copy) is None
+
+
+def test_files_one_byte_over_256_kb_are_refused_as_a_proofs() -> None:
+    copy = changed(*TEST.files, text="x" * (MAX_PROOF_BYTES + 1))
+    assert check_proof(TEST, copy) == word_copy_size(MAX_PROOF_BYTES + 1, "proof")
+
+
+@pytest.mark.parametrize("owner", ["proof", "scenario"])
+def test_copy_files_filling_the_budget_are_picked(owner: CopyOwner) -> None:
+    copy = {"a.py": "x" * MAX_PROOF_BYTES, "b.py": "unpicked"}
+    assert pick_copy_files(["a.py"], copy, owner) == {"a.py": "x" * MAX_PROOF_BYTES}
+
+
+@pytest.mark.parametrize(
+    ("owner", "refusal"),
+    [
+        ("proof", "Your proof's files hold 262 KB, over the 262 KB a proof may hold."),
+        ("scenario", "Your scenario's files hold 262 KB, over the 262 KB a scenario may hold."),
+    ],
+)
+def test_copy_files_one_byte_over_the_budget_are_refused_for_their_owner(
+    owner: CopyOwner, refusal: str
+) -> None:
+    copy = {"a.py": "x" * MAX_PROOF_BYTES, "b.py": "x"}
+    assert pick_copy_files(["a.py", "b.py"], copy, owner) == CopyFilesRefused(refusal)
+
+
+@pytest.mark.parametrize("owner", ["proof", "scenario"])
+@pytest.mark.parametrize("copy", [{}, {"a.py": None}])
+def test_a_file_the_copy_didnt_add_is_refused_whoever_owns_it(
+    owner: CopyOwner, copy: dict[str, str | None]
+) -> None:
+    assert pick_copy_files(["a.py"], copy, owner) == CopyFilesRefused(
+        "a.py isn't among your copy's new files."
+    )
 
 
 RUFF_UNSUPPRESSED = (

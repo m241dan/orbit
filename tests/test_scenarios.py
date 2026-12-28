@@ -21,6 +21,7 @@ from orbit.agent.domain.scenarios import (
     is_retired,
     name_scenario,
     record_scenario_run,
+    refuse_scenario_save,
     retire_scenario,
     save_scenario_files,
     wait_scenario,
@@ -357,3 +358,19 @@ def test_approving_a_retired_scenarios_title_is_refused() -> None:
 
 def test_the_first_id_refused_names_the_refusal() -> None:
     assert check_approval((stored("retired"),), (9, 7)) == ScenarioRefused("No scenario S9.")
+
+
+@pytest.mark.parametrize(
+    ("files", "command", "refusal"),
+    [
+        ((), ("pytest",), "Give the scenario at least one file."),
+        ((), (), "Give the scenario at least one file."),
+        (("a.py",), (), "Give the command that runs the scenario."),
+        (("a.py",), (" ", "pytest"), "Give the command that runs the scenario."),
+        (("a.py",), ("pytest", " "), None),
+    ],
+)
+def test_a_save_needs_a_file_and_a_command_whose_first_word_isnt_blank(
+    files: tuple[str, ...], command: tuple[str, ...], refusal: str | None
+) -> None:
+    assert refuse_scenario_save(files, command) == refusal

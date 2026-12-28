@@ -57,8 +57,8 @@ from orbit.agent.domain.proving import (
     refuse_folder_run,
     refuse_proof_paths,
     refuse_proof_reuse,
+    word_copy_size,
     word_hidden_refusal,
-    word_proof_size,
     word_proof_unstarted,
 )
 from orbit.agent.domain.spec_folder import find_spec_commands
@@ -356,7 +356,7 @@ class ProofRuns:
         fails reading the copy."""
         copy = await self._site.checkouts.read_files(copy_root, commit, names, MAX_PROOF_BYTES)
         if isinstance(copy, FilesTooLarge):
-            return ProofRefused(word_proof_size(copy.size))
+            return ProofRefused(word_copy_size(copy.size, "proof"))
         return copy.files
 
     async def run_held(

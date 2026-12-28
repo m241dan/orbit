@@ -145,6 +145,11 @@ def word_outside(path: str) -> str:
         ({"files": [".orbit-hidden"]}, word_outside(".orbit-hidden")),
         ({"files": [f".orbit-hidden/test_{n}.py" for n in range(21)]}, TOO_MANY_FILES),
         ({"files": []}, NO_FILES),
+        ({"files": [], "command": []}, NO_FILES),
+        (
+            {"files": [f".orbit-hidden/test_{n}.py" for n in range(21)], "command": []},
+            TOO_MANY_FILES,
+        ),
         ({"command": []}, NO_COMMAND),
         ({"command": ["  ", "x"]}, NO_COMMAND),
         ({"id": "1"}, NO_SCENARIO_ID),
@@ -205,6 +210,14 @@ def test_files_over_the_cap_are_refused_naming_the_sizes() -> None:
     keyed = key_scenario_files([".orbit-hidden/a.py", ".orbit-hidden/b.py"], changed)
     assert keyed == ScenarioRefused(
         "Your scenario's files hold 362 KB, over the 262 KB a scenario may hold."
+    )
+
+
+def test_files_one_byte_over_the_cap_are_refused_as_a_scenarios() -> None:
+    changed = {".orbit-hidden/a.py": "x" * MAX_PROOF_BYTES, ".orbit-hidden/b.py": "x"}
+    keyed = key_scenario_files([".orbit-hidden/a.py", ".orbit-hidden/b.py"], changed)
+    assert keyed == ScenarioRefused(
+        "Your scenario's files hold 262 KB, over the 262 KB a scenario may hold."
     )
 
 

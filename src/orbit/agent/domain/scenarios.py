@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
@@ -121,15 +121,22 @@ def _check_approvable(stored: StoredScenario | None, scenario_id: int) -> Scenar
     return None
 
 
+def refuse_scenario_save(files: Collection[str], command: Sequence[str]) -> str | None:
+    """Why saving ``files`` to run with ``command`` is refused, or none: a scenario needs at
+    least one file and a command whose first word isn't blank."""
+    if not files:
+        return NO_FILES
+    return NO_COMMAND if not command or not command[0].strip() else None
+
+
 def save_scenario_files(
     stored: StoredScenario, files: Mapping[str, str], command: tuple[str, ...]
 ) -> StoredScenario | ScenarioRefused:
     if is_retired(stored):
         return _refuse_retired(stored)
-    if not files:
-        return ScenarioRefused(NO_FILES)
-    if not command or not command[0].strip():
-        return ScenarioRefused(NO_COMMAND)
+    refusal = refuse_scenario_save(files, command)
+    if refusal is not None:
+        return ScenarioRefused(refusal)
     saved = replace(
         stored.scenario,
         files=dict(files),

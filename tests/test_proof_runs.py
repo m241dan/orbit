@@ -27,7 +27,7 @@ from orbit.agent.domain.proving import (
     ProofRefused,
     RuleCommands,
     RuleExamples,
-    word_proof_size,
+    word_copy_size,
 )
 from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.verification import (
@@ -400,7 +400,7 @@ async def test_confirming_asks_the_copy_only_for_the_proofs_own_files() -> None:
 async def test_files_past_the_cap_are_refused_with_their_size_and_run_nothing() -> None:
     proving = Proving(ScriptedSteps())
     proving.checkouts.copy_changes[COPY][TEST_FILE] = "x" * (MAX_PROOF_BYTES + 1)
-    assert await proving.confirm() == ProofRefused(word_proof_size(MAX_PROOF_BYTES + 1))
+    assert await proving.confirm() == ProofRefused(word_copy_size(MAX_PROOF_BYTES + 1, "proof"))
     assert proving.checkouts.made == []
     assert proving.steps.runs == []
 
