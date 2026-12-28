@@ -431,7 +431,9 @@ class WorkspaceHost:
         self._work = self._work_lane()
         self._turns = self._work_turns()
         self._activity = self._session_activity()
-        self._writing = ScenarioWriting(self._tasks, self._roles, self._lanes.kick_for)
+        self._writing = ScenarioWriting(
+            self._tasks, self._roles, self._lanes.kick_for, lambda: self._scenarios.stored
+        )
         self._autopilot = self._make_autopilot()
         self._switcher = self._session_switcher(parts.pick_session)
         self._resume = self._storage_resume()

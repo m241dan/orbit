@@ -13,9 +13,11 @@ you, so take the time a good scenario needs.
 
 ## What you read
 
-- The plan records your task names, for the requirements, the interface the plan declares (its
-  commands, events, CLI and signatures) and the scenario lines. When your task names no plan
-  record, find the plan its tasks belong to through `docs/plans/index.md`.
+- The plan's requirements and scenario lines your task carries, for the requirements, the
+  interface the plan declares (its commands, events, CLI and signatures) and the lines. On a
+  plan's first phase the record hasn't landed in your copy yet, so its text in your task is the
+  plan. When your task carries no record's text, read the plan records it names; when it names
+  none, find the plan its tasks belong to through `docs/plans/index.md`.
 - `list_scenarios`, for the lines already proposed, and `read_scenario` for one's sentence, the
   tasks it needs and the interface it drives.
 - The code behind the declared interface, and the project's own tests, for its test framework

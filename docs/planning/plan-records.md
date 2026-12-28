@@ -30,6 +30,9 @@ the same task lists it in `docs/plans/index.md` and adds a line to `docs/log.md`
 than the first and the last touches the record. Every other task's prompt opens with `Plan: docs/plans/<file>`
 pointing at it, so coders and reviewers read the same record (see
 [Lens reviews](../reviews/lens-reviews.md)).
+The scenario writer queued beside a phase is given the record's text from the first task's
+prompt, since on a plan's first phase the record hasn't landed in its copy (see
+[Hidden scenarios](../verification/scenarios.md#the-scenario-writer)).
 
 ## The docs bundle
 

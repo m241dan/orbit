@@ -96,13 +96,23 @@ missing or disabled, nor when no draft was accepted. Off the auto depth, drafts 
 yourself queue no writer.
 
 The writer's prompt, worded by `word_writer_prompt` (`orbit.agent.domain.scenario_writing`), is
-titled `Write the hidden scenarios of phase <n>`, the phase the goal now counts. It names the plan
-records the phase's tasks mention, every `docs/plans/<five digits>-<slug>.md` path once, in
-order (`find_plan_records`), or, with none, says `No plan record is named; read
-docs/plans/index.md for the plan these tasks belong to.`; then lists the phase's tasks as
-`- <id>: <title>`, ids and titles only, never their prompts, so the writer works from the plan
-record rather than from the planner's reading of it; then reminds it to name in each scenario's
-`needs` the tasks that deliver it. Its instructions (`scenario-writer.md`) tell it to bind only
+titled `Write the hidden scenarios of phase <n>`, the phase the goal now counts. It carries the
+plan as the session holds it when the phase is queued (a `HeldPlan`), so a writer queued for a
+plan's first phase, whose record is written by a task that hasn't landed and so isn't in the
+writer's copy, still has the requirements. First the plan's requirements: the text of each
+plan record the phase's tasks carry, from its `type: plan` front matter to the end of the prompt
+of the task that writes it (`find_plan_texts`), under `The plan's requirements, as its record
+reads:`. Only when no record's text is held does it name the plan records the tasks mention
+instead, every `docs/plans/<five digits>-<slug>.md` path once, in order (`find_plan_records`),
+or, with none, say `No plan record is named; read docs/plans/index.md for the plan these tasks
+belong to.` Then the scenario lines: each scenario the session holds that names one of the
+phase's tasks in its `needs` and isn't retired (`find_phase_lines`), as `- S<id>: <title>:
+<sentence> (needs <ids>)`, read when the phase is queued through the `HeldScenarios` port,
+which the host wires to its `Scenarios`; with none, `No scenario line names these tasks yet;
+list_scenarios shows any proposed since.` A scenario's files and command never go in. Then it
+lists the phase's tasks as `- <id>: <title>`, ids and titles only, never their prompts, so the
+writer works from the plan record rather than from the planner's reading of it; then reminds it
+to name in each scenario's `needs` the tasks that deliver it. Its instructions (`scenario-writer.md`) tell it to bind only
 to the interface the plan declares, to propose what the plan requires that no line covers, to
 write plain tests under `.orbit-hidden/` whose docstrings are the scenarios' sentences, to need
 no network, and to keep every file, value and output out of its reports, notes and summary,

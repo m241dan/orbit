@@ -109,6 +109,9 @@ runtime doesn't answer."""
 
 PlannerRoleReader = Callable[[], Role | ConfigError]
 
+HeldScenarios = Callable[[], Sequence[StoredScenario]]
+"""The open session's scenarios as held now, files included, in the order they were added."""
+
 UsageSource = Callable[[], Awaitable[UsageFetch]]
 
 

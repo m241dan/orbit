@@ -31,7 +31,7 @@ class FakeLane:
 
 
 def autopilot(board: TaskBoard) -> Autopilot:
-    writing = ScenarioWriting(Tasks(board, ignore_awaited), lambda: ROLES, ignore_change)
+    writing = ScenarioWriting(Tasks(board, ignore_awaited), lambda: ROLES, ignore_change, tuple)
 
     async def handle(command: AcceptTask | RunTasks, command_id: str) -> Disposition:
         if isinstance(command, AcceptTask):

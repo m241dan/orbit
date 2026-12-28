@@ -1,8 +1,10 @@
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.scenarios import PLANNER_AUTHOR, Scenario
 from orbit.protocol import (
     CODER,
     PLANNER,
@@ -114,6 +116,43 @@ async def test_an_accepted_phase_queues_one_writer_task_at_the_end_left_unarmed(
     assert "- 1: Add the flag\n- 2: Document it" in writer.task.prompt
     assert SECRET not in writer.task.prompt
     assert session._autopilot.state.goal.finished == 1
+    await session.close()
+
+
+RECORD = (
+    "---\ntype: plan\ntitle: Fast flag requirements\n---\n\n1. The fast flag skips the slow pass."
+)
+
+
+def proposes_a_record_and_a_line(session: WorkspaceHost) -> Script:
+    async def play(call: Call) -> TurnEndReason:
+        await call("propose_task", title="Record the plan", prompt=f"{PLAN}:\n\n{RECORD}")
+        await call("propose_task", title="Add the flag", prompt=f"Where: Plan: {PLAN}\n{SECRET}")
+        line = Scenario(
+            session_id="session-1",
+            title="Fast skips",
+            sentence="Given --fast, When it runs, Then the slow pass is skipped.",
+            interface="orbit run --fast",
+            needs=("2",),
+            author=PLANNER_AUTHOR,
+            at=datetime(2026, 12, 28, tzinfo=UTC),
+        )
+        await session.scenarios.add(line)
+        return "completed"
+
+    return play
+
+
+async def test_a_first_phase_writer_gets_the_unlanded_record_and_the_sessions_lines() -> None:
+    session, _, launcher = session_for(claims_done, claims_done)
+    launcher.planner_turns = [proposes_a_record_and_a_line(session), chats]
+    await plan_at_auto(session)
+    await events_until(session, idle())
+    await settled()
+    prompt = writer_tasks(session)[0].task.prompt
+    assert RECORD in prompt
+    assert "- S1: Fast skips: Given --fast" in prompt
+    assert SECRET not in prompt
     await session.close()
 
 
