@@ -20,7 +20,6 @@ from orbit.agent.domain.scenarios import (
     dispute_scenario,
     edit_scenario,
     is_retired,
-    name_scenario,
     record_scenario_run,
     refuse_scenario_save,
     retire_scenario,
@@ -39,6 +38,7 @@ from orbit.protocol import (
     WRITER_SCENARIO_AUTHOR,
     ScenarioChanged,
 )
+from orbit.protocol.scenarios import name_scenario
 
 SCENARIO = Scenario(
     session_id="s1",

@@ -49,6 +49,14 @@ cases file's `values` hold them, a Python test ties them to `orbit.protocol`'s c
 web test to the module's exports, so a value renamed on one side fails the tests until the other
 follows.
 
+A scenario goes by `S` and its decimal id, such as `S12`, in the scenarios panel, Flow's Trace,
+the `scenarios` set's step names and orbit's messages. That name is written once too:
+`SCENARIO_PREFIX` and `name_scenario` in `orbit.protocol.scenarios`, with `parse_scenario_name`
+giving back the id of a name and refusing one without the prefix or with digits that aren't
+ASCII. The web app mirrors them as `SCENARIO_PREFIX` and `nameScenario` in
+`web/src/link/scenarios.ts`, which its scenario rows and Flow's Trace cell label with; the cases
+file's `names` hold a few ids and their names, read by both sides' tests.
+
 ## When it goes out
 
 `Scenarios` (`orbit.agent.application.scenarios`) owns the state of the open session's

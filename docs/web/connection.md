@@ -112,7 +112,8 @@ and the watchers, and carries out what those functions return. `backoff.ts`
 computes the waits, `ids.ts` makes command ids, `wire.ts` reads events and writes commands, `clock.ts` is the clock and timers
 port, and `closes.ts` mirrors `orbit.web.closes`' codes, held equal by `tests/test_web_closes.py`;
 `scenarios.ts` mirrors `orbit.protocol.scenarios`' `is_waiting_for_approval` as
-`isWaitingForApproval`, held equal by both sides' table tests over `scenarios.cases.json`.
+`isWaitingForApproval`, and its `name_scenario` as `nameScenario`, held equal by both sides' table
+tests over `scenarios.cases.json`.
 The app's state is a pure reducer of events in `web/src/state/`, and its wording too, with what
 picking each modal choice does in `chooseEvent` (`web/src/state/link.ts`), which the nav's
 Disconnect picks too, and the nav's pill in `describeLinkPill`: `Keep trying` keeps

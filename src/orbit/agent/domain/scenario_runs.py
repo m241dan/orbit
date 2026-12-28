@@ -10,8 +10,6 @@ from orbit.agent.domain.scenarios import (
     ScenarioCommand,
     ScenarioRunResult,
     StoredScenario,
-    name_scenario,
-    parse_scenario_name,
     record_scenario_run,
 )
 from orbit.agent.domain.verification import (
@@ -22,6 +20,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol import TaskState
+from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
 type UnrecordedReason = Literal["changed", "unfired", "unknown"]
 

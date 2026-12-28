@@ -32,12 +32,11 @@ from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     ScenarioRunResult,
     StoredScenario,
-    name_scenario,
-    parse_scenario_name,
 )
 from orbit.agent.domain.verification import SCENARIO_SET, VerificationStep
 from orbit.execution.crew import Crew
 from orbit.protocol import TaskState
+from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 

@@ -1,3 +1,4 @@
+import { nameScenario } from "../../link/scenarios";
 import type { FindingState, MergeHold, ScenarioChanged, TaskState } from "../../protocol";
 import { clockTime, findOffset, findUtc, localTime } from "../clock";
 import {
@@ -224,7 +225,9 @@ function wordScenarioCell(needing: readonly ScenarioChanged[]): string {
     return "Scenarios: none";
   }
   return needing
-    .map((scenario) => `S${scenario.scenario_id} ${scenario.status}: ${scenario.title}`)
+    .map(
+      (scenario) => `${nameScenario(scenario.scenario_id)} ${scenario.status}: ${scenario.title}`,
+    )
     .join("\n");
 }
 

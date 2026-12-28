@@ -2,8 +2,9 @@ import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from orbit.agent.domain.scenarios import StoredScenario, is_retired, name_scenario
+from orbit.agent.domain.scenarios import StoredScenario, is_retired
 from orbit.protocol import SCENARIO_WRITER, TaskState
+from orbit.protocol.scenarios import name_scenario
 
 PLAN_RECORD = re.compile(r"docs/plans/[0-9]{5}-[A-Za-z0-9-]+\.md")
 PLAN_FRONT_MATTER = re.compile(

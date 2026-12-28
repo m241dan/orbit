@@ -11,10 +11,10 @@ from orbit.agent.domain.scenarios import (
     ScenarioCommand,
     ScenarioFiles,
     StoredScenario,
-    name_scenario,
 )
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.sqlite_usage import stored_time
+from orbit.protocol.scenarios import name_scenario
 
 _STATE_COLUMNS = (
     "session_id",

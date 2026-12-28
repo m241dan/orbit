@@ -6,8 +6,14 @@
     "FAILING_SCENARIO": "failing",
     "PASSING_SCENARIO": "passing",
     "DISPUTED_SCENARIO": "disputed",
-    "RETIRED_SCENARIO": "retired"
+    "RETIRED_SCENARIO": "retired",
+    "SCENARIO_PREFIX": "S"
   },
+  "names": [
+    { "scenario_id": 1, "name": "S1" },
+    { "scenario_id": 12, "name": "S12" },
+    { "scenario_id": 305, "name": "S305" }
+  ],
   "waiting_for_approval": [
     { "approval": "draft", "status": "waiting", "waits": true },
     { "approval": "draft", "status": "failing", "waits": true },

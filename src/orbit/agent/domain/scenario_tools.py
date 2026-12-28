@@ -18,10 +18,10 @@ from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     StoredScenario,
     is_retired,
-    name_scenario,
     refuse_scenario_save,
 )
 from orbit.agent.domain.tool_arguments import read_integer, read_strings, read_text
+from orbit.protocol.scenarios import name_scenario
 from orbit.wording import counted
 
 MAX_SCENARIO_PROPOSALS: Final = 30

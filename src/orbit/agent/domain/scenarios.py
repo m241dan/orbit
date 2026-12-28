@@ -13,6 +13,7 @@ from orbit.protocol import (
     WAITING_SCENARIO,
     ScenarioChanged,
 )
+from orbit.protocol.scenarios import name_scenario
 
 ScenarioApproval = Literal["draft", "approved"]
 ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
@@ -25,7 +26,6 @@ RUN_STATUSES: Mapping[ScenarioRunResult, ScenarioStatus] = {
     "passed": PASSING_SCENARIO,
     "failed": FAILING_SCENARIO,
 }
-SCENARIO_PREFIX = "S"
 SETTLED_STATUSES: frozenset[ScenarioStatus] = frozenset({DISPUTED_SCENARIO, RETIRED_SCENARIO})
 UNWRITTEN_SCENARIO: Final = "unwritten"
 WRITTEN_SCENARIO: Final = "written"
@@ -88,17 +88,6 @@ class ScenarioCommand:
 @dataclass(frozen=True)
 class ScenarioRefused:
     reason: str
-
-
-def name_scenario(scenario_id: int) -> str:
-    return f"{SCENARIO_PREFIX}{scenario_id}"
-
-
-def parse_scenario_name(name: str) -> int | None:
-    number = name.removeprefix(SCENARIO_PREFIX)
-    if number == name or not number.isascii() or not number.isdigit():
-        return None
-    return int(number)
 
 
 def describe_scenario(stored: StoredScenario) -> ScenarioChanged:

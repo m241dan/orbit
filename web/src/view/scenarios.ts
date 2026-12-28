@@ -2,6 +2,7 @@ import {
   DRAFT_SCENARIO,
   FAILING_SCENARIO,
   isWaitingForApproval,
+  nameScenario,
   PASSING_SCENARIO,
   RETIRED_SCENARIO,
 } from "../link/scenarios";
@@ -54,7 +55,7 @@ function wordScenarioState(scenario: ScenarioChanged): string {
 export function listScenarioRows(scenarios: readonly ScenarioChanged[]): ScenarioRow[] {
   return scenarios.filter(isScenarioShown).map((scenario) => ({
     id: scenario.scenario_id,
-    label: `S${scenario.scenario_id}`,
+    label: nameScenario(scenario.scenario_id),
     title: scenario.title,
     tooltip: `${scenario.title}\n${scenario.sentence}`,
     state: wordScenarioState(scenario),

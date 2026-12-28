@@ -37,7 +37,6 @@ from orbit.agent.domain.scenarios import (
     ScenarioCommand,
     ScenarioFiles,
     StoredScenario,
-    name_scenario,
 )
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record, parse_tasks
 from orbit.agent.domain.task_rows import TaskRows
@@ -63,6 +62,7 @@ from orbit.agent.external.sqlite_sessions import SavedText
 from orbit.execution.cancelling import shielded
 from orbit.protocol import EventEnvelope, PairState, ReportShown, ReportSummary
 from orbit.protocol.batches import BatchSummary
+from orbit.protocol.scenarios import name_scenario
 from orbit.wording import word_error, word_os_error
 
 DATABASE = "orbit.db"

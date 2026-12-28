@@ -183,7 +183,7 @@ session has a scenario that isn't retired. The app keeps the session's scenarios
 the session viewed by id, replacing a known one in place and appending a new one (`putScenario`
 in `web/src/view/scenarios.ts`).
 
-Each scenario that isn't retired is a row (`listScenarioRows`): its label, `S4`, its title, cut
+Each scenario that isn't retired is a row (`listScenarioRows`): its label, `S4` (`nameScenario`), its title, cut
 with an ellipsis and whole in its tooltip with the sentence under it, and its state, `waiting`,
 `failing`, `passing` or `disputed`, prefixed `draft · ` while its title is unapproved, such as
 `draft · failing`. A failing state is in the error colour and a passing one in the ok colour, as

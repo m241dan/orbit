@@ -7,6 +7,12 @@ export const PASSING_SCENARIO = "passing";
 export const DISPUTED_SCENARIO = "disputed";
 export const RETIRED_SCENARIO = "retired";
 
+export const SCENARIO_PREFIX = "S";
+
 export function isWaitingForApproval(approval: string, status: string): boolean {
   return approval === DRAFT_SCENARIO && status !== RETIRED_SCENARIO;
+}
+
+export function nameScenario(scenarioId: number): string {
+  return `${SCENARIO_PREFIX}${scenarioId}`;
 }

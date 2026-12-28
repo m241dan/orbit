@@ -57,7 +57,7 @@ command, in one write. Rows written before `writing` was kept were given it once
 migration that added the column: `written` when their `files` and `command` were both saved,
 else `unwritten`, so they read as before. Deleting a
 session deletes its scenarios, and purging a workspace deletes its rows from both tables. A row
-that can't be decoded fails to read, naming the scenario (`S<id>`, from `name_scenario`) and the
+that can't be decoded fails to read, naming the scenario (`S<id>`, from `orbit.protocol.scenarios`' `name_scenario`) and the
 fields that failed, with none of the row's values; files or a command that can't be decoded fail
 only `load_scenario`.
 

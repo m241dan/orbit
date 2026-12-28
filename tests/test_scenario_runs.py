@@ -32,7 +32,6 @@ from orbit.agent.domain.scenarios import (
     ScenarioFiles,
     ScenarioStatus,
     StoredScenario,
-    parse_scenario_name,
 )
 from orbit.agent.domain.verification import (
     SCENARIO_SET,
@@ -41,6 +40,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol import WRITER_SCENARIO_AUTHOR, TaskSpec, TaskState, TaskStatus
+from orbit.protocol.scenarios import parse_scenario_name
 
 SCENARIO = Scenario(
     session_id="s1",
