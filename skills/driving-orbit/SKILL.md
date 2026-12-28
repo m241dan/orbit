@@ -74,7 +74,9 @@ container agents work in, and `orbit status` shows what turns cost.
 
 - Take each held call and consultation to the owner, saying which agent asks and for what, and
   each scenario title waiting for approval, and pass on their answer with `drive decide`. A
-  scenario's title is only approved, with `allow`; nothing waits for it meanwhile.
+  scenario's title is only approved, with `allow`; no work waits for it meanwhile, so
+  `drive watch` returns for a title only as it first asks, and a title already listed doesn't
+  stop the next watch.
 - Ask the owner before stopping work, opening another session over theirs, pushing, or restarting
   Orbit. Approval covers the action it was given for.
 - Keep to the planner for changes to the work: a message saying what's wrong keeps its plan and

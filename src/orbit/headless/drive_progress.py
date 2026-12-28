@@ -160,11 +160,11 @@ def word_task(task: TaskState) -> str:
     return f"task {task.id} {task.status}{reason}: {extract_title(task.task.prompt)}"
 
 
-def is_for_owner(event: Event) -> bool:
+def is_for_owner(event: Event, drafts: frozenset[int]) -> bool:
     if isinstance(event, ErrorOccurred):
         return event.code == STORAGE_FAILED
     if isinstance(event, ScenarioChanged):
-        return is_waiting_scenario(event)
+        return is_waiting_scenario(event) and event.scenario_id not in drafts
     return isinstance(event, ToolCallHeld | ApprovalRequested)
 
 
@@ -220,16 +220,19 @@ def word_event(event: Event) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Teller:
-    """Words events as lines, remembering each agent's role in ``roles`` and each task's status
-    in ``statuses``, so a task is told only as its status changes."""
+    """Words events as lines, remembering each agent's role in ``roles``, each task's status
+    in ``statuses``, so a task is told only as its status changes, and in ``drafts`` the ids of
+    the scenarios seen waiting for their title's approval."""
 
     roles: Mapping[str, str] = field(default_factory=dict)
     statuses: Mapping[str, str] = field(default_factory=dict)
+    drafts: frozenset[int] = frozenset()
 
     def learn(self, snapshot: Snapshot) -> Teller:
         roles = {**self.roles, **{agent.agent_id: agent.role for agent in snapshot.agents}}
         statuses = {**self.statuses, **{task.id: task.status for task in snapshot.tasks}}
-        return Teller(roles, statuses)
+        waiting = {s.scenario_id for s in snapshot.scenarios if is_waiting_scenario(s)}
+        return Teller(roles, statuses, self.drafts | waiting)
 
     def tell(self, event: Event) -> Told:
         match event:
@@ -242,12 +245,19 @@ class Teller:
             case AssistantMessage(agent_id=agent_id, text=text):
                 return self, (self._word_message(agent_id, text),)
             case _:
-                return self, word_event(event)
+                return self._note(event), word_event(event)
 
     def _tell_tasks(self, tasks: Iterable[TaskState]) -> Told:
         told = tuple(task for task in tasks if self.statuses.get(task.id) != task.status)
         statuses = {**self.statuses, **{task.id: task.status for task in told}}
         return replace(self, statuses=statuses), tuple(word_task(task) for task in told)
+
+    def _note(self, event: Event) -> Teller:
+        if not isinstance(event, ScenarioChanged):
+            return self
+        if is_waiting_scenario(event):
+            return replace(self, drafts=self.drafts | {event.scenario_id})
+        return replace(self, drafts=self.drafts - {event.scenario_id})
 
     def _word_message(self, agent_id: str | None, text: str) -> str:
         role = self.roles.get(agent_id or "", agent_id or "agent")
@@ -269,6 +279,10 @@ def list_waiting(snapshot: Snapshot) -> tuple[str, ...]:
     asked = (word_held(asked) for asked in snapshot.approvals)
     titles = (word_scenario_waiting(s) for s in snapshot.scenarios if is_waiting_scenario(s))
     return (*calls, *asked, *titles, *halts)
+
+
+def is_holding_work(snapshot: Snapshot) -> bool:
+    return bool(snapshot.tool_calls or snapshot.approvals or snapshot.storage_halt is not None)
 
 
 def word_task_counts(tasks: Iterable[TaskState]) -> str:
@@ -293,7 +307,8 @@ type Waiting = Literal["waiting", "unattended"]
 class Watch:
     """A session followed as events come: ``session`` as last heard, ``waiting`` whether
     something in it has waited for the owner, which stays once it has, and the ``teller`` that
-    words its events."""
+    words its events. A scenario's title waits for the owner only as it newly asks for approval:
+    drafts a snapshot already holds, and later changes to a known draft, leave ``waiting``."""
 
     session: SessionSummary
     waiting: Waiting = "unattended"
@@ -330,11 +345,11 @@ def advance_watch(watch: Watch, event: Event) -> tuple[Watch, tuple[str, ...]]:
             return replace(watch, session=with_state(watch.session, event)), ()
         case _:
             teller, lines = watch.teller.tell(event)
-            waiting = "waiting" if is_for_owner(event) else watch.waiting
+            waiting = "waiting" if is_for_owner(event, watch.teller.drafts) else watch.waiting
             return replace(watch, waiting=waiting, teller=teller), lines
 
 
 def learn_snapshot(watch: Watch, snapshot: Snapshot) -> tuple[Watch, tuple[str, ...]]:
     lines = list_waiting(snapshot)
-    waiting = "waiting" if lines else watch.waiting
+    waiting = "waiting" if is_holding_work(snapshot) else watch.waiting
     return replace(watch, waiting=waiting, teller=watch.teller.learn(snapshot)), lines

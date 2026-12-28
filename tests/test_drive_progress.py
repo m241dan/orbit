@@ -355,14 +355,45 @@ def test_an_event_for_the_owner_moves_the_watch_and_says_what_waits() -> None:
     )
 
 
-def test_a_draft_scenario_moves_the_watch_and_says_its_title_waits() -> None:
+def test_a_new_draft_scenario_moves_the_watch_and_says_its_title_waits() -> None:
     step = step_watch(Watch(IDLE), DRAFT)
-    assert step == WatchStep(Watch(IDLE, waiting="waiting"), (TITLE_WAITS,), "moved")
+    watch = Watch(IDLE, waiting="waiting", teller=Teller(drafts=frozenset({2})))
+    assert step == WatchStep(watch, (TITLE_WAITS,), "moved")
 
 
-def test_learning_a_snapshot_with_a_draft_scenario_keeps_the_watch_waiting() -> None:
-    step = step_watch(Watch(IDLE), snapshot().model_copy(update={"scenarios": (DRAFT,)}))
-    assert (step.watch.waiting, step.lines, step.move) == ("waiting", (TITLE_WAITS,), "moved")
+@pytest.mark.parametrize(
+    "held",
+    [{"tool_calls": (HELD,)}, {"approvals": (ASKED,)}, {"storage_halt": "Disk full."}],
+)
+def test_learning_a_snapshot_that_holds_work_beside_a_draft_keeps_the_watch_waiting(
+    held: dict[str, object],
+) -> None:
+    state = snapshot().model_copy(update={"scenarios": (DRAFT,), **held})
+    assert step_watch(Watch(IDLE), state).watch.waiting == "waiting"
+
+
+def test_a_new_draft_beside_a_known_one_moves_the_watch() -> None:
+    known = step_watch(Watch(IDLE), snapshot().model_copy(update={"scenarios": (DRAFT,)})).watch
+    step = step_watch(known, DRAFT.model_copy(update={"scenario_id": 7}))
+    assert (step.watch.waiting, step.move) == ("waiting", "moved")
+
+
+@pytest.mark.parametrize("settled", [APPROVED, RETIRED_DRAFT])
+def test_an_approved_or_retired_scenario_leaves_the_watch_unattended(
+    settled: ScenarioChanged,
+) -> None:
+    step = step_watch(Watch(IDLE), settled)
+    assert (step.watch.waiting, step.watch.teller.drafts, step.move) == (
+        "unattended",
+        frozenset(),
+        "still",
+    )
+
+
+def test_a_draft_approved_and_turned_draft_again_asks_anew() -> None:
+    known = step_watch(Watch(IDLE), snapshot().model_copy(update={"scenarios": (DRAFT,)})).watch
+    approved = step_watch(known, DRAFT.model_copy(update={"approval": "approved"})).watch
+    assert step_watch(approved, DRAFT).watch.waiting == "waiting"
 
 
 def test_a_watch_stays_waiting_after_later_events() -> None:
@@ -400,7 +431,7 @@ def serve(*workspaces: WorkspaceEntry) -> Catalog:
     ],
 )
 def test_held_calls_consultations_and_storage_failures_wait_for_the_owner(event: Event) -> None:
-    assert is_for_owner(event)
+    assert is_for_owner(event, frozenset())
 
 
 @pytest.mark.parametrize(
@@ -413,7 +444,11 @@ def test_held_calls_consultations_and_storage_failures_wait_for_the_owner(event:
     ],
 )
 def test_other_errors_and_ordinary_events_wait_for_no_one(event: Event) -> None:
-    assert not is_for_owner(event)
+    assert not is_for_owner(event, frozenset())
+
+
+def test_a_draft_already_seen_waiting_waits_for_no_one_again() -> None:
+    assert not is_for_owner(DRAFT, frozenset({2}))
 
 
 def test_a_listed_session_is_taken_fresh_from_the_catalog() -> None:

@@ -64,8 +64,11 @@ What waits for the owner, as `list_waiting` words a snapshot, is each held tool 
 consultation, then each [hidden scenario](../verification/scenarios.md) whose title is a draft
 and isn't retired, as `WAITS FOR THE OWNER scenario <id>: approve the title "<title>"`
 (`word_scenario_waiting`), then a storage halt. A `ScenarioChanged` for such a draft is worded the
-same way and waits for the owner (`is_for_owner`); one approved or retired is worded
-`scenario <id> <approval>, <status>: "<title>"`. `drive decide WS scenario <id> allow` sends
+same way; one approved or retired is worded `scenario <id> <approval>, <status>: "<title>"`. A
+draft title holds no work, so it ends a watch only as it newly asks for approval: the watch's
+`Teller` remembers in `drafts` the ids it has seen waiting, from the snapshot and from events, and
+`is_for_owner` counts a `ScenarioChanged` for a draft, non-retired scenario only when its id isn't
+among them. A draft approved or retired leaves `drafts`, so turning draft again asks anew. `drive decide WS scenario <id> allow` sends
 `ApproveScenarios` for that one id and prints the reply as every action does; a title is only
 approved, so `deny` or `allow_hour` for a scenario fails before anything is sent, with status 1
 and `A scenario's title can only be approved: answer allow.` (`check_answer`).
@@ -74,6 +77,8 @@ and `A scenario's title can only be approved: answer allow.` (`check_answer`).
 
 `drive watch` prints messages, tasks changing status, merges, errors and notices as they come. It
 ends with status 3 as soon as a tool call or a consultation is held for the owner, a scenario's
-title waits for approval, or storage fails; with 0 once the session has been idle for `--quiet` seconds, 60 by default, as the planner's
+title newly asks for approval, or storage fails; a snapshot ends it only for a held tool call, a
+held consultation or a storage halt (`is_holding_work`), and the drafts it holds are printed and
+remembered but don't end it, nor do later changes to them, such as their status or files; with 0 once the session has been idle for `--quiet` seconds, 60 by default, as the planner's
 auto depth pauses between phases; and with 4 when `--minutes` pass while it still works. A session
 paused for a usage limit or its habitat counts as working, as it starts again by itself.
