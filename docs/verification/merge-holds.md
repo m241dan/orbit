@@ -76,7 +76,8 @@ pair's integration check lifts it, and no release does.
 
 ## When the fix doesn't work
 
-Failing again queues another fix, up to `fallback_fixes` fixes in all, and so does a fix that ends
+Failing again queues another fix, up to `fallback_fixes` fixes in all (the setting that caps a
+task's [fallback fixes](fixes.md#falling-back)), and so does a fix that ends
 without landing (it gives up, its merge conflicts, or it fails verification and the fixes carrying
 on from it run out), the set's last failure handed on; past that the hold stays, with `mutation
 still fails after 3 fixes; merges stay held. Release with ctrl+f or fix it yourself.` A fix that

@@ -321,6 +321,13 @@ def test_limits_come_in_order_each_under_its_description() -> None:
         assert described(key, lines()) == f"# {OrbitConfig.model_fields[key].description}"
 
 
+def test_fallback_fixes_names_every_fix_it_caps() -> None:
+    assert described("fallback_fixes", lines()) == (
+        "# Fresh-agent fix tasks queued for each failing step of a task's chain, for each merge"
+        " hold, and for a hidden scenario before the owner is told it still fails."
+    )
+
+
 @pytest.mark.parametrize("name", BUILT_IN_ROLE_NAMES)
 def test_each_built_in_table_lists_every_role_field_but_its_tools_and_others_depth(
     name: str,

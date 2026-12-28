@@ -135,7 +135,10 @@ class _FileConfig(_Config):
     fallback_fixes: int = Field(
         default=MAX_FALLBACK_FIXES,
         ge=1,
-        description="Fresh-agent fix tasks one task's chain may queue for each failing step.",
+        description=(
+            "Fresh-agent fix tasks queued for each failing step of a task's chain, for each merge"
+            " hold, and for a hidden scenario before the owner is told it still fails."
+        ),
     )
     review_rounds: int = Field(
         default=_REVIEW_LIMITS.rounds,

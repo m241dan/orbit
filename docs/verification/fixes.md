@@ -45,6 +45,9 @@ its chain, as the task it fixes did (see
 A task's chain of fallbacks gets up to `fallback_fixes` per step (default 3, also set in
 `.orbit/config.toml`); once a step has used them, orbit reports the failure and moves on to the
 next task. Once a fix passes, the task it fixed turns ✅, along with any earlier fixes in the chain.
+The same setting caps the fixes a [merge hold](merge-holds.md) queues for its failing set, and
+the fix tasks a failing hidden scenario gets before the owner is told it still fails (see
+[The arbiter](scenarios.md#the-arbiter)).
 
 ## A fix carries on from the work it fixes
 

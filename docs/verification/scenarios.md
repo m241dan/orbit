@@ -439,7 +439,7 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
 
 - `code`: Orbit files the fix itself, rather than as a finding through the merge pass, since
   findings are read by other agents, such as the lessons writer. Below `fallback_fixes` (3 by
-  default, the setting the work lane's fixes take), it counts the fix with `count_scenario_fix`
+  default, the setting that caps a task's [fallback fixes](fixes.md#falling-back) and a merge hold's), it counts the fix with `count_scenario_fix`
   and queues a `coder` task with origin `scenario-fix` (`SCENARIO_FIX_ORIGIN`), worded by
   `word_scenario_fix`: titled `Make S<id>'s behaviour hold: <title>`, with the plan records under
   Where, the sentence, the interface, the arbiter's words and `A hidden scenario checks this

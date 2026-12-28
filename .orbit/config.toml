@@ -9,7 +9,8 @@
 # contract_revisions = 3
 # Verification steps an agent may run itself before claiming done.
 # max_checks = 20
-# Fresh-agent fix tasks one task's chain may queue for each failing step.
+# Fresh-agent fix tasks queued for each failing step of a task's chain, for each merge hold, and for
+# a hidden scenario before the owner is told it still fails.
 # fallback_fixes = 3
 # Rounds of review-suggested work after which review pauses.
 # review_rounds = 3
