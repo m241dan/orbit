@@ -8,6 +8,7 @@ from orbit.agent.domain.scenario_writing import (
     find_phase_lines,
     find_plan_records,
     find_plan_texts,
+    is_background_task,
     word_writer_prompt,
 )
 from orbit.agent.domain.scenarios import StoredScenario
@@ -35,7 +36,7 @@ class ScenarioWriting:
 
     def is_writing(self, task_id: str) -> bool:
         found = self._tasks.board.find(task_id)
-        return found is not None and found.task.role == SCENARIO_WRITER
+        return found is not None and is_background_task(found)
 
     async def queue_phase(self, task_ids: Sequence[str], phase: int) -> None:
         role = self._roles().get(SCENARIO_WRITER)

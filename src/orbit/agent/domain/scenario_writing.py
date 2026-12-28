@@ -3,6 +3,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from orbit.agent.domain.scenarios import StoredScenario, name_scenario
+from orbit.protocol import SCENARIO_WRITER, TaskState
 
 PLAN_RECORD = re.compile(r"docs/plans/[0-9]{5}-[A-Za-z0-9-]+\.md")
 PLAN_FRONT_MATTER = re.compile(
@@ -18,6 +19,10 @@ NEEDS_REMINDER = (
     "Name in each scenario's needs the ids of the tasks above that deliver it; their prompts"
     " aren't yours to read."
 )
+
+
+def is_background_task(task: TaskState) -> bool:
+    return task.task.role == SCENARIO_WRITER
 
 
 @dataclass(frozen=True)

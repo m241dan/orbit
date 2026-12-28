@@ -1,6 +1,8 @@
 from collections.abc import Mapping
 from datetime import UTC, datetime
 
+import pytest
+
 from orbit.agent.application.scenario_writing import ScenarioWriting
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -13,6 +15,7 @@ from orbit.agent.domain.scenario_writing import (
     find_phase_lines,
     find_plan_records,
     find_plan_texts,
+    is_background_task,
     word_writer_prompt,
 )
 from orbit.agent.domain.scenarios import (
@@ -22,7 +25,15 @@ from orbit.agent.domain.scenarios import (
     StoredScenario,
 )
 from orbit.execution import ignore_awaited, ignore_change
-from orbit.protocol import CODER, PLANNER, SCENARIO_ORIGIN, SCENARIO_WRITER, TaskSpec
+from orbit.protocol import (
+    CODER,
+    PLANNER,
+    REVIEWER,
+    SCENARIO_ORIGIN,
+    SCENARIO_WRITER,
+    TaskSpec,
+    TaskState,
+)
 from tests.agent_fakes import ROLES
 
 SECRET = "zebra-quartz-marker"
@@ -33,6 +44,16 @@ RECORD = (
     "---\ntype: plan\ntitle: Fast flag requirements\nstatus: in-progress\ndate: 2026-12-28\n---"
     "\n\n# Fast flag requirements\n\n1. The fast flag skips the slow pass."
 )
+
+
+@pytest.mark.parametrize(
+    ("role", "background"),
+    [(SCENARIO_WRITER, True), (CODER, False), (PLANNER, False), (REVIEWER, False)],
+)
+def test_only_a_scenario_writers_task_is_background_work(role: str, background: bool) -> None:
+    task = TaskState(id="1", task=TaskSpec(prompt="Write.", role=role), status="running")
+
+    assert is_background_task(task) is background
 
 
 def test_plan_records_the_prompts_name_are_found_once_each_in_order() -> None:

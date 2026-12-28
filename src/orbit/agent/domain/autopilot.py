@@ -3,12 +3,12 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Literal
 
+from orbit.agent.domain.scenario_writing import is_background_task
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.usage_limits import RuntimeStop, word_time
 from orbit.protocol import (
     PLANNER,
     QUEUED_UNTIL_OWNED,
-    SCENARIO_WRITER,
     UNSETTLED_STATUSES,
     Disposition,
     PlannerDepth,
@@ -353,7 +353,7 @@ def _is_due(goal: Goal, tasks: Sequence[TaskState]) -> bool:
 
 
 def _is_holding_phase(task: TaskState) -> bool:
-    return task.status in UNSETTLED_STATUSES and task.task.role != SCENARIO_WRITER
+    return task.status in UNSETTLED_STATUSES and not is_background_task(task)
 
 
 _STOPPED: Mapping[StopOutcome, str] = {
