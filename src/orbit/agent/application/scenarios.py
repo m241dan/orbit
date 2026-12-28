@@ -36,12 +36,23 @@ class Scenarios:
         """Take on the scenarios of the session ``session_id``: none, with an error published,
         when they can't be read."""
         async with self._changing:
-            listed = await self._list(session_id)
-            self._session_id = session_id
-            self._scenarios = () if isinstance(listed, ReadFailed) else listed
-            if isinstance(listed, ReadFailed):
-                message = word_unread_scenarios(str(listed))
-                await self._publish(ErrorOccurred(code=INTERNAL, message=message))
+            await self._take_on(session_id)
+
+    async def reopen(self, session_id: str) -> None:
+        """Take on the scenarios of the session ``session_id`` as :meth:`open` does, then publish
+        each one held, for the frontends whose snapshot came before the read."""
+        async with self._changing:
+            await self._take_on(session_id)
+            for stored in self._scenarios:
+                await self._publish(describe_scenario(stored))
+
+    async def _take_on(self, session_id: str) -> None:
+        listed = await self._list(session_id)
+        self._session_id = session_id
+        self._scenarios = () if isinstance(listed, ReadFailed) else listed
+        if isinstance(listed, ReadFailed):
+            message = word_unread_scenarios(str(listed))
+            await self._publish(ErrorOccurred(code=INTERNAL, message=message))
 
     async def read(self, session_id: str) -> tuple[ScenarioChanged, ...]:
         """The scenarios of the session ``session_id``: the open one's as held, another's read

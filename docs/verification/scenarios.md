@@ -64,7 +64,11 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 
 `Scenarios` (`orbit.agent.application.scenarios`), which each workspace's host builds with its
 store, owns the open session's scenarios as one tuple, replaced whole. It reads them as the
-session opens, at start and on every switch, so a restart shows them with their states. `add`
+session opens, at start and on every switch, so a restart shows them with their states, and
+reads them again when this orbit takes ownership from another, so it shows the states and
+scenarios the owner left rather than those it read while read-only. A switch's snapshot carries
+what it read (`open`); at start and on taking ownership, frontends may hold a snapshot from
+before the read, so each scenario read is also published (`reopen`). `add`
 saves a scenario, then publishes it; `change` applies a transition to the scenario as held,
 returns a refusal without saving, and otherwise saves it, holds it, then publishes it, one change
 at a time. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot

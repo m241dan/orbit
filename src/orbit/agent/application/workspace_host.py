@@ -1604,7 +1604,7 @@ class WorkspaceHost:
         await self._save()
 
     async def _load_saved(self) -> None:
-        await self._switcher.between_switches(lambda: self._scenarios.open(self._keeper.id))
+        await self._reread_scenarios()
         await self._load_review_count()
         if self._holds is not None:
             await self._holds.restore()
@@ -1613,7 +1613,11 @@ class WorkspaceHost:
         if self._lane is not None:
             await self._review_count.count_on(self._lane.planner)
 
+    async def _reread_scenarios(self) -> None:
+        await self._switcher.between_switches(lambda: self._scenarios.reopen(self._keeper.id))
+
     async def _reread_saved(self) -> None:
+        await self._reread_scenarios()
         if self._lane is not None:
             await self._review_count.recount_on(self._lane.planner)
         if self._holds is not None:

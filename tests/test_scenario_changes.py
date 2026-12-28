@@ -231,3 +231,22 @@ async def test_another_sessions_scenarios_that_cant_be_read_are_none_traced() ->
         assert await scenarios.read("other") == ()
     assert published == []
     assert span.errors == ["The scenarios couldn't be read, so none are shown: database locked"]
+
+
+async def test_reopening_a_session_takes_on_its_scenarios_and_publishes_each_in_order() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO)
+    await store.add_scenario(SECOND)
+    await scenarios.reopen(SESSION)
+    assert [shown.title for shown in scenarios.snapshot] == [SCENARIO.title, SECOND.title]
+    assert published == list(scenarios.snapshot)
+
+
+async def test_scenarios_that_cant_be_reread_hold_none_with_one_error_published() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO)
+    store.scenario_read_failure = "database locked"
+    await scenarios.reopen(SESSION)
+    message = "The scenarios couldn't be read, so none are shown: database locked"
+    assert scenarios.snapshot == ()
+    assert published == [ErrorOccurred(code=INTERNAL, message=message)]

@@ -33,12 +33,14 @@ read from the store, none when they can't be read. They're empty by default, for
 ## When it goes out
 
 `Scenarios` (`orbit.agent.application.scenarios`) owns the open session's scenarios, read from
-the store as the session opens, at start and on every switch. Each scenario added, and each
-change a Domain transition makes to one, is saved first, then held, then published once, to the
-connections of the workspace, and logged in the session; a change refused, or one that leaves
+the store as the session opens, at start and on every switch, and again when this orbit takes
+ownership. Those read at start and on taking ownership are each published once read, since a
+frontend may have attached before the read; a switch's snapshot already carries them. Each
+scenario added, and each change a Domain transition makes to one, is saved first, then held,
+then published once, to the connections of the workspace, and logged in the session; a change refused, or one that leaves
 the scenario as it was, publishes nothing, and a failed save raises, leaving the scenarios held
 and the frontends as they were. Changes are made one at a time, each to the scenario as the last
-left it. When the scenarios can't be read as a session opens, it opens with none and an
+left it. When the scenarios can't be read, it holds none, with an
 `ErrorOccurred` coded `internal`: `The scenarios couldn't be read, so none are shown: <why>`.
 
 The web app and `orbit overview` accept the event and ignore it for now.
