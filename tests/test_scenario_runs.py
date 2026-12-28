@@ -502,19 +502,14 @@ def test_an_unstarted_step_orbit_couldnt_prepare_is_read_unprepared() -> None:
 
 
 @pytest.mark.parametrize(
-    ("scenario", "result", "confirming", "confirmed"),
-    [
-        (APPROVED, "failed", True, True),
-        (APPROVED, "failed", False, False),
-        (APPROVED, "passed", True, False),
-        (SCENARIO, "failed", True, False),
-    ],
-    ids=["approved, confirming", "not confirming", "passed", "draft"],
+    ("scenario", "result", "confirmed"),
+    [(APPROVED, "failed", True), (APPROVED, "passed", False), (SCENARIO, "failed", False)],
+    ids=["approved failure", "passed", "draft"],
 )
-def test_only_a_confirming_runs_failure_of_an_approved_scenario_is_a_confirmed_failure(
-    scenario: Scenario, result: ScenarioRunResult, confirming: bool, confirmed: bool
+def test_only_a_recorded_failure_of_an_approved_scenario_is_a_confirmed_failure(
+    scenario: Scenario, result: ScenarioRunResult, confirmed: bool
 ) -> None:
-    assert is_confirmed_failure(StoredScenario(7, scenario), result, confirming) is confirmed
+    assert is_confirmed_failure(StoredScenario(7, scenario), result) is confirmed
 
 
 S1_FIRST = FIRST.versions["S1"]

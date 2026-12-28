@@ -72,7 +72,8 @@ type RepairScenario = Callable[[StoredScenario], Awaitable[None]]
 """Sends a scenario whose run couldn't start back to its writer."""
 
 type HearConfirmed = Callable[[Sequence[int]], Awaitable[None]]
-"""Hears the ids of the approved scenarios whose failure a second run has just confirmed."""
+"""Hears the ids of the approved scenarios whose failure a second run has confirmed, from the
+confirming run and each later one that still finds them failing."""
 
 
 @dataclass(frozen=True)
@@ -250,7 +251,7 @@ class ScenarioRuns:
         kept = read_recorded_run(result, output, step.confirming)
         if kept.steadiness == "flaky":
             _note_flaky(step.scenario_id)
-        confirmed = is_confirmed_failure(recorded, result, step.confirming)
+        confirmed = is_confirmed_failure(recorded, result)
         followed = _Confirmed(step.scenario_id) if confirmed else None
         return _Acted(step.scenario_id, kept.output, followed)
 

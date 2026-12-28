@@ -125,7 +125,7 @@ async def test_a_drafts_confirmed_failure_is_recorded_failing_but_not_heard() ->
     assert writer_tasks(run) == []
 
 
-async def test_a_failure_of_a_scenario_already_failing_is_recorded_without_a_second_run() -> None:
+async def test_a_failing_scenarios_failure_is_recorded_and_heard_without_a_second_run() -> None:
     run = ScenarioSetRun(FakeStore())
     scenario_id = await add_approved(run)
     run.outcomes = {f"S{scenario_id}": FAILED}
@@ -137,7 +137,7 @@ async def test_a_failure_of_a_scenario_already_failing_is_recorded_without_a_sec
 
     assert len(run.firing.given) == 3
     assert run.status(scenario_id) == "failing"
-    assert run.confirmed == [(scenario_id,)]
+    assert run.confirmed == [(scenario_id,), (scenario_id,)]
 
 
 async def test_an_approved_scenario_whose_step_cant_start_gets_one_writer_to_repair_it() -> None:

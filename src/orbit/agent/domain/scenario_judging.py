@@ -28,12 +28,13 @@ from orbit.protocol import (
 from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
 type ScenarioVerdict = Literal["code", "scenario"]
-type ArbiterNext = Literal["queue", "going", "unneeded"]
+type ArbiterNext = Literal["queue", "going", "capped", "unneeded"]
 type FixNext = Literal["queue", "capped"]
 
 VERDICTS: Final[tuple[ScenarioVerdict, ...]] = ("code", "scenario")
 MAX_JUDGEMENT_CHARACTERS: Final = 2000
 MIN_QUOTED_CHARACTERS: Final = 16
+SPARE_ARBITERS: Final = 2
 
 NO_VERDICT = 'Give the verdict as "code" or "scenario".'
 NO_WORDS = f"Word your judgement, in at most {MAX_JUDGEMENT_CHARACTERS} characters."
@@ -111,13 +112,32 @@ def refuse_quoting(words: str, loaded: LoadedScenario) -> str | None:
     return QUOTED if hidden else None
 
 
-def decide_arbiter(stored: StoredScenario, tasks: Sequence[TaskState]) -> ArbiterNext:
-    """Whether ``stored`` gets an arbiter: only once it's approved and failing, and not while one
-    of ``tasks`` judges it or fixes it."""
+def decide_arbiter(stored: StoredScenario, tasks: Sequence[TaskState], fixes: int) -> ArbiterNext:
+    """Whether ``stored`` gets an arbiter: only once it's approved and failing, not while one of
+    ``tasks`` judges it or fixes it, and not once ``tasks`` hold :func:`find_arbiter_limit` of
+    ``fixes`` arbiters' tasks for it, settled or not."""
     if not _is_approved_failing(stored):
         return "unneeded"
     going = any(is_judging(state, stored.id) or is_fixing(state, stored.id) for state in tasks)
-    return "going" if going else "queue"
+    if going:
+        return "going"
+    return "capped" if count_arbiters(stored.id, tasks) >= find_arbiter_limit(fixes) else "queue"
+
+
+def find_arbiter_limit(fixes: int) -> int:
+    """The arbiters a scenario that may take ``fixes`` fixes gets: one to judge each fix, and
+    :data:`SPARE_ARBITERS` more for those that end without a verdict acted on."""
+    return fixes + SPARE_ARBITERS
+
+
+def count_arbiters(scenario_id: int, tasks: Sequence[TaskState]) -> int:
+    """How many of ``tasks``, settled or not, are arbiters' tasks judging ``scenario_id``."""
+    head = _word_arbiter_head(scenario_id)
+    return sum(
+        1
+        for state in tasks
+        if _is_arbiter_task(state) and extract_title(state.task.prompt).startswith(head)
+    )
 
 
 def find_stale(stored: StoredScenario, tasks: Sequence[TaskState]) -> JudgementStale | None:
@@ -155,11 +175,11 @@ def decide_fix(stored: StoredScenario, limit: int) -> FixNext:
 
 def is_judging(state: TaskState, scenario_id: int) -> bool:
     """Whether ``state`` is an arbiter's task, pending or running, judging ``scenario_id``."""
-    return (
-        state.task.role == ARBITER
-        and state.origin == SCENARIO_ORIGIN
-        and _is_titled(state, _word_arbiter_head(scenario_id))
-    )
+    return _is_arbiter_task(state) and _is_titled(state, _word_arbiter_head(scenario_id))
+
+
+def _is_arbiter_task(state: TaskState) -> bool:
+    return state.task.role == ARBITER and state.origin == SCENARIO_ORIGIN
 
 
 def is_fixing(state: TaskState, scenario_id: int) -> bool:
@@ -282,4 +302,18 @@ def word_fix_capped(stored: StoredScenario) -> str:
     return (
         f"{name_scenario(stored.id)} still fails after {stored.scenario.fix_attempts} fixes,"
         f" so Orbit has stopped fixing it: {stored.scenario.sentence}"
+    )
+
+
+def word_arbiters_capped(stored: StoredScenario, arbiters: int) -> str:
+    return (
+        f"{name_scenario(stored.id)} still fails after {arbiters} arbiters, so Orbit has stopped"
+        f" judging it: {stored.scenario.sentence}"
+    )
+
+
+def word_fix_unstaffed(stored: StoredScenario) -> str:
+    return (
+        f"{name_scenario(stored.id)} still fails, and no coder is enabled to fix it:"
+        f" {stored.scenario.sentence}"
     )

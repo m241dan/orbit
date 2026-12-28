@@ -320,6 +320,16 @@ async def test_a_pending_fix_holds_back_the_arbiter_and_its_landing_lets_a_new_o
     assert_no_marker_leaves(run)
 
 
+async def test_a_pending_arbiter_holds_back_another_on_a_later_failing_run() -> None:
+    run = ScenarioSetRun(FakeStore())
+    await add_approved(run)
+    await fail_confirmed(run, 2)
+
+    await fail_confirmed(run, 3)
+
+    assert [state.status for state in tasks_of(run, ARBITER)] == ["pending"]
+
+
 async def test_a_landing_that_fixes_no_scenario_changes_none() -> None:
     run = ScenarioSetRun(FakeStore())
     await add_approved(run)

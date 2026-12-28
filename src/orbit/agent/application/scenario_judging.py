@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import assert_never
+from typing import Literal, assert_never
 
 from orbit.agent.application.ports import Publish, ReadFailed, Reply, StoreFailed
 from orbit.agent.application.scenario_tools import record_scenario_call
@@ -12,6 +12,7 @@ from orbit.agent.domain.scenario_judging import (
     JudgementStale,
     ScenarioJudgement,
     act_on_judged,
+    count_arbiters,
     count_fix,
     decide_arbiter,
     decide_fix,
@@ -21,7 +22,9 @@ from orbit.agent.domain.scenario_judging import (
     refuse_quoting,
     reopen_fixed,
     word_arbiter_prompt,
+    word_arbiters_capped,
     word_fix_capped,
+    word_fix_unstaffed,
     word_judged,
     word_judgement_stale,
     word_scenario_fix,
@@ -48,6 +51,8 @@ from orbit.protocol import (
 )
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
+type _CapKind = Literal["arbiters", "fixes"]
+
 
 @dataclass(frozen=True)
 class JudgingParts:
@@ -66,16 +71,18 @@ class JudgingParts:
 
 
 class ScenarioJudging:
-    """Queues an arbiter's task for each approved scenario whose failure is confirmed, or that
-    is approved while failing, unless one judges or fixes it already or the role is missing or
-    disabled, and acts on the arbiter's judgement: a coder's fix task worded by behaviour, until
-    the scenario's fixes reach the cap, which the owner is told of once, or the scenario disputed
-    and sent back to its writer. A fix that lands leaves its scenario waiting, so its next
-    failure is confirmed and judged afresh."""
+    """Queues an arbiter's task for each approved scenario whose failure is confirmed, again on
+    each run that finds it still failing, or that is approved while failing, unless one judges or
+    fixes it already, its arbiters reach their cap, which the owner is told of once, or the role
+    is missing or disabled, and acts on the arbiter's judgement: a coder's fix task worded by
+    behaviour, until the scenario's fixes reach the cap, which the owner is told of once, or the
+    scenario disputed and sent back to its writer; with no coder enabled, the owner is told. A
+    fix that lands leaves its scenario waiting, so its next failure is confirmed and judged
+    afresh."""
 
     def __init__(self, parts: JudgingParts) -> None:
         self._parts = parts
-        self._capped: frozenset[int] = frozenset()
+        self._capped: frozenset[tuple[_CapKind, int]] = frozenset()
 
     async def hear_confirmed(self, scenario_ids: Sequence[int]) -> None:
         held = (self._parts.scenarios.find(scenario_id) for scenario_id in scenario_ids)
@@ -85,11 +92,20 @@ class ScenarioJudging:
 
     async def queue_arbiter(self, stored: StoredScenario) -> None:
         role = self._find_role(ARBITER)
-        board = self._parts.tasks.board
-        if role is None or decide_arbiter(stored, board.tasks) != "queue":
+        if role is None:
             return
-        prompt = word_arbiter_prompt(stored, find_scenario_plans(stored, board.tasks))
-        await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN)
+        tasks = self._parts.tasks.board.tasks
+        match decide_arbiter(stored, tasks, self._parts.fallback_fixes()):
+            case "queue":
+                prompt = word_arbiter_prompt(stored, find_scenario_plans(stored, tasks))
+                await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN)
+            case "capped":
+                capped = word_arbiters_capped(stored, count_arbiters(stored.id, tasks))
+                await self._tell_capped("arbiters", stored.id, capped)
+            case "going" | "unneeded":
+                return
+            case unexpected:
+                assert_never(unexpected)
 
     async def hear_landed(self, state: TaskState) -> None:
         """Leave the scenario whose fix task ``state`` is waiting, if it's failing; a save that
@@ -155,10 +171,11 @@ class ScenarioJudging:
 
     async def _fix(self, stored: StoredScenario, words: str) -> Reply | None:
         if decide_fix(stored, self._parts.fallback_fixes()) == "capped":
-            await self._tell_capped(stored)
+            await self._tell_capped("fixes", stored.id, word_fix_capped(stored))
             return None
         role = self._find_role(CODER)
         if role is None:
+            await self._parts.publish(Notice(message=word_fix_unstaffed(stored)))
             return None
         counted = await self._change_judged(stored.id, count_fix)
         if not isinstance(counted, StoredScenario):
@@ -168,11 +185,11 @@ class ScenarioJudging:
         await self._queue(role_task(CODER, role, prompt), SCENARIO_FIX_ORIGIN)
         return None
 
-    async def _tell_capped(self, stored: StoredScenario) -> None:
-        if stored.id in self._capped:
+    async def _tell_capped(self, kind: _CapKind, scenario_id: int, message: str) -> None:
+        if (kind, scenario_id) in self._capped:
             return
-        self._capped = self._capped | {stored.id}
-        await self._parts.publish(Notice(message=word_fix_capped(stored)))
+        self._capped = self._capped | {(kind, scenario_id)}
+        await self._parts.publish(Notice(message=message))
 
     async def _dispute(self, stored: StoredScenario, words: str) -> Reply | None:
         disputed = await self._change_judged(stored.id, dispute_scenario)

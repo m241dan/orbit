@@ -13,9 +13,11 @@ from orbit.agent.domain.scenario_judging import (
     JudgementStale,
     ScenarioJudgement,
     act_on_judged,
+    count_arbiters,
     count_fix,
     decide_arbiter,
     decide_fix,
+    find_arbiter_limit,
     find_fixed_scenario,
     find_quoted,
     find_scenario_plans,
@@ -26,7 +28,9 @@ from orbit.agent.domain.scenario_judging import (
     refuse_quoting,
     reopen_fixed,
     word_arbiter_prompt,
+    word_arbiters_capped,
     word_fix_capped,
+    word_fix_unstaffed,
     word_judged,
     word_judgement_stale,
     word_scenario_fix,
@@ -188,7 +192,59 @@ FIX_HEAD = "Make S1's behaviour hold: A late login is refused"
 def test_an_arbiter_is_queued_only_for_an_approved_failure_none_judges_or_fixes(
     scenario: StoredScenario, tasks: tuple[TaskState, ...], decided: str
 ) -> None:
-    assert decide_arbiter(scenario, tasks) == decided
+    assert decide_arbiter(scenario, tasks, 3) == decided
+
+
+def ended_arbiters(count: int, status: TaskStatus = "gave_up") -> tuple[TaskState, ...]:
+    return tuple(
+        task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, status, str(number)) for number in range(count)
+    )
+
+
+@pytest.mark.parametrize(
+    ("fixes", "ended", "decided"),
+    [(0, 1, "queue"), (0, 2, "capped"), (3, 4, "queue"), (3, 5, "capped"), (3, 9, "capped")],
+)
+def test_arbiters_of_a_scenario_stop_at_its_fixes_and_two_spare(
+    fixes: int, ended: int, decided: str
+) -> None:
+    assert decide_arbiter(stored(), ended_arbiters(ended), fixes) == decided
+
+
+def test_a_capped_scenario_needing_no_arbiter_stays_unneeded() -> None:
+    assert decide_arbiter(stored(status="passing"), ended_arbiters(5), 3) == "unneeded"
+
+
+def test_an_arbiter_going_holds_back_the_cap() -> None:
+    tasks = (*ended_arbiters(5), task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, task_id="x"))
+    assert decide_arbiter(stored(), tasks, 3) == "going"
+
+
+def test_the_arbiter_limit_is_the_fixes_and_two_spare() -> None:
+    assert (find_arbiter_limit(0), find_arbiter_limit(4)) == (2, 6)
+
+
+def test_arbiters_are_counted_settled_or_not_for_their_own_scenario_alone() -> None:
+    tasks = (
+        *ended_arbiters(2, "completed"),
+        task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, "running", "r"),
+        task(ARBITER_HEAD.replace("S1", "S11"), SCENARIO_ORIGIN, ARBITER, task_id="o"),
+        task(ARBITER_HEAD, SCENARIO_ORIGIN, CODER, task_id="c"),
+        task(ARBITER_HEAD, "manual", ARBITER, task_id="m"),
+    )
+    assert count_arbiters(1, tasks) == 3
+
+
+def test_the_arbiters_cap_notice_names_the_scenario_its_arbiters_and_sentence() -> None:
+    assert word_arbiters_capped(stored(), 5) == (
+        f"S1 still fails after 5 arbiters, so Orbit has stopped judging it: {SCENARIO.sentence}"
+    )
+
+
+def test_the_unstaffed_fix_notice_names_the_scenario_and_sentence() -> None:
+    assert word_fix_unstaffed(stored()) == (
+        f"S1 still fails, and no coder is enabled to fix it: {SCENARIO.sentence}"
+    )
 
 
 @pytest.mark.parametrize(

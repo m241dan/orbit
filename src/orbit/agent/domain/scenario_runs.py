@@ -328,12 +328,11 @@ def _decide_failure(stored: StoredScenario, confirming: bool) -> RunNext:
     return Confirm()
 
 
-def is_confirmed_failure(
-    stored: StoredScenario, result: ScenarioRunResult, confirming: bool
-) -> bool:
-    """Whether ``result``, recorded for ``stored``, is a failure a second run confirmed that
-    counts: a ``confirming`` run's failure of an approved scenario; a draft's is only shown."""
-    return confirming and result == "failed" and stored.scenario.approval == APPROVED_SCENARIO
+def is_confirmed_failure(stored: StoredScenario, result: ScenarioRunResult) -> bool:
+    """Whether ``result``, recorded for ``stored``, is a confirmed failure that counts: a failure
+    is recorded only once a second run confirmed it, by the confirming run or a later one finding
+    it still failing, and counts for an approved scenario; a draft's is only shown."""
+    return result == "failed" and stored.scenario.approval == APPROVED_SCENARIO
 
 
 type Steadiness = Literal["steady", "flaky"]

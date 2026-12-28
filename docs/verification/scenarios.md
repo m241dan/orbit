@@ -356,7 +356,8 @@ them again anyway. A step of a run heard is `confirming` while a confirmation is
 scenario at the very version that run fired (`is_confirming`): a failure then records `failing`,
 a pass records `passing` with an `orbit.scenario.flaky` span event naming the scenario, as
 `read_recorded_run` says, along with the output to keep: a failure's, none for a pass. The ids of the approved scenarios whose
-failure a confirming run has just recorded go to the `confirmed` hook, which the host wires to
+failure a run has just recorded, the confirming run or any later one finding it still `failing`
+(`is_confirmed_failure`), go to the `confirmed` hook, which the host wires to
 `ScenarioJudging.hear_confirmed` (see [The arbiter](#the-arbiter)); a draft's confirmed failure
 is recorded and only shown. `Repair()` sends the
 scenario to its writer (see [The scenario writer](#the-scenario-writer)); a scenario is
@@ -401,7 +402,14 @@ shares with the writer, for each id the `confirmed` hook hears and for each draf
 scenario approved and `failing`, so a draft never gets one, and not while an arbiter's task
 judging it, or a fix task for it, is pending or running (`is_judging` and `is_fixing`, which know
 them by origin and by the id in their title); nothing is queued with the role missing or
-disabled. Its prompt, `word_arbiter_prompt`, is titled `Judge hidden scenario S<id>: <title>`,
+disabled. Since the hook hears a scenario on every run that still finds it failing, an arbiter
+that gives up, errors or ends without a verdict, or a fix that ends without landing, is followed
+by a new arbiter on the next run. A scenario gets at most `fallback_fixes` plus two arbiters'
+tasks, settled or not (`count_arbiters`, `find_arbiter_limit`, `SPARE_ARBITERS`): one to judge each
+fix and two spare for those that end without a verdict acted on. Past them `decide_arbiter` says
+`capped`, nothing is queued, and the owner is told, once per scenario while orbit runs, `S<id>
+still fails after <n> arbiters, so Orbit has stopped judging it: <sentence>`
+(`word_arbiters_capped`). Its prompt, `word_arbiter_prompt`, is titled `Judge hidden scenario S<id>: <title>`,
 tells it to call `read_scenario` for the files, command and last output and `judge_scenario`
 with its verdict, and gives the sentence, the interface and the plan records the prompts of the
 tasks it needs name (`find_scenario_plans`, over `find_plan_records`), never its files or
@@ -440,7 +448,8 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
   and `The behaviour holds as the sentence says, pinned by your tests.` under Done. Once its
   fixes reach `fallback_fixes` it queues nothing and tells the owner, once per scenario while
   orbit runs, `S<id> still fails after <n> fixes, so Orbit has stopped fixing it: <sentence>`
-  (`word_fix_capped`). With the coder missing or disabled, nothing is queued or counted.
+  (`word_fix_capped`). With the coder missing or disabled, nothing is queued or counted, and the owner is told `S<id>
+  still fails, and no coder is enabled to fix it: <sentence>` (`word_fix_unstaffed`).
 - `scenario`: the scenario is `disputed`, so it isn't run, and goes back to its writer through
   `ScenarioRepairs.dispute`, as a run that couldn't start does: one `Repair hidden scenario
   S<id>: <title>` task at a time, its prompt (`word_disputed_repair`) saying `The arbiter found
