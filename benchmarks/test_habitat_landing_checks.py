@@ -1,6 +1,7 @@
 import asyncio
 import subprocess
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -10,8 +11,9 @@ from pytest_benchmark.fixture import BenchmarkFixture
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
-from orbit.agent.application.landing import Lander
+from orbit.agent.application.landing import Lander, LandingRead, LandingRefusals, RecheckHold
 from orbit.agent.domain.habitats import HabitatOrigin, ProvenBuild, prove, start_habitat
+from orbit.agent.domain.merge_holds import Beneath
 from orbit.agent.external.git_tree import GitCoderTree
 from orbit.execution import ignore_awaited, ignore_change
 
@@ -40,6 +42,8 @@ def _commit(root: Path, entries: Sequence[str], parents: Sequence[str]) -> str:
 
 def _repository(root: Path) -> tuple[str, str]:
     _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.name", "Bench")
+    _git(root, "config", "user.email", "bench@example.com")
     blob = _git(root, "hash-object", "-w", "--stdin", feed="text\n")
     changed_blob = _git(root, "hash-object", "-w", "--stdin", feed="changed\n")
     sources = [f"src/package_{n % DIRECTORIES}/module_{n}.py" for n in range(FILES - len(INPUTS))]
@@ -81,6 +85,18 @@ async def _rebuilds(tree: GitCoderTree, built_at: str) -> tuple[HabitatRebuilds,
     return HabitatRebuilds(RebuildParts(detection, HabitatBuilder(parts), tree, None)), detection
 
 
+@asynccontextmanager
+async def _enter_no_binds(checkout: str, beneath: Beneath) -> AsyncIterator[RecheckHold]:
+    yield RecheckHold((), ())
+
+
+def _refusals(rebuilds: HabitatRebuilds) -> LandingRefusals:
+    async def refuse(change: LandingRead) -> str | None:
+        return rebuilds.refuse_changes(change.habitat)
+
+    return LandingRefusals(refuse, None, "guarded")
+
+
 async def _check_landing(lander: Lander, rebuilds: HabitatRebuilds, before: str) -> None:
     assert await lander._refuse_landing(before) is None
     await rebuilds.check(before)
@@ -92,7 +108,7 @@ def test_checking_a_landing_in_a_large_repository(
     before, _ = _repository(tmp_path)
     tree = _LandedTree(str(tmp_path))
     rebuilds, detection = asyncio.run(_rebuilds(tree, before))
-    lander = Lander(tree, None, ignore_awaited, rebuilds.refuse_changes)
+    lander = Lander(tree, None, ignore_awaited, _refusals(rebuilds), _enter_no_binds)
 
     benchmark(lambda: asyncio.run(_check_landing(lander, rebuilds, before)))
 
