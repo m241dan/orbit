@@ -141,6 +141,7 @@ class ScenarioSetRun[S: FakeStore]:
                 lambda: self.fallback_fixes,
             )
         )
+        self.scenarios.changed = self.judging.hear_changed
         self.runs = ScenarioRuns(
             self.scenarios,
             lambda: self.tasks,

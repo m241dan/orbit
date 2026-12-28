@@ -15,22 +15,27 @@ from orbit.agent.domain.scenarios import (
     word_unknown_scenario,
     word_unread_scenarios,
 )
+from orbit.execution import ignore_change
 from orbit.protocol import INTERNAL, ErrorOccurred, ScenarioChanged
 from orbit.tracing import current_span
 
 type ScenarioTransition[R] = Callable[[StoredScenario], StoredScenario | R]
 type ScenarioWrite = Callable[[StoredScenario], Awaitable[bool]]
+type HearChanged = Callable[[StoredScenario], None]
+"""Hears each scenario's state as a change saved leaves it."""
 
 
 class Scenarios:
     """The state of the open session's hidden scenarios, kept in ``store`` with their files and
     command, which are read from it only when wanted, and each change published with
-    ``publish``. Adds and changes are made one at a time; a failed save raises
-    :class:`StoreFailed`, leaving the scenarios and frontends as they were."""
+    ``publish`` and told to :attr:`changed`, which ignores it until set. Adds and changes are
+    made one at a time; a failed save raises :class:`StoreFailed`, leaving the scenarios and
+    frontends as they were."""
 
     def __init__(self, store: SessionStore, publish: Publish) -> None:
         self._store = store
         self._publish = publish
+        self.changed: HearChanged = ignore_change
         self._session_id: str | None = None
         self._scenarios: tuple[StoredScenario, ...] = ()
         self._changing = asyncio.Lock()
@@ -160,6 +165,7 @@ class Scenarios:
             changed if stored.id == changed.id else stored for stored in self._scenarios
         )
         await self._publish(describe_scenario(changed))
+        self.changed(changed)
         return changed
 
     async def _list(self, session_id: str) -> tuple[StoredScenario, ...] | ReadFailed:

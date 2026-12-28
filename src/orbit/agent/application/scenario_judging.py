@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal, assert_never
+from typing import Final, Literal, assert_never
 
 from orbit.agent.application.ports import Publish, ReadFailed, Reply, StoreFailed
 from orbit.agent.application.scenario_tools import record_scenario_call
@@ -22,6 +22,7 @@ from orbit.agent.domain.scenario_judging import (
     find_fixed_scenario,
     find_scenario_plans,
     find_stale,
+    is_failure_over,
     refuse_quoting,
     reopen_fixed,
     word_answered_arbiter_prompt,
@@ -62,6 +63,8 @@ from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 type _CapKind = Literal["arbiters", "fixes", "unstaffed"]
 
+_FAILURE_NOTICES: Final[tuple[_CapKind, ...]] = ("fixes", "unstaffed")
+
 
 @dataclass(frozen=True)
 class JudgingParts:
@@ -87,9 +90,10 @@ class ScenarioJudging:
     behaviour, until the scenario's fixes reach the cap, which the owner is told of once, or the
     scenario disputed and sent back to its writer, or disputed while its question waits for the
     owner, who is told, and judged again once answered; with no coder enabled, the owner is told
-    once. A ``code`` verdict left unacted holds back the next arbiter until a fix could be queued. A
-    fix that lands leaves its scenario waiting, so its next failure is confirmed and judged
-    afresh."""
+    once. A ``code`` verdict left unacted holds back the next arbiter until a fix could be queued,
+    or until the failure it judged is over, which forgets it and the owner's notices of that
+    failure's fixes. A fix that lands leaves its scenario waiting, so its next failure is
+    confirmed and judged afresh."""
 
     def __init__(self, parts: JudgingParts) -> None:
         self._parts = parts
@@ -101,6 +105,12 @@ class ScenarioJudging:
         for stored in held:
             if stored is not None:
                 await self.queue_arbiter(stored)
+
+    def hear_changed(self, stored: StoredScenario) -> None:
+        if not is_failure_over(stored):
+            return
+        self._unacted = self._unacted - {stored.id}
+        self._capped = self._capped - {(kind, stored.id) for kind in _FAILURE_NOTICES}
 
     async def queue_arbiter(self, stored: StoredScenario) -> None:
         role = self._find_role(ARBITER)

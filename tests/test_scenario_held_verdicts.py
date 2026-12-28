@@ -38,6 +38,21 @@ def notices(run: ScenarioSetRun[FakeStore]) -> list[str]:
 UNSTAFFED: dict[str, Role] = {**ROLES, CODER: ROLES[CODER].model_copy(update={"enabled": False})}
 
 
+async def judge_code(run: ScenarioSetRun[FakeStore]) -> None:
+    [arbiter] = [state for state in tasks_of(run, ARBITER) if state.status == "pending"]
+    await run.judging.judge(ScenarioJudgement(1, "code", WORDS))
+    run.board.finish(arbiter.id, "completed", SCENARIO.at)
+
+
+UNSTAFFED_NOTICE = f"S1 still fails, and no coder is enabled to fix it: {SCENARIO.sentence}"
+
+
+async def hold_code(run: ScenarioSetRun[FakeStore]) -> None:
+    run.roles = UNSTAFFED
+    await add_failing(run)
+    await judge_code(run)
+
+
 async def test_an_unstaffed_code_verdict_holds_back_arbiters_and_tells_the_owner_once() -> None:
     run = ScenarioSetRun(FakeStore())
     run.roles = UNSTAFFED
@@ -67,12 +82,6 @@ async def test_enabling_the_coder_again_has_the_next_failing_run_judge_the_scena
     await fail_again(run, 4)
 
     assert [state.status for state in tasks_of(run, ARBITER)] == ["completed", "pending"]
-
-
-async def judge_code(run: ScenarioSetRun[FakeStore]) -> None:
-    [arbiter] = [state for state in tasks_of(run, ARBITER) if state.status == "pending"]
-    await run.judging.judge(ScenarioJudgement(1, "code", WORDS))
-    run.board.finish(arbiter.id, "completed", SCENARIO.at)
 
 
 async def test_a_code_verdict_past_the_fixes_holds_back_the_spare_arbiters() -> None:
@@ -131,3 +140,16 @@ async def test_an_arbiter_queued_again_forgets_the_held_verdict_it_judges_afresh
     await fail_again(run, 4)
 
     assert [state.status for state in tasks_of(run, ARBITER)] == ["completed", "gave_up", "pending"]
+
+
+async def test_a_failure_judged_code_twice_unstaffed_tells_the_owner_once() -> None:
+    run = ScenarioSetRun(FakeStore())
+    await hold_code(run)
+    run.roles = ROLES
+    await fail_again(run, 3)
+    run.roles = UNSTAFFED
+
+    await judge_code(run)
+
+    assert len(tasks_of(run, ARBITER)) == 2
+    assert notices(run).count(UNSTAFFED_NOTICE) == 1

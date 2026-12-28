@@ -130,7 +130,8 @@ publishes it; a session keeps at most 300 scenarios that aren't retired
 `refuse_live_scenario`'s `A session keeps at most 300 scenarios that aren't retired; retire one
 before proposing another.`, saving nothing. `change` applies a transition to the scenario as held,
 returns a refusal without saving, and otherwise saves its state with `update_scenario`, holds it,
-then publishes it, one change at a time; `save_files` does the same with `save_scenario_files`,
+then publishes it and tells its `changed` hook, which ignores it until set and which the host
+sets to `ScenarioJudging.hear_changed`, one change at a time; `save_files` does the same with `save_scenario_files`,
 saving the files and command with the state. `save_outputs` saves the last outputs of
 the held scenarios it's given, or clears them, in one store call, none when it holds none of them,
 and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
@@ -421,7 +422,11 @@ the coder is enabled), `decide_arbiter` says `held` and nothing is queued, so th
 notice don't repeat on every failing run; the arbiters' cap still comes first. Once a fix could
 be queued, the coder enabled again or `fallback_fixes` raised, the next run that finds it failing
 queues an arbiter, which judges it afresh. `ScenarioJudging` remembers the unacted verdict while
-orbit runs, and forgets it when it queues the scenario's next arbiter. Its prompt, `word_arbiter_prompt`, is titled `Judge hidden scenario S<id>: <title>`,
+orbit runs, and forgets it when it queues the scenario's next arbiter, or once the failure it
+judged is over: `Scenarios` tells it of each change it saves (`hear_changed`), and a scenario no
+longer approved and `failing` (`is_failure_over`), as one that passes, is disputed, edited or
+retired, loses its held verdict and the memory of its `stopped fixing it` and `no coder is
+enabled` notices, so its next confirmed failure is judged, and the owner told, afresh. Its prompt, `word_arbiter_prompt`, is titled `Judge hidden scenario S<id>: <title>`,
 tells it to call `read_scenario` for the files, command and last output and `judge_scenario`
 with its verdict, and gives the sentence, the interface and the plan records the prompts of the
 tasks it needs name (`find_scenario_plans`, over `find_plan_records`), never its files or
@@ -458,10 +463,10 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
   behaviour through the declared interface; you can't see it. Fix the code so the behaviour
   holds, with your own tests of it; the scenario runs again when your work lands.` under Change,
   and `The behaviour holds as the sentence says, pinned by your tests.` under Done. Once its
-  fixes reach `fallback_fixes` it queues nothing and tells the owner, once per scenario while
+  fixes reach `fallback_fixes` it queues nothing and tells the owner, once per failure while
   orbit runs, `S<id> still fails after <n> fixes, so Orbit has stopped fixing it: <sentence>`
   (`word_fix_capped`). With the coder missing or disabled, nothing is queued or counted, and the
-  owner is told, once per scenario while orbit runs, `S<id> still fails, and no coder is enabled
+  owner is told, once per failure while orbit runs, `S<id> still fails, and no coder is enabled
   to fix it: <sentence>` (`word_fix_unstaffed`). Each of the three notices is told once for its
   own kind, so one scenario past both caps tells the owner of each.
 - `scenario`: the scenario is `disputed`, so it isn't run, and goes back to its writer through

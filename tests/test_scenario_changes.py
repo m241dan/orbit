@@ -20,6 +20,7 @@ from orbit.agent.domain.scenarios import (
     retire_scenario,
     wait_scenario,
 )
+from orbit.execution import ignore_awaited
 from orbit.protocol import INTERNAL, PLANNER_SCENARIO_AUTHOR, ErrorOccurred, Event, ScenarioChanged
 from orbit.tracing import NoSpan, use_span
 from tests.agent_fakes import FakeStore
@@ -422,3 +423,30 @@ async def test_a_saved_scenarios_files_reach_no_snapshot_or_event() -> None:
     await add_written_scenario(scenarios, SECOND, WRITTEN)
     shown = [event.model_dump_json() for event in (*published, *scenarios.snapshot)]
     assert not any("hidden-marker-91d4" in text or "pytest" in text for text in shown)
+
+
+async def told_scenarios(store: FakeStore) -> tuple[Scenarios, list[StoredScenario]]:
+    told: list[StoredScenario] = []
+    scenarios = Scenarios(store, ignore_awaited)
+    scenarios.changed = told.append
+    await scenarios.open(SESSION)
+    await scenarios.add(SCENARIO)
+    return scenarios, told
+
+
+async def test_each_change_saved_is_told_with_the_state_it_leaves() -> None:
+    scenarios, told = await told_scenarios(FakeStore())
+    approved = await scenarios.change(1, approve_scenario)
+    saved = await scenarios.save_files(1, WRITTEN)
+    assert told == [approved, saved]
+
+
+async def test_a_change_refused_unchanged_or_unsaved_is_never_told() -> None:
+    store = FakeStore()
+    scenarios, told = await told_scenarios(store)
+    await scenarios.change(9, approve_scenario)
+    await scenarios.change(1, wait_scenario)
+    store.scenario_failure = "disk full"
+    with pytest.raises(StorageFailed, match="disk full"):
+        await scenarios.change(1, approve_scenario)
+    assert told == []

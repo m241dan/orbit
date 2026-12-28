@@ -472,6 +472,7 @@ class WorkspaceHost:
             )
         )
         self._desk.judge_scenario = judging.judge
+        self._scenarios.changed = judging.hear_changed
         return judging
 
     def _make_scenario_writing(self) -> ScenarioWriting:

@@ -24,6 +24,7 @@ from orbit.agent.domain.scenario_judging import (
     find_quoted,
     find_scenario_plans,
     find_stale,
+    is_failure_over,
     read_judged_scenario,
     read_judgement,
     refuse_judging,
@@ -480,6 +481,23 @@ def test_a_landed_fix_leaves_only_a_failing_scenario_waiting(
     status: ScenarioStatus, reopened: ScenarioStatus
 ) -> None:
     assert reopen_fixed(stored(status=status)).scenario.status == reopened
+
+
+@pytest.mark.parametrize(
+    ("status", "approval", "over"),
+    [
+        ("failing", "approved", False),
+        ("passing", "approved", True),
+        ("waiting", "approved", True),
+        ("disputed", "approved", True),
+        ("retired", "approved", True),
+        ("failing", "draft", True),
+    ],
+)
+def test_a_failure_is_over_once_its_scenario_is_no_longer_approved_and_failing(
+    status: ScenarioStatus, approval: ScenarioApproval, over: bool
+) -> None:
+    assert is_failure_over(stored(status=status, approval=approval)) is over
 
 
 def test_counting_a_fix_adds_one_and_refuses_a_retired_scenario() -> None:

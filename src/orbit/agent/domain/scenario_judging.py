@@ -181,6 +181,12 @@ def _is_approved_failing(stored: StoredScenario) -> bool:
     return scenario.approval == APPROVED_SCENARIO and scenario.status == FAILING_SCENARIO
 
 
+def is_failure_over(stored: StoredScenario) -> bool:
+    """Whether the failure a verdict on ``stored`` judged is over: it's no longer approved and
+    failing, as once it passes, is disputed, edited or retired."""
+    return not _is_approved_failing(stored)
+
+
 def act_on_judged(
     stored: StoredScenario,
     tasks: Sequence[TaskState],
