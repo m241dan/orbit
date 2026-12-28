@@ -53,9 +53,10 @@ its last failed or unstarted step, cleared when it passes. A `LoadedScenario` is
 state with them and its last output, which its `repr` leaves out.
 
 Since states and attempts are in the store, they survive a restart. The store's
-`add_scenario`, `update_scenario`, `save_scenario_files`, `save_scenario_output`, `load_scenario`
+`add_scenario`, `update_scenario`, `save_scenario_files`, `save_scenario_outputs`, `load_scenario`
 and `list_scenarios` (oldest first) are the only way in or out. The last output is written only by
-id, with `save_scenario_output`, and read only by id, with `load_scenario`; `update_scenario` and
+id, a run's outputs in one call with `save_scenario_outputs`, which updates only the rows whose
+output changes, and read only by id, with `load_scenario`; `update_scenario` and
 `save_scenario_files` leave it as it was, and listing states or reading commands never reads it. `writing` is a state column like `approval` and
 `status`: the store keeps the value Domain decided (`save_scenario_files` sets it to `written`)
 and reads it back as written, never working it out from the files. `list_scenarios` selects only
@@ -125,8 +126,9 @@ publishes it; a session keeps at most 300 scenarios that aren't retired
 before proposing another.`, saving nothing. `change` applies a transition to the scenario as held,
 returns a refusal without saving, and otherwise saves its state with `update_scenario`, holds it,
 then publishes it, one change at a time; `save_files` does the same with `save_scenario_files`,
-saving the files and command with the state. `save_output` saves a held scenario's last output,
-or clears it, and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
+saving the files and command with the state. `save_outputs` saves the last outputs of
+the held scenarios it's given, or clears them, in one store call, none when it holds none of them,
+and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
 lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown id is refused with
 `No scenario S<id>.`, and scenarios that can't be read open as none, with an error.
 
@@ -374,8 +376,10 @@ failure to confirm or step to repair is. A verdict of a run no fire holds is not
 `unfired`, and one whose scenario has left the store with `unknown`, never a refusal's sentence.
 
 Each failed or unstarted step's output, trimmed (`read_scenario_outputs`), is saved as its
-scenario's last output with `Scenarios.save_output`, as a failure is recorded, confirmed or
-repaired; a pass recorded clears it. A step killed every time, or one that couldn't start, leaves
+scenario's last output, as a failure is recorded, confirmed or repaired; a pass recorded clears
+it. A run's outputs are saved together, in one `Scenarios.save_outputs` call once every step is
+heard and before any repair is queued or confirmation heard, so a run of scenarios that all pass
+with none stored writes no row. A step killed every time, or one that couldn't start, leaves
 the scenario's status as it was, and the run's span gets an `orbit.scenario.unrun` event with
 `orbit.scenario.id` and `orbit.scenario.verdict` (`killed`, `unstarted`, or `unprepared` when
 orbit couldn't prepare it), never its output; `is_run_result` splits a pass or a failure from

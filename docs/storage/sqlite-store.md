@@ -42,7 +42,8 @@ stops orbit before the app starts, with status 2 and a message naming the file a
 
 A scenario's row keeps, beside its state, files and command, a nullable `last_output` column: the
 trimmed output of its last failed or unstarted step, cleared when it passes. It's read only with
-the files, by id (`load_scenario`), and written only by id (`save_scenario_output`); status-only
+the files, by id (`load_scenario`), and written only by id, a run's outputs at once
+(`save_scenario_outputs`, one transaction updating only the rows whose output changes); status-only
 writes leave it alone, and listing states or reading commands never selects it. Stores from before
 it upgrade with every scenario kept and no output.
 

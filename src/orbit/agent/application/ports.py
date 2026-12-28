@@ -1394,11 +1394,12 @@ class SessionStore(EventLog, Protocol):
         database failed, when it can't."""
         ...
 
-    async def save_scenario_output(self, scenario_id: int, output: str | None) -> bool:
-        """Set the workspace's scenario ``scenario_id``'s last output to ``output``, none to
-        clear it, leaving its state, files and command as they are; returns whether the
-        workspace had it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database
-        failed, when it can't."""
+    async def save_scenario_outputs(self, outputs: Mapping[int, str | None]) -> int:
+        """Set the last output of each of the workspace's scenarios ``outputs`` names to its
+        value, none to clear it, in one write that touches only those it has whose output
+        changes, leaving their state, files and command as they are; returns how many changed.
+        Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it
+        can't, saving none of them."""
         ...
 
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:

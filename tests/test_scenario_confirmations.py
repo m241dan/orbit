@@ -207,7 +207,75 @@ async def test_a_pass_clears_the_output_a_failure_stored() -> None:
     assert run.store.scenario_outputs == {}
 
 
+def unsaved_ids(run: ScenarioSetRun[FakeStore]) -> list[object]:
+    return [
+        dict(event.attributes or {})[AttributeKey.SCENARIO_ID]
+        for span in run.traced.spans(SpanName.CHECK_SET)
+        for event in span.events
+        if event.name == SpanEventName.SCENARIO_UNSAVED
+    ]
+
+
+async def test_a_run_whose_scenarios_all_pass_without_output_writes_no_output() -> None:
+    run = ScenarioSetRun(FakeStore())
+    first = await add_approved(run)
+    second = await add_approved(run)
+
+    run.runs.fire("scenarios")
+    await run.ended()
+
+    assert (run.status(first), run.status(second)) == ("passing", "passing")
+    assert run.store.scenario_output_writes == [{}]
+
+
+async def test_a_runs_outputs_are_saved_in_one_call_setting_failures_and_clearing_passes() -> None:
+    run = ScenarioSetRun(FakeStore())
+    passing = await add_approved(run)
+    failing = await add_approved(run)
+    await run.store.save_scenario_outputs({passing: "E   old"})
+    run.store.scenario_output_writes.clear()
+    run.series = {f"S{failing}": [FAILED, FAILED]}
+
+    run.runs.fire("scenarios")
+    await run.ended(2)
+
+    assert run.store.scenario_output_writes == [{passing: None, failing: FAILED.output}, {}]
+    assert run.store.scenario_outputs == {failing: FAILED.output}
+
+
 async def test_an_output_that_cant_be_saved_is_noted_and_the_failure_still_confirmed() -> None:
+    run = ScenarioSetRun(FakeStore())
+    scenario_id = await add_approved(run)
+    run.outcomes = {f"S{scenario_id}": FAILED}
+    run.store.scenario_output_failure = "disk full"
+
+    run.runs.fire("scenarios")
+    await run.ended(2)
+
+    assert len(run.firing.given) == 2
+    assert unsaved_ids(run) == [scenario_id, scenario_id]
+    assert run.status(scenario_id) == "failing"
+    assert run.confirmed == [(scenario_id,)]
+    assert run.store.scenario_outputs == {}
+
+
+async def test_a_scenario_whose_step_cant_start_is_repaired_though_its_output_isnt_saved() -> None:
+    run = ScenarioSetRun(FakeStore())
+    scenario_id = await add_approved(run)
+    run.outcomes = {f"S{scenario_id}": UNSTARTED}
+    run.store.scenario_output_failure = "disk full"
+
+    run.runs.fire("scenarios")
+    await run.ended()
+
+    [writer] = writer_tasks(run)
+    assert writer.task.prompt.startswith(
+        f"Repair hidden scenario S{scenario_id}: {SCENARIO.title}\n"
+    )
+    assert unsaved_ids(run) == [scenario_id]
+
+
+async def test_a_result_that_cant_be_saved_is_noted_and_the_failure_isnt_confirmed() -> None:
     run = ScenarioSetRun(FakeStore())
     scenario_id = await add_approved(run)
     run.outcomes = {f"S{scenario_id}": FAILED}
@@ -216,14 +284,8 @@ async def test_an_output_that_cant_be_saved_is_noted_and_the_failure_still_confi
     run.runs.fire("scenarios")
     await run.ended(2)
 
-    unsaved = [
-        dict(event.attributes or {})[AttributeKey.SCENARIO_ID]
-        for span in run.traced.spans(SpanName.CHECK_SET)
-        for event in span.events
-        if event.name == SpanEventName.SCENARIO_UNSAVED
-    ]
     assert len(run.firing.given) == 2
-    assert unsaved == [scenario_id, scenario_id]
+    assert unsaved_ids(run) == [scenario_id, scenario_id]
     assert run.status(scenario_id) == "waiting"
     assert run.confirmed == []
 

@@ -328,9 +328,21 @@ async def test_the_fakes_failing_scenario_writes_fail_as_storage() -> None:
     with pytest.raises(StorageFailed, match="disk I/O error"):
         await store.save_scenario_files(StoredScenario(1, SCENARIO), FILES)
     with pytest.raises(StorageFailed, match="disk I/O error"):
-        await store.save_scenario_output(1, MARKER)
+        await store.save_scenario_outputs({1: MARKER})
     assert store.scenarios == {}
     assert store.scenario_files == {}
+
+
+async def test_the_fakes_failing_output_saves_fail_as_storage_and_nothing_else() -> None:
+    store = FakeStore()
+    store.scenario_output_failure = "disk I/O error"
+
+    scenario_id = await add_written(store)
+    with pytest.raises(StorageFailed, match="disk I/O error"):
+        await store.save_scenario_outputs({scenario_id: MARKER})
+
+    assert await store.load_scenario(scenario_id) == written(scenario_id)
+    assert store.scenario_output_writes == []
 
 
 async def test_the_fakes_failing_scenario_reads_fail_as_reads() -> None:
@@ -356,8 +368,8 @@ async def test_scenario_writes_once_the_store_is_closed_fail_as_storage(
         await view.update_scenario(StoredScenario(1, SCENARIO))
     with pytest.raises(StorageFailed, match="Couldn't save the files of the scenario S1 in"):
         await view.save_scenario_files(StoredScenario(1, SCENARIO), FILES)
-    with pytest.raises(StorageFailed, match="Couldn't save the last output of the scenario S1"):
-        await view.save_scenario_output(1, MARKER)
+    with pytest.raises(StorageFailed, match="Couldn't save the scenarios' last outputs in"):
+        await view.save_scenario_outputs({1: MARKER})
 
 
 async def test_scenario_reads_once_the_store_is_closed_fail_as_reads(store: SqliteStore) -> None:
@@ -468,19 +480,54 @@ async def test_purging_a_workspace_deletes_its_scenarios_and_counter_and_leaves_
             ).fetchone() == (0,)
 
 
-async def test_a_saved_output_loads_with_the_scenario_and_is_cleared_by_none(
+async def test_outputs_saved_at_once_load_with_their_scenarios_and_are_cleared_by_none(
     stores: Stores,
 ) -> None:
     store = stores.store
-    scenario_id = await add_written(store)
+    first = await add_written(store)
+    second = await add_written(store)
 
-    assert await store.save_scenario_output(scenario_id, f"E   {MARKER}") is True
-    saved = await store.load_scenario(scenario_id)
-    assert await store.save_scenario_output(scenario_id, None) is True
-    cleared = await store.load_scenario(scenario_id)
+    assert await store.save_scenario_outputs({first: f"E   {MARKER}", second: "E   other"}) == 2
+    saved = await store.load_scenario(first)
+    assert await store.save_scenario_outputs({first: None, second: "E   other"}) == 1
+    cleared = await store.load_scenario(first)
+    kept = await store.load_scenario(second)
 
-    assert saved == LoadedScenario(StoredScenario(scenario_id, WRITTEN), FILES, f"E   {MARKER}")
-    assert cleared == written(scenario_id)
+    assert saved == LoadedScenario(StoredScenario(first, WRITTEN), FILES, f"E   {MARKER}")
+    assert cleared == written(first)
+    assert kept is not None and kept.last_output == "E   other"
+
+
+async def test_outputs_unchanged_or_none_given_change_no_row(stores: Stores) -> None:
+    store = stores.store
+    failing = await add_written(store)
+    passing = await add_written(store)
+    await store.save_scenario_outputs({failing: MARKER})
+
+    assert await store.save_scenario_outputs({failing: MARKER, passing: None}) == 0
+    assert await store.save_scenario_outputs({}) == 0
+    loaded = await store.load_scenario(failing)
+    assert loaded is not None and loaded.last_output == MARKER
+
+
+async def test_saving_unchanged_outputs_updates_no_row_in_the_database(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    failing = await add_written(store)
+    passing = await add_written(store)
+    await store.save_scenario_outputs({failing: MARKER})
+    with database(state) as connection:
+        connection.execute(
+            """CREATE TRIGGER no_output_writes BEFORE UPDATE OF last_output ON scenarios
+            BEGIN SELECT RAISE(ABORT, 'output written'); END"""
+        )
+
+    assert await store.save_scenario_outputs({failing: MARKER, passing: None}) == 0
+    with pytest.raises(StorageFailed, match="output written"):
+        await store.save_scenario_outputs({failing: None, passing: None})
+    loaded = await store.load_scenario(failing)
+    assert loaded is not None and loaded.last_output == MARKER
 
 
 async def test_a_status_only_update_and_a_files_save_leave_the_output_as_it_was(
@@ -488,7 +535,7 @@ async def test_a_status_only_update_and_a_files_save_leave_the_output_as_it_was(
 ) -> None:
     store = stores.store
     scenario_id = await add_written(store)
-    await store.save_scenario_output(scenario_id, MARKER)
+    await store.save_scenario_outputs({scenario_id: MARKER})
     failing = StoredScenario(scenario_id, replace(WRITTEN, status="failing"))
 
     await store.update_scenario(failing)
@@ -503,7 +550,7 @@ async def test_a_status_only_update_and_a_files_save_leave_the_output_as_it_was(
 async def test_the_output_of_a_scenario_the_workspace_hasnt_isnt_saved(stores: Stores) -> None:
     scenario_id = await add_written(stores.other)
 
-    assert await stores.store.save_scenario_output(scenario_id + 1, MARKER) is False
-    assert await stores.store.save_scenario_output(scenario_id, MARKER) is False
+    assert await stores.store.save_scenario_outputs({scenario_id + 1: MARKER}) == 0
+    assert await stores.store.save_scenario_outputs({scenario_id: MARKER}) == 0
     loaded = await stores.other.load_scenario(scenario_id)
     assert loaded is not None and loaded.last_output is None

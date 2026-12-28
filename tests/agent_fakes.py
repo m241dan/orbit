@@ -827,9 +827,11 @@ class FakeStore:
     is raised by listing a task's proofs as a :class:`StoreFailed`, and ``proof_state_failures``
     maps the proof ids whose state can't be set to the error each raises; ``scenario_failure``
     is raised by adding, updating or saving the files or output of a scenario as a
-    :class:`StorageFailed`, as the database's are, and ``scenario_files`` keeps each scenario's
-    files and command apart from its state, whose ``writing`` is read from them, as the database
-    does, and ``scenario_outputs`` each one's last output. A session in
+    :class:`StorageFailed`, as the database's are, and ``scenario_output_failure`` only by saving
+    outputs; ``scenario_files`` keeps each scenario's files and command apart from its state,
+    whose ``writing`` is read from them, as the database does, ``scenario_outputs`` each one's
+    last output, and ``scenario_output_writes`` the outputs each save of outputs changed, one
+    entry per call. A session in
     ``broken`` has both its record and its tasks unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
@@ -904,6 +906,8 @@ class FakeStore:
         self.scenario_outputs: dict[int, str] = {}
         self.last_scenario_id = 0
         self.scenario_failure: str | None = None
+        self.scenario_output_failure: str | None = None
+        self.scenario_output_writes: list[dict[int, str | None]] = []
         self.scenario_read_failure: str | None = None
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []
@@ -1377,14 +1381,23 @@ class FakeStore:
         self.scenarios[stored.id] = stored.scenario
         return True
 
-    async def save_scenario_output(self, scenario_id: int, output: str | None) -> bool:
+    async def save_scenario_outputs(self, outputs: Mapping[int, str | None]) -> int:
         await take_a_while()
         self._fail_scenario_write()
-        if scenario_id not in self.scenarios:
-            return False
-        kept = {key: text for key, text in self.scenario_outputs.items() if key != scenario_id}
-        self.scenario_outputs = kept if output is None else {**kept, scenario_id: output}
-        return True
+        self._fail_storage(self.scenario_output_failure)
+        changed = self._find_changed_outputs(outputs)
+        kept = {key: text for key, text in self.scenario_outputs.items() if key not in changed}
+        saved = {key: text for key, text in changed.items() if text is not None}
+        self.scenario_outputs = {**kept, **saved}
+        self.scenario_output_writes.append(changed)
+        return len(changed)
+
+    def _find_changed_outputs(self, outputs: Mapping[int, str | None]) -> dict[int, str | None]:
+        return {
+            scenario_id: output
+            for scenario_id, output in outputs.items()
+            if scenario_id in self.scenarios and self.scenario_outputs.get(scenario_id) != output
+        }
 
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
         await self._read(self.scenario_read_failure)
@@ -1421,10 +1434,12 @@ class FakeStore:
         return StoredScenario(scenario_id, self.scenarios[scenario_id])
 
     def _fail_scenario_write(self) -> None:
-        if self.scenario_failure is not None:
-            raise StorageFailed(
-                self.scenario_failure, "orbit.db", self.scenario_failure, StorageErrorKind.UNKNOWN
-            )
+        self._fail_storage(self.scenario_failure)
+
+    @staticmethod
+    def _fail_storage(failure: str | None) -> None:
+        if failure is not None:
+            raise StorageFailed(failure, "orbit.db", failure, StorageErrorKind.UNKNOWN)
 
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))

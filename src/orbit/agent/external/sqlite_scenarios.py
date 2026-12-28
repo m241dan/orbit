@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -105,18 +105,19 @@ def _set(
     return cursor.rowcount > 0
 
 
-def save_output(
-    connection: sqlite3.Connection, workspace: str, scenario_id: int, output: str | None
-) -> bool:
-    """Set the workspace ``workspace``'s scenario ``scenario_id``'s last output to ``output``,
-    none to clear it, leaving its state, files and command as they are; returns whether it had
-    one."""
+def save_outputs(
+    connection: sqlite3.Connection, workspace: str, outputs: Mapping[int, str | None]
+) -> int:
+    """Set the last output of each of the workspace ``workspace``'s scenarios ``outputs`` names
+    to its value, none to clear it, in one transaction that updates only the rows whose output
+    changes, leaving their state, files and command as they are; returns how many changed."""
     with transaction(connection):
-        cursor = connection.execute(
-            "UPDATE scenarios SET last_output = ? WHERE workspace_id = ? AND id = ?",
-            (output, workspace, scenario_id),
+        cursor = connection.executemany(
+            "UPDATE scenarios SET last_output = ?"
+            " WHERE workspace_id = ? AND id = ? AND last_output IS NOT ?",
+            [(output, workspace, scenario_id, output) for scenario_id, output in outputs.items()],
         )
-    return cursor.rowcount > 0
+    return cursor.rowcount
 
 
 def load(connection: sqlite3.Connection, workspace: str, scenario_id: int) -> LoadedScenario | None:

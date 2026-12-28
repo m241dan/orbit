@@ -321,11 +321,22 @@ async def test_an_output_saved_is_never_published_and_another_sessions_isnt_save
     scenarios, published = await opened_with(store, SCENARIO)
     await store.add_scenario(replace(SECOND, session_id="other"))
 
-    await scenarios.save_output(1, "E   assert 1 == 2")
-    await scenarios.save_output(2, "E   other")
+    await scenarios.save_outputs({1: "E   assert 1 == 2", 2: "E   other"})
 
     assert store.scenario_outputs == {1: "E   assert 1 == 2"}
+    assert store.scenario_output_writes == [{1: "E   assert 1 == 2"}]
     assert published == []
+
+
+async def test_outputs_of_no_held_scenario_make_no_store_call() -> None:
+    store = FakeStore()
+    scenarios, _ = await opened_with(store, SCENARIO)
+    await store.add_scenario(replace(SECOND, session_id="other"))
+
+    await scenarios.save_outputs({2: "E   other", 9: None})
+    await scenarios.save_outputs({})
+
+    assert store.scenario_output_writes == []
 
 
 async def test_another_sessions_scenario_doesnt_load() -> None:

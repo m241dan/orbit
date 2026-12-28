@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Mapping
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore
 from orbit.agent.domain.scenario_tools import refuse_live_scenario
@@ -126,13 +126,18 @@ class Scenarios:
 
         return await self._change(scenario_id, save, write)
 
-    async def save_output(self, scenario_id: int, output: str | None) -> None:
-        """Save ``output`` as the last output of the scenario ``scenario_id``, if held, none
-        clearing it, leaving its state, files and command as they are. It is never published.
-        Raises :class:`StoreFailed` when it can't be saved."""
+    async def save_outputs(self, outputs: Mapping[int, str | None]) -> None:
+        """Save each of ``outputs`` as the last output of the held scenario it names, none
+        clearing it, in one store call, leaving their state, files and command as they are.
+        They are never published. Raises :class:`StoreFailed` when they can't be saved."""
         async with self._changing:
-            if self.find(scenario_id) is not None:
-                await self._store.save_scenario_output(scenario_id, output)
+            held = {
+                scenario_id: output
+                for scenario_id, output in outputs.items()
+                if self.find(scenario_id) is not None
+            }
+            if held:
+                await self._store.save_scenario_outputs(held)
 
     async def _change[R](
         self, scenario_id: int, transition: ScenarioTransition[R], write: ScenarioWrite
