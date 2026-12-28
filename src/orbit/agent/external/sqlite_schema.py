@@ -336,6 +336,11 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             last_id INTEGER NOT NULL
         )""",
     ),
+    (
+        "ALTER TABLE scenarios ADD COLUMN writing TEXT NOT NULL DEFAULT 'unwritten'",
+        """UPDATE scenarios SET writing = 'written'
+        WHERE files != '{}' AND command != '[]'""",
+    ),
 )
 
 

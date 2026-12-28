@@ -28,13 +28,11 @@ _STATE_COLUMNS = (
     "status",
     "fix_attempts",
     "write_attempts",
+    "writing",
 )
 _FILE_COLUMNS = ("files", "command")
 _CHANGEABLE = tuple(column for column in _STATE_COLUMNS if column != "session_id")
-_WRITING = (
-    "CASE WHEN files != '{}' AND command != '[]' THEN 'written' ELSE 'unwritten' END AS writing"
-)
-_STATE_SELECT = f"id, {', '.join(_STATE_COLUMNS)}, {_WRITING}"
+_STATE_SELECT = f"id, {', '.join(_STATE_COLUMNS)}"
 _SCENARIO = TypeAdapter(Scenario)
 _FILES = TypeAdapter(dict[str, str])
 _COMMAND = TypeAdapter(tuple[str, ...])
@@ -169,6 +167,7 @@ def _encode(scenario: Scenario) -> tuple[str | int, ...]:
         scenario.status,
         scenario.fix_attempts,
         scenario.write_attempts,
+        scenario.writing,
     )
 
 
@@ -178,7 +177,7 @@ def _encode_files(written: ScenarioFiles) -> tuple[str, str]:
 
 def _decode(row: tuple[Any, ...]) -> StoredScenario:
     scenario_id, *values = row
-    fields = dict(zip((*_STATE_COLUMNS, "writing"), values, strict=True))
+    fields = dict(zip(_STATE_COLUMNS, values, strict=True))
     needs = _load_json(scenario_id, "needs", fields["needs"])
     scenario = _validate(scenario_id, _SCENARIO, {**fields, "needs": needs})
     return StoredScenario(id=int(scenario_id), scenario=scenario)

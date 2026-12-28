@@ -159,7 +159,6 @@ from orbit.agent.domain.scenarios import (
     Scenario,
     ScenarioCommand,
     ScenarioFiles,
-    ScenarioWriting,
     StoredScenario,
 )
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
@@ -1399,9 +1398,7 @@ class FakeStore:
         return self.scenario_files.get(scenario_id, ScenarioFiles({}, ()))
 
     def _hold_scenario(self, scenario_id: int) -> StoredScenario:
-        written = self._find_scenario_files(scenario_id)
-        writing: ScenarioWriting = "written" if written.files and written.command else "unwritten"
-        return StoredScenario(scenario_id, replace(self.scenarios[scenario_id], writing=writing))
+        return StoredScenario(scenario_id, self.scenarios[scenario_id])
 
     def _fail_scenario_write(self) -> None:
         if self.scenario_failure is not None:

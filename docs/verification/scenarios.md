@@ -47,12 +47,15 @@ Its files, each by path with its text, and the `command` that runs them are kept
 
 Since states and attempts are in the store, they survive a restart. The store's
 `add_scenario`, `update_scenario`, `save_scenario_files`, `load_scenario` and `list_scenarios`
-(oldest first) are the only way in or out. `list_scenarios` selects only the state's columns,
-`writing` worked out in SQL from whether the `files` and `command` columns are empty, so listing
-never reads or decodes a file; only `load_scenario` reads them, by id, as a `LoadedScenario`.
-`update_scenario` writes only the state's columns, so a status-only transition never rewrites
-the files; `save_scenario_files` writes the state with the files and command, in one write. Rows
-written before the split read as before, `writing` coming from their saved files. Deleting a
+(oldest first) are the only way in or out. `writing` is a state column like `approval` and
+`status`: the store keeps the value Domain decided (`save_scenario_files` sets it to `written`)
+and reads it back as written, never working it out from the files. `list_scenarios` selects only
+the state's columns, so listing never reads or decodes a file; only `load_scenario` reads them,
+by id, as a `LoadedScenario`. `update_scenario` writes only the state's columns, so a status-only
+transition never rewrites the files; `save_scenario_files` writes the state with the files and
+command, in one write. Rows written before `writing` was kept were given it once, by the schema
+migration that added the column: `written` when their `files` and `command` were both saved,
+else `unwritten`, so they read as before. Deleting a
 session deletes its scenarios, and purging a workspace deletes its rows from both tables. A row
 that can't be decoded fails to read, naming the scenario (`S<id>`, from `name_scenario`) and the
 fields that failed, with none of the row's values; files or a command that can't be decoded fail

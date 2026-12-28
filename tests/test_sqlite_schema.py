@@ -53,13 +53,13 @@ def racing(
     monkeypatch.setattr(sqlite_schema, "_schema_version", read_then_race)
 
 
-async def test_a_database_one_version_past_scenarios_is_refused(
+async def test_a_database_one_version_past_scenarios_writing_is_refused(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     await (await open_store(workspace)).close()
     with database(state) as connection:
-        connection.execute("INSERT INTO schema_version (version) VALUES (37)")
-    with pytest.raises(StoreError, match=r"schema version 37, newer than .* 36;"):
+        connection.execute("INSERT INTO schema_version (version) VALUES (38)")
+    with pytest.raises(StoreError, match=r"schema version 38, newer than .* 37;"):
         await open_store(workspace)
 
 
@@ -321,7 +321,8 @@ async def test_an_older_database_upgrades_to_the_newest_version_keeping_its_rows
 
 
 BEFORE_SCENARIOS = 34
-WITH_SCENARIOS = 36
+WITH_SCENARIOS_WRITING = 37
+BEFORE_SCENARIOS_WRITING = 36
 
 
 async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_scenarios(
@@ -339,7 +340,7 @@ async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_sce
 
     with database(state) as connection:
         assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            WITH_SCENARIOS,
+            WITH_SCENARIOS_WRITING,
         )
         assert connection.execute("SELECT id, name FROM sessions").fetchall() == [("s", "kept")]
         assert connection.execute("SELECT id, finding FROM finding_proofs").fetchall() == [
@@ -349,6 +350,41 @@ async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_sce
         assert connection.execute(
             "SELECT (SELECT count(*) FROM scenarios), count(*) FROM scenario_counters"
         ).fetchone() == (0, 0)
+
+
+SCENARIO_ROW = (
+    "INSERT INTO scenarios VALUES (?, {id}, 's', 'T', '', '', '[]', 'planner', 'then',"
+    " 'draft', 'waiting', ?, ?, 0, 0)"
+)
+SAVED_FILES = ('{"test_login.py": "assert 1\\n"}', '["pytest", "test_login.py"]')
+
+
+async def test_scenarios_before_writing_was_kept_read_written_only_with_files_and_command(
+    make_old: MakeOld, state: Path
+) -> None:
+    make_old(BEFORE_SCENARIOS_WRITING, None)
+    files, command = SAVED_FILES
+    with database(state) as connection:
+        (workspace_id,) = connection.execute("SELECT id FROM workspaces").fetchone()
+        for scenario_id, row_files, row_command in (
+            (1, files, command),
+            (2, "{}", "[]"),
+            (3, files, "[]"),
+            (4, "{}", command),
+        ):
+            connection.execute(
+                SCENARIO_ROW.format(id=scenario_id), (workspace_id, row_files, row_command)
+            )
+
+    await (await SqliteStore.open(state)).close()
+
+    with database(state) as connection:
+        assert connection.execute("SELECT id, writing FROM scenarios ORDER BY id").fetchall() == [
+            (1, "written"),
+            (2, "unwritten"),
+            (3, "unwritten"),
+            (4, "unwritten"),
+        ]
 
 
 @pytest.mark.parametrize(

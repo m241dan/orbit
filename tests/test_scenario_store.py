@@ -85,15 +85,15 @@ async def stores(
     return await sqlite_stores(open_store, workspace, tmp_path)
 
 
-async def test_two_scenarios_added_get_ids_1_and_2_and_load_unwritten(stores: Stores) -> None:
+async def test_two_scenarios_added_get_ids_1_and_2_and_load_with_no_files(
+    stores: Stores,
+) -> None:
     first = await stores.store.add_scenario(SCENARIO)
     second = await stores.store.add_scenario(WRITTEN)
 
     assert (first, second) == (1, 2)
     assert await stores.store.load_scenario(1) == unwritten(1)
-    assert await stores.store.load_scenario(2) == unwritten(
-        2, replace(WRITTEN, writing="unwritten")
-    )
+    assert await stores.store.load_scenario(2) == unwritten(2, WRITTEN)
 
 
 async def test_a_scenario_loads_with_the_time_it_was_added_with(stores: Stores) -> None:
@@ -137,14 +137,30 @@ async def test_an_updated_scenario_loads_and_lists_with_its_new_state_and_attemp
     assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, updated),)
 
 
-async def test_a_status_only_update_leaves_the_saved_files_and_command(stores: Stores) -> None:
+async def test_a_status_only_update_keeps_written_and_the_saved_files_and_command(
+    stores: Stores,
+) -> None:
     scenario_id = await add_written(stores.store)
-    unsaved = replace(WRITTEN, status="passing", writing="unwritten")
+    passing = replace(WRITTEN, status="passing")
 
-    assert await stores.store.update_scenario(StoredScenario(scenario_id, unsaved)) is True
+    assert await stores.store.update_scenario(StoredScenario(scenario_id, passing)) is True
 
-    loaded = await stores.store.load_scenario(scenario_id)
-    assert loaded == written(scenario_id, replace(WRITTEN, status="passing"))
+    assert await stores.store.load_scenario(scenario_id) == written(scenario_id, passing)
+    assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, passing),)
+
+
+async def test_the_writing_an_update_saves_is_the_one_read_back_whatever_the_files(
+    stores: Stores,
+) -> None:
+    scenario_id = await add_written(stores.store)
+    unwritten_state = replace(WRITTEN, writing="unwritten")
+
+    assert await stores.store.update_scenario(StoredScenario(scenario_id, unwritten_state))
+
+    assert await stores.store.load_scenario(scenario_id) == written(scenario_id, unwritten_state)
+    assert await stores.store.list_scenarios("s1") == (
+        StoredScenario(scenario_id, unwritten_state),
+    )
 
 
 async def test_saving_files_writes_them_with_the_scenarios_state(stores: Stores) -> None:
@@ -154,6 +170,18 @@ async def test_saving_files_writes_them_with_the_scenarios_state(stores: Stores)
     assert await stores.store.save_scenario_files(saved, FILES) is True
 
     assert await stores.store.load_scenario(scenario_id) == written(scenario_id)
+    assert await stores.store.list_scenarios("s1") == (saved,)
+
+
+async def test_the_writing_saving_files_saves_is_the_one_read_back_whatever_the_files(
+    stores: Stores,
+) -> None:
+    scenario_id = await stores.store.add_scenario(WRITTEN)
+    saved = StoredScenario(scenario_id, replace(WRITTEN, writing="unwritten"))
+
+    assert await stores.store.save_scenario_files(saved, FILES) is True
+
+    assert await stores.store.load_scenario(scenario_id) == LoadedScenario(saved, FILES)
     assert await stores.store.list_scenarios("s1") == (saved,)
 
 
@@ -413,24 +441,6 @@ async def test_status_only_updates_never_write_the_files_or_command_columns(
         await store.save_scenario_files(passing, FILES)
 
     assert await store.load_scenario(scenario_id) == written(scenario_id, passing.scenario)
-
-
-async def test_a_row_written_before_the_split_lists_as_written_and_loads_its_files(
-    open_store: Opener, state: Path, workspace: Path
-) -> None:
-    store = await open_store(workspace)
-    scenario_id = await store.add_scenario(replace(WRITTEN, writing="unwritten"))
-    with database(state) as connection:
-        connection.execute(
-            "UPDATE scenarios SET files = ?, command = ?",
-            (
-                f'{{".orbit-hidden/test_login.py": "assert \'{MARKER}\'\\n"}}',
-                '["pytest", ".orbit-hidden/test_login.py"]',
-            ),
-        )
-
-    assert await store.list_scenarios("s1") == (StoredScenario(scenario_id, WRITTEN),)
-    assert await store.load_scenario(scenario_id) == written(scenario_id)
 
 
 async def test_purging_a_workspace_deletes_its_scenarios_and_counter_and_leaves_anothers(
