@@ -9,7 +9,6 @@ from orbit.protocol import (
     DRAFT_SCENARIO,
     FAILING_SCENARIO,
     PASSING_SCENARIO,
-    PLANNER_SCENARIO_AUTHOR,
     RETIRED_SCENARIO,
     WAITING_SCENARIO,
     ScenarioChanged,
@@ -20,7 +19,6 @@ ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
 ScenarioRunResult = Literal["passed", "failed"]
 ScenarioWriting = Literal["unwritten", "written"]
 
-PLANNER_AUTHOR = PLANNER_SCENARIO_AUTHOR
 NO_FILES = "Give the scenario at least one file."
 NO_COMMAND = "Give the command that runs the scenario."
 RUN_STATUSES: Mapping[ScenarioRunResult, ScenarioStatus] = {

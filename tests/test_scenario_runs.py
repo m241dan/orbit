@@ -4,10 +4,10 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.scenario_runs import (
-    CHANGED_VERSION,
     MAX_HELD_FIRES,
     FiredRun,
     HeardFire,
+    ScenarioUnrecorded,
     ScenarioVersion,
     add_fire,
     build_scenario_set,
@@ -30,7 +30,6 @@ from orbit.agent.domain.scenarios import (
     Scenario,
     ScenarioCommand,
     ScenarioFiles,
-    ScenarioRefused,
     ScenarioStatus,
     StoredScenario,
     parse_scenario_name,
@@ -260,13 +259,13 @@ def test_a_scenarios_state_is_the_version_fired_until_its_writes_title_or_senten
     assert is_same_state(capture_version(FIRED_COMMAND), StoredScenario(7, scenario)) is is_same
 
 
-def test_a_verdict_is_recorded_on_the_version_fired_and_refused_on_another() -> None:
+def test_a_verdict_is_recorded_on_the_version_fired_and_left_changed_on_another() -> None:
     fired = capture_version(FIRED_COMMAND)
     rewritten = StoredScenario(7, replace(SCENARIO, write_attempts=2))
 
     recorded = record_scenario_version(FIRED.stored, fired, "passed")
     assert isinstance(recorded, StoredScenario) and recorded.scenario.status == "passing"
-    assert record_scenario_version(rewritten, fired, "passed") == ScenarioRefused(CHANGED_VERSION)
+    assert record_scenario_version(rewritten, fired, "passed") == ScenarioUnrecorded("changed")
 
 
 def fire_of(title: str, *names: str) -> FiredRun:

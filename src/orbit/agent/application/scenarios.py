@@ -18,7 +18,7 @@ from orbit.agent.domain.scenarios import (
 from orbit.protocol import INTERNAL, ErrorOccurred, ScenarioChanged
 from orbit.tracing import current_span
 
-type ScenarioTransition = Callable[[StoredScenario], StoredScenario | ScenarioRefused]
+type ScenarioTransition[R] = Callable[[StoredScenario], StoredScenario | R]
 type ScenarioWrite = Callable[[StoredScenario], Awaitable[bool]]
 
 
@@ -105,9 +105,9 @@ class Scenarios:
             await self._publish(describe_scenario(stored))
             return stored
 
-    async def change(
-        self, scenario_id: int, transition: ScenarioTransition
-    ) -> StoredScenario | ScenarioRefused:
+    async def change[R](
+        self, scenario_id: int, transition: ScenarioTransition[R]
+    ) -> StoredScenario | ScenarioRefused | R:
         """Change the state of the scenario ``scenario_id`` by ``transition``, leaving its files
         and command as they are."""
         return await self._change(scenario_id, transition, self._store.update_scenario)
@@ -126,15 +126,15 @@ class Scenarios:
 
         return await self._change(scenario_id, save, write)
 
-    async def _change(
-        self, scenario_id: int, transition: ScenarioTransition, write: ScenarioWrite
-    ) -> StoredScenario | ScenarioRefused:
+    async def _change[R](
+        self, scenario_id: int, transition: ScenarioTransition[R], write: ScenarioWrite
+    ) -> StoredScenario | ScenarioRefused | R:
         async with self._changing:
             current = self.find(scenario_id)
             if current is None:
                 return ScenarioRefused(word_unknown_scenario(scenario_id))
             changed = transition(current)
-            if isinstance(changed, ScenarioRefused) or changed == current:
+            if not isinstance(changed, StoredScenario) or changed == current:
                 return changed
             return await self._save(changed, write)
 

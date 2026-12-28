@@ -42,7 +42,7 @@ A run of Orbit's own `scenarios` set adds an event for each scenario it couldn't
 | --- | --- | --- |
 | `orbit.scenario.unrun` | `orbit.scenario.id`, `orbit.scenario.verdict` (`killed` or `unstarted`) | The scenario's step was killed every time it ran, or couldn't start, so its status is left as it was. |
 | `orbit.scenario.unsaved` | `orbit.scenario.id`, `error` | Saving the scenario's result failed, so it's skipped. |
-| `orbit.scenario.unrecorded` | `orbit.scenario.id`, `orbit.scenario.reason` (`changed`, `unfired`, or the refusal naming a scenario gone from the store) | The scenario was rewritten or edited since its run fired, no fire holds the run, or the scenario has left the store, so its verdict is left unrecorded. |
+| `orbit.scenario.unrecorded` | `orbit.scenario.id`, `orbit.scenario.reason` (`changed`, `unfired`, or `unknown` for a scenario gone from the store; always a code, never a sentence) | The scenario was rewritten or edited since its run fired, no fire holds the run, or the scenario has left the store, so its verdict is left unrecorded. |
 | `orbit.scenario.unread` | `orbit.scenario.count`, `error` | Reading the ready scenarios' commands for a run failed, so no run starts, noted with their count on the span current where the set was fired. |
 
 The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.

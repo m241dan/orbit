@@ -1,6 +1,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final
+from typing import Final, Literal
 
 from orbit.agent.domain.scenarios import (
     SETTLED_STATUSES,
@@ -8,7 +8,6 @@ from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
     ScenarioCommand,
-    ScenarioRefused,
     ScenarioRunResult,
     StoredScenario,
     name_scenario,
@@ -24,9 +23,19 @@ from orbit.agent.domain.verification import (
 )
 from orbit.protocol import TaskState
 
+type UnrecordedReason = Literal["changed", "unfired", "unknown"]
+
 CHANGED_VERSION: Final = "changed"
 UNFIRED_VERSION: Final = "unfired"
+UNKNOWN_SCENARIO: Final = "unknown"
 MAX_HELD_FIRES: Final = 8
+
+
+@dataclass(frozen=True)
+class ScenarioUnrecorded:
+    """Why a scenario's verdict was left unrecorded, as the code telemetry notes it by."""
+
+    reason: UnrecordedReason
 
 
 @dataclass(frozen=True)
@@ -71,11 +80,11 @@ def is_same_state(snapshot: ScenarioVersion, stored: StoredScenario) -> bool:
 
 def record_scenario_version(
     stored: StoredScenario, snapshot: ScenarioVersion, result: ScenarioRunResult
-) -> StoredScenario | ScenarioRefused:
-    """The state of ``stored`` once ``result`` is recorded for it, refused with
+) -> StoredScenario | ScenarioUnrecorded:
+    """The state of ``stored`` once ``result`` is recorded for it, left unrecorded as
     :data:`CHANGED_VERSION` when it isn't the version ``snapshot`` took when its run fired."""
     if not is_same_state(snapshot, stored):
-        return ScenarioRefused(CHANGED_VERSION)
+        return ScenarioUnrecorded(CHANGED_VERSION)
     return record_scenario_run(stored, result)
 
 

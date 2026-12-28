@@ -5,8 +5,11 @@ from orbit.agent.application.scenarios import Scenarios, ScenarioTransition
 from orbit.agent.application.set_runs import SetResult, SetRuns
 from orbit.agent.domain.scenario_runs import (
     UNFIRED_VERSION,
+    UNKNOWN_SCENARIO,
     FiredRun,
+    ScenarioUnrecorded,
     ScenarioVersion,
+    UnrecordedReason,
     add_fire,
     build_scenario_set,
     can_run_scenario,
@@ -38,8 +41,10 @@ from orbit.protocol import TaskState
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 
-def _record_as(snapshot: ScenarioVersion, result: ScenarioRunResult) -> ScenarioTransition:
-    def record(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+def _record_as(
+    snapshot: ScenarioVersion, result: ScenarioRunResult
+) -> ScenarioTransition[ScenarioUnrecorded]:
+    def record(stored: StoredScenario) -> StoredScenario | ScenarioUnrecorded:
         return record_scenario_version(stored, snapshot, result)
 
     return record
@@ -162,11 +167,13 @@ class ScenarioRuns:
                 {AttributeKey.SCENARIO_ID: scenario_id, "error": str(error)},
             )
             return
-        if isinstance(changed, ScenarioRefused):
-            _note_unrecorded(scenario_id, changed.reason)
+        if isinstance(changed, StoredScenario):
+            return
+        reason = UNKNOWN_SCENARIO if isinstance(changed, ScenarioRefused) else changed.reason
+        _note_unrecorded(scenario_id, reason)
 
 
-def _note_unrecorded(scenario_id: int, reason: str) -> None:
+def _note_unrecorded(scenario_id: int, reason: UnrecordedReason) -> None:
     current_span().event(
         SpanEventName.SCENARIO_UNRECORDED,
         {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_REASON: reason},

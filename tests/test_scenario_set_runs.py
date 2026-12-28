@@ -35,7 +35,6 @@ from orbit.agent.domain.scenarios import (
     dispute_scenario,
     edit_scenario,
     retire_scenario,
-    word_unknown_scenario,
 )
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.triggers import SetOutcome
@@ -788,9 +787,7 @@ async def test_a_verdict_whose_scenario_left_the_store_as_the_run_ends_is_not_re
     await run.ended()
 
     assert run.status(scenario_id) == "waiting"
-    assert unrecorded_events(run.set_span()) == [
-        unrecorded(scenario_id, word_unknown_scenario(scenario_id))
-    ]
+    assert unrecorded_events(run.set_span()) == [unrecorded(scenario_id, "unknown")]
 
 
 def hosted(steps: Steps, copies: FakeSpecCopies) -> WorkspaceHost:

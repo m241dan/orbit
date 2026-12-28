@@ -298,10 +298,12 @@ while the scenario is still the version that run fired, judged from its state al
 loading its files or command (`is_same_state`: its writes, title and sentence, since only a save
 changes the command and every save adds to its `write_attempts`), so the scenario becomes `passing` or `failing`, a draft staying a draft, and each change is
 published as `ScenarioChanged`. A verdict on a scenario rewritten or edited since its run fired
-changes nothing, leaving the `waiting` the rewrite set for the triggers to run again, and is noted
-on the span as `orbit.scenario.unrecorded` with `orbit.scenario.reason` `changed`; a verdict of a
-run no fire holds is noted with `unfired`, and one whose scenario has left the store with the
-refusal naming it unknown. A step killed every
+changes nothing, leaving the `waiting` the rewrite set for the triggers to run again:
+`record_scenario_version` returns a `ScenarioUnrecorded` with the code `changed` rather than a
+`ScenarioRefused`, whose reason is always a sentence for people, and it is noted on the span as
+`orbit.scenario.unrecorded` with `orbit.scenario.reason` `changed`. A verdict of a run no fire
+holds is noted with `unfired`, and one whose scenario has left the store, refused by
+`Scenarios.change`, with `unknown`, never the refusal's sentence. A step killed every
 time, or one that couldn't start, as a step does when its workroom couldn't be made,
 changes nothing: the run's span gets an `orbit.scenario.unrun`
 event with `orbit.scenario.id` and `orbit.scenario.verdict` (`killed` or `unstarted`), never its
