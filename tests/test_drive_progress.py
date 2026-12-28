@@ -390,6 +390,21 @@ def test_an_approved_or_retired_scenario_leaves_the_watch_unattended(
     )
 
 
+@pytest.mark.parametrize("settled", [APPROVED, RETIRED_DRAFT])
+def test_a_scenario_settled_in_the_snapshot_asks_once_it_turns_draft(
+    settled: ScenarioChanged,
+) -> None:
+    learned = step_watch(Watch(IDLE), snapshot().model_copy(update={"scenarios": (settled,)}))
+    redrafted = settled.model_copy(update={"approval": "draft", "status": "waiting"})
+    step = step_watch(learned.watch, redrafted)
+    assert (learned.watch.teller.drafts, learned.watch.waiting, step.watch.waiting, step.move) == (
+        frozenset(),
+        "unattended",
+        "waiting",
+        "moved",
+    )
+
+
 def test_a_draft_approved_and_turned_draft_again_asks_anew() -> None:
     known = step_watch(Watch(IDLE), snapshot().model_copy(update={"scenarios": (DRAFT,)})).watch
     approved = step_watch(known, DRAFT.model_copy(update={"approval": "approved"})).watch
