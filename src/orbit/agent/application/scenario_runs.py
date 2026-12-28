@@ -9,6 +9,7 @@ from orbit.agent.domain.scenario_runs import (
     ScenarioVersion,
     add_fire,
     build_scenario_set,
+    can_run_scenario,
     capture_versions,
     find_ready_scenarios,
     find_step_version,
@@ -67,13 +68,13 @@ class ScenarioRuns:
 
     async def read_hidden_files(self, set_name: str, step: VerificationStep) -> Mapping[str, str]:
         """The files of the scenario ``step`` of the ``scenarios`` set runs; none for any other
-        set. Raises :class:`HiddenFilesUnread` for a scenario missing or retired, or no longer
+        set. Raises :class:`HiddenFilesUnread` for a scenario missing or settled, or no longer
         the version the run that took ``step`` fired, or a step of no run held."""
         if set_name != SCENARIO_SET:
             return {}
         loaded = await self._load_step(step)
         snapshot = find_step_version(self._fired, step)
-        if loaded is None or is_retired(loaded.stored) or snapshot is None:
+        if loaded is None or not can_run_scenario(loaded.stored) or snapshot is None:
             raise HiddenFilesUnread(word_scenario_files_unread(step.name))
         if not is_same_version(snapshot, loaded):
             raise HiddenFilesUnread(word_scenario_changed(step.name))

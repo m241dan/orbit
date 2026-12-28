@@ -9,6 +9,7 @@ from orbit.agent.domain.verification import (
     StepOutcome,
     StepPassed,
     StepVerdict,
+    Verdicts,
     VerificationStep,
 )
 from orbit.protocol import TaskState
@@ -313,6 +314,14 @@ def classify_step(outcome: StepOutcome) -> StepVerdict:
             return "unstarted"
         case unexpected:
             assert_never(unexpected)
+
+
+def judge_steps(steps: Sequence[VerificationStep], outcomes: Sequence[StepOutcome]) -> Verdicts:
+    """How each of ``steps`` came out, by its name, paired in order with ``outcomes``; a step
+    past the last outcome has none."""
+    return tuple(
+        (step.name, classify_step(outcome)) for step, outcome in zip(steps, outcomes, strict=False)
+    )
 
 
 def classify_prerun(runs: Sequence[tuple[VerificationStep, StepOutcome]]) -> ProofPrerun:

@@ -11,6 +11,7 @@ from orbit.agent.domain.scenario_runs import (
     ScenarioVersion,
     add_fire,
     build_scenario_set,
+    can_run_scenario,
     capture_version,
     capture_versions,
     find_ready_scenarios,
@@ -170,6 +171,25 @@ STATUSES: tuple[ScenarioStatus, ...] = ("waiting", "failing", "passing")
 @pytest.mark.parametrize("status", STATUSES)
 def test_an_unsettled_scenario_of_any_status_runs(status: ScenarioStatus) -> None:
     assert ready(replace(SCENARIO, status=status), ("3", "4"))
+
+
+@pytest.mark.parametrize(
+    ("stored", "can_run"),
+    [
+        (StoredScenario(7, SCENARIO), True),
+        (StoredScenario(7, replace(SCENARIO, status="failing")), True),
+        (StoredScenario(7, replace(SCENARIO, status="passing")), True),
+        (StoredScenario(7, replace(SCENARIO, status="disputed")), False),
+        (StoredScenario(7, replace(SCENARIO, status="retired")), False),
+        (StoredScenario(7, replace(SCENARIO, writing="unwritten")), False),
+        (None, False),
+    ],
+    ids=["waiting", "failing", "passing", "disputed", "retired", "unwritten", "none"],
+)
+def test_a_step_may_run_a_scenario_only_while_it_is_unsettled_and_written(
+    stored: StoredScenario | None, can_run: bool
+) -> None:
+    assert can_run_scenario(stored) is can_run
 
 
 FIRED = LoadedScenario(StoredScenario(7, SCENARIO), WRITTEN)

@@ -36,6 +36,7 @@ from orbit.agent.domain.proofs import (
     find_spec_folder,
     hide_variant_outcome,
     is_filed_proof,
+    judge_steps,
     list_hidden_variants,
     list_spec_candidates,
     name_hidden_step,
@@ -52,6 +53,7 @@ from orbit.agent.domain.verification import (
     StepOutcome,
     StepPassed,
     StepVerdict,
+    Verdicts,
     VerificationStep,
 )
 from orbit.protocol import TaskSpec, TaskState
@@ -251,6 +253,33 @@ def test_a_proof_step_is_classified_by_how_it_ended(
 )
 def test_a_step_has_its_verdict_by_how_it_ended(outcome: StepOutcome, verdict: StepVerdict) -> None:
     assert classify_step(outcome) == verdict
+
+
+def judged_steps(*names: str) -> tuple[VerificationStep, ...]:
+    return tuple(VerificationStep(name, (name,)) for name in names)
+
+
+@pytest.mark.parametrize(
+    ("steps", "outcomes", "verdicts"),
+    [
+        (judged_steps(), (), ()),
+        (judged_steps("a"), (StepPassed("ok"),), (("a", "passed"),)),
+        (judged_steps("a"), (StepFailed("1 failed", 1),), (("a", "failed"),)),
+        (judged_steps("a"), (StepKilled("killed"),), (("a", "killed"),)),
+        (judged_steps("a"), (StepFailed("habitat isn't ready"),), (("a", "unstarted"),)),
+        (
+            judged_steps("a", "b", "c"),
+            (StepPassed("ok"), StepFailed("1 failed", 1), StepKilled("killed")),
+            (("a", "passed"), ("b", "failed"), ("c", "killed")),
+        ),
+        (judged_steps("a", "b"), (StepFailed("1 failed", 1),), (("a", "failed"),)),
+    ],
+    ids=["none", "passed", "failed", "killed", "unstarted", "in order", "steps past the outcomes"],
+)
+def test_each_step_is_judged_by_its_own_outcome_in_order(
+    steps: tuple[VerificationStep, ...], outcomes: tuple[StepOutcome, ...], verdicts: Verdicts
+) -> None:
+    assert judge_steps(steps, outcomes) == verdicts
 
 
 CARRIED = (StoredProof(1, TEST_PROOF),)

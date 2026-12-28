@@ -32,6 +32,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioStatus,
     StoredScenario,
     approve_scenario,
+    dispute_scenario,
     edit_scenario,
     retire_scenario,
     word_unknown_scenario,
@@ -610,6 +611,26 @@ async def test_a_step_whose_scenario_is_rewritten_before_it_starts_fails_unstart
     assert (run.ran, run.commands) == ([f"S{first}"], [FILES.command])
     assert [files for _, files in run.copies.hidden] == [FILES.files]
     assert (run.status(first), run.status(third)) == ("passing", "waiting")
+    assert unrun_events(run.set_span())[-1] == {
+        AttributeKey.SCENARIO_ID: third,
+        AttributeKey.SCENARIO_VERDICT: "unstarted",
+    }
+
+
+async def test_a_step_whose_scenario_is_disputed_after_its_run_fired_fails_unstarted() -> None:
+    run = Run()
+    first, third = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    await hold_first_step(run)
+
+    await run.scenarios.change(third, dispute_scenario)
+    with pytest.raises(HiddenFilesUnread, match=f"No scenario S{third} to run is held"):
+        await run.runs.read_hidden_files("scenarios", VerificationStep(f"S{third}", FILES.command))
+    assert run.gate is not None
+    run.gate.set()
+    await run.ended()
+
+    assert run.ran == [f"S{first}"]
+    assert (run.status(first), run.status(third)) == ("passing", "disputed")
     assert unrun_events(run.set_span())[-1] == {
         AttributeKey.SCENARIO_ID: third,
         AttributeKey.SCENARIO_VERDICT: "unstarted",

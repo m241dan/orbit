@@ -281,7 +281,8 @@ Each step runs as a hidden set's step does (see
 [A hidden set's run](check-sets.md#a-hidden-sets-run)): after the project's setup, in a sealed
 container of its own, with only its own scenario's files mounted at `<checkout>/.orbit-hidden`,
 read from the store by id through `ScenarioRuns.read_hidden_files`, so two scenarios can each
-have a `test_x.py`. A step whose scenario is missing or retired by then, whose files the store
+have a `test_x.py`. A step whose scenario is missing, disputed or retired by then
+(`can_run_scenario`, the rule `find_ready_scenarios` chooses by, needs aside), whose files the store
 can't read, or of no run held, or whose scenario isn't the version its own run fired
 (`is_same_version`: its writes, title, sentence or command changed since, as a save or an edit
 does, while its status and approval may have changed), fails without starting

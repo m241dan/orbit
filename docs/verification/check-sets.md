@@ -119,7 +119,9 @@ goes, or shown while a hidden run goes, ends as it started, its output withheld 
 Every run's `SetResult` carries `verdicts`, how each step that ran came out, by its name, in
 order: `passed`, `failed` (with an exit status), `killed` (killed every time it ran) or
 `unstarted` (no exit status, as when it couldn't start), the `StepVerdict` that `classify_step`
-in `orbit.agent.domain.proofs` gives by the rule a proof's steps are classified by. A shown set
+in `orbit.agent.domain.proofs` gives by the rule a proof's steps are classified by. `judge_steps`
+beside it pairs the steps with their outcomes, in order, into `Verdicts`, the one alias of that
+list, in `orbit.agent.domain.verification` beside `StepVerdict`. A shown set
 has verdicts for the steps up to its first failure, a hidden one for all of them, each
 `unstarted` when the run's workroom couldn't be made at all, and a run whose setup fails has
 none. `SetSite.ended` hears every run's result as it ends, before a hold or a

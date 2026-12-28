@@ -30,7 +30,7 @@ from orbit.agent.application.verifier import (
 from orbit.agent.domain.checks import Setup, setup_step
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.memory import choose_set_rank
-from orbit.agent.domain.proofs import classify_step
+from orbit.agent.domain.proofs import judge_steps
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
@@ -41,7 +41,7 @@ from orbit.agent.domain.verification import (
     StepOutcome,
     StepProgress,
     StepReport,
-    StepVerdict,
+    Verdicts,
     VerificationStep,
     can_raise_triggers,
     choose_found,
@@ -80,8 +80,6 @@ def set_agent(name: str) -> str:
 
 Found = StepFailure | Killed
 
-Verdicts = tuple[tuple[str, StepVerdict], ...]
-
 
 @dataclass(frozen=True)
 class StepsRan:
@@ -90,10 +88,7 @@ class StepsRan:
 
 
 def _judge_steps(steps: Sequence[VerificationStep], outcomes: Sequence[StepOutcome]) -> StepsRan:
-    verdicts = tuple(
-        (step.name, classify_step(outcome)) for step, outcome in zip(steps, outcomes, strict=False)
-    )
-    return StepsRan(list_failures(steps, outcomes), verdicts)
+    return StepsRan(list_failures(steps, outcomes), judge_steps(steps, outcomes))
 
 
 @dataclass(frozen=True)

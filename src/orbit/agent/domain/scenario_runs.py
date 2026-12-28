@@ -19,11 +19,10 @@ from orbit.agent.domain.verification import (
     SCENARIO_SET,
     CheckSet,
     StepVerdict,
+    Verdicts,
     VerificationStep,
 )
 from orbit.protocol import TaskState
-
-Verdicts = Sequence[tuple[str, StepVerdict]]
 
 CHANGED_VERSION: Final = "changed"
 UNFIRED_VERSION: Final = "unfired"
@@ -137,6 +136,12 @@ def find_ready_scenarios(
         for stored in scenarios
         if _is_runnable(stored.scenario) and _has_landed(stored.scenario, landed, removed)
     )
+
+
+def can_run_scenario(stored: StoredScenario | None) -> bool:
+    """Whether a step may run ``stored`` now, as :func:`find_ready_scenarios` would choose it,
+    its needs aside."""
+    return stored is not None and _is_runnable(stored.scenario)
 
 
 def _is_runnable(scenario: Scenario) -> bool:
