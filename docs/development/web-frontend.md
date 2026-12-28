@@ -268,7 +268,7 @@ triggers and session transcripts `served` names. It answers as the protocol says
   then `CommandAccepted`, and `History` with an empty last `HistoryPage`, then `CommandAccepted`.
 - `RenameSession` and `DeleteSession` by renaming or deleting the session in the workspaces it
   serves from then on, listing them again in a `Catalog`, then `CommandAccepted`;
-- `AddTask`, `EditTask`, `AcceptTask`, `ApproveScenarios`, `RemoveTask`, `FireTrigger` and
+- `AddTask`, `EditTask`, `AcceptTask`, `ApproveScenarios`, `AnswerScenario`, `RemoveTask`, `FireTrigger` and
   `CancelAgent` with `CommandAccepted` alone;
 - `UpdateSettings` with `SettingsChanged` and `SetPlannerDepth` with `PlannerDepthChanged`, then
   `CommandAccepted`;

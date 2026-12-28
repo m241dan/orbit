@@ -63,7 +63,9 @@ every task but those ended for good (completed, unverified or gave up), the prot
 What waits for the owner, as `list_waiting` words a snapshot, is each held tool call, each held
 consultation, then each [hidden scenario](../verification/scenarios.md) whose title is a draft
 and isn't retired, as `WAITS FOR THE OWNER scenario <id>: approve the title "<title>"`
-(`word_scenario_waiting`), then a storage halt. A `ScenarioChanged` for such a draft is worded the
+(`word_scenario_waiting`), then each scenario whose arbiter asks the owner a question, as `WAITS
+FOR THE OWNER scenario <id>: answer "<question>"` (`word_scenario_question`), then a storage
+halt. A `ScenarioChanged` for such a draft is worded the
 same way; one approved or retired is worded `scenario <id> <approval>, <status>: "<title>"`. A
 draft title holds no work, so it ends a watch only as it newly asks for approval: the watch's
 `Teller` remembers in `drafts` the ids it has seen waiting, from the snapshot and from events, and
@@ -73,11 +75,15 @@ among them. A draft approved or retired leaves `drafts`, so turning draft again 
 approved, so `deny` or `allow_hour` for a scenario fails before anything is sent, with status 1
 and `A scenario's title can only be approved: answer allow.` (`check_answer`).
 
+A `ScenarioChanged` carrying a question is worded as `list_waiting` words it, and `is_for_owner`
+counts every one, so a question ends a watch as it's asked; one answered carries none, and is
+worded by its state again. `drive answer WS SCENARIO TEXT` sends `AnswerScenario` with the
+scenario's id and the owner's text and prints the reply as every action does.
 ## How watching ends
 
 `drive watch` prints messages, tasks changing status, merges, errors and notices as they come. It
 ends with status 3 as soon as a tool call or a consultation is held for the owner, a scenario's
-title newly asks for approval, or storage fails; a snapshot ends it only for a held tool call, a
+title newly asks for approval, a scenario's question is asked, or storage fails; a snapshot ends it only for a held tool call, a
 held consultation or a storage halt (`is_holding_work`), and the drafts it holds are printed and
 remembered but don't end it, nor do later changes to them, such as their status or files; with 0 once the session has been idle for `--quiet` seconds, 60 by default, as the planner's
 auto depth pauses between phases; and with 4 when `--minutes` pass while it still works. A session

@@ -276,9 +276,11 @@ JUDGE_SCENARIO_DESCRIPTION = (
     "Judge a hidden scenario whose failure was confirmed, which ends your task: scenario, its"
     " number, such as 1 for S1; verdict, code when the code breaks the plan's requirement, or"
     " scenario when the scenario misreads it, binds outside the declared interface, or failed on"
-    " an import or a signature; and words, at most 2000 characters, in prose: for code, the"
-    " sentence's situation, what the code did and what it should do; for scenario, what its writer"
-    " must change. Words that repeat a line of the scenario's files or output are refused."
+    " an import or a signature, or unclear when the plan's requirement allows both readings; and"
+    " words, at most 2000 characters, in prose: for code, the sentence's situation, what the code"
+    " did and what it should do; for scenario, what its writer must change; for unclear, the"
+    " question for the owner. Words that repeat a line of the scenario's files or output are"
+    " refused."
 )
 
 READ_SKILL_DESCRIPTION = (
@@ -465,7 +467,7 @@ def _add_scenario_tools(server: MCPServer, call: ToolCall) -> None:
         name=JUDGE_SCENARIO, structured_output=False, description=JUDGE_SCENARIO_DESCRIPTION
     )
     async def judge_scenario(
-        scenario: int, verdict: Literal["code", "scenario"], words: str, ctx: Context
+        scenario: int, verdict: Literal["code", "scenario", "unclear"], words: str, ctx: Context
     ) -> str:
         arguments = {"scenario": scenario, "verdict": verdict, "words": words}
         return await call(ctx, JUDGE_SCENARIO, arguments)

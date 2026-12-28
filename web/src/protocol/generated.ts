@@ -20,6 +20,7 @@ export interface ProtocolMessages {
   AgentRequest?: AgentRequest;
   AgentStarted?: AgentStarted;
   AgentsChanged?: AgentsChanged;
+  AnswerScenario?: AnswerScenario;
   ApprovalDecided?: ApprovalDecided;
   ApprovalRequested?: ApprovalRequested;
   ApproveScenarios?: ApproveScenarios;
@@ -341,6 +342,16 @@ export interface AgentStarted {
 export interface AgentsChanged {
   agents: AgentRef[];
   type: "agents_changed";
+}
+/**
+ * Answer the arbiter's question on the open session's hidden scenario ``scenario_id``, so
+ * an arbiter judges it again with the ``answer``. Refused, changing nothing, when it isn't one
+ * of the session's scenarios, is retired or has no question waiting.
+ */
+export interface AnswerScenario {
+  answer: string;
+  scenario_id: number;
+  type: "answer_scenario";
 }
 /**
  * Consultation ``consultation``, held for approval, was settled with ``decision``: by a
@@ -690,6 +701,7 @@ export interface CommandEnvelope {
     | FireTrigger
     | AcceptTask
     | ApproveScenarios
+    | AnswerScenario
     | RemoveTask
     | CancelAgent
     | DecideApproval
@@ -1800,13 +1812,15 @@ export interface PeerMessageSent {
 /**
  * The hidden scenario ``scenario_id`` of the session as it now stands: its one-line
  * ``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its
- * ``status`` and the tasks it ``needs``; its files and command are never sent. Sent to the
- * connections of its workspace, and logged in its session.
+ * ``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's
+ * answer, if one is; its files and command are never sent. Sent to the connections of its
+ * workspace, and logged in its session.
  */
 export interface ScenarioChanged {
   approval: string;
   author: string;
   needs: string[];
+  question?: string | null;
   scenario_id: number;
   sentence: string;
   status: string;

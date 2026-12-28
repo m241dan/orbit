@@ -86,6 +86,9 @@ DRAFT = ScenarioChanged(
 APPROVED = DRAFT.model_copy(update={"scenario_id": 4, "approval": "approved"})
 RETIRED_DRAFT = DRAFT.model_copy(update={"scenario_id": 5, "status": "retired"})
 TITLE_WAITS = 'WAITS FOR THE OWNER scenario 2: approve the title "Retry the upload"'
+QUESTION = "Does a retry resend the whole file, or only what was lost?"
+ASKING = APPROVED.model_copy(update={"status": "disputed", "question": QUESTION})
+QUESTION_WAITS = f'WAITS FOR THE OWNER scenario 4: answer "{QUESTION}"'
 
 
 def paused_session(reason: str) -> SessionSummary:
@@ -192,6 +195,24 @@ def test_a_draft_scenarios_title_waits_after_the_held_and_before_the_halt() -> N
         TITLE_WAITS,
         "HALTED: Disk full.",
     )
+
+
+def test_a_scenarios_question_waits_after_the_titles_and_before_the_halt() -> None:
+    state = snapshot().model_copy(
+        update={"scenarios": (ASKING, DRAFT), "storage_halt": "Disk full."}
+    )
+    assert list_waiting(state) == (TITLE_WAITS, QUESTION_WAITS, "HALTED: Disk full.")
+
+
+def test_a_new_question_moves_the_watch_and_says_it_waits() -> None:
+    step = step_watch(Watch(IDLE), ASKING)
+    assert (step.watch.waiting, step.lines, step.move) == ("waiting", (QUESTION_WAITS,), "moved")
+
+
+def test_an_answered_question_leaves_the_watch_unattended() -> None:
+    answered = ASKING.model_copy(update={"status": "failing", "question": None})
+    step = step_watch(Watch(IDLE), answered)
+    assert (step.watch.waiting, step.move) == ("unattended", "still")
 
 
 def test_an_approved_or_retired_scenario_waits_for_no_one() -> None:

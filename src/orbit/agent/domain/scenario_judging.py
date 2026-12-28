@@ -27,17 +27,17 @@ from orbit.protocol import (
 )
 from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
-type ScenarioVerdict = Literal["code", "scenario"]
+type ScenarioVerdict = Literal["code", "scenario", "unclear"]
 type ArbiterNext = Literal["queue", "going", "capped", "held", "unneeded"]
 type FixNext = Literal["queue", "capped", "unstaffed"]
 type Staffing = Literal["staffed", "unstaffed"]
 
-VERDICTS: Final[tuple[ScenarioVerdict, ...]] = ("code", "scenario")
+VERDICTS: Final[tuple[ScenarioVerdict, ...]] = ("code", "scenario", "unclear")
 MAX_JUDGEMENT_CHARACTERS: Final = 2000
 MIN_QUOTED_CHARACTERS: Final = 16
 SPARE_ARBITERS: Final = 2
 
-NO_VERDICT = 'Give the verdict as "code" or "scenario".'
+NO_VERDICT = 'Give the verdict as "code", "scenario" or "unclear".'
 NO_WORDS = f"Word your judgement, in at most {MAX_JUDGEMENT_CHARACTERS} characters."
 QUOTED = "Word it by behaviour: your text repeats the scenario's files or output."
 HIDDEN_FIX = (
@@ -70,7 +70,8 @@ class FixPolicy:
 @dataclass(frozen=True)
 class ScenarioJudgement:
     """The arbiter's ``verdict`` on the scenario ``scenario``: which side is wrong, the code or
-    the scenario, in its ``words``."""
+    the scenario, in its ``words``, or that the requirement is unclear, its ``words`` then the
+    question for the owner."""
 
     scenario: int
     verdict: ScenarioVerdict
@@ -292,6 +293,15 @@ def word_arbiter_prompt(stored: StoredScenario, plans: Sequence[str]) -> str:
     )
 
 
+def word_answered_arbiter_prompt(
+    stored: StoredScenario, plans: Sequence[str], question: str, answer: str
+) -> str:
+    """The arbiter's prompt to judge ``stored`` again, as :func:`word_arbiter_prompt` words it,
+    with the owner's ``answer`` to the arbiter's ``question``."""
+    answered = f'The owner answered your question "{question}": {answer}'
+    return f"{word_arbiter_prompt(stored, plans)}\n\n{answered}"
+
+
 def word_scenario_fix(stored: StoredScenario, words: str, plans: Sequence[str]) -> str:
     """The coder's prompt to make ``stored``'s behaviour hold, worded by the arbiter's checked
     ``words``, with the plan records ``plans``; it never carries the scenario's files nor its
@@ -338,6 +348,17 @@ def word_arbiters_capped(stored: StoredScenario, arbiters: int) -> str:
         f"{name_scenario(stored.id)} still fails after {arbiters} arbiters, so Orbit has stopped"
         f" judging it: {stored.scenario.sentence}"
     )
+
+
+def word_question_waiting(stored: StoredScenario, question: str) -> str:
+    return (
+        f"{name_scenario(stored.id)} waits for your answer, as its requirement is unclear:"
+        f" {question}"
+    )
+
+
+def word_arbiter_unstaffed(scenario_id: int) -> str:
+    return f"No arbiter is enabled to judge {name_scenario(scenario_id)} again."
 
 
 def word_fix_unstaffed(stored: StoredScenario) -> str:

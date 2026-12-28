@@ -1059,6 +1059,7 @@ class WorkspaceHost:
             self._pairs,
             self._scenarios,
             self._judging.queue_arbiter,
+            self._judging.answer,
         )
         return WorkCommands(parts)
 

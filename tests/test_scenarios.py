@@ -11,14 +11,17 @@ from orbit.agent.domain.scenarios import (
     ScenarioRunResult,
     ScenarioStatus,
     StoredScenario,
+    answer_owner,
     approve_draft,
     approve_scenario,
+    ask_owner,
     check_approval,
     count_scenario_fix,
     describe_scenario,
     dispute_scenario,
     edit_scenario,
     is_retired,
+    read_question,
     record_scenario_run,
     refuse_scenario_save,
     retire_scenario,
@@ -302,6 +305,61 @@ def test_counting_a_fix_adds_one_fix_attempt_and_nothing_else(
     before = StoredScenario(7, replace(SCENARIO, status=status, approval=approval, fix_attempts=2))
 
     assert count_scenario_fix(before) == changed(before, fix_attempts=3)
+
+
+QUESTION = "Is a token expired at its expiry second, or only after it?"
+
+
+def asked(status: ScenarioStatus = "failing") -> StoredScenario:
+    return changed(stored(status, "approved"), status="disputed", question=QUESTION)
+
+
+@pytest.mark.parametrize("status", LIVE)
+def test_asking_the_owner_disputes_the_scenario_with_the_question(status: ScenarioStatus) -> None:
+    before = stored(status, "approved")
+
+    assert ask_owner(before, QUESTION) == changed(before, status="disputed", question=QUESTION)
+
+
+def test_asking_the_owner_on_a_retired_scenario_is_refused() -> None:
+    assert ask_owner(stored("retired"), QUESTION) == RETIRED
+
+
+def test_the_owners_answer_leaves_the_scenario_failing_with_no_question() -> None:
+    assert answer_owner(asked()) == changed(asked(), status="failing", question=None)
+
+
+def test_an_answer_with_no_question_waiting_is_refused() -> None:
+    refused = ScenarioRefused("Scenario S7 has no question waiting.")
+
+    assert answer_owner(stored("disputed", "approved")) == refused
+    assert read_question(stored("failing")) == refused
+
+
+def test_an_answer_on_a_retired_scenario_is_refused_even_with_a_question() -> None:
+    retired = changed(asked(), status="retired")
+
+    assert answer_owner(retired) == RETIRED
+    assert read_question(asked()) == QUESTION
+
+
+def test_run_results_and_counted_fixes_keep_the_question() -> None:
+    assert record_scenario_run(asked(), "passed") == asked()
+    assert count_scenario_fix(asked()).scenario.question == QUESTION
+
+
+def test_retiring_editing_or_saving_files_drops_the_question() -> None:
+    edited = edit_scenario(asked(), "T", "S")
+    saved = save_scenario_files(asked(), WRITTEN)
+
+    assert retire_scenario(asked()).scenario.question is None
+    assert isinstance(edited, StoredScenario) and edited.scenario.question is None
+    assert isinstance(saved, StoredScenario) and saved.scenario.question is None
+
+
+def test_a_scenarios_description_carries_its_question() -> None:
+    assert describe_scenario(asked()).question == QUESTION
+    assert describe_scenario(stored()).question is None
 
 
 def test_a_scenario_is_described_by_its_id_wording_author_state_and_needs() -> None:

@@ -1175,7 +1175,7 @@ function ScenariosBox({
     }),
     [state.scenarios, enabled],
   );
-  return <ScenariosPanel shown={shown} onApprove={scenarios.approve} />;
+  return <ScenariosPanel shown={shown} onApprove={scenarios.approve} onAnswer={scenarios.answer} />;
 }
 
 function AgentsBox({

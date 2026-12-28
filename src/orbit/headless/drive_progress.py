@@ -163,7 +163,8 @@ def is_for_owner(event: Event, drafts: frozenset[int]) -> bool:
     if isinstance(event, ErrorOccurred):
         return event.code == STORAGE_FAILED
     if isinstance(event, ScenarioChanged):
-        return is_waiting_scenario(event) and event.scenario_id not in drafts
+        asks = event.question is not None
+        return asks or (is_waiting_scenario(event) and event.scenario_id not in drafts)
     return isinstance(event, ToolCallHeld | ApprovalRequested)
 
 
@@ -185,7 +186,13 @@ def word_scenario_waiting(scenario: ScenarioChanged) -> str:
     )
 
 
+def word_scenario_question(scenario: ScenarioChanged, question: str) -> str:
+    return f'WAITS FOR THE OWNER scenario {scenario.scenario_id}: answer "{question}"'
+
+
 def word_scenario(scenario: ScenarioChanged) -> str:
+    if scenario.question is not None:
+        return word_scenario_question(scenario, scenario.question)
     if is_waiting_scenario(scenario):
         return word_scenario_waiting(scenario)
     state = f"{scenario.approval}, {scenario.status}"
@@ -276,8 +283,13 @@ def list_waiting(snapshot: Snapshot) -> tuple[str, ...]:
     halts = () if snapshot.storage_halt is None else (f"HALTED: {snapshot.storage_halt}",)
     calls = (word_held(call) for call in snapshot.tool_calls)
     asked = (word_held(asked) for asked in snapshot.approvals)
-    titles = (word_scenario_waiting(s) for s in snapshot.scenarios if is_waiting_scenario(s))
-    return (*calls, *asked, *titles, *halts)
+    return (*calls, *asked, *_list_scenarios_waiting(snapshot.scenarios), *halts)
+
+
+def _list_scenarios_waiting(scenarios: Sequence[ScenarioChanged]) -> tuple[str, ...]:
+    titles = (word_scenario_waiting(s) for s in scenarios if is_waiting_scenario(s))
+    questions = (word_scenario_question(s, s.question) for s in scenarios if s.question is not None)
+    return (*titles, *questions)
 
 
 def is_holding_work(snapshot: Snapshot) -> bool:

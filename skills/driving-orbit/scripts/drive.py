@@ -56,6 +56,7 @@ from orbit.protocol import (
     PLANNER,
     AcceptTask,
     ActivateSession,
+    AnswerScenario,
     ApproveScenarios,
     Attach,
     Attachment,
@@ -265,6 +266,7 @@ type Build = Callable[[Run, Place], Command | Failed]
 
 BUILDS: dict[str, Build] = {
     "accept": lambda run, _: AcceptTask(task_id=run.args.task),
+    "answer": lambda run, _: AnswerScenario(scenario_id=run.args.scenario, answer=run.args.text),
     "remove": lambda run, _: RemoveTask(task_id=run.args.task),
     "decide": lambda run, _: build_decision(run),
     "depth": lambda run, _: SetPlannerDepth(depth=run.args.depth),
@@ -358,6 +360,9 @@ def build_parser() -> argparse.ArgumentParser:
     decide.add_argument("what", choices=("tool-call", "consultation", "scenario"))
     decide.add_argument("number", type=int)
     decide.add_argument("decision", choices=("allow", "allow_hour", "deny"))
+    answer = add("answer", "answer a scenario's question")
+    answer.add_argument("scenario", type=int)
+    answer.add_argument("text")
     return parser
 
 

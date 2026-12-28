@@ -640,8 +640,9 @@ class PeerMessageSent(_Message):
 class ScenarioChanged(_Message):
     """The hidden scenario ``scenario_id`` of the session as it now stands: its one-line
     ``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its
-    ``status`` and the tasks it ``needs``; its files and command are never sent. Sent to the
-    connections of its workspace, and logged in its session."""
+    ``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's
+    answer, if one is; its files and command are never sent. Sent to the connections of its
+    workspace, and logged in its session."""
 
     type: Literal["scenario_changed"] = "scenario_changed"
     scenario_id: int = Field(ge=1)
@@ -651,6 +652,7 @@ class ScenarioChanged(_Message):
     approval: ScenarioApprovalName
     status: ScenarioStatusName
     needs: tuple[str, ...]
+    question: str | None = None
 
 
 class Snapshot(_Message):

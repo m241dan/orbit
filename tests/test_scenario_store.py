@@ -147,6 +147,30 @@ async def test_a_status_only_update_keeps_written_and_the_saved_files_and_comman
     assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, passing),)
 
 
+QUESTION = "Does a token expire at the second it names, or after it?"
+
+
+async def test_a_question_saved_with_a_scenario_loads_and_lists_with_it(stores: Stores) -> None:
+    scenario_id = await add_written(stores.store)
+    asked = replace(WRITTEN, approval="approved", status="disputed", question=QUESTION)
+
+    assert await stores.store.update_scenario(StoredScenario(scenario_id, asked)) is True
+
+    assert await stores.store.load_scenario(scenario_id) == written(scenario_id, asked)
+    assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, asked),)
+
+
+async def test_a_status_only_update_keeps_the_question(stores: Stores) -> None:
+    scenario_id = await add_written(stores.store)
+    asked = replace(WRITTEN, status="disputed", question=QUESTION)
+    await stores.store.update_scenario(StoredScenario(scenario_id, asked))
+    counted = replace(asked, fix_attempts=1, approval="approved")
+
+    assert await stores.store.update_scenario(StoredScenario(scenario_id, counted)) is True
+
+    assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, counted),)
+
+
 async def test_the_writing_an_update_saves_is_the_one_read_back_whatever_the_files(
     stores: Stores,
 ) -> None:

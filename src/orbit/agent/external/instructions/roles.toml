@@ -466,7 +466,8 @@ workspace = "shell"
 web = false
 
 # The arbiter: after each confirmed failure of an approved hidden scenario, reads the scenario and
-# the code in a throwaway copy, decides which side is wrong, and words the verdict by behaviour.
+# the code in a throwaway copy, decides which side is wrong, and words the verdict by behaviour, or
+# asks the owner when the requirement is unclear.
 
 [roles.arbiter]
 instructions = "arbiter.md"

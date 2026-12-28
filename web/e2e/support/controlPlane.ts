@@ -91,6 +91,7 @@ export class ControlPlane {
     edit_task: (envelope) => this.#accepted(envelope),
     accept_task: (envelope) => this.#accepted(envelope),
     approve_scenarios: (envelope) => this.#accepted(envelope),
+    answer_scenario: (envelope) => this.#accepted(envelope),
     remove_task: (envelope) => this.#accepted(envelope),
     show_task: (envelope) => this.#accepted(envelope),
     fire_trigger: (envelope) => this.#accepted(envelope),

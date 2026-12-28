@@ -2,6 +2,7 @@ import {
   DRAFT_SCENARIO,
   FAILING_SCENARIO,
   isWaitingForApproval,
+  MAX_ANSWER_CHARACTERS,
   nameScenario,
   PASSING_SCENARIO,
   RETIRED_SCENARIO,
@@ -12,6 +13,7 @@ export const SCENARIOS_TITLE = "Scenarios";
 export const SCENARIO_ROWS_LABEL = "Scenario titles";
 export const APPROVE_LABEL = "Approve";
 export const APPROVE_ALL_LABEL = "Approve all";
+export const ANSWER_LABEL = "Answer";
 
 export type ScenarioTone = "ok" | "error" | null;
 
@@ -28,6 +30,7 @@ export interface ScenarioRow {
   readonly state: string;
   readonly tone: ScenarioTone;
   readonly waitsForApproval: boolean;
+  readonly question: string | null;
 }
 
 export function putScenario(
@@ -61,6 +64,7 @@ export function listScenarioRows(scenarios: readonly ScenarioChanged[]): Scenari
     state: wordScenarioState(scenario),
     tone: STATUS_TONES[scenario.status] ?? null,
     waitsForApproval: isWaitingForApproval(scenario.approval, scenario.status),
+    question: scenario.question ?? null,
   }));
 }
 
@@ -70,9 +74,31 @@ export function listDraftIds(scenarios: readonly ScenarioChanged[]): number[] {
     .map((scenario) => scenario.scenario_id);
 }
 
+function countQuestions(scenarios: readonly ScenarioChanged[]): number {
+  return scenarios.filter((scenario) => isScenarioShown(scenario) && scenario.question != null)
+    .length;
+}
+
+function wordQuestions(questions: number): string {
+  return questions === 1 ? "1 question" : `${questions} questions`;
+}
+
 export function wordScenarioCount(scenarios: readonly ScenarioChanged[]): string | null {
   const drafts = listDraftIds(scenarios).length;
-  return drafts === 0 ? null : `${drafts} to approve`;
+  const questions = countQuestions(scenarios);
+  const parts = [
+    ...(drafts === 0 ? [] : [`${drafts} to approve`]),
+    ...(questions === 0 ? [] : [wordQuestions(questions)]),
+  ];
+  return parts.length === 0 ? null : parts.join(" · ");
+}
+
+export function wordAnswerLabel(id: number): string {
+  return `Answer to ${nameScenario(id)}`;
+}
+
+export function canSendAnswer(text: string): boolean {
+  return text.trim() !== "" && text.length <= MAX_ANSWER_CHARACTERS;
 }
 
 export function canApproveAll(drafts: readonly number[]): boolean {

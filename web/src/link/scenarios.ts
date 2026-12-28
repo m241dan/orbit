@@ -8,6 +8,7 @@ export const DISPUTED_SCENARIO = "disputed";
 export const RETIRED_SCENARIO = "retired";
 
 export const SCENARIO_PREFIX = "S";
+export const MAX_ANSWER_CHARACTERS = 2000;
 
 export function isWaitingForApproval(approval: string, status: string): boolean {
   return approval === DRAFT_SCENARIO && status !== RETIRED_SCENARIO;

@@ -342,6 +342,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         WHERE files != '{}' AND command != '[]'""",
     ),
     ("ALTER TABLE scenarios ADD COLUMN last_output TEXT",),
+    ("ALTER TABLE scenarios ADD COLUMN question TEXT",),
 )
 
 

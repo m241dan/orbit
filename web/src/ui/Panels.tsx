@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { OPEN_SPENDING_KEY } from "../control/spending-keys";
 import type { Clock } from "../link/clock";
+import { MAX_ANSWER_CHARACTERS } from "../link/scenarios";
 import type { UsageChanged } from "../protocol";
 import { wordKeyedTitle } from "../view/keys";
 import { type LimitRow, readUsage, USAGE_TITLE, type UsageColour } from "../view/limits";
@@ -21,12 +22,15 @@ import {
   WAITING_TO_MERGE_TITLE,
 } from "../view/panels";
 import {
+  ANSWER_LABEL,
   APPROVE_ALL_LABEL,
   APPROVE_LABEL,
   canApproveAll,
+  canSendAnswer,
   SCENARIO_ROWS_LABEL,
   SCENARIOS_TITLE,
   type ScenarioRow,
+  wordAnswerLabel,
 } from "../view/scenarios";
 import { OPEN_SPENDING_LABEL } from "../view/spend";
 import type { TitledTask } from "../view/tasks";
@@ -141,9 +145,11 @@ export interface ScenariosShown {
 export function ScenariosPanel({
   shown,
   onApprove,
+  onAnswer,
 }: {
   readonly shown: ScenariosShown;
   readonly onApprove: (ids: readonly number[]) => void;
+  readonly onAnswer: (id: number, text: string) => void;
 }) {
   const { rows, drafts, count, enabled } = shown;
   if (rows.length === 0) {
@@ -189,10 +195,58 @@ export function ScenariosPanel({
                 {APPROVE_LABEL}
               </button>
             ) : null}
+            {row.question === null ? null : (
+              <ScenarioQuestion
+                id={row.id}
+                question={row.question}
+                enabled={enabled}
+                onAnswer={onAnswer}
+              />
+            )}
           </li>
         ))}
       </ul>
     </Panel>
+  );
+}
+
+function ScenarioQuestion({
+  id,
+  question,
+  enabled,
+  onAnswer,
+}: {
+  readonly id: number;
+  readonly question: string;
+  readonly enabled: boolean;
+  readonly onAnswer: (id: number, text: string) => void;
+}) {
+  const [text, setText] = useState("");
+  const send = (): void => {
+    onAnswer(id, text);
+    setText("");
+  };
+  return (
+    <div className="scenario-question">
+      <p className="scenario-question-text">{question}</p>
+      <input
+        type="text"
+        className="input scenario-answer"
+        aria-label={wordAnswerLabel(id)}
+        maxLength={MAX_ANSWER_CHARACTERS}
+        value={text}
+        disabled={!enabled}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <button
+        type="button"
+        className="btn btn-sm"
+        disabled={!enabled || !canSendAnswer(text)}
+        onClick={send}
+      >
+        {ANSWER_LABEL}
+      </button>
+    </div>
   );
 }
 

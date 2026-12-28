@@ -18,7 +18,7 @@ test.each(cases.names)(
 
 test("every exported scenario value is the protocol's, as the shared cases hold them", () => {
   const exported = Object.fromEntries(
-    Object.entries(scenarios).filter(([, value]) => typeof value === "string"),
+    Object.entries(scenarios).filter(([, value]) => typeof value !== "function"),
   );
 
   expect(exported).toEqual(cases.values);

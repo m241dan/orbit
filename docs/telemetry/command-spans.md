@@ -30,7 +30,7 @@ trace context.
 | `orbit.trigger` | string | The name of the trigger a `FireTrigger` fires; else absent. |
 | `orbit.consultation.id` | int | The consultation a `DecideApproval` decides; else absent. |
 | `orbit.tool_call.id` | int | The tool call a `DecideToolCall` decides; else absent. |
-| `orbit.decision` | string | The decision the command makes, refused or not: `added` (`AddTask`), `accepted` (`AcceptTask`), `approved` (`ApproveScenarios`), `edited` (`EditTask`), `removed` (`RemoveTask`), `cancelled` (`CancelAgent`, `CancelTurn`), `released` (`ReleaseHold`), or the user's own decision for a `DecideApproval` or `DecideToolCall` (`allow`, `allow_hour`, `deny`); absent for other commands. |
+| `orbit.decision` | string | The decision the command makes, refused or not: `added` (`AddTask`), `accepted` (`AcceptTask`), `approved` (`ApproveScenarios`), `answered` (`AnswerScenario`), `edited` (`EditTask`), `removed` (`RemoveTask`), `cancelled` (`CancelAgent`, `CancelTurn`), `released` (`ReleaseHold`), or the user's own decision for a `DecideApproval` or `DecideToolCall` (`allow`, `allow_hour`, `deny`); absent for other commands. |
 | `orbit.command.outcome` | string | How the command came out: `accepted`, as a `Hello` answered by `Welcome` is, or `refused`. |
 | `orbit.command.code` | string | A refused command's code, such as `busy` or `invalid`; absent when it was accepted. |
 | `orbit.attachments.count` | int | The files a `SendMessage` to the planner carries, once they decode and pass the checks; absent for a message without files. |

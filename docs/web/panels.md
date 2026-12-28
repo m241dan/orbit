@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The web app's panels
-description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, the merge holds card with the work waiting to merge on Checks, and the scenarios card listing the hidden scenarios' titles and states with Approve and Approve all; the spend of the tab shown in the conversation's corner, but All's, and the viewing and paused banners over the composer; and what each follows.
+description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, the merge holds card with the work waiting to merge on Checks, and the scenarios card listing the hidden scenarios' titles and states with Approve and Approve all, and each arbiter's question with a box to answer it; the spend of the tab shown in the conversation's corner, but All's, and the viewing and paused banners over the composer; and what each follows.
 covers:
   - web/src/view/panels.ts
   - web/src/view/scenarios.ts
@@ -177,7 +177,8 @@ the list no longer has, whose status can't be checked.
 
 On Checks, under the merge holds card, the `Scenarios` card lists the session's
 [hidden scenarios](../verification/scenarios.md) so the owner can approve their one-line titles
-(see [Approving titles](../protocol/scenarios.md#approving-titles)). It shows only while the
+(see [Approving titles](../protocol/scenarios.md#approving-titles)) and answer the arbiter's
+questions (see [Answering questions](../protocol/scenarios.md#answering-questions)). It shows only while the
 session has a scenario that isn't retired. The app keeps the session's scenarios in order from the
 `Snapshot`'s `scenarios`, replaced whole by each `Snapshot`, and applies each `ScenarioChanged` of
 the session viewed by id, replacing a known one in place and appending a new one (`putScenario`
@@ -189,8 +190,8 @@ with an ellipsis and whole in its tooltip with the sentence under it, and its st
 `draft · failing`. A failing state is in the error colour and a passing one in the ok colour, as
 the steps' icons are. Nothing waits for approval: a draft still runs and its state shows.
 
-The card's head counts the drafts, `2 to approve`, or says nothing when none waits
-(`wordScenarioCount`). A row waiting for approval (its `waitsForApproval`) has an `Approve`
+The card's head counts the drafts, `2 to approve`, and the questions waiting, `1 question`,
+joined by ` · ` when both wait, or says nothing when none does (`wordScenarioCount`). A row waiting for approval (its `waitsForApproval`) has an `Approve`
 button sending `ApproveScenarios` with its id, and while two or more drafts wait the head has
 `Approve all`, sending every draft's id in one command (`listDraftIds`, `ScenarioApproval` in
 `web/src/control/scenarios.ts`). The rows, the count and `Approve all` all ask
@@ -199,3 +200,11 @@ approved only when its `ScenarioChanged` says so; a refusal shows in the convers
 refused commands do, and the row stays a draft. While the session is viewed read-only (see
 [Read-only views and orbits in the web app](read-only.md)) or the link is down, the buttons are
 disabled and nothing is sent (`canApproveScenarios` in `web/src/state/app.ts`).
+
+A row whose scenario has a `question` shows it under the row, with a text box, labelled `Answer to
+S4` (`wordAnswerLabel`) and holding at most 2000 characters (`MAX_ANSWER_CHARACTERS` in
+`web/src/link/scenarios.ts`), and an `Answer` button sending `AnswerScenario` with the scenario's
+id and the text as typed (`ScenarioApproval.answer`), which empties the box. The button is
+disabled while the text is blank (`canSendAnswer`), and the box and the button both while the
+session is viewed read-only or the link is down, as the approval buttons are. The question leaves
+the row when the scenario's next `ScenarioChanged` carries none.

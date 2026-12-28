@@ -36,7 +36,8 @@ class Scenario:
     """The state of a hidden scenario of the session ``session_id``: its one-line ``title``,
     its Given/When/Then ``sentence``, the ``interface`` it drives and the tasks it ``needs``,
     written by ``author`` at ``at``; ``writing`` says whether its files and command are saved,
-    which are kept apart, in :class:`ScenarioFiles`."""
+    which are kept apart, in :class:`ScenarioFiles`, and ``question`` is the arbiter's question
+    waiting for the owner's answer, if one is."""
 
     session_id: str
     title: str
@@ -50,6 +51,7 @@ class Scenario:
     fix_attempts: int = 0
     write_attempts: int = 0
     writing: ScenarioWriting = UNWRITTEN_SCENARIO
+    question: str | None = None
 
 
 @dataclass(frozen=True)
@@ -102,6 +104,7 @@ def describe_scenario(stored: StoredScenario) -> ScenarioChanged:
         approval=scenario.approval,
         status=scenario.status,
         needs=scenario.needs,
+        question=scenario.question,
     )
 
 
@@ -161,6 +164,7 @@ def save_scenario_files(
         writing=WRITTEN_SCENARIO,
         status=WAITING_SCENARIO,
         write_attempts=stored.scenario.write_attempts + 1,
+        question=None,
     )
     return replace(stored, scenario=saved)
 
@@ -177,8 +181,37 @@ def dispute_scenario(stored: StoredScenario) -> StoredScenario | ScenarioRefused
     return replace(stored, scenario=replace(stored.scenario, status=DISPUTED_SCENARIO))
 
 
+def ask_owner(stored: StoredScenario, question: str) -> StoredScenario | ScenarioRefused:
+    """``stored`` disputed while ``question`` waits for the owner's answer, refused once it's
+    retired."""
+    if is_retired(stored):
+        return refuse_retired(stored)
+    asked = replace(stored.scenario, status=DISPUTED_SCENARIO, question=question)
+    return replace(stored, scenario=asked)
+
+
+def read_question(stored: StoredScenario) -> str | ScenarioRefused:
+    """The question ``stored`` waits on the owner's answer to, refused once it's retired or when
+    it has none waiting."""
+    if is_retired(stored):
+        return refuse_retired(stored)
+    question = stored.scenario.question
+    return ScenarioRefused(word_no_question(stored.id)) if question is None else question
+
+
+def answer_owner(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+    """``stored`` failing again once the owner answers its question, refused as
+    :func:`read_question` refuses."""
+    question = read_question(stored)
+    if isinstance(question, ScenarioRefused):
+        return question
+    answered = replace(stored.scenario, status=FAILING_SCENARIO, question=None)
+    return replace(stored, scenario=answered)
+
+
 def retire_scenario(stored: StoredScenario) -> StoredScenario:
-    return replace(stored, scenario=replace(stored.scenario, status=RETIRED_SCENARIO))
+    retired = replace(stored.scenario, status=RETIRED_SCENARIO, question=None)
+    return replace(stored, scenario=retired)
 
 
 def edit_scenario(
@@ -192,6 +225,7 @@ def edit_scenario(
         sentence=sentence,
         approval=DRAFT_SCENARIO,
         status=WAITING_SCENARIO,
+        question=None,
     )
     return replace(stored, scenario=edited)
 
@@ -217,3 +251,7 @@ def word_unread_scenarios(reason: str) -> str:
 
 def word_unknown_scenario(scenario_id: int) -> str:
     return f"No scenario {name_scenario(scenario_id)}."
+
+
+def word_no_question(scenario_id: int) -> str:
+    return f"Scenario {name_scenario(scenario_id)} has no question waiting."

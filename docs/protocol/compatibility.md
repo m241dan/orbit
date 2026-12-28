@@ -166,4 +166,6 @@ came within version 6 too, which an older backend doesn't know.
 defaulting to empty, came within version 7; an older frontend skips the event as one it doesn't
 know, and ignores the field (see [Scenarios on the wire](scenarios.md)). `ApproveScenarios`, the
 command approving scenarios' titles, came within version 7 too, which an older backend doesn't
-know.
+know. So did `ScenarioChanged`'s `question`, defaulting to none, which a frontend that doesn't
+know it ignores, and `AnswerScenario`, the command answering it, which an older backend doesn't
+know either.

@@ -236,7 +236,7 @@ async def test_words_repeating_a_file_or_output_line_are_refused_and_nothing_is_
 
     stored = run.scenarios.find(1)
     assert stored is not None
-    assert replies == [QUOTED] * 4
+    assert replies == [QUOTED] * 2 * len(VERDICTS)
     assert run.board.tasks == before
     assert (stored.scenario.status, stored.scenario.fix_attempts) == ("failing", 0)
 

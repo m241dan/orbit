@@ -213,3 +213,84 @@ test("with every scenario approved, the card counts nothing and offers no button
   expect(getCard().querySelector(".card-head")?.textContent).toBe("Scenarios");
   expect(within(getCard()).queryAllByRole("button")).toEqual([]);
 });
+
+const QUESTION = "Is a token expired at its expiry second, or only after it?";
+
+function buildAsking(id: number): object {
+  return { ...buildScenario(id, "approved", "disputed"), question: QUESTION };
+}
+
+function listAnswers(socket: Socket): object[] {
+  return socket()
+    .commands()
+    .map(({ payload }) => payload)
+    .filter((payload) => payload.type === "answer_scenario");
+}
+
+function getAnswerBox(id: number): HTMLInputElement {
+  return within(getCard()).getByRole("textbox", { name: `Answer to S${id}` }) as HTMLInputElement;
+}
+
+function getAnswerButton(): HTMLButtonElement {
+  return within(getCard()).getByRole("button", { name: "Answer" }) as HTMLButtonElement;
+}
+
+test("a scenario with a question shows it on its row, and the card counts it", () => {
+  openScenarios([buildAsking(1), buildScenario(2, "approved", "passing")]);
+  pickChecks();
+
+  expect(listRows()).toEqual([
+    `S1Scenario 1 holdsdisputed${QUESTION}Answer`,
+    "S2Scenario 2 holdspassing",
+  ]);
+  expect(within(getCard()).getByText("1 question")).toBeTruthy();
+});
+
+test("typing an answer and clicking Answer sends it and empties the box", () => {
+  const socket = openScenarios([buildAsking(3)]);
+  pickChecks();
+
+  expect(getAnswerButton().disabled).toBe(true);
+  fireEvent.change(getAnswerBox(3), { target: { value: "At that second." } });
+  fireEvent.click(getAnswerButton());
+
+  expect(listAnswers(socket)).toEqual([
+    { type: "answer_scenario", scenario_id: 3, answer: "At that second." },
+  ]);
+  expect(getAnswerBox(3).value).toBe("");
+});
+
+test("a blank answer can't be sent", () => {
+  const socket = openScenarios([buildAsking(3)]);
+  pickChecks();
+
+  fireEvent.change(getAnswerBox(3), { target: { value: "   " } });
+  fireEvent.click(getAnswerButton());
+
+  expect(getAnswerButton().disabled).toBe(true);
+  expect(listAnswers(socket)).toEqual([]);
+});
+
+test("viewing read-only, the answer box and button are disabled and nothing is sent", () => {
+  const socket = openOldReadOnly([buildAsking(1)]);
+  pickChecks();
+
+  fireEvent.change(getAnswerBox(1), { target: { value: "At that second." } });
+  fireEvent.click(getAnswerButton());
+
+  expect([getAnswerBox(1).disabled, getAnswerButton().disabled]).toEqual([true, true]);
+  expect(listAnswers(socket)).toEqual([]);
+});
+
+test("with the link down, the answer box and button are disabled", () => {
+  const socket = openScenarios([buildAsking(1)]);
+  pickChecks();
+  const sockets = socket();
+  fireEvent.change(getAnswerBox(1), { target: { value: "At that second." } });
+
+  act(() => sockets.closeWith(1006));
+  fireEvent.click(getAnswerButton());
+
+  expect([getAnswerBox(1).disabled, getAnswerButton().disabled]).toEqual([true, true]);
+  expect(listAnswers(socket)).toEqual([]);
+});

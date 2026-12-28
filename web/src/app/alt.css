@@ -58,3 +58,7 @@
 .scenario .scenario-state.tone-ok { color: var(--ok); }
 .scenario .scenario-state.tone-error { color: var(--error); }
 .scenario .btn-sm { flex: none; }
+.scenario:has(.scenario-question) { flex-wrap: wrap; }
+.scenario .scenario-question { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.scenario .scenario-question-text { flex-basis: 100%; margin: 0; color: var(--fg-muted); }
+.scenario .scenario-answer { flex: 1; min-width: 0; }

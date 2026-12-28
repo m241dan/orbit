@@ -19,6 +19,7 @@ from orbit.protocol import (
     AcceptTask,
     ActivateSession,
     AgentStarted,
+    AnswerScenario,
     ApprovalRequested,
     ApproveScenarios,
     AssistantMessage,
@@ -307,6 +308,7 @@ ACTIONS: tuple[tuple[tuple[str, ...], Command], ...] = (
         DecideApproval(consultation=2, decision="allow_hour"),
     ),
     (("decide", "project", "scenario", "3", "allow"), ApproveScenarios(scenario_ids=(3,))),
+    (("answer", "project", "1", "a"), AnswerScenario(scenario_id=1, answer="a")),
 )
 
 

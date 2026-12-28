@@ -24,12 +24,15 @@ from orbit.agent.domain.scenario_judging import (
     find_stale,
     refuse_quoting,
     reopen_fixed,
+    word_answered_arbiter_prompt,
     word_arbiter_prompt,
+    word_arbiter_unstaffed,
     word_arbiters_capped,
     word_fix_capped,
     word_fix_unstaffed,
     word_judged,
     word_judgement_stale,
+    word_question_waiting,
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import word_scenario_unloaded, word_scenario_unsaved
@@ -37,8 +40,11 @@ from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioRefused,
     StoredScenario,
+    answer_owner,
+    ask_owner,
     dispute_scenario,
     is_retired,
+    read_question,
     refuse_retired,
     word_unknown_scenario,
 )
@@ -79,8 +85,9 @@ class ScenarioJudging:
     fixes it already, its arbiters reach their cap, which the owner is told of once, or the role
     is missing or disabled, and acts on the arbiter's judgement: a coder's fix task worded by
     behaviour, until the scenario's fixes reach the cap, which the owner is told of once, or the
-    scenario disputed and sent back to its writer; with no coder enabled, the owner is told once.
-    A ``code`` verdict left unacted holds back the next arbiter until a fix could be queued. A
+    scenario disputed and sent back to its writer, or disputed while its question waits for the
+    owner, who is told, and judged again once answered; with no coder enabled, the owner is told
+    once. A ``code`` verdict left unacted holds back the next arbiter until a fix could be queued. A
     fix that lands leaves its scenario waiting, so its next failure is confirmed and judged
     afresh."""
 
@@ -173,6 +180,8 @@ class ScenarioJudging:
                 return await self._fix(stored, judgement.words)
             case "scenario":
                 return await self._dispute(stored, judgement.words)
+            case "unclear":
+                return await self._ask(stored, judgement.words)
             case unexpected:
                 assert_never(unexpected)
 
@@ -212,6 +221,38 @@ class ScenarioJudging:
         if not isinstance(disputed, StoredScenario):
             return disputed
         await self._parts.repairs.dispute(disputed, words)
+        return None
+
+    async def _ask(self, stored: StoredScenario, question: str) -> Reply | None:
+        def ask(held: StoredScenario) -> StoredScenario | ScenarioRefused:
+            return ask_owner(held, question)
+
+        asked = await self._change_judged(stored.id, ask)
+        if not isinstance(asked, StoredScenario):
+            return asked
+        await self._parts.publish(Notice(message=word_question_waiting(asked, question)))
+        return None
+
+    async def answer(self, scenario_id: int, answer: str) -> ScenarioRefused | None:
+        """Pass the owner's ``answer`` to the question the scenario ``scenario_id`` waits on to
+        a new arbiter, leaving it failing. Refused, changing nothing, for a scenario the session
+        hasn't, a retired one, one with no question waiting, or while no arbiter is enabled; a
+        failed save raises :class:`StoreFailed`, queueing nothing."""
+        held = self._parts.scenarios.find(scenario_id)
+        if held is None:
+            return ScenarioRefused(word_unknown_scenario(scenario_id))
+        question = read_question(held)
+        if isinstance(question, ScenarioRefused):
+            return question
+        role = self._find_role(ARBITER)
+        if role is None:
+            return ScenarioRefused(word_arbiter_unstaffed(scenario_id))
+        answered = await self._parts.scenarios.change(scenario_id, answer_owner)
+        if isinstance(answered, ScenarioRefused):
+            return answered
+        plans = find_scenario_plans(answered, self._parts.tasks.board.tasks)
+        prompt = word_answered_arbiter_prompt(answered, plans, question, answer)
+        await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN)
         return None
 
     async def _change_judged(

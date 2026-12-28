@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from orbit.protocol.commands import MAX_SCENARIO_ANSWER_CHARACTERS
 from orbit.protocol.names import (
     APPROVED_SCENARIO,
     DISPUTED_SCENARIO,
@@ -29,4 +30,5 @@ def test_the_cases_hold_every_protocol_scenario_value_the_web_app_exports() -> N
         "DISPUTED_SCENARIO": DISPUTED_SCENARIO,
         "RETIRED_SCENARIO": RETIRED_SCENARIO,
         "SCENARIO_PREFIX": SCENARIO_PREFIX,
+        "MAX_ANSWER_CHARACTERS": MAX_SCENARIO_ANSWER_CHARACTERS,
     }

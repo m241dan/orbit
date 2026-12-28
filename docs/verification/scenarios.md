@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them, confirms a failure with a second run and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix or dispute it leads to, with their caps, and how its files and last output stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them, confirms a failure with a second run and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -28,7 +28,8 @@ planner propose their lines, tells coders they exist, offers agents the tools to
 write them, and runs the ready ones as its own `scenarios` set, confirming each first failure
 with a second run before recording it, sending a scenario whose run couldn't start back to
 its writer, and having the arbiter judge each confirmed failure of an approved scenario, which
-files a fix worded by behaviour or sends the scenario back to its writer. The
+files a fix worded by behaviour, sends the scenario back to its writer, or asks the owner when
+the requirement is unclear. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the rest of the
 design.
 
@@ -45,7 +46,8 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
   was written (`at`);
 - its state, as `approval` and `status`;
 - `fix_attempts` and `write_attempts`, how many fixes and writes it has taken;
-- `writing`, `unwritten` or `written`: whether its files and command are saved.
+- `writing`, `unwritten` or `written`: whether its files and command are saved;
+- `question`, the arbiter's question waiting for the owner's answer, none when none waits.
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
 `ScenarioFiles`, in the same row, with its `last_output`: the trimmed output (`trim_output`) of
@@ -63,7 +65,8 @@ and reads it back as written, never working it out from the files. `list_scenari
 the state's columns, so listing never reads or decodes a file; only `load_scenario` reads them,
 by id, as a `LoadedScenario`. `update_scenario` writes only the state's columns, so a status-only
 transition never rewrites the files; `save_scenario_files` writes the state with the files and
-command, in one write. Rows written before `writing` was kept were given it once, by the schema
+command, in one write. Both keep the `question` the state holds, as its own column, nullable;
+rows written before it was kept read none. Rows written before `writing` was kept were given it once, by the schema
 migration that added the column: `written` when their `files` and `command` were both saved,
 else `unwritten`, so they read as before. Deleting a
 session deletes its scenarios, and purging a workspace deletes its rows from both tables. A row
@@ -100,11 +103,13 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 |---|---|---|
 | `approve_scenario` | draft → approved | already approved (`Scenario S<id> is already approved.`), retired (`Scenario S<id> is retired.`) |
 | `approve_draft` | draft → approved; an approved scenario stays as it was | retired |
-| `save_scenario_files` | given the `ScenarioFiles` to save: writing → written, status → waiting, one more write attempt | retired; no files (`Give the scenario at least one file.`); no command or an empty program (`Give the command that runs the scenario.`) |
-| `record_scenario_run` | a pass → passing, a failure → failing, from waiting, failing or passing, whatever the approval; a disputed or retired scenario stays as it was | never |
+| `save_scenario_files` | given the `ScenarioFiles` to save: writing → written, status → waiting, one more write attempt, the question cleared | retired; no files (`Give the scenario at least one file.`); no command or an empty program (`Give the command that runs the scenario.`) |
+| `record_scenario_run` | a pass → passing, a failure → failing, from waiting, failing or passing, whatever the approval; a disputed or retired scenario stays as it was, its question kept | never |
 | `dispute_scenario` | status → disputed | retired |
-| `retire_scenario` | status → retired, from any state | never |
-| `edit_scenario` | new title and sentence, approval → draft, status → waiting | retired |
+| `ask_owner` | given the arbiter's question: status → disputed, the question set | retired |
+| `answer_owner` | status → failing, the question cleared | retired; no question waiting (`Scenario S<id> has no question waiting.`, from `read_question`) |
+| `retire_scenario` | status → retired, from any state, the question cleared | never |
+| `edit_scenario` | new title and sentence, approval → draft, status → waiting, the question cleared | retired |
 | `wait_scenario` | status → waiting; a retired scenario stays retired | never |
 | `count_scenario_fix` | one more fix attempt | never |
 
@@ -426,11 +431,11 @@ something outside the declared interface, or failed on an import or a signature.
 `behind` coders when memory is short, as the writer's does.
 
 It ends its task with `judge_scenario(scenario, verdict, words)`, in place of `complete_task`,
-as a prover ends its with `attach_proof`: `verdict` is `code` or `scenario`, and `words`, at most
-2000 characters, word it (`read_judgement`). Words repeating a line of the scenario's files or
+as a prover ends its with `attach_proof`: `verdict` is `code`, `scenario` or `unclear`, and
+`words`, at most 2000 characters, word it (`read_judgement`). Words repeating a line of the scenario's files or
 last output, one of at least 16 characters besides spaces (`find_quoted`), are refused with
 `Word it by behaviour: your text repeats the scenario's files or output.` (`refuse_quoting`),
-acting on nothing; a line of its sentence or interface, which coders see, may be repeated. A
+acting on nothing, a question as much as a fix's or a dispute's words; a line of its sentence or interface, which coders see, may be repeated. A
 scenario the session hasn't or that's retired is refused too, as is one the store can't read or
 save. An arbiter judges only the scenario its task's title names (`read_judged_scenario`, asked
 by `refuse_judging` before `AgentRun` hands the call on): naming another is refused with `This
@@ -464,6 +469,24 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
   S<id>: <title>` task at a time, its prompt (`word_disputed_repair`) saying `The arbiter found
   the scenario wrong: <words>` in place of the harness error, with the same three-write cap and
   notice. Saving its files again leaves it waiting.
+- `unclear`: the plan's requirement allows both readings, so the words are a question for the
+  owner, saying what the code and the scenario each assume, in behaviour terms. `ask_owner`
+  leaves the scenario `disputed` with the question, so it isn't run and `decide_arbiter` queues
+  it no other arbiter, and no fix or repair is queued; one `ScenarioChanged` carries the question
+  to frontends, and the owner is told `S<id> waits for your answer, as its requirement is
+  unclear: <question>` (`word_question_waiting`). Stopping the goal on it comes later.
+
+The owner answers with the `AnswerScenario` command (see
+[Scenarios on the wire](../protocol/scenarios.md#answering-questions)), from the web app's
+Scenarios card or `drive answer`. `WorkCommands` refuses it as other board commands are, by a
+read-only view and while halted, and with the arbiter role missing or disabled or its work
+refused (`check_role_work`); `ScenarioJudging.answer` refuses an unknown or retired scenario, or
+one with no question waiting (`read_question`), changing nothing. Otherwise `answer_owner` leaves
+it `failing` with the question cleared, and an arbiter's task is queued at once, past
+`decide_arbiter`, its prompt `word_arbiter_prompt`'s followed by `The owner answered your question
+"<question>": <answer>` (`word_answered_arbiter_prompt`). That arbiter counts toward the
+arbiters' cap and judges as any other. The question and the answer reach only the owner and
+arbiters, never a coder's prompt: a fix is worded from the later verdict's words alone.
 
 The fix is done when the scenario passes. Its landing raises `task_landed`, whose trigger engine
 first tells `ScenarioJudging.hear_landed` (the `hear_landed` hook of `TriggerHooks`), which
@@ -472,8 +495,6 @@ leaves the scenario the fix's title names `waiting` if it's `failing` (`find_fix
 afresh; a save that fails is noted `orbit.scenario.unsaved`. Each `judge_scenario` call's span
 records the scenario and its outcome (`judged`, `stale`, `refused`, `unknown`, `unread` or
 `unsaved`).
-The requirement being unclear, a question for the owner while the scenario waits, isn't a
-verdict yet.
 
 ## Files stay in the store
 

@@ -37,3 +37,33 @@ test("approving while the link is down sends nothing", () => {
 
   expect(sent).toEqual([]);
 });
+
+test("answering sends AnswerScenario with the scenario's id and the text as typed", () => {
+  const { approval, sent } = makeApproval(CONNECTED);
+
+  approval.answer(2, " At that second. ");
+
+  expect(sent).toEqual([
+    [{ type: "answer_scenario", scenario_id: 2, answer: " At that second. " }, undefined],
+  ]);
+});
+
+test("a blank or too long answer sends nothing", () => {
+  const { approval, sent } = makeApproval(CONNECTED);
+
+  approval.answer(2, "  ");
+  approval.answer(2, "x".repeat(2001));
+
+  expect(sent).toEqual([]);
+});
+
+test("answering while the link is down sends nothing", () => {
+  const { approval, sent } = makeApproval({
+    ...CONNECTED,
+    link: { kind: "reconnecting", url: "wss://cp/", since: 0 },
+  });
+
+  approval.answer(1, "At that second.");
+
+  expect(sent).toEqual([]);
+});

@@ -126,6 +126,19 @@ class ApproveScenarios(_Message):
     scenario_ids: tuple[Annotated[int, Field(ge=1)], ...] = Field(min_length=1)
 
 
+MAX_SCENARIO_ANSWER_CHARACTERS = 2000
+
+
+class AnswerScenario(_Message):
+    """Answer the arbiter's question on the open session's hidden scenario ``scenario_id``, so
+    an arbiter judges it again with the ``answer``. Refused, changing nothing, when it isn't one
+    of the session's scenarios, is retired or has no question waiting."""
+
+    type: Literal["answer_scenario"] = "answer_scenario"
+    scenario_id: int = Field(ge=1)
+    answer: str = Field(min_length=1, max_length=MAX_SCENARIO_ANSWER_CHARACTERS)
+
+
 class RemoveTask(_Message):
     """Take task ``task_id`` off the list; rejected while it runs."""
 
@@ -500,6 +513,7 @@ Command = Annotated[
     | FireTrigger
     | AcceptTask
     | ApproveScenarios
+    | AnswerScenario
     | RemoveTask
     | CancelAgent
     | DecideApproval

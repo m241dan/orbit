@@ -41,6 +41,7 @@ from orbit.agent.domain.scenarios import (
 from orbit.agent.domain.skills import check_task_skills
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
 from orbit.protocol import (
+    ARBITER,
     HANDLED,
     INVALID,
     NOT_CONFIGURED,
@@ -49,6 +50,7 @@ from orbit.protocol import (
     UNKNOWN,
     AcceptTask,
     AddTask,
+    AnswerScenario,
     ApproveScenarios,
     CancelAgent,
     CancelTurn,
@@ -86,6 +88,7 @@ WorkCommand = (
     | EditTask
     | AcceptTask
     | ApproveScenarios
+    | AnswerScenario
     | RemoveTask
     | FireTrigger
     | CancelAgent
@@ -136,6 +139,7 @@ class CommandParts:
     pairs: WorkspacePairs
     scenarios: Scenarios
     scenario_approved: Callable[[StoredScenario], Awaitable[None]]
+    answer_scenario: Callable[[int, str], Awaitable[ScenarioRefused | None]]
 
 
 class WorkCommands:
@@ -223,7 +227,7 @@ class WorkCommands:
                 await self._handle_prompts(command, command_id)
             case AddTask() | RunTasks() | ReleaseHold():
                 await self._handle_tasks(command)
-            case EditTask() | AcceptTask() | ApproveScenarios() | RemoveTask():
+            case EditTask() | AcceptTask() | ApproveScenarios() | AnswerScenario() | RemoveTask():
                 await self._handle_board(command)
             case FireTrigger() | CancelAgent() | ResetConversation():
                 await self._handle_agents(command)
@@ -348,19 +352,25 @@ class WorkCommands:
         return holds
 
     async def _handle_board(
-        self, command: EditTask | AcceptTask | ApproveScenarios | RemoveTask
+        self, command: EditTask | AcceptTask | ApproveScenarios | AnswerScenario | RemoveTask
     ) -> None:
         match command:
             case EditTask(task_id=task_id, task=task):
                 await self._edit(task_id, task)
             case AcceptTask(task_id=task_id):
                 await self._accept(task_id)
-            case ApproveScenarios(scenario_ids=scenario_ids):
-                await self._approve_scenarios(scenario_ids)
+            case ApproveScenarios() | AnswerScenario():
+                await self._handle_scenarios(command)
             case RemoveTask(task_id=task_id):
                 await self._remove(task_id)
             case _:
                 assert_never(command)
+
+    async def _handle_scenarios(self, command: ApproveScenarios | AnswerScenario) -> None:
+        if isinstance(command, ApproveScenarios):
+            await self._approve_scenarios(command.scenario_ids)
+        else:
+            await self._answer_scenario(command.scenario_id, command.answer)
 
     async def _approve_scenarios(self, scenario_ids: tuple[int, ...]) -> None:
         scenarios = self._parts.scenarios
@@ -371,6 +381,10 @@ class WorkCommands:
             _refuse_scenario(approved)
             if isinstance(approved, StoredScenario) and approved != held:
                 await self._parts.scenario_approved(approved)
+
+    async def _answer_scenario(self, scenario_id: int, answer: str) -> None:
+        check_role_work(self._roles(), ARBITER, self._parts.refuse_work)
+        _refuse_scenario(await self._parts.answer_scenario(scenario_id, answer))
 
     async def _accept(self, task_id: str) -> None:
         draft = self._parts.tasks.board.find(task_id)

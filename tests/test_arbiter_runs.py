@@ -152,10 +152,23 @@ async def test_a_refused_judgement_leaves_the_arbiter_working_to_judge_again() -
 
     assert judged.replies == [
         (QUOTED, True),
-        ('Give the verdict as "code" or "scenario".', True),
+        ('Give the verdict as "code", "scenario" or "unclear".', True),
         ("Judged S1: scenario. End your turn now.", False),
     ]
     assert judged.stored is not None and judged.stored.scenario.status == "disputed"
+    assert judged.outcome.status == "completed"
+
+
+async def test_an_unclear_judgement_leaves_the_scenario_disputed_with_its_question() -> None:
+    question = "Does an expired token mean expired at its second, or after it?"
+    judged = await run_arbiter([judging("unclear", question)])
+
+    assert judged.replies == [("Judged S1: unclear. End your turn now.", False)]
+    assert judged.stored is not None
+    assert (judged.stored.scenario.status, judged.stored.scenario.question) == (
+        "disputed",
+        question,
+    )
     assert judged.outcome.status == "completed"
 
 

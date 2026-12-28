@@ -99,7 +99,7 @@ The `arbiter` judges an approved hidden scenario whose failure a second run conf
 the scenario with `read_scenario` and the code in a throwaway `copy` of the project, in the
 `scenario` lane beside the writer, for at most 30 minutes, unverified, never merged and without
 the web, and ends its task by judging with `judge_scenario` whether the code or the scenario is
-wrong, in place of `complete_task` (see
+wrong, or asking the owner when the requirement is unclear, in place of `complete_task` (see
 [The arbiter](../verification/scenarios.md#the-arbiter)).
 
 The coder's `needs_habitat`, `send_to_peer`, `check_peer` and `request_contract_change` and

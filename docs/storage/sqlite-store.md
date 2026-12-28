@@ -45,7 +45,9 @@ trimmed output of its last failed or unstarted step, cleared when it passes. It'
 the files, by id (`load_scenario`), and written only by id, a run's outputs at once
 (`save_scenario_outputs`, one transaction updating only the rows whose output changes); status-only
 writes leave it alone, and listing states or reading commands never selects it. Stores from before
-it upgrade with every scenario kept and no output.
+it upgrade with every scenario kept and no output. A nullable `question` column, one of the
+state's, keeps the arbiter's question waiting for the owner; every state write keeps it as the
+state holds it, and stores from before it upgrade with every scenario kept and no question.
 
 A `TaskListChanged` is logged as it is, its `json` holding the tasks that changed and the order,
 with no `version_ids`. Each `TasksChanged`, which orbits before protocol version 7 logged, lists

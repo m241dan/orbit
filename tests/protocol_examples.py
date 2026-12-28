@@ -21,6 +21,7 @@ from orbit.protocol import (
     AgentRequest,
     AgentsChanged,
     AgentStarted,
+    AnswerScenario,
     ApprovalDecided,
     ApprovalRequested,
     ApproveScenarios,
@@ -349,6 +350,7 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     command(FireTrigger(trigger="super-review", input={"focus": "tests"})),
     command(AcceptTask(task_id="t1")),
     command(ApproveScenarios(scenario_ids=(1, 2))),
+    command(AnswerScenario(scenario_id=1, answer="Count the retries per upload.")),
     command(RemoveTask(task_id="t1")),
     command(CancelAgent(agent_id="agent-1")),
     command(DecideApproval(consultation=7, decision="allow_hour")),
@@ -607,6 +609,11 @@ EVENTS: tuple[EventEnvelope, ...] = (
         )
     ),
     event(SCENARIO),
+    event(
+        SCENARIO.model_copy(
+            update={"status": "disputed", "question": "Is a token expired at its expiry second?"}
+        )
+    ),
     event(
         Snapshot(
             session=SUMMARY,

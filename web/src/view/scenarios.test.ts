@@ -2,9 +2,11 @@ import cases from "../link/scenarios.cases.json";
 import type { ScenarioChanged } from "../protocol";
 import {
   canApproveAll,
+  canSendAnswer,
   listDraftIds,
   listScenarioRows,
   putScenario,
+  wordAnswerLabel,
   wordScenarioCount,
 } from "./scenarios";
 
@@ -38,6 +40,7 @@ test("a draft failing scenario reads draft · failing, waits for approval, in th
       state: "draft · failing",
       tone: "error",
       waitsForApproval: true,
+      question: null,
     },
   ]);
 });
@@ -91,6 +94,34 @@ test("the count says how many drafts wait to be approved, or nothing", () => {
   expect(wordScenarioCount([buildScenario(1, "approved", "waiting")])).toBeNull();
   expect(wordScenarioCount([buildScenario(1, "draft", "retired")])).toBeNull();
   expect(wordScenarioCount([])).toBeNull();
+});
+
+test("a row carries its scenario's question", () => {
+  const asking = { ...buildScenario(1, "approved", "disputed"), question: "Which second?" };
+
+  expect(listScenarioRows([asking])[0]?.question).toBe("Which second?");
+});
+
+test("the count says how many questions wait, beside the drafts, leaving out retired ones", () => {
+  const asking = (id: number, status = "disputed"): ScenarioChanged => ({
+    ...buildScenario(id, "approved", status),
+    question: "Which second?",
+  });
+
+  expect(wordScenarioCount([asking(1)])).toBe("1 question");
+  expect(wordScenarioCount([asking(1), asking(2)])).toBe("2 questions");
+  expect(wordScenarioCount([asking(1), buildScenario(2, "draft", "waiting")])).toBe(
+    "1 to approve · 1 question",
+  );
+  expect(wordScenarioCount([asking(1, "retired")])).toBeNull();
+});
+
+test("an answer can be sent only when it isn't blank and fits the limit", () => {
+  expect(canSendAnswer("At that second.")).toBe(true);
+  expect(canSendAnswer(" \n")).toBe(false);
+  expect(canSendAnswer("x".repeat(2000))).toBe(true);
+  expect(canSendAnswer("x".repeat(2001))).toBe(false);
+  expect(wordAnswerLabel(4)).toBe("Answer to S4");
 });
 
 test("all can be approved at once only while two or more drafts wait", () => {

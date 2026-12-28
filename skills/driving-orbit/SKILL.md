@@ -45,6 +45,7 @@ command works on the workspace's open session, the one that runs work.
 | stop the work in a lane | `drive stop WS --lane work`, or `planner` |
 | give the owner's answer | `drive decide WS tool-call 3 allow` |
 | approve a scenario's title | `drive decide WS scenario 3 allow` |
+| answer a scenario's question | `drive answer WS 3 "TEXT"` |
 | ask whether anything runs | `drive idle` |
 | open every session, read-only | `drive check` |
 
@@ -77,6 +78,9 @@ container agents work in, and `orbit status` shows what turns cost.
   scenario's title is only approved, with `allow`; no work waits for it meanwhile, so
   `drive watch` returns for a title only as it first asks, and a title already listed doesn't
   stop the next watch.
+- Take each scenario's question to the owner as well: the arbiter asks it when the plan's
+  requirement reads two ways, and the scenario waits until it's answered. Pass their words on
+  with `drive answer WS SCENARIO "TEXT"`, as they gave them.
 - Ask the owner before stopping work, opening another session over theirs, pushing, or restarting
   Orbit. Approval covers the action it was given for.
 - Keep to the planner for changes to the work: a message saying what's wrong keeps its plan and

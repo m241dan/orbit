@@ -1,4 +1,5 @@
 import { type AppState, canApproveScenarios } from "../state/app";
+import { canSendAnswer } from "../view/scenarios";
 import type { CommandDesk } from "./desk";
 
 interface ScenariosDeps {
@@ -21,5 +22,12 @@ export class ScenarioApproval {
       return;
     }
     this.#desk.send({ type: "approve_scenarios", scenario_ids: [first, ...rest] });
+  };
+
+  readonly answer = (id: number, text: string): void => {
+    if (!canSendAnswer(text) || !canApproveScenarios(this.#read())) {
+      return;
+    }
+    this.#desk.send({ type: "answer_scenario", scenario_id: id, answer: text });
   };
 }

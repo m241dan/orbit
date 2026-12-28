@@ -340,7 +340,7 @@
     "name": "give_up"
   },
   {
-    "description": "Judge a hidden scenario whose failure was confirmed, which ends your task: scenario, its number, such as 1 for S1; verdict, code when the code breaks the plan's requirement, or scenario when the scenario misreads it, binds outside the declared interface, or failed on an import or a signature; and words, at most 2000 characters, in prose: for code, the sentence's situation, what the code did and what it should do; for scenario, what its writer must change. Words that repeat a line of the scenario's files or output are refused.",
+    "description": "Judge a hidden scenario whose failure was confirmed, which ends your task: scenario, its number, such as 1 for S1; verdict, code when the code breaks the plan's requirement, or scenario when the scenario misreads it, binds outside the declared interface, or failed on an import or a signature, or unclear when the plan's requirement allows both readings; and words, at most 2000 characters, in prose: for code, the sentence's situation, what the code did and what it should do; for scenario, what its writer must change; for unclear, the question for the owner. Words that repeat a line of the scenario's files or output are refused.",
     "input_schema": {
       "properties": {
         "scenario": {
@@ -350,7 +350,8 @@
         "verdict": {
           "enum": [
             "code",
-            "scenario"
+            "scenario",
+            "unclear"
           ],
           "title": "Verdict",
           "type": "string"

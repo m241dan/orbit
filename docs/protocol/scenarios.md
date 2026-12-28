@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Scenarios on the wire
-description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status and needs to frontends, never its files or command, the Snapshot's scenarios, and ApproveScenarios, the command approving titles, added within version 7.
+description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs and the arbiter's question to frontends, never its files or command, the Snapshot's scenarios, ApproveScenarios, the command approving titles, and AnswerScenario, the command answering a question, added within version 7.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/protocol/commands.py
@@ -23,7 +23,9 @@ to frontends, as it now stands:
 - `author`, `planner` or `scenario-writer` (`ScenarioAuthor`);
 - `approval`, `draft` or `approved` (`ScenarioApprovalName`);
 - `status`, `waiting`, `failing`, `passing`, `disputed` or `retired` (`ScenarioStatusName`);
-- `needs`, the ids of the tasks it needs before it can pass.
+- `needs`, the ids of the tasks it needs before it can pass;
+- `question`, the arbiter's question waiting for the owner's answer, none by default and once
+  answered.
 
 The three are open sets, plain strings with their known values as constants in
 `orbit.protocol` (`PLANNER_SCENARIO_AUTHOR`, `DRAFT_SCENARIO`, `WAITING_SCENARIO` and the
@@ -71,10 +73,11 @@ left it. A scenario proposed while the session keeps 300 that aren't retired is 
 and publishing nothing. When the scenarios can't be read, it holds none, with an
 `ErrorOccurred` coded `internal`: `The scenarios couldn't be read, so none are shown: <why>`.
 
-The web app lists the scenarios on its Checks tab, with a way to approve each draft's title (see
-[The web app's panels](../web/panels.md#scenarios)); `orbit overview` accepts the event and
-ignores it for now; the driving-orbit skill's driver lists a draft's title as waiting for the
-owner (see [Driving orbit from an assistant](../serving/driving-skill.md)).
+The web app lists the scenarios on its Checks tab, with a way to approve each draft's title and
+to answer each question (see [The web app's panels](../web/panels.md#scenarios)); `orbit
+overview` accepts the event and ignores it for now; the driving-orbit skill's driver lists a
+draft's title and a question as waiting for the owner (see
+[Driving orbit from an assistant](../serving/driving-skill.md)).
 
 ## Approving titles
 
@@ -92,3 +95,19 @@ A draft approved while `failing` queues the arbiter to judge it (see
 [The arbiter](../verification/scenarios.md#the-arbiter)).
 When a save fails partway, the scenarios approved before it stay approved and the command is
 refused with the store's error, coded `internal`, so a retry approves the rest.
+
+## Answering questions
+
+When the plan's requirement is unclear, the arbiter's verdict is a question, and the scenario
+waits, `disputed`, its `ScenarioChanged` carrying the `question` (see
+[The arbiter](../verification/scenarios.md#the-arbiter)). `AnswerScenario(scenario_id, answer)`
+answers it: `answer` is the owner's text, from 1 to 2000 characters
+(`MAX_SCENARIO_ANSWER_CHARACTERS` in `orbit.protocol.commands`, mirrored as the web app's
+`MAX_ANSWER_CHARACTERS` and tied to it through the cases file's `values`), checked by the model.
+It's refused as other board commands are: by a read-only view (`not_active`) and while storage is
+halted, and while the arbiter role is missing, disabled or its work refused. It's refused coded
+`invalid`, changing nothing, for an unknown scenario (`No scenario S<id>.`), a retired one
+(`Scenario S<id> is retired.`) or one with no question waiting (`Scenario S<id> has no question
+waiting.`). Otherwise the scenario turns `failing` with no question, published as a
+`ScenarioChanged`, and an arbiter's task is queued to judge it again with the answer. Its span's
+`orbit.decision` is `answered`.
