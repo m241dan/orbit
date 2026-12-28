@@ -6,13 +6,12 @@ import pytest
 
 from orbit.agent.application.ports import ReadFailed, SessionStore, StorageFailed
 from orbit.agent.domain.scenarios import (
-    PLANNER_AUTHOR,
-    WRITER_AUTHOR,
     Scenario,
     StoredScenario,
 )
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
+from orbit.protocol import PLANNER_SCENARIO_AUTHOR, WRITER_SCENARIO_AUTHOR
 from tests.agent_fakes import FakeStore
 from tests.store_views import Opener, database
 
@@ -24,14 +23,14 @@ SCENARIO = Scenario(
     sentence="Given an expired token, when a user logs in, then the login is refused.",
     interface="the login endpoint",
     needs=("3", "4"),
-    author=PLANNER_AUTHOR,
+    author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 26, 53, 589793, tzinfo=UTC),
 )
 
 WRITTEN = replace(
     SCENARIO,
     title="A refused login says why",
-    author=WRITER_AUTHOR,
+    author=WRITER_SCENARIO_AUTHOR,
     files={".orbit-hidden/test_login.py": f"assert '{MARKER}'\n"},
     command=("pytest", ".orbit-hidden/test_login.py"),
 )

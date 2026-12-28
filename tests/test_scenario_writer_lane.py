@@ -4,10 +4,11 @@ from typing import Any
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.scenarios import PLANNER_AUTHOR, Scenario
+from orbit.agent.domain.scenarios import Scenario
 from orbit.protocol import (
     CODER,
     PLANNER,
+    PLANNER_SCENARIO_AUTHOR,
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
     AcceptTask,
@@ -134,7 +135,7 @@ def proposes_a_record_and_a_line(session: WorkspaceHost) -> Script:
             sentence="Given --fast, When it runs, Then the slow pass is skipped.",
             interface="orbit run --fast",
             needs=("2",),
-            author=PLANNER_AUTHOR,
+            author=PLANNER_SCENARIO_AUTHOR,
             at=datetime(2026, 12, 28, tzinfo=UTC),
         )
         await session.scenarios.add(line)

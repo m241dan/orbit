@@ -15,6 +15,7 @@ from orbit.agent.domain.scenario_runs import (
 from orbit.agent.domain.scenarios import (
     ScenarioRunResult,
     StoredScenario,
+    is_retired,
     parse_scenario_name,
     record_scenario_run,
 )
@@ -51,7 +52,7 @@ class ScenarioRuns:
             return {}
         scenario_id = parse_scenario_name(step_name)
         stored = None if scenario_id is None else self._scenarios.find(scenario_id)
-        if stored is None or stored.scenario.status == "retired":
+        if stored is None or is_retired(stored):
             raise HiddenFilesUnread(word_scenario_files_unread(step_name))
         return stored.scenario.files
 

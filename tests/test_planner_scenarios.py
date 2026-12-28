@@ -2,8 +2,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from orbit.agent.application.ports import Reply
-from orbit.agent.domain.scenarios import PLANNER_AUTHOR, Scenario
-from orbit.protocol import TurnEndReason
+from orbit.agent.domain.scenarios import Scenario
+from orbit.protocol import PLANNER_SCENARIO_AUTHOR, TurnEndReason
 from tests.agent_fakes import Call, FakeStore, plan, session_for
 
 AT = datetime(2026, 12, 28, 9, 30, tzinfo=UTC)
@@ -46,7 +46,7 @@ async def test_a_planners_scenario_needing_its_draft_is_stored_as_the_planners_d
             sentence=PROPOSAL["sentence"],
             interface="POST /login",
             needs=("1",),
-            author=PLANNER_AUTHOR,
+            author=PLANNER_SCENARIO_AUTHOR,
             at=AT,
         )
     }

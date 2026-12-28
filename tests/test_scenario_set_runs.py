@@ -18,7 +18,6 @@ from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
-    WRITER_AUTHOR,
     Scenario,
     ScenarioStatus,
     StoredScenario,
@@ -35,6 +34,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol import (
+    WRITER_SCENARIO_AUTHOR,
     AgentExited,
     Event,
     ScenarioChanged,
@@ -70,7 +70,7 @@ SCENARIO = Scenario(
     sentence="Given an expired token, when a user logs in, then the login is refused.",
     interface="the login endpoint",
     needs=("1",),
-    author=WRITER_AUTHOR,
+    author=WRITER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
     files={"test_x.py": "def test_x(): assert 1\n"},
     command=("pytest", ".orbit-hidden/test_x.py"),

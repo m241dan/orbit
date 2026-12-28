@@ -27,14 +27,13 @@ from orbit.agent.domain.agent_task import (
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.scenarios import (
-    PLANNER_AUTHOR,
     Scenario,
     StoredScenario,
     retire_scenario,
 )
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_change
-from orbit.protocol import AgentExitReason, TaskSpec
+from orbit.protocol import PLANNER_SCENARIO_AUTHOR, AgentExitReason, TaskSpec
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))
 
@@ -721,7 +720,7 @@ LOGIN_SCENARIO = StoredScenario(
         sentence="Given an expired token, When a user logs in, Then the login is refused.",
         interface="POST /login",
         needs=("2", "3"),
-        author=PLANNER_AUTHOR,
+        author=PLANNER_SCENARIO_AUTHOR,
         at=datetime(2026, 12, 28, tzinfo=UTC),
     ),
 )

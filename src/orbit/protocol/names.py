@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import Final
 
 from orbit.wording import join_in_words, noun
 
@@ -177,23 +178,23 @@ PAUSED_FOR_HABITAT = "habitat"
 
 ScenarioAuthor = str
 
-PLANNER_SCENARIO_AUTHOR = "planner"
-WRITER_SCENARIO_AUTHOR = SCENARIO_WRITER
+PLANNER_SCENARIO_AUTHOR: Final = "planner"
+WRITER_SCENARIO_AUTHOR: Final = SCENARIO_WRITER
 
 
 ScenarioApprovalName = str
 
-DRAFT_SCENARIO = "draft"
-APPROVED_SCENARIO = "approved"
+DRAFT_SCENARIO: Final = "draft"
+APPROVED_SCENARIO: Final = "approved"
 
 
 ScenarioStatusName = str
 
-WAITING_SCENARIO = "waiting"
-FAILING_SCENARIO = "failing"
-PASSING_SCENARIO = "passing"
-DISPUTED_SCENARIO = "disputed"
-RETIRED_SCENARIO = "retired"
+WAITING_SCENARIO: Final = "waiting"
+FAILING_SCENARIO: Final = "failing"
+PASSING_SCENARIO: Final = "passing"
+DISPUTED_SCENARIO: Final = "disputed"
+RETIRED_SCENARIO: Final = "retired"
 
 
 PAIR_INTEGRATION = "pair-integration"

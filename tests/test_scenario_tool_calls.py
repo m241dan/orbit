@@ -20,7 +20,6 @@ from orbit.agent.domain.proving import MAX_PROOF_BYTES
 from orbit.agent.domain.roles import Role, Workspace
 from orbit.agent.domain.scenario_tools import ScenarioProposal, ScenarioSave
 from orbit.agent.domain.scenarios import (
-    WRITER_AUTHOR,
     Scenario,
     StoredScenario,
     retire_scenario,
@@ -30,7 +29,14 @@ from orbit.agent.domain.trees import NotTaken
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.execution import ignore_awaited
-from orbit.protocol import CODER, Event, ScenarioChanged, TaskSpec, TurnEndReason
+from orbit.protocol import (
+    CODER,
+    WRITER_SCENARIO_AUTHOR,
+    Event,
+    ScenarioChanged,
+    TaskSpec,
+    TurnEndReason,
+)
 from tests.agent_fakes import (
     ROLES,
     Call,
@@ -77,7 +83,7 @@ SCENARIO = Scenario(
     sentence="Given an expired token, When a user logs in, Then the login is refused.",
     interface="POST /login",
     needs=("1",),
-    author=WRITER_AUTHOR,
+    author=WRITER_SCENARIO_AUTHOR,
     at=AT,
 )
 

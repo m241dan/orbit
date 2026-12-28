@@ -7,7 +7,6 @@ import pytest
 from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.domain.scenarios import (
-    PLANNER_AUTHOR,
     Scenario,
     ScenarioRefused,
     StoredScenario,
@@ -18,7 +17,7 @@ from orbit.agent.domain.scenarios import (
     retire_scenario,
     wait_scenario,
 )
-from orbit.protocol import INTERNAL, ErrorOccurred, Event, ScenarioChanged
+from orbit.protocol import INTERNAL, PLANNER_SCENARIO_AUTHOR, ErrorOccurred, Event, ScenarioChanged
 from orbit.tracing import NoSpan, use_span
 from tests.agent_fakes import FakeStore
 from tests.waiting import eventually
@@ -31,7 +30,7 @@ SCENARIO = Scenario(
     sentence="Given an expired token, when a user logs in, then the login is refused.",
     interface="the login endpoint",
     needs=("3",),
-    author=PLANNER_AUTHOR,
+    author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
     files={".orbit-hidden/test_login.py": "assert 'hidden-marker-91d4'\n"},
     command=("pytest", ".orbit-hidden/test_login.py"),

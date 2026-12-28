@@ -7,7 +7,6 @@ from pydantic import ValidationError
 from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
-    PLANNER_AUTHOR,
     Scenario,
     StoredScenario,
     approve_scenario,
@@ -18,6 +17,7 @@ from orbit.protocol import (
     INTERNAL,
     INVALID,
     NOT_ACTIVE,
+    PLANNER_SCENARIO_AUTHOR,
     ApproveScenarios,
     CommandAccepted,
     CommandRefused,
@@ -35,7 +35,7 @@ SCENARIO = Scenario(
     sentence="Given a dropped upload, when the user retries, then the file arrives.",
     interface="the upload endpoint",
     needs=("3",),
-    author=PLANNER_AUTHOR,
+    author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
     files={".orbit-hidden/test_upload.py": "assert True\n"},
     command=("pytest", ".orbit-hidden/test_upload.py"),

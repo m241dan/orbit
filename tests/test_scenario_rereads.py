@@ -4,13 +4,13 @@ from datetime import UTC, datetime
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
-    PLANNER_AUTHOR,
     Scenario,
     StoredScenario,
     approve_scenario,
 )
 from orbit.protocol import (
     INTERNAL,
+    PLANNER_SCENARIO_AUTHOR,
     ErrorOccurred,
     Event,
     OwnershipOffered,
@@ -39,7 +39,7 @@ SCENARIO = Scenario(
     sentence="Given an expired token, when a user logs in, then the login is refused.",
     interface="the login endpoint",
     needs=("3",),
-    author=PLANNER_AUTHOR,
+    author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
     files={".orbit-hidden/test_login.py": "assert True\n"},
     command=("pytest", ".orbit-hidden/test_login.py"),

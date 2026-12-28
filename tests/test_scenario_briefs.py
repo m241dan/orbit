@@ -3,8 +3,8 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from orbit.agent.domain.agent_task import HIDDEN_SCENARIOS_SENTENCE
-from orbit.agent.domain.scenarios import PLANNER_AUTHOR, Scenario
-from orbit.protocol import TurnEndReason
+from orbit.agent.domain.scenarios import Scenario
+from orbit.protocol import PLANNER_SCENARIO_AUTHOR, TurnEndReason
 from tests.agent_fakes import Call, FakeStore, Steps, run, session_for, verified
 
 SCENARIO = Scenario(
@@ -13,7 +13,7 @@ SCENARIO = Scenario(
     sentence="Given an expired token, When a user logs in, Then the login is refused.",
     interface="POST /login",
     needs=("1",),
-    author=PLANNER_AUTHOR,
+    author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 28, 9, 30, tzinfo=UTC),
 )
 

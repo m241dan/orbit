@@ -2,7 +2,7 @@ import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from orbit.agent.domain.scenarios import StoredScenario, name_scenario
+from orbit.agent.domain.scenarios import StoredScenario, is_retired, name_scenario
 from orbit.protocol import SCENARIO_WRITER, TaskState
 
 PLAN_RECORD = re.compile(r"docs/plans/[0-9]{5}-[A-Za-z0-9-]+\.md")
@@ -53,8 +53,7 @@ def find_phase_lines(
     return tuple(
         stored
         for stored in scenarios
-        if stored.scenario.status != "retired"
-        and any(need in task_ids for need in stored.scenario.needs)
+        if not is_retired(stored) and any(need in task_ids for need in stored.scenario.needs)
     )
 
 

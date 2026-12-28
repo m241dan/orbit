@@ -1,13 +1,10 @@
-import { isWaitingForApproval } from "../link/scenarios";
+import { DRAFT_SCENARIO, isWaitingForApproval, RETIRED_SCENARIO } from "../link/scenarios";
 import type { ScenarioChanged } from "../protocol";
 
 export const SCENARIOS_TITLE = "Scenarios";
 export const SCENARIO_ROWS_LABEL = "Scenario titles";
 export const APPROVE_LABEL = "Approve";
 export const APPROVE_ALL_LABEL = "Approve all";
-
-const RETIRED = "retired";
-const DRAFT = "draft";
 
 export type ScenarioTone = "ok" | "error" | null;
 
@@ -37,15 +34,15 @@ export function putScenario(
 }
 
 export function isScenarioShown(scenario: ScenarioChanged): boolean {
-  return scenario.status !== RETIRED;
+  return scenario.status !== RETIRED_SCENARIO;
 }
 
 function isDraft(scenario: ScenarioChanged): boolean {
-  return scenario.approval === DRAFT;
+  return scenario.approval === DRAFT_SCENARIO;
 }
 
 function wordScenarioState(scenario: ScenarioChanged): string {
-  return isDraft(scenario) ? `${DRAFT} · ${scenario.status}` : scenario.status;
+  return isDraft(scenario) ? `${DRAFT_SCENARIO} · ${scenario.status}` : scenario.status;
 }
 
 export function listScenarioRows(scenarios: readonly ScenarioChanged[]): ScenarioRow[] {

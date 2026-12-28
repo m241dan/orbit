@@ -5,7 +5,6 @@ from typing import get_args
 import pytest
 
 from orbit.agent.domain.scenarios import (
-    WRITER_AUTHOR,
     Scenario,
     ScenarioApproval,
     ScenarioRefused,
@@ -19,6 +18,7 @@ from orbit.agent.domain.scenarios import (
     describe_scenario,
     dispute_scenario,
     edit_scenario,
+    is_retired,
     name_scenario,
     record_scenario_run,
     retire_scenario,
@@ -26,7 +26,17 @@ from orbit.agent.domain.scenarios import (
     wait_scenario,
     word_unknown_scenario,
 )
-from orbit.protocol import ScenarioChanged
+from orbit.protocol import (
+    APPROVED_SCENARIO,
+    DISPUTED_SCENARIO,
+    DRAFT_SCENARIO,
+    FAILING_SCENARIO,
+    PASSING_SCENARIO,
+    RETIRED_SCENARIO,
+    WAITING_SCENARIO,
+    WRITER_SCENARIO_AUTHOR,
+    ScenarioChanged,
+)
 
 SCENARIO = Scenario(
     session_id="s1",
@@ -34,7 +44,7 @@ SCENARIO = Scenario(
     sentence="Given an expired token, when a user logs in, then the login is refused.",
     interface="the login endpoint",
     needs=("3",),
-    author=WRITER_AUTHOR,
+    author=WRITER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
 )
 FILES = {".orbit-hidden/test_login.py": "def test_login(): ...\n"}
@@ -53,6 +63,37 @@ def stored(
 
 def changed(before: StoredScenario, **changes: object) -> StoredScenario:
     return StoredScenario(before.id, replace(before.scenario, **changes))  # type: ignore[arg-type]
+
+
+def test_the_domain_statuses_are_the_protocols_scenario_statuses() -> None:
+    assert set(STATUSES) == {
+        WAITING_SCENARIO,
+        FAILING_SCENARIO,
+        PASSING_SCENARIO,
+        DISPUTED_SCENARIO,
+        RETIRED_SCENARIO,
+    }
+
+
+def test_the_domain_approvals_are_the_protocols_scenario_approvals() -> None:
+    assert set(APPROVALS) == {DRAFT_SCENARIO, APPROVED_SCENARIO}
+
+
+@pytest.mark.parametrize("approval", APPROVALS)
+@pytest.mark.parametrize(
+    ("status", "retired"),
+    [
+        ("waiting", False),
+        ("failing", False),
+        ("passing", False),
+        ("disputed", False),
+        ("retired", True),
+    ],
+)
+def test_a_scenario_is_retired_only_with_the_retired_status(
+    status: ScenarioStatus, retired: bool, approval: ScenarioApproval
+) -> None:
+    assert is_retired(stored(status, approval)) is retired
 
 
 def test_a_scenario_is_named_by_its_id() -> None:
@@ -267,7 +308,7 @@ def test_a_scenario_is_described_by_its_id_wording_author_state_and_needs() -> N
         scenario_id=7,
         title=SCENARIO.title,
         sentence=SCENARIO.sentence,
-        author=WRITER_AUTHOR,
+        author=WRITER_SCENARIO_AUTHOR,
         approval="approved",
         status="failing",
         needs=("3",),

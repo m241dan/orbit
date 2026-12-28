@@ -12,7 +12,6 @@ from orbit.agent.domain.scenario_runs import (
     read_scenario_verdicts,
 )
 from orbit.agent.domain.scenarios import (
-    WRITER_AUTHOR,
     Scenario,
     ScenarioStatus,
     StoredScenario,
@@ -24,7 +23,7 @@ from orbit.agent.domain.verification import (
     StepVerdict,
     VerificationStep,
 )
-from orbit.protocol import TaskSpec, TaskState, TaskStatus
+from orbit.protocol import WRITER_SCENARIO_AUTHOR, TaskSpec, TaskState, TaskStatus
 
 SCENARIO = Scenario(
     session_id="s1",
@@ -32,7 +31,7 @@ SCENARIO = Scenario(
     sentence="Given an expired token, when a user logs in, then the login is refused.",
     interface="the login endpoint",
     needs=("3", "4"),
-    author=WRITER_AUTHOR,
+    author=WRITER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
     files={"test_login.py": "def test_login(): ...\n"},
     command=("pytest", ".orbit-hidden/test_login.py"),

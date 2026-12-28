@@ -53,7 +53,9 @@ from `name_scenario`) and the fields that failed, with none of the row's values.
 A scenario's state is two fields rather than one of seven: its approval, `draft` or `approved`,
 and its status, `waiting`, `failing`, `passing`, `disputed` or `retired`. Nothing waits for
 approval: an unapproved scenario still runs and shows its result, so a draft scenario can be
-failing, which one field couldn't say. A new scenario is a waiting draft.
+failing, which one field couldn't say. A new scenario is a waiting draft. The values are the
+protocol's constants (`DRAFT_SCENARIO`, `RETIRED_SCENARIO` and the rest), and whether a scenario
+is retired is one predicate, `is_retired`, that every transition and reader asks.
 
 The owner approves each scenario's one-line title before it counts, with the `ApproveScenarios`
 command, which approves several at once, so the planner's lines are approved in one action (see

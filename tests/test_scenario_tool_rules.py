@@ -30,11 +30,11 @@ from orbit.agent.domain.scenario_tools import (
 from orbit.agent.domain.scenarios import (
     NO_COMMAND,
     NO_FILES,
-    WRITER_AUTHOR,
     Scenario,
     ScenarioRefused,
     StoredScenario,
 )
+from orbit.protocol import WRITER_SCENARIO_AUTHOR
 
 TASKS = ("1", "2", "3")
 
@@ -57,7 +57,7 @@ SCENARIO = Scenario(
     sentence="Given an expired token, When a user logs in, Then the login is refused.",
     interface="POST /login",
     needs=("2", "3"),
-    author=WRITER_AUTHOR,
+    author=WRITER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 28, 9, 30, tzinfo=UTC),
 )
 

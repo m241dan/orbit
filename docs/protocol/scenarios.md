@@ -27,7 +27,9 @@ to frontends, as it now stands:
 
 The three are open sets, plain strings with their known values as constants in
 `orbit.protocol` (`PLANNER_SCENARIO_AUTHOR`, `DRAFT_SCENARIO`, `WAITING_SCENARIO` and the
-rest), so a newer peer may add a value without breaking an older one. A scenario's files and
+rest), so a newer peer may add a value without breaking an older one. Those constants own the
+values: the domain's `ScenarioApproval` and `ScenarioStatus` compare and default with them, and a
+test fails when either type's values differ from them. A scenario's files and
 command are never in the event, nor in any other protocol model: `describe_scenario`
 (`orbit.agent.domain.scenarios`) builds the event field by field from the scenario.
 
@@ -39,8 +41,9 @@ A scenario's title waits for the owner's approval while its `approval` is `draft
 `status` isn't `retired`. Every frontend shares that rule, written once as
 `is_waiting_for_approval(approval, status)` in `orbit.protocol.scenarios`, with its cases in
 `web/src/link/scenarios.cases.json`; the driving-orbit skill's driver asks it, and the web app
-mirrors it as `isWaitingForApproval` in `web/src/link/scenarios.ts`, whose table test reads the
-same cases, so a change to the rule and its cases fails the web tests until the mirror follows.
+mirrors it as `isWaitingForApproval` in `web/src/link/scenarios.ts`, which exports the
+`DRAFT_SCENARIO` and `RETIRED_SCENARIO` its view uses too, and whose table test reads the same
+cases, so a change to the rule and its cases fails the web tests until the mirror follows.
 
 ## When it goes out
 

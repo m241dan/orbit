@@ -19,7 +19,6 @@ from orbit.agent.domain.scenario_writing import (
     word_writer_prompt,
 )
 from orbit.agent.domain.scenarios import (
-    PLANNER_AUTHOR,
     Scenario,
     ScenarioStatus,
     StoredScenario,
@@ -28,6 +27,7 @@ from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     CODER,
     PLANNER,
+    PLANNER_SCENARIO_AUTHOR,
     REVIEWER,
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
@@ -78,7 +78,7 @@ def stored_line(scenario_id: int, needs: tuple[str, ...], status: ScenarioStatus
         sentence=f"Given case {scenario_id}, When it runs, Then it passes.",
         interface="orbit flag",
         needs=needs,
-        author=PLANNER_AUTHOR,
+        author=PLANNER_SCENARIO_AUTHOR,
         at=AT,
         status=status,
         files={".orbit-hidden/test_case.py": FILE_MARKER},
