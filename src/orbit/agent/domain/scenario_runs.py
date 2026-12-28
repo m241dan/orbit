@@ -1,6 +1,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Final, Literal
+from typing import Final, Literal, assert_never
 
 from orbit.agent.domain.scenarios import (
     SETTLED_STATUSES,
@@ -15,11 +15,14 @@ from orbit.agent.domain.scenarios import (
 from orbit.agent.domain.verification import (
     SCENARIO_SET,
     CheckSet,
+    Killed,
+    StepFailure,
     StepVerdict,
     Verdicts,
     VerificationStep,
+    trim_output,
 )
-from orbit.protocol import TaskState
+from orbit.protocol import APPROVED_SCENARIO, FAILING_SCENARIO, TaskState
 from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
 type UnrecordedReason = Literal["changed", "unfired", "unknown"]
@@ -186,25 +189,86 @@ def build_scenario_set(ready: Sequence[ScenarioCommand]) -> CheckSet:
     return CheckSet(SCENARIO_SET, steps, "reports", "hidden")
 
 
-def read_scenario_verdicts(verdicts: Verdicts) -> tuple[tuple[int, ScenarioRunResult], ...]:
-    """The result of each scenario step of ``verdicts`` that passed or failed, by its scenario's
-    id; a step killed or unstarted gives none."""
-    return tuple(
-        (scenario_id, verdict)
-        for scenario_id, verdict in _read_ids(verdicts)
-        if verdict == "passed" or verdict == "failed"
-    )
-
-
 def list_unrun_scenarios(verdicts: Verdicts) -> tuple[tuple[int, StepVerdict], ...]:
     return tuple(
         (scenario_id, verdict)
-        for scenario_id, verdict in _read_ids(verdicts)
+        for scenario_id, verdict in read_scenario_steps(verdicts)
         if verdict == "killed" or verdict == "unstarted"
     )
 
 
-def _read_ids(verdicts: Verdicts) -> tuple[tuple[int, StepVerdict], ...]:
+@dataclass(frozen=True)
+class Record:
+    """Record ``result`` as the scenario's status."""
+
+    result: ScenarioRunResult
+
+
+@dataclass(frozen=True)
+class Confirm:
+    """Run the scenario once more before its failure counts."""
+
+
+@dataclass(frozen=True)
+class Repair:
+    """Send the scenario back to its writer, as its run couldn't start."""
+
+
+@dataclass(frozen=True)
+class Ignore:
+    """Leave the scenario as it is."""
+
+
+type RunNext = Record | Confirm | Repair | Ignore
+
+
+def decide_run(stored: StoredScenario, verdict: StepVerdict, confirming: bool) -> RunNext:
+    """What follows ``stored``'s step coming out as ``verdict``: a failure counts only once a
+    second run confirms it, the ``confirming`` one or an earlier, which left it failing; a step
+    that couldn't start goes back to the writer, if the scenario is approved."""
+    match verdict:
+        case "passed":
+            return Record("passed")
+        case "failed":
+            return _decide_failure(stored, confirming)
+        case "unstarted" | "killed":
+            return _decide_unrun(stored, verdict)
+        case unexpected:
+            assert_never(unexpected)
+
+
+def _decide_unrun(stored: StoredScenario, verdict: Literal["unstarted", "killed"]) -> RunNext:
+    approved = stored.scenario.approval == APPROVED_SCENARIO
+    return Repair() if verdict == "unstarted" and approved else Ignore()
+
+
+def _decide_failure(stored: StoredScenario, confirming: bool) -> RunNext:
+    if confirming or stored.scenario.status == FAILING_SCENARIO:
+        return Record("failed")
+    return Confirm()
+
+
+def is_confirmed_failure(
+    stored: StoredScenario, result: ScenarioRunResult, confirming: bool
+) -> bool:
+    """Whether ``result``, recorded for ``stored``, is a failure a second run confirmed that
+    counts: a ``confirming`` run's failure of an approved scenario; a draft's is only shown."""
+    return confirming and result == "failed" and stored.scenario.approval == APPROVED_SCENARIO
+
+
+def read_scenario_outputs(failures: Sequence[StepFailure | Killed]) -> Mapping[int, str]:
+    """The trimmed output of each scenario step of ``failures`` that failed or couldn't start,
+    by its scenario's id; a killed step gives none."""
+    return {
+        scenario_id: trim_output(found.reason)
+        for found in failures
+        if isinstance(found, StepFailure)
+        and (scenario_id := parse_scenario_name(found.step.name)) is not None
+    }
+
+
+def read_scenario_steps(verdicts: Verdicts) -> tuple[tuple[int, StepVerdict], ...]:
+    """How each scenario step of ``verdicts`` came out, by its scenario's id, in order."""
     return tuple(
         (scenario_id, verdict)
         for name, verdict in verdicts

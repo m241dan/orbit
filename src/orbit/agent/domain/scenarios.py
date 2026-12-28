@@ -70,10 +70,12 @@ class StoredScenario:
 @dataclass(frozen=True)
 class LoadedScenario:
     """The scenario ``stored`` with the files and command ``written`` for it, none if it has
-    none yet."""
+    none yet, and the trimmed output of its last failed or unstarted step, ``last_output``,
+    none once it passes; the output stays out of the ``repr``."""
 
     stored: StoredScenario
     written: ScenarioFiles
+    last_output: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True)

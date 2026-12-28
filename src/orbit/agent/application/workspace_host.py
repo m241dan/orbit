@@ -90,7 +90,7 @@ from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_runs import ScenarioRuns
 from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
-from orbit.agent.application.scenario_writing import ScenarioWriting
+from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.schedules import (
     FiredTimes,
@@ -426,13 +426,13 @@ class WorkspaceHost:
         self._proposals = self._make_habitat_proposals(parts)
         self._waits = self._make_habitat_waits()
         self._appeals = self._make_appeals(parts)
+        self._writing = self._make_scenario_writing()
         self._scenario_runs = self._make_scenario_runs()
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()
         self._work = self._work_lane()
         self._turns = self._work_turns()
         self._activity = self._session_activity()
-        self._writing = self._make_scenario_writing()
         self._autopilot = self._make_autopilot()
         self._switcher = self._session_switcher(parts.pick_session)
         self._resume = self._storage_resume()
@@ -448,11 +448,20 @@ class WorkspaceHost:
         self._watch_background()
 
     def _make_scenario_runs(self) -> ScenarioRuns:
-        return ScenarioRuns(self._scenarios, lambda: self._board.tasks, lambda: self._sets)
+        return ScenarioRuns(
+            self._scenarios,
+            lambda: self._board.tasks,
+            lambda: self._sets,
+            ScenarioRepairs(self._writing, self._events.put).repair,
+            ignore_awaited,
+        )
 
     def _make_scenario_writing(self) -> ScenarioWriting:
         return ScenarioWriting(
-            self._tasks, self._roles, self._lanes.kick_for, lambda: self._scenarios.stored
+            self._tasks,
+            self._roles,
+            self._lanes.kick_for,
+            lambda: self._scenarios.stored,
         )
 
     def _make_session_settings(self, parts: HostParts) -> SessionSettings:

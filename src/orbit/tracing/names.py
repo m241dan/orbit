@@ -60,6 +60,7 @@ class SpanEventName:
     SCENARIO_UNSAVED: Final = "orbit.scenario.unsaved"
     SCENARIO_UNREAD: Final = "orbit.scenario.unread"
     SCENARIO_UNRECORDED: Final = "orbit.scenario.unrecorded"
+    SCENARIO_FLAKY: Final = "orbit.scenario.flaky"
 
 
 class AttributeKey:

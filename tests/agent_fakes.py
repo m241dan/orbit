@@ -826,9 +826,10 @@ class FakeStore:
     happens, and ``measure`` gives the size each event is logged with; ``proof_task_store_failure``
     is raised by listing a task's proofs as a :class:`StoreFailed`, and ``proof_state_failures``
     maps the proof ids whose state can't be set to the error each raises; ``scenario_failure``
-    is raised by adding, updating or saving the files of a scenario as a :class:`StorageFailed`,
-    as the database's are, and ``scenario_files`` keeps each scenario's files and command apart
-    from its state, whose ``writing`` is read from them, as the database does. A session in
+    is raised by adding, updating or saving the files or output of a scenario as a
+    :class:`StorageFailed`, as the database's are, and ``scenario_files`` keeps each scenario's
+    files and command apart from its state, whose ``writing`` is read from them, as the database
+    does, and ``scenario_outputs`` each one's last output. A session in
     ``broken`` has both its record and its tasks unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
@@ -900,6 +901,7 @@ class FakeStore:
         self.last_finding_proof_id = 0
         self.scenarios: dict[int, Scenario] = {}
         self.scenario_files: dict[int, ScenarioFiles] = {}
+        self.scenario_outputs: dict[int, str] = {}
         self.last_scenario_id = 0
         self.scenario_failure: str | None = None
         self.scenario_read_failure: str | None = None
@@ -999,6 +1001,14 @@ class FakeStore:
         self.scenario_files = {
             scenario_id: written
             for scenario_id, written in self.scenario_files.items()
+            if scenario_id in self.scenarios
+        }
+        self._forget_scenario_outputs()
+
+    def _forget_scenario_outputs(self) -> None:
+        self.scenario_outputs = {
+            scenario_id: output
+            for scenario_id, output in self.scenario_outputs.items()
             if scenario_id in self.scenarios
         }
 
@@ -1367,12 +1377,22 @@ class FakeStore:
         self.scenarios[stored.id] = stored.scenario
         return True
 
+    async def save_scenario_output(self, scenario_id: int, output: str | None) -> bool:
+        await take_a_while()
+        self._fail_scenario_write()
+        if scenario_id not in self.scenarios:
+            return False
+        kept = {key: text for key, text in self.scenario_outputs.items() if key != scenario_id}
+        self.scenario_outputs = kept if output is None else {**kept, scenario_id: output}
+        return True
+
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
         await self._read(self.scenario_read_failure)
         if scenario_id not in self.scenarios:
             return None
         stored = self._hold_scenario(scenario_id)
-        return LoadedScenario(stored, self._find_scenario_files(scenario_id))
+        written = self._find_scenario_files(scenario_id)
+        return LoadedScenario(stored, written, self.scenario_outputs.get(scenario_id))
 
     async def read_scenario_commands(
         self, scenario_ids: Collection[int]

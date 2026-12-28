@@ -126,6 +126,14 @@ class Scenarios:
 
         return await self._change(scenario_id, save, write)
 
+    async def save_output(self, scenario_id: int, output: str | None) -> None:
+        """Save ``output`` as the last output of the scenario ``scenario_id``, if held, none
+        clearing it, leaving its state, files and command as they are. It is never published.
+        Raises :class:`StoreFailed` when it can't be saved."""
+        async with self._changing:
+            if self.find(scenario_id) is not None:
+                await self._store.save_scenario_output(scenario_id, output)
+
     async def _change[R](
         self, scenario_id: int, transition: ScenarioTransition[R], write: ScenarioWrite
     ) -> StoredScenario | ScenarioRefused | R:

@@ -290,6 +290,20 @@ def test_an_unwritten_scenario_reads_with_no_command_or_files() -> None:
     assert text.endswith("Command: none yet\nFiles: none yet.")
 
 
+def test_a_scenario_with_a_last_output_reads_with_it_after_its_files() -> None:
+    files = ScenarioFiles({"test_x.py": "def test_x(): ..."}, ("pytest",))
+    loaded = LoadedScenario(StoredScenario(1, SCENARIO), files, "E   ImportError: no module x")
+    assert word_scenario(loaded).endswith(
+        "\n## .orbit-hidden/test_x.py\n\ndef test_x(): ...\n"
+        "\nLast output:\n\nE   ImportError: no module x"
+    )
+
+
+def test_a_loaded_scenarios_repr_leaves_out_its_last_output() -> None:
+    loaded = LoadedScenario(StoredScenario(1, SCENARIO), ScenarioFiles({}, ()), "secret-out")
+    assert "secret-out" not in repr(loaded)
+
+
 def test_an_unread_scenario_is_worded_by_its_name_and_the_error() -> None:
     assert word_scenario_unloaded(4, "disk I/O error") == "Orbit couldn't read S4: disk I/O error"
 

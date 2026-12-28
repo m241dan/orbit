@@ -4,8 +4,13 @@ import pytest
 
 from orbit.agent.domain.scenario_runs import (
     MAX_HELD_FIRES,
+    Confirm,
     FiredRun,
     HeardFire,
+    Ignore,
+    Record,
+    Repair,
+    RunNext,
     ScenarioUnrecorded,
     ScenarioVersion,
     add_fire,
@@ -13,14 +18,17 @@ from orbit.agent.domain.scenario_runs import (
     can_run_scenario,
     capture_version,
     capture_versions,
+    decide_run,
     find_ready_scenarios,
     find_step_version,
+    is_confirmed_failure,
     is_same_state,
     is_same_version,
     list_landed_tasks,
     list_removed_needs,
     list_unrun_scenarios,
-    read_scenario_verdicts,
+    read_scenario_outputs,
+    read_scenario_steps,
     record_scenario_version,
     take_heard_fire,
 )
@@ -29,14 +37,18 @@ from orbit.agent.domain.scenarios import (
     Scenario,
     ScenarioCommand,
     ScenarioFiles,
+    ScenarioRunResult,
     ScenarioStatus,
     StoredScenario,
 )
 from orbit.agent.domain.verification import (
     SCENARIO_SET,
     CheckSet,
+    Killed,
+    StepFailure,
     StepVerdict,
     VerificationStep,
+    trim_output,
 )
 from orbit.protocol import TaskSpec, TaskState, TaskStatus
 from orbit.protocol.scenarios import parse_scenario_name
@@ -135,7 +147,7 @@ def test_the_scenario_set_is_hidden_and_reports_with_a_step_per_scenario() -> No
     )
 
 
-def test_only_passed_and_failed_steps_give_a_scenario_result() -> None:
+def test_only_killed_and_unstarted_steps_are_unrun() -> None:
     verdicts: tuple[tuple[str, StepVerdict], ...] = (
         ("S1", "passed"),
         ("S2", "failed"),
@@ -143,7 +155,6 @@ def test_only_passed_and_failed_steps_give_a_scenario_result() -> None:
         ("S4", "unstarted"),
         ("setup", "failed"),
     )
-    assert read_scenario_verdicts(verdicts) == ((1, "passed"), (2, "failed"))
     assert list_unrun_scenarios(verdicts) == ((3, "killed"), (4, "unstarted"))
 
 
@@ -334,3 +345,88 @@ def test_a_step_named_for_no_version_of_its_run_has_none() -> None:
     fired = FiredRun(fire_of("first", "S1").steps, {})
 
     assert find_step_version((fired,), fired.steps[0]) is None
+
+
+APPROVED = replace(SCENARIO, approval="approved")
+
+
+@pytest.mark.parametrize(
+    ("scenario", "verdict", "confirming", "decided"),
+    [
+        (APPROVED, "passed", False, Record("passed")),
+        (replace(APPROVED, status="failing"), "passed", True, Record("passed")),
+        (APPROVED, "failed", False, Confirm()),
+        (replace(APPROVED, status="passing"), "failed", False, Confirm()),
+        (SCENARIO, "failed", False, Confirm()),
+        (APPROVED, "failed", True, Record("failed")),
+        (replace(APPROVED, status="failing"), "failed", False, Record("failed")),
+        (APPROVED, "unstarted", False, Repair()),
+        (APPROVED, "unstarted", True, Repair()),
+        (SCENARIO, "unstarted", False, Ignore()),
+        (APPROVED, "killed", False, Ignore()),
+        (APPROVED, "killed", True, Ignore()),
+    ],
+    ids=[
+        "passed",
+        "passed while confirming",
+        "first failure of a waiting scenario",
+        "first failure of a passing scenario",
+        "first failure of a draft",
+        "failure while confirming",
+        "failure of a failing scenario",
+        "unstarted and approved",
+        "unstarted while confirming",
+        "unstarted draft",
+        "killed",
+        "killed while confirming",
+    ],
+)
+def test_a_failure_counts_once_confirmed_and_an_unstarted_approved_step_is_repaired(
+    scenario: Scenario, verdict: StepVerdict, confirming: bool, decided: RunNext
+) -> None:
+    assert decide_run(StoredScenario(7, scenario), verdict, confirming) == decided
+
+
+def test_the_output_of_each_scenario_step_failed_or_unstarted_is_kept_trimmed() -> None:
+    failed = VerificationStep("S1", ("pytest",), SCENARIO_SET)
+    unstarted = VerificationStep("S2", ("pytest",), SCENARIO_SET)
+    killed = VerificationStep("S3", ("pytest",), SCENARIO_SET)
+    other = VerificationStep("lint", ("ruff",))
+    long_output = "x" * 100_000
+
+    outputs = read_scenario_outputs(
+        (
+            StepFailure(failed, "  assert 1 == 2\n"),
+            StepFailure(unstarted, long_output),
+            Killed(killed),
+            StepFailure(other, "E501"),
+        )
+    )
+
+    assert outputs == {1: "assert 1 == 2", 2: trim_output(long_output)}
+    assert len(outputs[2]) < len(long_output)
+
+
+def test_scenario_steps_are_read_by_id_in_order_whatever_their_verdict() -> None:
+    verdicts: tuple[tuple[str, StepVerdict], ...] = (
+        ("S2", "killed"),
+        ("lint", "passed"),
+        ("S1", "unstarted"),
+    )
+    assert read_scenario_steps(verdicts) == ((2, "killed"), (1, "unstarted"))
+
+
+@pytest.mark.parametrize(
+    ("scenario", "result", "confirming", "confirmed"),
+    [
+        (APPROVED, "failed", True, True),
+        (APPROVED, "failed", False, False),
+        (APPROVED, "passed", True, False),
+        (SCENARIO, "failed", True, False),
+    ],
+    ids=["approved, confirming", "not confirming", "passed", "draft"],
+)
+def test_only_a_confirming_runs_failure_of_an_approved_scenario_is_a_confirmed_failure(
+    scenario: Scenario, result: ScenarioRunResult, confirming: bool, confirmed: bool
+) -> None:
+    assert is_confirmed_failure(StoredScenario(7, scenario), result, confirming) is confirmed

@@ -341,6 +341,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """UPDATE scenarios SET writing = 'written'
         WHERE files != '{}' AND command != '[]'""",
     ),
+    ("ALTER TABLE scenarios ADD COLUMN last_output TEXT",),
 )
 
 

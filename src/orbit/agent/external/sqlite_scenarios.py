@@ -105,19 +105,35 @@ def _set(
     return cursor.rowcount > 0
 
 
+def save_output(
+    connection: sqlite3.Connection, workspace: str, scenario_id: int, output: str | None
+) -> bool:
+    """Set the workspace ``workspace``'s scenario ``scenario_id``'s last output to ``output``,
+    none to clear it, leaving its state, files and command as they are; returns whether it had
+    one."""
+    with transaction(connection):
+        cursor = connection.execute(
+            "UPDATE scenarios SET last_output = ? WHERE workspace_id = ? AND id = ?",
+            (output, workspace, scenario_id),
+        )
+    return cursor.rowcount > 0
+
+
 def load(connection: sqlite3.Connection, workspace: str, scenario_id: int) -> LoadedScenario | None:
-    """The workspace ``workspace``'s scenario ``scenario_id`` with its files and command, if it
-    has one. Raises :class:`UndecodableScenario` if its row isn't a valid scenario."""
+    """The workspace ``workspace``'s scenario ``scenario_id`` with its files, command and last
+    output, if it has one. Raises :class:`UndecodableScenario` if its row isn't a valid
+    scenario."""
     row = connection.execute(
-        f"SELECT {_STATE_SELECT}, {', '.join(_FILE_COLUMNS)} FROM scenarios"
+        f"SELECT {_STATE_SELECT}, {', '.join(_FILE_COLUMNS)}, last_output FROM scenarios"
         " WHERE workspace_id = ? AND id = ?",
         (workspace, scenario_id),
     ).fetchone()
     if row is None:
         return None
-    *state, files, command = row
+    *state, files, command, last_output = row
     stored = _decode(tuple(state))
-    return LoadedScenario(stored, _decode_files(stored.id, files, command))
+    written = _decode_files(stored.id, files, command)
+    return LoadedScenario(stored, written, None if last_output is None else str(last_output))
 
 
 def read_commands(

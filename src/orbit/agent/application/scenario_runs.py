@@ -1,12 +1,19 @@
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import assert_never
 
 from orbit.agent.application.ports import HiddenFilesUnread, ReadFailed, StoreFailed
 from orbit.agent.application.scenarios import Scenarios, ScenarioTransition
 from orbit.agent.application.set_runs import SetResult, SetRuns
 from orbit.agent.domain.scenario_runs import (
+    CHANGED_VERSION,
     UNFIRED_VERSION,
     UNKNOWN_SCENARIO,
+    Confirm,
     FiredRun,
+    Ignore,
+    Record,
+    Repair,
     ScenarioUnrecorded,
     ScenarioVersion,
     UnrecordedReason,
@@ -14,13 +21,17 @@ from orbit.agent.domain.scenario_runs import (
     build_scenario_set,
     can_run_scenario,
     capture_versions,
+    decide_run,
     find_ready_scenarios,
     find_step_version,
+    is_confirmed_failure,
+    is_same_state,
     is_same_version,
     list_landed_tasks,
     list_removed_needs,
     list_unrun_scenarios,
-    read_scenario_verdicts,
+    read_scenario_outputs,
+    read_scenario_steps,
     record_scenario_version,
     take_heard_fire,
     word_scenario_changed,
@@ -33,7 +44,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioRunResult,
     StoredScenario,
 )
-from orbit.agent.domain.verification import SCENARIO_SET, VerificationStep
+from orbit.agent.domain.verification import SCENARIO_SET, StepVerdict, VerificationStep
 from orbit.execution.crew import Crew
 from orbit.protocol import TaskState
 from orbit.protocol.scenarios import name_scenario, parse_scenario_name
@@ -49,25 +60,52 @@ def _record_as(
     return record
 
 
+type RepairScenario = Callable[[StoredScenario], Awaitable[None]]
+"""Sends a scenario whose run couldn't start back to its writer."""
+
+type HearConfirmed = Callable[[Sequence[int]], Awaitable[None]]
+"""Hears the ids of the approved scenarios whose failure a second run has just confirmed."""
+
+
+@dataclass(frozen=True)
+class _HeardStep:
+    """A scenario's step as a run heard it: the scenario's id, how its step came out as
+    ``verdict``, the ``snapshot`` its run fired, and whether that run was ``confirming`` a
+    failure."""
+
+    scenario_id: int
+    verdict: StepVerdict
+    snapshot: ScenarioVersion
+    confirming: bool
+
+
 class ScenarioRuns:
     """Orbit's own ``scenarios`` set, made from the ready ones of ``scenarios``, whose needs land
     as the tasks ``tasks`` gives say, and run by the set runs ``sets`` gives, if any. Their
     commands are read from the store in the background, which :meth:`close` stops. Each run fired
     is held with its scenarios' versions until it is heard, or until a later one fires while no
     run is going with it, so a step runs, and a verdict counts, only for the version its run
-    fired."""
+    fired. A scenario's first failure is run once more, alone with any others to confirm,
+    before it counts; those to confirm are held by id until a run of theirs is heard. One whose
+    run couldn't start goes to ``repair``, if approved, and ``confirmed`` hears the approved
+    ones whose failure is confirmed."""
 
     def __init__(
         self,
         scenarios: Scenarios,
         tasks: Callable[[], Sequence[TaskState]],
         sets: Callable[[], SetRuns | None],
+        repair: RepairScenario,
+        confirmed: HearConfirmed,
     ) -> None:
         self._scenarios = scenarios
         self._tasks = tasks
         self._sets = sets
+        self._repair = repair
+        self._confirmed = confirmed
         self._loading = Crew()
         self._fired: tuple[FiredRun, ...] = ()
+        self._confirming: frozenset[int] = frozenset()
 
     async def read_hidden_files(self, set_name: str, step: VerificationStep) -> Mapping[str, str]:
         """The files of the scenario ``step`` of the ``scenarios`` set runs; none for any other
@@ -135,41 +173,155 @@ class ScenarioRuns:
         return find_ready_scenarios(scenarios, landed, list_removed_needs(scenarios, tasks))
 
     async def hear(self, result: SetResult) -> None:
-        """Record what each scenario of a ``scenarios`` run came out as, if it is still the
-        version that run fired; a step killed or unstarted, or a scenario changed since, is only
-        noted on the span, and a scenario whose save fails is skipped."""
+        """Act on what each scenario of a ``scenarios`` run came out as, if it is still the
+        version that run fired: record a pass, or a failure a second run confirmed, firing that
+        second run for a first failure, and save each failed or unstarted step's output; send an
+        approved scenario whose step couldn't start to its writer. A step killed or unstarted is
+        noted on the span, a scenario changed since is noted unrecorded, and one whose save
+        fails is skipped."""
         if result.check_set.name != SCENARIO_SET:
             return
         heard = take_heard_fire(self._fired, result.check_set.steps)
         self._fired = heard.held
-        versions = heard.versions
-        for scenario_id, verdict in list_unrun_scenarios(result.verdicts):
-            current_span().event(
-                SpanEventName.SCENARIO_UNRUN,
-                {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: verdict},
+        steps = read_scenario_steps(result.verdicts)
+        confirming = self._confirming
+        self._confirming = confirming - {scenario_id for scenario_id, _ in steps}
+        _note_unrun(result)
+        outputs = read_scenario_outputs(result.failures)
+        followed = [
+            await self._hear_step(
+                _HeardStep(scenario_id, verdict, snapshot, scenario_id in confirming),
+                outputs.get(scenario_id),
             )
-        for scenario_id, run_result in read_scenario_verdicts(result.verdicts):
-            snapshot = versions.get(name_scenario(scenario_id))
-            if snapshot is None:
-                _note_unrecorded(scenario_id, UNFIRED_VERSION)
-            else:
-                await self._record(scenario_id, snapshot, run_result)
+            for scenario_id, verdict in steps
+            if (snapshot := _find_snapshot(heard.versions, scenario_id, verdict)) is not None
+        ]
+        await self._follow_up(followed, result.trigger)
+
+    async def _hear_step(self, step: _HeardStep, output: str | None) -> _Followed:
+        stored = self._scenarios.find(step.scenario_id)
+        if stored is None:
+            return _note_gone(step)
+        next_step = decide_run(stored, step.verdict, step.confirming)
+        if isinstance(next_step, Record):
+            return await self._record_run(step, next_step.result, output)
+        if isinstance(next_step, Ignore):
+            return None
+        if not is_same_state(step.snapshot, stored):
+            _note_unrecorded(step.scenario_id, CHANGED_VERSION)
+            return None
+        await self._save_output(step.scenario_id, output)
+        return await self._follow(next_step, stored)
+
+    async def _follow(self, next_step: Confirm | Repair, stored: StoredScenario) -> _Followed:
+        match next_step:
+            case Confirm():
+                return _ToConfirm(stored)
+            case Repair():
+                await self._repair(stored)
+                return None
+            case unexpected:
+                assert_never(unexpected)
+
+    async def _record_run(
+        self, step: _HeardStep, result: ScenarioRunResult, output: str | None
+    ) -> _Followed:
+        recorded = await self._record(step.scenario_id, step.snapshot, result)
+        if recorded is None:
+            return None
+        await self._save_output(step.scenario_id, output if result == "failed" else None)
+        if step.confirming and result == "passed":
+            _note_flaky(step.scenario_id)
+        confirmed = is_confirmed_failure(recorded, result, step.confirming)
+        return _Confirmed(step.scenario_id) if confirmed else None
+
+    async def _follow_up(self, followed: Sequence[_Followed], trigger: str) -> None:
+        to_confirm = _list_to_confirm(followed)
+        if to_confirm:
+            self._confirming = self._confirming | {stored.id for stored in to_confirm}
+            self._loading.start(self._run(to_confirm, trigger))
+        confirmed = _list_confirmed(followed)
+        if confirmed:
+            await self._confirmed(confirmed)
 
     async def _record(
         self, scenario_id: int, snapshot: ScenarioVersion, result: ScenarioRunResult
-    ) -> None:
+    ) -> StoredScenario | None:
         try:
             changed = await self._scenarios.change(scenario_id, _record_as(snapshot, result))
         except StoreFailed as error:
-            current_span().event(
-                SpanEventName.SCENARIO_UNSAVED,
-                {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)},
-            )
-            return
+            _note_unsaved(scenario_id, error)
+            return None
         if isinstance(changed, StoredScenario):
-            return
+            return changed
         reason = UNKNOWN_SCENARIO if isinstance(changed, ScenarioRefused) else changed.reason
         _note_unrecorded(scenario_id, reason)
+        return None
+
+    async def _save_output(self, scenario_id: int, output: str | None) -> None:
+        try:
+            await self._scenarios.save_output(scenario_id, output)
+        except StoreFailed as error:
+            _note_unsaved(scenario_id, error)
+
+
+@dataclass(frozen=True)
+class _ToConfirm:
+    stored: StoredScenario
+
+
+@dataclass(frozen=True)
+class _Confirmed:
+    scenario_id: int
+
+
+type _Followed = _ToConfirm | _Confirmed | None
+
+
+def _list_to_confirm(followed: Sequence[_Followed]) -> list[StoredScenario]:
+    return [found.stored for found in followed if isinstance(found, _ToConfirm)]
+
+
+def _list_confirmed(followed: Sequence[_Followed]) -> list[int]:
+    return [found.scenario_id for found in followed if isinstance(found, _Confirmed)]
+
+
+def _is_run_result(verdict: StepVerdict) -> bool:
+    return verdict in ("passed", "failed")
+
+
+def _find_snapshot(
+    versions: Mapping[str, ScenarioVersion], scenario_id: int, verdict: StepVerdict
+) -> ScenarioVersion | None:
+    snapshot = versions.get(name_scenario(scenario_id))
+    if snapshot is None and _is_run_result(verdict):
+        _note_unrecorded(scenario_id, UNFIRED_VERSION)
+    return snapshot
+
+
+def _note_gone(step: _HeardStep) -> _Followed:
+    if _is_run_result(step.verdict):
+        _note_unrecorded(step.scenario_id, UNKNOWN_SCENARIO)
+    return None
+
+
+def _note_unrun(result: SetResult) -> None:
+    for scenario_id, verdict in list_unrun_scenarios(result.verdicts):
+        current_span().event(
+            SpanEventName.SCENARIO_UNRUN,
+            {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: verdict},
+        )
+
+
+def _note_flaky(scenario_id: int) -> None:
+    current_span().event(SpanEventName.SCENARIO_FLAKY, {AttributeKey.SCENARIO_ID: scenario_id})
+
+
+def _note_unsaved(scenario_id: int, error: StoreFailed) -> None:
+    current_span().event(
+        SpanEventName.SCENARIO_UNSAVED,
+        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)},
+    )
 
 
 def _note_unrecorded(scenario_id: int, reason: UnrecordedReason) -> None:

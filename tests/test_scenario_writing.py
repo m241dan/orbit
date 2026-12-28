@@ -1,9 +1,10 @@
 from collections.abc import Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent.application.scenario_writing import ScenarioWriting
+from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import Role
@@ -12,10 +13,13 @@ from orbit.agent.domain.scenario_writing import (
     NO_PLAN_RECORD,
     NO_SCENARIO_LINES,
     HeldPlan,
+    decide_repair,
     find_phase_lines,
     find_plan_records,
     find_plan_texts,
     is_background_task,
+    word_repair_capped,
+    word_scenario_repair,
     word_writer_prompt,
 )
 from orbit.agent.domain.scenarios import (
@@ -31,8 +35,11 @@ from orbit.protocol import (
     REVIEWER,
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
+    Event,
+    Notice,
     TaskSpec,
     TaskState,
+    TaskStatus,
 )
 from tests.agent_fakes import ROLES
 
@@ -228,7 +235,10 @@ async def test_a_first_phase_writer_gets_the_unlanded_records_text_and_the_lines
         board.accept(board.add_draft(TaskSpec(prompt=prompt), PLANNER))
     held_lines: list[StoredScenario] = []
     writing = ScenarioWriting(
-        Tasks(board, ignore_awaited), lambda: ROLES, ignore_change, lambda: held_lines
+        Tasks(board, ignore_awaited),
+        lambda: ROLES,
+        ignore_change,
+        lambda: held_lines,
     )
     held_lines.extend((stored_line(1, ("2",), "waiting"), stored_line(2, ("9",), "waiting")))
     await writing.queue_phase(["1", "2"], 1)
@@ -238,3 +248,109 @@ async def test_a_first_phase_writer_gets_the_unlanded_records_text_and_the_lines
     assert "S2" not in prompt
     assert SECRET not in prompt
     assert "Read the plan records" not in prompt
+
+
+def stored_repair(write_attempts: int = 1, scenario_id: int = 3) -> StoredScenario:
+    stored = stored_line(scenario_id, ("1",), "waiting")
+    return replace(stored, scenario=replace(stored.scenario, write_attempts=write_attempts))
+
+
+def writer_state(prompt: str, status: TaskStatus, role: str = SCENARIO_WRITER) -> TaskState:
+    task = TaskSpec(prompt=prompt, role=role)
+    return TaskState(id="9", task=task, status=status, origin=SCENARIO_ORIGIN)
+
+
+def test_a_repair_prompt_names_the_scenario_and_its_line_but_never_its_files_or_output() -> None:
+    prompt = word_scenario_repair(stored_repair())
+    assert prompt == (
+        "Repair hidden scenario S3: Case 3\n\n"
+        "Its run couldn't start, so Orbit counts it as a harness error, not a failure of the"
+        " code. Call read_scenario with id 3 for its files, command and last output, fix them,"
+        " and call save_scenario again.\n\n"
+        "Sentence: Given case 3, When it runs, Then it passes.\n\n"
+        "Interface: orbit flag"
+    )
+
+
+@pytest.mark.parametrize(
+    ("tasks", "write_attempts", "decided"),
+    [
+        ((), 1, "queue"),
+        ((), 2, "queue"),
+        ((), 3, "capped"),
+        ((), 4, "capped"),
+        ((writer_state("Repair hidden scenario S3: Case 3", "pending"),), 1, "going"),
+        ((writer_state("Repair hidden scenario S3: Case 3", "running"),), 1, "going"),
+        ((writer_state("Repair hidden scenario S3: Case 3", "completed"),), 1, "queue"),
+        ((writer_state("Repair hidden scenario S3: Case 3", "pending", CODER),), 1, "queue"),
+        ((writer_state("Repair hidden scenario S31: Case 31", "pending"),), 1, "queue"),
+        ((writer_state("Write the hidden scenarios of phase 1", "pending"),), 1, "queue"),
+    ],
+    ids=[
+        "first write",
+        "second write",
+        "third write",
+        "past the cap",
+        "a repair pending",
+        "a repair running",
+        "a repair done",
+        "a coder's task so titled",
+        "another scenario's repair",
+        "a phase's writer",
+    ],
+)
+def test_a_repair_is_queued_unless_one_is_going_or_the_writes_reached_three(
+    tasks: tuple[TaskState, ...], write_attempts: int, decided: str
+) -> None:
+    assert decide_repair(stored_repair(write_attempts), tasks) == decided
+
+
+def test_a_capped_scenarios_notice_names_it_and_its_title() -> None:
+    assert word_repair_capped(stored_repair(3)) == (
+        "S3 couldn't run after 3 tries to write it, so Orbit has stopped repairing it: Case 3."
+    )
+
+
+def repairing(roles: Mapping[str, Role]) -> tuple[ScenarioRepairs, TaskBoard, list[Event]]:
+    board = TaskBoard()
+    published: list[Event] = []
+
+    async def publish(event: Event) -> None:
+        published.append(event)
+
+    writing = ScenarioWriting(Tasks(board, ignore_awaited), lambda: roles, ignore_change, tuple)
+    return ScenarioRepairs(writing, publish), board, published
+
+
+async def test_a_repair_queues_one_writer_task_while_it_is_pending() -> None:
+    repairs, board, _ = repairing(ROLES)
+
+    await repairs.repair(stored_repair())
+    await repairs.repair(stored_repair())
+
+    [writer] = board.tasks
+    assert (writer.task.role, writer.origin, writer.status) == (
+        SCENARIO_WRITER,
+        SCENARIO_ORIGIN,
+        "pending",
+    )
+    assert writer.task.prompt == word_scenario_repair(stored_repair())
+
+
+async def test_a_repair_with_the_writer_disabled_queues_nothing() -> None:
+    repairs, board, published = repairing(with_writer(enabled=False))
+
+    await repairs.repair(stored_repair())
+
+    assert board.tasks == ()
+    assert published == []
+
+
+async def test_a_capped_repair_queues_nothing_and_tells_the_owner_once() -> None:
+    repairs, board, published = repairing(ROLES)
+
+    for _ in range(2):
+        await repairs.repair(stored_repair(3))
+
+    assert board.tasks == ()
+    assert published == [Notice(message=word_repair_capped(stored_repair(3)))]

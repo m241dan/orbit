@@ -316,6 +316,18 @@ async def test_the_open_sessions_scenario_loads_with_its_saved_files_from_the_st
     assert await scenarios.load(1) == LoadedScenario(saved, WRITTEN)
 
 
+async def test_an_output_saved_is_never_published_and_another_sessions_isnt_saved() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO)
+    await store.add_scenario(replace(SECOND, session_id="other"))
+
+    await scenarios.save_output(1, "E   assert 1 == 2")
+    await scenarios.save_output(2, "E   other")
+
+    assert store.scenario_outputs == {1: "E   assert 1 == 2"}
+    assert published == []
+
+
 async def test_another_sessions_scenario_doesnt_load() -> None:
     store = FakeStore()
     scenarios, _ = await opened_with(store, SCENARIO)

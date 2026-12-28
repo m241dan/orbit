@@ -33,6 +33,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol import (
+    SCENARIO_WRITER,
     TaskState,
 )
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
@@ -184,7 +185,7 @@ async def test_a_run_records_each_scenario_as_passing_or_failing_without_its_out
     before = len(run.changes())
 
     run.runs.fire("scenarios")
-    await run.ended()
+    await run.ended(2)
 
     assert (run.status(first), run.status(second)) == ("passing", "failing")
     assert [(c.scenario_id, c.status) for c in run.changes()[before:]] == [
@@ -192,8 +193,8 @@ async def test_a_run_records_each_scenario_as_passing_or_failing_without_its_out
         (second, "failing"),
     ]
     assert [event for event in run.events if MARKER in repr(event)] == []
-    assert [s for s in run.traced.spans(SpanName.VERIFY_STEP) if MARKER in recorded_text(s)] == []
-    assert MARKER not in recorded_text(run.set_span())
+    spans = [*run.traced.spans(SpanName.VERIFY_STEP), *run.traced.spans(SpanName.CHECK_SET)]
+    assert [span for span in spans if MARKER in recorded_text(span)] == []
 
 
 async def test_a_draft_scenario_runs_and_stays_a_draft() -> None:
@@ -616,10 +617,10 @@ async def test_hearing_a_run_records_its_verdicts_without_loading_a_scenario() -
     run.outcomes[f"S{second}"] = StepFailed(MARKER, 1)
 
     assert run.runs.fire("scenarios") is True
-    await run.ended()
+    await run.ended(2)
 
     assert (run.status(first), run.status(second)) == ("passing", "failing")
-    assert run.store.loads == [first, second]
+    assert run.store.loads == [first, second, second]
 
 
 async def test_a_status_or_approval_change_while_it_ran_still_records_its_verdict() -> None:
@@ -705,3 +706,19 @@ async def test_a_scenario_run_cut_short_by_closing_the_host_leaves_its_status() 
 
     found = session._scenarios.find(stored.id)
     assert found is not None and found.scenario.status == "waiting"
+
+
+async def test_a_hosts_approved_scenario_whose_step_cant_start_queues_its_writer() -> None:
+    steps = Steps(True, StepFailed(f"no image {MARKER}"))
+    session = hosted(steps, FakeSpecCopies())
+    stored = await seed(session, await landed_task(session))
+    await session._scenarios.change(stored.id, approve_scenario)
+
+    assert session._scenario_runs.fire("scenarios") is True
+    await events_until(session, agent_exited("set-scenarios"))
+    writers = [state for state in session._board.tasks if state.task.role == SCENARIO_WRITER]
+    await session.close()
+
+    [writer] = writers
+    assert writer.task.prompt.startswith(f"Repair hidden scenario S{stored.id}: ")
+    assert MARKER not in writer.task.prompt

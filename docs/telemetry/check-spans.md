@@ -35,13 +35,15 @@ failure, so a run cancelled before then is just `cancelled`, with no failed step
 couldn't run, as when git couldn't find the base's latest commit or make its checkout, has no
 result, but the span's error status with the error's message, and an `exception` event.
 
-A run of Orbit's own `scenarios` set adds an event for each scenario it couldn't record (see
+A run of Orbit's own `scenarios` set adds an event for each scenario it couldn't record, and for
+each whose confirming run passed (see
 [Hidden scenarios](../verification/scenarios.md#running-them)), never a step's output:
 
 | Event | Attributes | When |
 | --- | --- | --- |
 | `orbit.scenario.unrun` | `orbit.scenario.id`, `orbit.scenario.verdict` (`killed` or `unstarted`) | The scenario's step was killed every time it ran, or couldn't start, so its status is left as it was. |
-| `orbit.scenario.unsaved` | `orbit.scenario.id`, `error` | Saving the scenario's result failed, so it's skipped. |
+| `orbit.scenario.unsaved` | `orbit.scenario.id`, `error` | Saving the scenario's result or its step's output failed, so it's skipped. |
+| `orbit.scenario.flaky` | `orbit.scenario.id` | The run confirming the scenario's first failure passed, so it's recorded `passing` and nothing is queued. |
 | `orbit.scenario.unrecorded` | `orbit.scenario.id`, `orbit.scenario.reason` (`changed`, `unfired`, or `unknown` for a scenario gone from the store; always a code, never a sentence) | The scenario was rewritten or edited since its run fired, no fire holds the run, or the scenario has left the store, so its verdict is left unrecorded. |
 | `orbit.scenario.unread` | `orbit.scenario.count`, `error` | Reading the ready scenarios' commands for a run failed, so no run starts, noted with their count on the span current where the set was fired. |
 

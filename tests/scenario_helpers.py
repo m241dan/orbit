@@ -10,12 +10,16 @@ from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_runs import ScenarioRuns
+from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.scenarios import Scenario, ScenarioFiles, ScenarioStatus, StoredScenario
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
+from orbit.execution import ignore_change
 from orbit.protocol import (
     WRITER_SCENARIO_AUTHOR,
     AgentExited,
@@ -25,7 +29,7 @@ from orbit.protocol import (
     TaskState,
 )
 from orbit.tracing import SpanName
-from tests.agent_fakes import FakeStore, FakeTree
+from tests.agent_fakes import ROLES, FakeStore, FakeTree
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
@@ -89,9 +93,11 @@ class RecordingSetRuns(SetRuns):
 class ScenarioSetRun[S: FakeStore]:
     """The ``scenarios`` set run through :class:`ScenarioRuns` over the scenarios in ``store``,
     with ``tasks`` on the board. Each step waits for :attr:`gate` while it's set, then comes out
-    as :attr:`outcomes` say by name, else passing with :data:`MARKER`; each result ended is noted
+    as the next of its :attr:`series` says by name, each taken once, else as :attr:`outcomes`
+    say, else passing with :data:`MARKER`; each result ended is noted
     in :attr:`results`. Reading the files of a step :attr:`no_room_for` names leaves no room for
-    that step's workroom alone."""
+    that step's workroom alone. A scenario sent to repair gets a writer's task on :attr:`board`,
+    and each confirmation of failures heard is noted in :attr:`confirmed`."""
 
     def __init__(self, store: S, tasks: tuple[TaskState, ...] = (LANDED,)) -> None:
         self.events: list[Event] = []
@@ -99,6 +105,7 @@ class ScenarioSetRun[S: FakeStore]:
         self.traced = Traced()
         self.tasks = tasks
         self.outcomes: dict[str, StepOutcome] = {}
+        self.series: dict[str, list[StepOutcome]] = {}
         self.ran: list[str] = []
         self.commands: list[tuple[str, ...]] = []
         self.gate: asyncio.Event | None = None
@@ -107,7 +114,21 @@ class ScenarioSetRun[S: FakeStore]:
         self.checkouts = FakeCheckouts()
         self.results: list[SetResult] = []
         self.scenarios = Scenarios(self.store, self.publish)
-        self.runs = ScenarioRuns(self.scenarios, lambda: self.tasks, lambda: self.sets)
+        self.board = TaskBoard()
+        self.confirmed: list[tuple[int, ...]] = []
+        self.writing = ScenarioWriting(
+            Tasks(self.board, self.publish),
+            lambda: ROLES,
+            ignore_change,
+            lambda: self.scenarios.stored,
+        )
+        self.runs = ScenarioRuns(
+            self.scenarios,
+            lambda: self.tasks,
+            lambda: self.sets,
+            ScenarioRepairs(self.writing, self.publish).repair,
+            self.confirm,
+        )
         slots = CheckSlots()
         site = SetSite(
             FakeTree(),
@@ -136,6 +157,9 @@ class ScenarioSetRun[S: FakeStore]:
         stored = await add_written_scenario(self.scenarios, scenario, written)
         return stored.id
 
+    async def confirm(self, scenario_ids: Sequence[int]) -> None:
+        self.confirmed.append(tuple(scenario_ids))
+
     async def publish(self, event: Event) -> None:
         self.events.append(event)
 
@@ -161,6 +185,9 @@ class ScenarioSetRun[S: FakeStore]:
         self.commands.append(step.command)
         if self.gate is not None:
             await asyncio.wait_for(self.gate.wait(), 5)
+        series = self.series.get(step.name)
+        if series:
+            return series.pop(0)
         return self.outcomes.get(step.name, StepPassed(MARKER))
 
     async def fired(self, count: int) -> None:

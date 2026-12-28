@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them and records their results, and how its files stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them, confirms a failure with a second run and records their results, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -22,8 +22,9 @@ A hidden scenario is a behaviour test a coder must pass without seeing it: the c
 its one-line title and its Given/When/Then sentence. So far orbit stores scenarios, decides
 their states, sends them to frontends, queues the scenario writer beside each phase, has the
 planner propose their lines, tells coders they exist, offers agents the tools to propose and
-write them, and runs the ready ones as its own `scenarios` set, recording each result; nothing
-fires that set yet but tests. The
+write them, and runs the ready ones as its own `scenarios` set, confirming each first failure
+with a second run before recording it, and sending a scenario whose run couldn't start back to
+its writer. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the rest of the
 design.
 
@@ -43,11 +44,15 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
 - `writing`, `unwritten` or `written`: whether its files and command are saved.
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
-`ScenarioFiles`, in the same row; a `LoadedScenario` is a scenario's state with them.
+`ScenarioFiles`, in the same row, with its `last_output`: the trimmed output (`trim_output`) of
+its last failed or unstarted step, cleared when it passes. A `LoadedScenario` is a scenario's
+state with them and its last output, which its `repr` leaves out.
 
 Since states and attempts are in the store, they survive a restart. The store's
-`add_scenario`, `update_scenario`, `save_scenario_files`, `load_scenario` and `list_scenarios`
-(oldest first) are the only way in or out. `writing` is a state column like `approval` and
+`add_scenario`, `update_scenario`, `save_scenario_files`, `save_scenario_output`, `load_scenario`
+and `list_scenarios` (oldest first) are the only way in or out. The last output is written only by
+id, with `save_scenario_output`, and read only by id, with `load_scenario`; `update_scenario` and
+`save_scenario_files` leave it as it was, and listing states or reading commands never reads it. `writing` is a state column like `approval` and
 `status`: the store keeps the value Domain decided (`save_scenario_files` sets it to `written`)
 and reads it back as written, never working it out from the files. `list_scenarios` selects only
 the state's columns, so listing never reads or decodes a file; only `load_scenario` reads them,
@@ -113,7 +118,8 @@ publishes it; a session keeps at most 300 scenarios that aren't retired
 before proposing another.`, saving nothing. `change` applies a transition to the scenario as held,
 returns a refusal without saving, and otherwise saves its state with `update_scenario`, holds it,
 then publishes it, one change at a time; `save_files` does the same with `save_scenario_files`,
-saving the files and command with the state. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
+saving the files and command with the state. `save_output` saves a held scenario's last output,
+or clears it, and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
 lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown id is refused with
 `No scenario S<id>.`, and scenarios that can't be read open as none, with an error.
 
@@ -153,6 +159,20 @@ to the interface the plan declares, to propose what the plan requires that no li
 write plain tests under `.orbit-hidden/` whose docstrings are the scenarios' sentences, to need
 no network, and to keep every file, value and output out of its reports, notes and summary,
 which name scenarios by title only.
+
+A scenario whose run couldn't start, a harness error rather than a failure of the code, goes
+straight back to the writer when it's approved: `ScenarioRuns` hands it to
+`ScenarioRepairs.repair`, which asks `ScenarioWriting.queue_repair` to queue a `scenario-writer` task with origin `scenarios`
+and kick the writer's lane, unless a writer's task repairing that scenario is already pending or
+running (`decide_repair` and `is_repairing`, in `orbit.agent.domain.scenario_writing`, which
+know it by its title), or the role is missing or disabled. Its prompt, `word_scenario_repair`, is
+titled `Repair hidden scenario S<id>: <title>`, says the run couldn't start, tells the writer to
+call `read_scenario` for its files, command and last output, fix them and call `save_scenario`
+again, and gives the scenario's sentence and interface; never its files or output. No coder task
+is queued. Once a scenario has taken three writes (`MAX_WRITE_ATTEMPTS`), Orbit queues no more
+repairs: `ScenarioRepairs` publishes, once per scenario while orbit runs, the notice `S<id> couldn't run after 3
+tries to write it, so Orbit has stopped repairing it: <title>.` (`word_repair_capped`). A draft
+whose run couldn't start is only shown.
 
 Nothing waits for the writer. Its task isn't armed, so the phase ends on its own tasks, and a
 running or waiting writer's task holds neither the goal's wake-up (`decide_idle`) nor the idle
@@ -205,9 +225,10 @@ calling one is refused as for any tool it hasn't. Each is answered by `ScenarioT
   (needs <ids>)`, or `No scenarios yet.`
 - `read_scenario(id)`: one scenario of the session, read from the store by id: its title,
   sentence, interface, needs, approval, status, both attempt counts, its command, then each file's
-  path and text, exactly as saved, after a restart or a takeover too. A store that can't read it
-  is replied as `Orbit couldn't read S<id>: <error>`. It's the only way a scenario's files leave
-  the store for an agent.
+  path and text, exactly as saved, after a restart or a takeover too, and last, when it has one,
+  `Last output:` with its last failed or unstarted step's trimmed output. A store that can't read it
+  is replied as `Orbit couldn't read S<id>: <error>`. It's the only way a scenario's files and output
+  leave the store for an agent.
 
 Each call's `orbit.agent.request` span records the scenario it names and its outcome
 (`orbit.scenario.id`, `orbit.scenario.outcome`; see
@@ -291,26 +312,52 @@ does, while its status and approval may have changed), fails without starting
 run. The run is told by its steps themselves, the very objects of the set it took, so a run queued
 behind another, or fired again after a rewrite, judges each step by its own fire. Its output stays withheld as every hidden set's does.
 
-As the run ends, `ScenarioRuns.hear` reads its `SetResult.verdicts` (`read_scenario_verdicts`):
-a step that passed records `passed` and one that failed records `failed`, through
-`Scenarios.change` with `record_scenario_version`, which records with `record_scenario_run` only
-while the scenario is still the version that run fired, judged from its state alone without
-loading its files or command (`is_same_state`: its writes, title and sentence, since only a save
-changes the command and every save adds to its `write_attempts`), so the scenario becomes `passing` or `failing`, a draft staying a draft, and each change is
+As the run ends, `ScenarioRuns.hear` reads its `SetResult.verdicts` (`read_scenario_steps`) and
+decides what follows each scenario's step with `decide_run(stored, verdict, confirming)`, in
+`orbit.agent.domain.scenario_runs`, which returns one of a closed union, `RunNext`:
+
+| Step | Decided |
+|---|---|
+| passed | `Record("passed")` |
+| failed, while confirming, or of a scenario already `failing` | `Record("failed")` |
+| failed, the first time, of a scenario not `failing` | `Confirm()` |
+| couldn't start, of an approved scenario | `Repair()` |
+| couldn't start, of a draft, or killed every time | `Ignore()` |
+
+A failure is confirmed by a second run before it counts, so a flaky scenario queues nothing.
+`Confirm()` records nothing: the scenario keeps its status, and once every step of the run is
+heard, `hear` fires one more run, in the background as `fire` does, holding only the scenarios
+to confirm, which it keeps by id in memory until a run of theirs is heard; after a restart, the
+next landing's run fires them again anyway. A step of a run heard while its scenario is held is
+`confirming`: a failure then records `failing`, a pass records `passing` with an
+`orbit.scenario.flaky` span event naming the scenario. The ids of the approved scenarios whose
+failure a confirming run has just recorded go to the `confirmed` hook, which the host wires to
+nothing yet; a draft's confirmed failure is recorded and only shown. `Repair()` sends the
+scenario to its writer (see [The scenario writer](#the-scenario-writer)); a scenario is
+confirmed or repaired only while it's still the version its run fired.
+
+`Record` goes through `Scenarios.change` with `record_scenario_version`, which records with
+`record_scenario_run` only while the scenario is still the version that run fired, judged from
+its state alone without loading its files or command (`is_same_state`: its writes, title and
+sentence, since only a save changes the command and every save adds to its `write_attempts`), so
+the scenario becomes `passing` or `failing`, a draft staying a draft, and each change is
 published as `ScenarioChanged`. A verdict on a scenario rewritten or edited since its run fired
 changes nothing, leaving the `waiting` the rewrite set for the triggers to run again:
 `record_scenario_version` returns a `ScenarioUnrecorded` with the code `changed` rather than a
 `ScenarioRefused`, whose reason is always a sentence for people, and it is noted on the span as
-`orbit.scenario.unrecorded` with `orbit.scenario.reason` `changed`. A verdict of a run no fire
-holds is noted with `unfired`, and one whose scenario has left the store, refused by
-`Scenarios.change`, with `unknown`, never the refusal's sentence. A step killed every
-time, or one that couldn't start, as a step does when its workroom couldn't be made,
-changes nothing: the run's span gets an `orbit.scenario.unrun`
-event with `orbit.scenario.id` and `orbit.scenario.verdict` (`killed` or `unstarted`), never its
-output. A save that fails is noted on the span as `orbit.scenario.unsaved`, with the scenario's id
-and the store's error, and skips that scenario while the others are still recorded. A run cut
-short, by cancelling it or closing the host, records nothing, so each scenario keeps the status it
-had.
+`orbit.scenario.unrecorded` with `orbit.scenario.reason` `changed`, as a rewritten scenario's
+failure to confirm or step to repair is. A verdict of a run no fire holds is noted with
+`unfired`, and one whose scenario has left the store with `unknown`, never a refusal's sentence.
+
+Each failed or unstarted step's output, trimmed (`read_scenario_outputs`), is saved as its
+scenario's last output with `Scenarios.save_output`, as a failure is recorded, confirmed or
+repaired; a pass recorded clears it. A step killed every time, or one that couldn't start, leaves
+the scenario's status as it was, and the run's span gets an `orbit.scenario.unrun` event with
+`orbit.scenario.id` and `orbit.scenario.verdict` (`killed` or `unstarted`), never its output. A
+save that fails, of a result or an output, is noted on the span as `orbit.scenario.unsaved`, with
+the scenario's id and the store's error, and skips that save while the rest go on. A run cut
+short, by cancelling it or closing the host, records nothing, so each scenario keeps the status
+it had.
 
 ## Files stay in the store
 
@@ -323,3 +370,9 @@ memory either: `Scenarios` holds each scenario's state alone, and the files are 
 commands. An agent's calls and
 orbit's replies reach the owner's frontends as every agent's do, so the scenario writer's
 `read_scenario` replies show there, to the owner, and never in a coder's prompt.
+
+A scenario's last output is kept the same way: it's saved and read only by id, and only
+`read_scenario` gives it to an agent, so only a role granted that tool, the scenario writer of the
+built-in roles, is given a hidden run's output. It never reaches an event, a snapshot, a notice, a
+span, a task's prompt or a finding: the set run withholds it as every hidden set's output, the
+writer's repair prompt only tells it to read it, and `LoadedScenario`'s `repr` leaves it out.

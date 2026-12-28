@@ -1,9 +1,16 @@
 import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
+from typing import Final, Literal
 
 from orbit.agent.domain.scenarios import StoredScenario, is_retired
-from orbit.protocol import SCENARIO_WRITER, TaskState
+from orbit.protocol import (
+    SCENARIO_ORIGIN,
+    SCENARIO_WRITER,
+    UNSETTLED_STATUSES,
+    TaskState,
+    extract_title,
+)
 from orbit.protocol.scenarios import name_scenario
 
 PLAN_RECORD = re.compile(r"docs/plans/[0-9]{5}-[A-Za-z0-9-]+\.md")
@@ -20,6 +27,10 @@ NEEDS_REMINDER = (
     "Name in each scenario's needs the ids of the tasks above that deliver it; their prompts"
     " aren't yours to read."
 )
+
+MAX_WRITE_ATTEMPTS: Final = 3
+
+type RepairNext = Literal["queue", "going", "capped"]
 
 
 def is_background_task(task: TaskState) -> bool:
@@ -95,3 +106,49 @@ def _word_line(stored: StoredScenario) -> str:
 
 def _word_tasks(tasks: Sequence[tuple[str, str]]) -> str:
     return "\n".join(("The phase's tasks:", *(f"- {task_id}: {title}" for task_id, title in tasks)))
+
+
+def decide_repair(stored: StoredScenario, tasks: Sequence[TaskState]) -> RepairNext:
+    """Whether a run of ``stored`` that couldn't start queues a writer to repair it: not once
+    it has taken :data:`MAX_WRITE_ATTEMPTS` writes, nor while one of ``tasks`` repairs it."""
+    if stored.scenario.write_attempts >= MAX_WRITE_ATTEMPTS:
+        return "capped"
+    going = any(is_repairing(state, stored.id) for state in tasks)
+    return "going" if going else "queue"
+
+
+def is_repairing(state: TaskState, scenario_id: int) -> bool:
+    """Whether ``state`` is a writer's task, pending or running, repairing ``scenario_id``."""
+    return (
+        state.task.role == SCENARIO_WRITER
+        and state.origin == SCENARIO_ORIGIN
+        and state.status in UNSETTLED_STATUSES
+        and extract_title(state.task.prompt).startswith(_word_repair_head(scenario_id))
+    )
+
+
+def _word_repair_head(scenario_id: int) -> str:
+    return f"Repair hidden scenario {name_scenario(scenario_id)}:"
+
+
+def word_scenario_repair(stored: StoredScenario) -> str:
+    """The writer's prompt to repair ``stored``, whose run couldn't start; it never carries the
+    scenario's files nor its output."""
+    scenario = stored.scenario
+    return "\n\n".join(
+        (
+            f"{_word_repair_head(stored.id)} {scenario.title}",
+            "Its run couldn't start, so Orbit counts it as a harness error, not a failure of the"
+            f" code. Call read_scenario with id {stored.id} for its files, command and last"
+            " output, fix them, and call save_scenario again.",
+            f"Sentence: {scenario.sentence}",
+            f"Interface: {scenario.interface}",
+        )
+    )
+
+
+def word_repair_capped(stored: StoredScenario) -> str:
+    return (
+        f"{name_scenario(stored.id)} couldn't run after {MAX_WRITE_ATTEMPTS} tries to write it,"
+        f" so Orbit has stopped repairing it: {stored.scenario.title}."
+    )

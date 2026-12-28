@@ -45,6 +45,14 @@ they don't copy one reading of it.
    repository's root.
 4. Never write a scenario that needs a network: hidden runs have none.
 
+## Repairing a scenario
+
+A task titled `Repair hidden scenario S<id>` means that scenario's run couldn't start. Call
+`read_scenario` with its id for its files, command and the last output its run gave, find why it
+couldn't start, write the fixed files under `.orbit-hidden/` in your copy, and call
+`save_scenario` again. Its sentence and interface stay as they are. After three writes that
+can't run, orbit stops sending it back and tells the owner.
+
 ## Keeping scenarios hidden
 
 Other agents read reports, progress notes, task summaries and the repository. Keep every file,

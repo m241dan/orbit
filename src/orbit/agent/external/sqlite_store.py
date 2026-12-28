@@ -663,6 +663,11 @@ class WorkspaceStore:
         function = self._bind(sqlite_scenarios.save_files)
         return await self._run(message, function, stored, written, write=True)
 
+    async def save_scenario_output(self, scenario_id: int, output: str | None) -> bool:
+        message = f"Couldn't save the last output of the scenario {name_scenario(scenario_id)} in"
+        function = self._bind(sqlite_scenarios.save_output)
+        return await self._run(message, function, scenario_id, output, write=True)
+
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
         message = f"Couldn't read the scenario {name_scenario(scenario_id)} from"
         return await self._run(message, self._bind(sqlite_scenarios.load), scenario_id)

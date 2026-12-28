@@ -247,7 +247,11 @@ def word_scenario(loaded: LoadedScenario) -> str:
         f"Fix attempts: {scenario.fix_attempts}",
         f"Command: {command}",
     )
-    return "\n".join((*head, *_word_files(written.files)))
+    return "\n".join((*head, *_word_files(written.files), *_word_last_output(loaded.last_output)))
+
+
+def _word_last_output(output: str | None) -> tuple[str, ...]:
+    return () if output is None else (f"\nLast output:\n\n{output}",)
 
 
 def _word_files(files: Mapping[str, str]) -> tuple[str, ...]:

@@ -29,8 +29,8 @@ The three are open sets, plain strings with their known values as constants in
 `orbit.protocol` (`PLANNER_SCENARIO_AUTHOR`, `DRAFT_SCENARIO`, `WAITING_SCENARIO` and the
 rest), so a newer peer may add a value without breaking an older one. Those constants own the
 values: the domain's `ScenarioApproval` and `ScenarioStatus` compare and default with them, and a
-test fails when either type's values differ from them. A scenario's files and
-command are never in the event, nor in any other protocol model: `describe_scenario`
+test fails when either type's values differ from them. A scenario's files, its
+command and its last run's output are never in the event, nor in any other protocol model: `describe_scenario`
 (`orbit.agent.domain.scenarios`) builds the event field by field from the scenario.
 
 A `Snapshot`'s `scenarios` are the session's scenarios, oldest first, each as `ScenarioChanged`

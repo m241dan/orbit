@@ -53,13 +53,13 @@ def racing(
     monkeypatch.setattr(sqlite_schema, "_schema_version", read_then_race)
 
 
-async def test_a_database_one_version_past_scenarios_writing_is_refused(
+async def test_a_database_one_version_past_scenario_output_is_refused(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     await (await open_store(workspace)).close()
     with database(state) as connection:
-        connection.execute("INSERT INTO schema_version (version) VALUES (38)")
-    with pytest.raises(StoreError, match=r"schema version 38, newer than .* 37;"):
+        connection.execute("INSERT INTO schema_version (version) VALUES (39)")
+    with pytest.raises(StoreError, match=r"schema version 39, newer than .* 38;"):
         await open_store(workspace)
 
 
@@ -299,10 +299,17 @@ UPGRADES = (
     ),
     Upgrade(
         35,
-        "SELECT id, title, (SELECT count(*) FROM scenario_counters) FROM scenarios",
-        (1, "T", 0),
+        "SELECT id, title, last_output, (SELECT count(*) FROM scenario_counters) FROM scenarios",
+        (1, "T", None, 0),
         insert="INSERT INTO scenarios VALUES (?, 1, 's', 'T', '', '', '[]', 'planner', 'then',"
         " 'draft', 'waiting', '{}', '[]', 0, 0)",
+    ),
+    Upgrade(
+        37,
+        "SELECT id, title, status, files, writing, write_attempts, last_output FROM scenarios",
+        (2, "T", "failing", '{"a.py": "x"}', "written", 3, None),
+        insert="INSERT INTO scenarios VALUES (?, 2, 's', 'T', '', '', '[]', 'planner', 'then',"
+        " 'approved', 'failing', '{\"a.py\": \"x\"}', '[\"pytest\"]', 1, 3, 'written')",
     ),
 )
 
@@ -321,14 +328,15 @@ async def test_an_older_database_upgrades_to_the_newest_version_keeping_its_rows
 
 
 BEFORE_SCENARIOS = 34
-WITH_SCENARIOS_WRITING = 37
+WITH_SCENARIO_OUTPUT = 38
 BEFORE_SCENARIOS_WRITING = 36
 
 
 async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_scenarios(
     make_old: MakeOld, state: Path
 ) -> None:
-    make_old(BEFORE_SCENARIOS, UPGRADES[-2].insert)
+    [proof_upgrade] = [upgrade for upgrade in UPGRADES if upgrade.version == 33]
+    make_old(BEFORE_SCENARIOS, proof_upgrade.insert)
     with database(state) as connection:
         connection.execute("INSERT INTO proof_counters SELECT id, 4 FROM workspaces")
         connection.execute(
@@ -340,7 +348,7 @@ async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_sce
 
     with database(state) as connection:
         assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            WITH_SCENARIOS_WRITING,
+            WITH_SCENARIO_OUTPUT,
         )
         assert connection.execute("SELECT id, name FROM sessions").fetchall() == [("s", "kept")]
         assert connection.execute("SELECT id, finding FROM finding_proofs").fetchall() == [

@@ -15,6 +15,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.scenario_tools import ScenarioSave
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     CODER,
     AgentStarted,
@@ -77,7 +78,13 @@ class Engine:
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.board = self.tasks.board
         self.scenarios = Scenarios(FakeStore(), self.publish)
-        runs = ScenarioRuns(self.scenarios, lambda: self.board.tasks, find_no_set_runs)
+        runs = ScenarioRuns(
+            self.scenarios,
+            lambda: self.board.tasks,
+            find_no_set_runs,
+            ignore_awaited,
+            ignore_awaited,
+        )
         desk = desk_for(self.publish, tree=FakeTree(), triggers=triggers)
         hooks = TriggerHooks(self.kick, self.run_checks, runs.count_ready)
         self.engine = TriggerEngine(desk, self.tasks, hooks)
