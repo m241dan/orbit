@@ -289,6 +289,11 @@ def test_acting_on_a_verdict_on_a_passing_scenario_leaves_it_stale() -> None:
     assert act_on_judged(stored(status="passing"), (), count_fix) == JudgementStale(1)
 
 
+def test_acting_on_a_verdict_while_a_fix_is_pending_leaves_it_stale() -> None:
+    tasks = (task(FIX_HEAD, SCENARIO_FIX_ORIGIN),)
+    assert act_on_judged(stored(), tasks, count_fix) == JudgementStale(1)
+
+
 def test_acting_on_a_verdict_on_a_retired_scenario_is_refused() -> None:
     assert act_on_judged(stored(status="retired"), (), count_fix) == ScenarioRefused(
         "Scenario S1 is retired."

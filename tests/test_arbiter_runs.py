@@ -21,6 +21,7 @@ from orbit.agent.domain.scenarios import (
     approve_scenario,
     record_scenario_run,
 )
+from orbit.agent.domain.tools import JUDGE_SCENARIO
 from orbit.agent.domain.trees import NotTaken
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
@@ -31,8 +32,10 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
+from orbit.tracing import AttributeKey, SpanName
 from tests.agent_fakes import ROLES, Call, FakeStore, build_desk
 from tests.scenario_helpers import SCENARIO
+from tests.telemetry_helpers import Traced
 
 COPY = "/state/checkouts/ws/copy-1"
 FILE_LINE = "assert login(expired_token) is refused_marker_77"
@@ -55,6 +58,7 @@ class Judged:
     outcome: Outcome
     board: TaskBoard
     stored: StoredScenario | None
+    traced: Traced
 
 
 async def run_arbiter(
@@ -100,7 +104,8 @@ async def run_arbiter(
             lambda: 3,
         )
     )
-    desk, _ = build_desk(publish, script)
+    traced = Traced()
+    desk, _ = build_desk(publish, script, telemetry=traced.telemetry)
     breaking = [breaks_first]
 
     async def judge(judgement: ScenarioJudgement) -> Reply:
@@ -111,7 +116,16 @@ async def run_arbiter(
     desk.judge_scenario = judge if wired else None
     run = AgentRun(task_id, tasks, None, desk)
     outcome = await asyncio.wait_for(run.run(NotTaken(), COPY, place=RunPlace(COPY, COPY, ())), 5)
-    return Judged(replies, outcome, board, scenarios.find(added.id))
+    return Judged(replies, outcome, board, scenarios.find(added.id), traced)
+
+
+def find_judging_records(traced: Traced) -> list[tuple[object, object]]:
+    requests = sorted(traced.spans(SpanName.AGENT_REQUEST), key=lambda span: span.start_time or 0)
+    return [
+        (attributes.get(AttributeKey.SCENARIO_OUTCOME), attributes.get(AttributeKey.SCENARIO_ID))
+        for attributes in (span.attributes or {} for span in requests)
+        if attributes.get(AttributeKey.AGENT_TOOL) == JUDGE_SCENARIO
+    ]
 
 
 def judging(verdict: str, words: str = WORDS, scenario: int = 1) -> tuple[str, dict[str, Any]]:
@@ -179,6 +193,7 @@ async def test_an_arbiter_naming_another_scenario_is_refused_and_left_working() 
         ("Judged S1: scenario. End your turn now.", False),
     ]
     assert judged.stored is not None and judged.stored.scenario.status == "disputed"
+    assert find_judging_records(judged.traced) == [("refused", 2), ("judged", 1)]
 
 
 @pytest.mark.parametrize("prompt", ["Fix the login.", "Judge hidden scenario S1 now"])
@@ -189,6 +204,7 @@ async def test_a_task_that_judges_no_scenario_is_refused_acting_on_nothing(promp
     assert judged.replies == [("This task judges no hidden scenario.", True)]
     assert fixes == []
     assert judged.stored is not None and judged.stored.scenario.fix_attempts == 0
+    assert find_judging_records(judged.traced) == [("refused", 1)]
 
 
 async def test_a_verdict_on_a_scenario_passing_since_ends_the_arbiters_task_acting_on_nothing() -> (

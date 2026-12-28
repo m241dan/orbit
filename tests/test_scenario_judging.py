@@ -1,4 +1,5 @@
-from collections.abc import Awaitable, Callable
+import asyncio
+from collections.abc import Awaitable, Callable, Mapping
 
 import pytest
 
@@ -9,6 +10,7 @@ from orbit.agent.domain.scenario_judging import (
     ScenarioJudgement,
     ScenarioVerdict,
     word_fix_capped,
+    word_scenario_fix,
 )
 from orbit.agent.domain.scenario_writing import word_disputed_repair
 from orbit.agent.domain.scenarios import (
@@ -28,10 +30,12 @@ from orbit.protocol import (
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
     Notice,
+    TaskSpec,
     TaskState,
 )
 from orbit.tracing import AttributeKey, SpanEventName
 from tests.agent_fakes import ROLES, FakeStore
+from tests.loop_quiet import quiet_within
 from tests.scenario_helpers import MARKER, SCENARIO, ScenarioSetRun
 
 FILE_LINE = f"assert login(expired) == '{MARKER}'"
@@ -457,6 +461,51 @@ async def test_a_verdict_while_a_fix_is_going_queues_no_second_fix_nor_dispute(
     assert stored is not None
     assert reply.startswith("S1 needs no verdict now")
     assert (stored.scenario.status, stored.scenario.fix_attempts) == ("failing", 1)
+    assert run.board.tasks == before
+
+
+class GatedOutputsStore(FakeStore):
+    """A store whose saving of outputs waits for :attr:`gate` while it's set, holding the
+    scenarios' changes."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate: asyncio.Event | None = None
+
+    async def save_scenario_outputs(self, outputs: Mapping[int, str | None]) -> int:
+        if self.gate is not None:
+            await self.gate.wait()
+        return await super().save_scenario_outputs(outputs)
+
+
+@pytest.mark.parametrize("verdict", VERDICTS)
+async def test_a_fix_queued_as_a_verdict_waits_to_change_its_scenario_leaves_it_stale(
+    verdict: ScenarioVerdict,
+) -> None:
+    store = GatedOutputsStore()
+    run = ScenarioSetRun(store)
+    await add_approved(run)
+    await fail_confirmed(run, 2)
+    gate = asyncio.Event()
+    store.gate = gate
+    held = asyncio.create_task(run.scenarios.save_outputs({1: None}))
+    judging = asyncio.create_task(judge(run, verdict))
+    await quiet_within(1)
+    assert not judging.done()
+    stored = run.scenarios.find(1)
+    assert stored is not None
+    fix = TaskSpec(prompt=word_scenario_fix(stored, WORDS, ()), role=CODER)
+    run.board.add_triggered(fix, SCENARIO_FIX_ORIGIN)
+    before = run.board.tasks
+
+    gate.set()
+    await held
+    reply = await judging
+
+    judged = run.scenarios.find(1)
+    assert judged is not None
+    assert reply.startswith("S1 needs no verdict now")
+    assert (judged.scenario.status, judged.scenario.fix_attempts) == ("failing", 0)
     assert run.board.tasks == before
 
 
