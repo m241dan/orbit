@@ -115,7 +115,7 @@ allowed-confusables = ["❯", "–"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "skills", "tools"]
+files = ["src", "tests", "skills", "tools", "benchmarks"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

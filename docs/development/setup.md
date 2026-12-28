@@ -203,6 +203,9 @@ its first run saves the baseline and passes, and each later run fails when a mea
 slower than it. The baseline stays as it is, so a slowdown spread over many changes shows too;
 after a slowdown you accept, delete its `benchmarks.json` and the next run saves another. Run
 without a directory, `sh tools/benchmarks.sh` keeps a baseline of your own in `.benchmarks/`.
+Strict mypy checks `benchmarks/` with the rest, in every task's Quick checks, so a change that
+breaks a benchmark's calls fails there rather than landings later in the `bench` set;
+`tests/test_strict_types_config.py` keeps `benchmarks` in mypy's `files`.
 
 The web app in `web/` has its own toolchain and checks (see
 [The web app's code](web-frontend.md)); install its packages with `npm --prefix web ci`.

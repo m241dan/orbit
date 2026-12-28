@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from pytest_benchmark.fixture import BenchmarkFixture
 
@@ -12,6 +12,7 @@ from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, H
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.landing import Lander, LandingRead, LandingRefusals, RecheckHold
+from orbit.agent.application.ports import CoderTree
 from orbit.agent.domain.habitats import HabitatOrigin, ProvenBuild, prove, start_habitat
 from orbit.agent.domain.merge_holds import Beneath
 from orbit.agent.external.git_tree import GitCoderTree
@@ -65,7 +66,7 @@ _STORE: Any = _NoStore()
 _UNTOUCHED: Any = object()
 
 
-async def _rebuilds(tree: GitCoderTree, built_at: str) -> tuple[HabitatRebuilds, HabitatDetection]:
+async def _rebuilds(tree: CoderTree, built_at: str) -> tuple[HabitatRebuilds, HabitatDetection]:
     detection = HabitatDetection(DetectionParts("w1", None, tree, _STORE, ignore_awaited))
     record = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
     inputs = {path: "proven" for path in INPUTS}
@@ -106,7 +107,7 @@ def test_checking_a_landing_in_a_large_repository(
     benchmark: BenchmarkFixture, tmp_path: Path
 ) -> None:
     before, _ = _repository(tmp_path)
-    tree = _LandedTree(str(tmp_path))
+    tree = cast(CoderTree, _LandedTree(str(tmp_path)))
     rebuilds, detection = asyncio.run(_rebuilds(tree, before))
     lander = Lander(tree, None, ignore_awaited, _refusals(rebuilds), _enter_no_binds)
 

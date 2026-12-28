@@ -354,7 +354,7 @@ sees all it has to fix at once:
 1. Quick checks:
    - `uv run ruff check` and `uv run ruff format --check`, lint and format.
    - `uv run okflint validate`, which checks this docs bundle.
-   - `uv run mypy`, strict types.
+   - `uv run mypy`, strict types, over `src`, `tests`, `skills`, `tools` and `benchmarks`.
    - `uv run lint-imports`, the import contracts.
    - `uv run lizard src tests tools web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100`.
      Every function, tests and the web app's included, its browser journeys and full-stack test
