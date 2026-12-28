@@ -30,6 +30,10 @@ the same task lists it in `docs/plans/index.md` and adds a line to `docs/log.md`
 than the first and the last touches the record. Every other task's prompt opens with `Plan: docs/plans/<file>`
 pointing at it, so coders and reviewers read the same record (see
 [Lens reviews](../reviews/lens-reviews.md)).
+A record also declares the plan's interface, the commands, events, CLI and signatures its
+hidden scenarios may call, and lists each scenario's title and Given/When/Then sentence; each
+task's Done part cites the sentences it helps deliver (see
+[The planner's scenario lines](../verification/scenarios.md#the-planners-scenario-lines)).
 The scenario writer queued beside a phase is given the record's text from the first task's
 prompt, since on a plan's first phase the record hasn't landed in its copy (see
 [Hidden scenarios](../verification/scenarios.md#the-scenario-writer)).

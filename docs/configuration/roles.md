@@ -26,7 +26,7 @@ Built in, every one but the `lessons-writer` and the `scenario-writer` with web 
 |---|---|---|---|---|
 | `coder` | `get_task`, `complete_task`, `run_check`, `check_my_work`, `report_progress`, `give_up`, `needs_habitat`, `appeal_spec`, `send_to_peer`, `check_peer`, `request_contract_change` | yes | default / `shell` | `code-style`, `security` |
 | `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
-| `planner` | `propose_task`, `propose_paired_task`, `revise_contract`, `answer_appeal`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task` | no | default / `read` | `code-style` |
+| `planner` | `propose_task`, `propose_paired_task`, `revise_contract`, `answer_appeal`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task`, `propose_scenario` | no | default / `read` | `code-style` |
 | `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |
 | `fit-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `review-fit` |
 | `bugs-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `review-bugs` |
@@ -88,6 +88,10 @@ from the plan record, in a throwaway `copy` of the project, in its own `scenario
 most 60 minutes, unverified, never merged and without the web; it runs on the coder's model
 unless a project sets one. At the auto depth orbit queues one of its tasks beside each phase's
 tasks, and no coder or phase waits for it (see [Hidden scenarios](../verification/scenarios.md)).
+The `planner` proposes the scenario lines of its plan with `propose_scenario`, never consulting
+the writer, and has none of `save_scenario`, `list_scenarios` and `read_scenario`, so it never
+sees a scenario's files (see
+[The planner's scenario lines](../verification/scenarios.md#the-planners-scenario-lines)).
 
 The coder's `needs_habitat`, `send_to_peer`, `check_peer` and `request_contract_change` and
 the planner's `propose_paired_task` and `revise_contract` are habitats' tools (see [Habitat

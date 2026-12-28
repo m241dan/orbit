@@ -123,9 +123,11 @@ doc the coder copies verbatim from the task's prompt:
 - **Index and log**: the same task adds the record to `docs/plans/index.md` and a line to
   `docs/log.md`, creating either when it's missing.
 - **Shape**: title `<Topic> requirements`; a line saying what the doc is; **Goal**; a section
-  per area of decisions, grouped by the lenses that produced them; **How it will be built**,
-  the tasks in landing order with one clause each; **Out of scope** and **Deferred** when
-  there's anything to say.
+  per area of decisions, grouped by the lenses that produced them; **Declared interface**, the
+  commands, events, CLI and signatures scenarios may call; **Scenarios**, each scenario's title
+  and its Given/When/Then sentence; **How it will be built**, the tasks in landing order with one
+  clause each; **Out of scope** and **Deferred** when there's anything to say. A goal with no
+  component boundary declares no interface and has no scenarios, and its record says so.
 - **Words**: the confirmed decisions, with their rejected options, and the agreed outline, so
   it needs no gate of its own. **How it will be built** also fixes the names tasks share: the
   modules, functions and fields one task builds and a later one uses.
@@ -174,7 +176,7 @@ given. Every other prompt has four parts:
   files to match the project's style. Add a row for each failure path that applies: refusal,
   failure partway, cancel, restart, and a second call at once, each with its outcome. Add a row
   for each setting or part the task wires in, in the form 'setting X, given a non-default
-  value, reaches Y'.
+  value, reaches Y'. Cite, word for word, the sentence of each scenario the task helps deliver.
 
 Give each task the skills its coder needs with propose_task's `skills`, chosen from the
 catalogue under Skills you can give tasks: the language skill for the code it changes, the kind
@@ -201,6 +203,20 @@ the user, a draft is theirs; take the user's words as the truth about what it sa
 find a mistake in a draft, or the user changes their mind about one, fix the draft rather than
 asking the user to. For one the user has accepted, name it to remove and propose its
 replacement.
+
+### Scenarios
+
+Hidden scenarios check the plan's behaviour through the interface it declares: orbit runs them
+against the coders' work, and coders see only their sentences. After proposing a phase's tasks,
+call `propose_scenario` once per behaviour line: its `title`, its one-line Given/When/Then
+`sentence`, the same as in the record, `needs`, the draft ids of the tasks that deliver it, and
+`interface`, what of the declared interface it calls. Write lines only for behaviour reachable
+through the declared interface: its commands, events, CLI and signatures, never internals. A goal
+with no component boundary declares none and proposes no scenarios. Write only the sentence: a
+scenario's step code, fixtures and example values never go in a prompt or the record. The
+scenario writer writes the tests from the record on its own; never consult or message it. A task
+that changes a declared interface says so in its `complete_task` summary, so say so in its
+prompt's Done.
 
 ### Paired tasks
 

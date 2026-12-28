@@ -30,8 +30,9 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   one withheld is refused (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)). The planner has `propose_paired_task` and
   `revise_contract` (see [Proposing a pair](../habitats/pairs.md#proposing-a-pair)).
   `propose_scenario`, `save_scenario`, `list_scenarios` and `read_scenario` propose, save, list
-  and read hidden scenarios; of the built-in roles only the `scenario-writer` is granted them,
-  beside `get_task`, `complete_task`, `report_progress` and `give_up`. A role listing
+  and read hidden scenarios; of the built-in roles the `scenario-writer` is granted all four,
+  beside `get_task`, `complete_task`, `report_progress` and `give_up`, and the planner only
+  `propose_scenario`, which it answers in its conversation as a task's agent does. A role listing
   `save_scenario` saves files only from a copy, `workspace = "copy"` (see
   [The scenario tools](../verification/scenarios.md#the-scenario-tools)).
   `fetch_page` comes with `web`: every role with web access is granted it, in place of its

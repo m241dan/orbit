@@ -78,6 +78,12 @@ can't use check_my_work.`). When such an agent may run checks, `get_task`'s repl
 `run_check` sentences with `Before that last run_check, call check_my_work and go through what it
 returns.`; every other agent's brief is as above.
 
+When a scenario of the session that isn't retired names the task in its `needs`, the brief ends
+with one more sentence: `Hidden scenarios check this task's behaviour through the interface its
+plan declares: build to the scenario sentences in your Done part, and if you change a declared
+interface, say so in your complete_task summary.` (see
+[What the coder is told](../verification/scenarios.md#what-the-coder-is-told)).
+
 ## Edge cases
 
 - An agent that ends its turn normally without calling `complete_task` is taken to have finished,

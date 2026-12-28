@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.agent_task import (
+    HIDDEN_SCENARIOS_SENTENCE,
     NO_STEPS,
     NO_SUGGESTIONS,
     REFUSALS,
@@ -19,11 +20,18 @@ from orbit.agent.domain.agent_task import (
     TaskFinish,
     choose_self_check,
     choose_task_end,
+    find_scenario_check,
     task_brief,
     word_unknown_step,
 )
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.scenarios import (
+    PLANNER_AUTHOR,
+    Scenario,
+    StoredScenario,
+    retire_scenario,
+)
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_change
 from orbit.protocol import AgentExitReason, TaskSpec
@@ -703,3 +711,50 @@ def test_a_task_carrying_no_proofs_gets_the_brief_of_its_prompt() -> None:
     task = TaskSpec(prompt="Add a flag.")
 
     assert AgentTask(task, Limits()).get_task(("Lint",), carried=()) == task_brief(task, ("Lint",))
+
+
+LOGIN_SCENARIO = StoredScenario(
+    1,
+    Scenario(
+        session_id="session-1",
+        title="A late login is refused",
+        sentence="Given an expired token, When a user logs in, Then the login is refused.",
+        interface="POST /login",
+        needs=("2", "3"),
+        author=PLANNER_AUTHOR,
+        at=datetime(2026, 12, 28, tzinfo=UTC),
+    ),
+)
+
+
+def test_hidden_scenarios_check_a_task_a_live_scenario_needs() -> None:
+    assert find_scenario_check((LOGIN_SCENARIO,), "3") == "hidden"
+
+
+def test_no_hidden_scenario_checks_a_task_no_scenario_needs() -> None:
+    assert find_scenario_check((LOGIN_SCENARIO,), "4") == "none"
+    assert find_scenario_check((), "3") == "none"
+
+
+def test_a_retired_scenario_checks_no_task() -> None:
+    assert find_scenario_check((retire_scenario(LOGIN_SCENARIO),), "3") == "none"
+
+
+def test_a_brief_hidden_scenarios_check_ends_with_the_sentence_saying_so() -> None:
+    agent_task = AgentTask(TaskSpec(prompt="Add a flag."), Limits())
+    brief = agent_task.get_task(("Lint",), can_check=True, scenarios="hidden")
+
+    assert brief.endswith(f"\n\n{HIDDEN_SCENARIOS_SENTENCE}")
+    assert HIDDEN_SCENARIOS_SENTENCE == (
+        "Hidden scenarios check this task's behaviour through the interface its plan declares:"
+        " build to the scenario sentences in your Done part, and if you change a declared"
+        " interface, say so in your complete_task summary."
+    )
+
+
+def test_a_brief_no_hidden_scenario_checks_is_as_before() -> None:
+    task = TaskSpec(prompt="Add a flag.")
+
+    brief = AgentTask(task, Limits()).get_task(("Lint",), scenarios="none")
+
+    assert brief == task_brief(task, ("Lint",))

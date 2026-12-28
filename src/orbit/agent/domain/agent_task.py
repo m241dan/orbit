@@ -5,6 +5,8 @@ from typing import Any, Literal, assert_never
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.proofs import Proof, word_carried_proofs
+from orbit.agent.domain.scenario_writing import find_phase_lines
+from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.tools import (
     ATTACH_PROOF,
@@ -40,6 +42,8 @@ Phase = Literal[
 TaskEnd = Literal["claim", "proposal", "proof"]
 
 SelfCheck = Literal["offered", "withheld"]
+
+ScenarioCheck = Literal["hidden", "none"]
 
 ExitOutcome = Literal["verify", "crashed", "unfetched", "settled", "unproposed"]
 
@@ -139,6 +143,19 @@ SELF_CHECK_SENTENCE = (
 )
 
 
+HIDDEN_SCENARIOS_SENTENCE = (
+    "Hidden scenarios check this task's behaviour through the interface its plan declares: build"
+    " to the scenario sentences in your Done part, and if you change a declared interface, say so"
+    " in your complete_task summary."
+)
+
+
+def find_scenario_check(scenarios: Sequence[StoredScenario], task_id: str) -> ScenarioCheck:
+    """Whether hidden scenarios check the task ``task_id``: some scenario of ``scenarios`` that
+    isn't retired names it in its needs."""
+    return "hidden" if find_phase_lines(scenarios, (task_id,)) else "none"
+
+
 @dataclass(frozen=True)
 class TaskFinish:
     end: TaskEnd = "claim"
@@ -202,6 +219,10 @@ def task_brief(
     return brief
 
 
+def add_scenario_check(brief: str, scenarios: ScenarioCheck) -> str:
+    return f"{brief}\n\n{HIDDEN_SCENARIOS_SENTENCE}" if scenarios == "hidden" else brief
+
+
 def add_carried_proofs(task: TaskSpec, carried: Sequence[Proof]) -> TaskSpec:
     if not carried:
         return task
@@ -231,12 +252,14 @@ class AgentTask:
         can_check: bool = False,
         pairing: Pairing | None = None,
         carried: Sequence[Proof] = (),
+        scenarios: ScenarioCheck = "none",
     ) -> str:
         if self.phase == "assigned":
             self.phase = "working"
         max_checks = self.limits.max_checks if can_check else 0
         task = add_carried_proofs(self.task, carried)
-        return task_brief(task, steps, max_checks, pairing, self.finish)
+        brief = task_brief(task, steps, max_checks, pairing, self.finish)
+        return add_scenario_check(brief, scenarios)
 
     def claim_done(self, summary: str) -> Claim:
         if self.phase != "working":

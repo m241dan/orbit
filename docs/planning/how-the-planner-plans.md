@@ -50,6 +50,10 @@ new rule, from the project's map of code types; and gives its Done a row for eac
 that applies (refusal, failure partway, cancel, restart, a second call at once) and for each
 setting or part the task wires in ("setting X, given a non-default value, reaches Y"). The
 [learning from reviews plan](../plans/00104-feature-learning-from-reviews.md) records why.
+Its Done also cites the sentence of each hidden scenario the task helps deliver: after proposing a
+phase's tasks, the planner proposes one Given/When/Then line per behaviour reachable through the
+interface its record declares, with `propose_scenario`, never consulting the scenario writer (see
+[The planner's scenario lines](../verification/scenarios.md#the-planners-scenario-lines)).
 
 ## What orbit tells it
 

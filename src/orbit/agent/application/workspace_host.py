@@ -712,6 +712,7 @@ class WorkspaceHost:
         desk.scenario_tools = ScenarioTools(
             self._scenarios, lambda: self._keeper.id, parts.clock, _make_scenario_copies(parts)
         )
+        desk.held_scenarios = lambda: self._scenarios.stored
         self._events.find_agent = desk.describe
         return desk
 

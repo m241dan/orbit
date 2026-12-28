@@ -9,6 +9,7 @@ from orbit.agent.application.planner_trace import turn_ended
 from orbit.agent.application.ports import Reply, ResumeFailed, Tool
 from orbit.agent.application.role_workspace import RunTask, place_for
 from orbit.agent.application.run_mounts import RunPlace
+from orbit.agent.application.scenario_tools import ScenarioProposals
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.appeals import NO_APPEALS
@@ -52,6 +53,7 @@ from orbit.agent.domain.tools import (
     LIST_DRAFTS,
     MOVE_DRAFT,
     PROPOSE_PAIRED_TASK,
+    PROPOSE_SCENARIO,
     PROPOSE_TASK,
     READ_DRAFT,
     REMOVE_DRAFT,
@@ -123,6 +125,7 @@ class PlannerChat:
         self._place_cleanup = AsyncExitStack()
         self._usage = Usage()
         self._proposed: list[str] = []
+        self._scenario_proposals = ScenarioProposals()
         self._done_summary: str | None = None
         self._last_message = ""
         self._error: str | None = None
@@ -131,6 +134,7 @@ class PlannerChat:
         self._process: AgentProcess | None = None
         self._tools: dict[str, Tool] = {
             PROPOSE_TASK: self._propose_task,
+            PROPOSE_SCENARIO: self._propose_scenario,
             REPORT_PROGRESS: self._report_progress,
             CONSULT: self._consult,
             LIST_DRAFTS: self._list_drafts,
@@ -236,6 +240,7 @@ class PlannerChat:
         in error, unless its TurnFinished is already out, whose reason it returns.
         """
         self._usage, self._proposed, self._done_summary = Usage(), [], None
+        self._scenario_proposals = ScenarioProposals()
         self._last_message, self._error, self._turn_span = "", None, current_span()
         self._runtime_error, self._attached = None, attached
         reason: TurnEndReason = "cancelled"
@@ -460,6 +465,12 @@ class PlannerChat:
         task_id = await self._tasks.change(lambda board: board.add_draft(task, self._role))
         self._proposed.append(task_id)
         return Reply(f"Added draft task {task_id}; the user will accept or drop it.")
+
+    async def _propose_scenario(self, arguments: dict[str, Any]) -> Reply:
+        tasks = [state.id for state in self._board.tasks]
+        return await self._scenario_proposals.propose(
+            self._desk.scenario_tools, arguments, tasks, self._role
+        )
 
     async def _propose_paired_task(self, arguments: dict[str, Any]) -> Reply:
         proposed = await self._desk.pairs.propose(self._role, arguments)

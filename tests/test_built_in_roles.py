@@ -9,6 +9,12 @@ import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.habitat_settings import PUBLIC_REGISTRIES
+from orbit.agent.domain.tools import (
+    LIST_SCENARIOS,
+    PROPOSE_SCENARIO,
+    READ_SCENARIO,
+    SAVE_SCENARIO,
+)
 from orbit.agent.external.built_in_roles import (
     read_built_in_roles,
     read_instruction_files,
@@ -144,6 +150,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
                 "read_report",
                 "list_tasks",
                 "read_task",
+                "propose_scenario",
             ),
             "workspace": "read",
             "web": True,
@@ -1229,3 +1236,36 @@ def test_the_coder_runs_a_no_step_run_check_before_claiming_done_again_after_a_f
     fix_step = find_step(text, "When verification fails")
     assert "run that step again" in fix_step
     assert "`run_check` with no step as the last call before claiming done again" in fix_step
+
+
+def test_the_planner_proposes_scenarios_but_never_reads_or_saves_them() -> None:
+    tools = read_built_in_roles()["planner"].tools.orbit
+
+    assert PROPOSE_SCENARIO in tools
+    assert not {SAVE_SCENARIO, LIST_SCENARIOS, READ_SCENARIO} & set(tools)
+
+
+def test_the_planners_record_declares_its_interface_and_lists_its_scenarios() -> None:
+    text = planner_text()
+
+    assert (
+        "**Declared interface**, the commands, events, CLI and signatures scenarios may call;"
+        " **Scenarios**, each scenario's title and its Given/When/Then sentence; **How it will be"
+        " built**" in text
+    )
+
+
+def test_the_planner_proposes_a_line_per_behaviour_and_cites_it_in_the_done_part() -> None:
+    text = planner_text()
+
+    assert "Cite, word for word, the sentence of each scenario the task helps deliver." in text
+    assert (
+        "After proposing a phase's tasks, call `propose_scenario` once per behaviour line" in text
+    )
+    assert "`needs`, the draft ids of the tasks that deliver it" in text
+    assert "A goal with no component boundary declares none and proposes no scenarios." in text
+    assert "never consult or message it." in text
+    assert (
+        "a scenario's step code, fixtures and example values never go in a prompt or the record"
+        in text
+    )

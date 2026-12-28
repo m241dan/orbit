@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, the tools agents propose, save, list and read them with, and how its files stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, and how its files stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -11,14 +11,16 @@ covers:
   - src/orbit/agent/domain/scenario_writing.py
   - src/orbit/agent/application/scenario_writing.py
   - src/orbit/agent/external/instructions/scenario-writer.md
+  - src/orbit/agent/external/instructions/planner.md
 ---
 
 # Hidden scenarios
 
 A hidden scenario is a behaviour test a coder must pass without seeing it: the coder sees only
 its one-line title and its Given/When/Then sentence. So far orbit stores scenarios, decides
-their states, sends them to frontends, queues the scenario writer beside each phase and offers
-agents the tools to propose and write them; nothing runs them yet. The
+their states, sends them to frontends, queues the scenario writer beside each phase, has the
+planner propose their lines, tells coders they exist and offers agents the tools to propose and
+write them; nothing runs them yet. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the rest of the
 design.
 
@@ -136,8 +138,8 @@ the slots are full.
 
 ## The scenario tools
 
-Four of orbit's tools work on the open session's scenarios. Of the built-in roles only the
-`scenario-writer` is granted them; a role that lists them in its `[roles.<name>.tools]` `orbit` gets them, and any other role
+Four of orbit's tools work on the open session's scenarios. Of the built-in roles the
+`scenario-writer` is granted all four and the `planner` only `propose_scenario`; a role that lists them in its `[roles.<name>.tools]` `orbit` gets them, and any other role
 calling one is refused as for any tool it hasn't. Each is answered by `ScenarioTools`
 (`orbit.agent.application.scenario_tools`), which each workspace's host gives its desk over its
 `Scenarios`; its arguments are parsed by `orbit.agent.domain.scenario_tools`.
@@ -150,8 +152,9 @@ calling one is refused as for any tool it hasn't. Each is answered by `ScenarioT
   that the scenario calls, its commands, events, CLI or signatures, at most 2000 characters. The
   scenario is added as a waiting draft of the session, its author the calling role's name and its
   time the host's clock, and is published; the reply is `Proposed S<id>: <title>. It counts once
-  the owner approves its title.` A task's run proposes at most 30 (`MAX_SCENARIO_PROPOSALS`); the
-  31st is refused, and a proposal the store fails isn't counted.
+  the owner approves its title.` A task's run, or a turn of the planner's, proposes at most 30
+  (`MAX_SCENARIO_PROPOSALS`, counted by `ScenarioProposals`); the 31st is refused, and a proposal
+  the store fails isn't counted.
 - `save_scenario(id, files, command)`: the scenario's files and the command that runs them from
   the repository's root. Each file is a relative path under `.orbit-hidden/` with no `..`,
   at most 20 of them (`MAX_PROOF_FILES`), and the command's first argument isn't blank. Only an
@@ -176,6 +179,31 @@ Each call's `orbit.agent.request` span records the scenario it names and its out
 (`orbit.scenario.id`, `orbit.scenario.outcome`; see
 [Agent spans](../telemetry/agent-spans.md#orbitagentrequest)), never its sentence, files or
 command.
+
+## The planner's scenario lines
+
+The planner writes one Given/When/Then line per behaviour with its plan. Its record gains a
+**Declared interface** section, the commands, events, CLI and signatures scenarios may call, and
+a **Scenarios** section, each scenario's title and sentence; a goal with no component boundary
+declares no interface and proposes no scenarios. After proposing a phase's tasks, it calls
+`propose_scenario` once per line, `needs` naming the draft ids of the tasks that deliver it and
+`interface` what it calls, so each line is stored with author `planner`, as a waiting draft. The
+**Done** part of each task's prompt cites the sentences of the scenarios it helps deliver. The
+sentence is shared and the examples hidden: a scenario's step code, fixtures and example values
+are never in a prompt or record. The planner never consults or messages the scenario writer,
+and it has neither `save_scenario`, `list_scenarios` nor `read_scenario`, so it never sees a
+scenario's files. Its instructions are `planner.md`.
+
+## What the coder is told
+
+When some scenario of the session that isn't retired names a task in its `needs`
+(`find_scenario_check`, `orbit.agent.domain.agent_task`, over the scenarios the desk's
+`held_scenarios` gives, which the host wires to its `Scenarios`), the task's `get_task` brief ends
+with one sentence: `Hidden scenarios check this task's behaviour through the interface its plan
+declares: build to the scenario sentences in your Done part, and if you change a declared
+interface, say so in your complete_task summary.` It's read as the brief is built; with no such
+scenario, the brief is as before. The coder never sees a scenario's title, files or command from
+orbit, only the sentences its Done part cites.
 
 ## Files stay in the store
 

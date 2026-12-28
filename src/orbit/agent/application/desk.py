@@ -36,6 +36,7 @@ from orbit.agent.application.ports import (
     CoderTree,
     ContainerScanner,
     FileNames,
+    HeldScenarios,
     HostFailed,
     LaunchPlan,
     PdfReader,
@@ -88,6 +89,7 @@ from orbit.agent.domain.reviews import FindingReport, ReviewLimits
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.run_proxy import word_host_failure
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
+from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
 from orbit.agent.domain.tools import (
     APPEAL_SPEC,
@@ -153,6 +155,10 @@ def _find_no_record() -> HabitatRecord | None:
 
 def _agree_nothing(task_id: str) -> Mapping[str, str | None]:
     return {}
+
+
+def _hold_no_scenarios() -> Sequence[StoredScenario]:
+    return ()
 
 
 async def _offer_no_appeal(task_id: str) -> bool:
@@ -351,6 +357,7 @@ class AgentDesk:
         self.repair_proof: RepairProof | None = None
         self.refer_appeal: ReferAppeal | None = None
         self.scenario_tools: ScenarioTools | None = None
+        self.held_scenarios: HeldScenarios = _hold_no_scenarios
         self.prover_job: Callable[[str], ProverJob] = _prove_findings
         self._appealing: set[str] = set()
         self.completion_refusal: Callable[[str], str | None] = _refuse_nothing

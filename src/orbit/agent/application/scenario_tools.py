@@ -1,7 +1,7 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from orbit.agent.application.ports import (
     Checkouts,
@@ -14,11 +14,15 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.domain.proving import MAX_PROOF_BYTES
+from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.scenario_tools import (
     NO_COPY,
+    NO_SCENARIO_TOOLS,
     ScenarioProposal,
     ScenarioSave,
     key_scenario_files,
+    read_scenario_proposal,
+    refuse_scenario_proposal,
     word_scenario,
     word_scenario_list,
     word_scenario_proposed,
@@ -47,6 +51,11 @@ def record_scenario_call(outcome: ScenarioCallOutcome, scenario_id: int | None =
     never its sentence, files or command."""
     named = {} if scenario_id is None else {AttributeKey.SCENARIO_ID: scenario_id}
     current_span().set_attributes({AttributeKey.SCENARIO_OUTCOME: outcome, **named})
+
+
+def refuse_scenario_call(refusal: str, scenario_id: int | None = None) -> Reply:
+    record_scenario_call("refused", scenario_id)
+    return Reply(refusal, is_error=True)
 
 
 @dataclass(frozen=True)
@@ -161,3 +170,35 @@ class ScenarioTools:
             return Reply(word_unknown_scenario(scenario_id), is_error=True)
         record_scenario_call("read", scenario_id)
         return Reply(word_scenario(stored))
+
+
+class ScenarioProposals:
+    """One agent's ``propose_scenario`` calls, at most :data:`MAX_SCENARIO_PROPOSALS` of them: a
+    proposal counts from when it's taken, so calls at once share the limit, and one the tools
+    refuse doesn't count."""
+
+    def __init__(self) -> None:
+        self._count = 0
+
+    async def propose(
+        self,
+        tools: ScenarioTools | None,
+        arguments: Mapping[str, Any],
+        tasks: Collection[str],
+        author: str,
+    ) -> Reply:
+        """Propose the scenario ``arguments`` give through ``tools``, written by ``author``, its
+        needs among ``tasks``, the ids of the tasks on the board; or say why it's refused."""
+        if tools is None:
+            return refuse_scenario_call(NO_SCENARIO_TOOLS)
+        proposal = read_scenario_proposal(arguments, tasks)
+        if isinstance(proposal, ArgumentsRefused):
+            return refuse_scenario_call(proposal.text)
+        refusal = refuse_scenario_proposal(self._count)
+        if refusal is not None:
+            return refuse_scenario_call(refusal)
+        self._count += 1
+        reply = await tools.propose(proposal, author)
+        if reply.is_error:
+            self._count -= 1
+        return reply
