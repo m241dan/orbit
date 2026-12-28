@@ -34,6 +34,7 @@ from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioFiles,
     StoredScenario,
     name_scenario,
@@ -665,6 +666,13 @@ class WorkspaceStore:
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
         message = f"Couldn't read the scenario {name_scenario(scenario_id)} from"
         return await self._run(message, self._bind(sqlite_scenarios.load), scenario_id)
+
+    async def read_scenario_commands(
+        self, scenario_ids: Collection[int]
+    ) -> tuple[ScenarioCommand, ...]:
+        message = "Couldn't read the scenarios' commands from"
+        function = self._bind(sqlite_scenarios.read_commands)
+        return await self._run(message, function, scenario_ids)
 
     async def list_scenarios(self, session_id: str) -> tuple[StoredScenario, ...]:
         message = f"Couldn't list the session {session_id}'s scenarios in"

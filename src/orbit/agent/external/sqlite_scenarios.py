@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from collections.abc import Collection
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -7,6 +8,7 @@ from pydantic import TypeAdapter, ValidationError
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioFiles,
     StoredScenario,
     name_scenario,
@@ -120,6 +122,26 @@ def load(connection: sqlite3.Connection, workspace: str, scenario_id: int) -> Lo
     return LoadedScenario(stored, _decode_files(stored.id, files, command))
 
 
+def read_commands(
+    connection: sqlite3.Connection, workspace: str, scenario_ids: Collection[int]
+) -> tuple[ScenarioCommand, ...]:
+    """The state and command of each of the workspace ``workspace``'s scenarios
+    ``scenario_ids`` that it has, by id, in one read that leaves their files unread. Raises
+    :class:`UndecodableScenario` if a row's state or command isn't valid."""
+    rows = connection.execute(
+        f"SELECT {_STATE_SELECT}, command FROM scenarios"
+        " WHERE workspace_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
+        (workspace, json.dumps(sorted(scenario_ids))),
+    ).fetchall()
+    return tuple(_decode_command(tuple(row)) for row in rows)
+
+
+def _decode_command(row: tuple[Any, ...]) -> ScenarioCommand:
+    *state, command = row
+    stored = _decode(tuple(state))
+    return ScenarioCommand(stored, _decode_command_text(stored.id, command))
+
+
 def list_session(
     connection: sqlite3.Connection, workspace: str, session_id: str
 ) -> tuple[StoredScenario, ...]:
@@ -164,8 +186,11 @@ def _decode(row: tuple[Any, ...]) -> StoredScenario:
 
 def _decode_files(scenario_id: int, files: str, command: str) -> ScenarioFiles:
     decoded_files = _validate(scenario_id, _FILES, _load_json(scenario_id, "files", files))
-    decoded_command = _validate(scenario_id, _COMMAND, _load_json(scenario_id, "command", command))
-    return ScenarioFiles(files=decoded_files, command=decoded_command)
+    return ScenarioFiles(files=decoded_files, command=_decode_command_text(scenario_id, command))
+
+
+def _decode_command_text(scenario_id: int, command: str) -> tuple[str, ...]:
+    return _validate(scenario_id, _COMMAND, _load_json(scenario_id, "command", command))
 
 
 def _validate[T](scenario_id: int, adapter: TypeAdapter[T], value: object) -> T:

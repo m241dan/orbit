@@ -1,4 +1,6 @@
 import asyncio
+from collections.abc import AsyncIterator, Collection, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -25,6 +27,7 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioFiles,
     ScenarioStatus,
     StoredScenario,
@@ -91,9 +94,10 @@ LANDED = TaskState(id="1", task=TaskSpec(prompt="Do it."), status="completed", c
 
 
 class SavingFails(FakeStore):
-    """A store whose saves of the scenarios named in :attr:`refused` fail, whose loads of those
-    in :attr:`unreadable` fail, whose loads wait for :attr:`load_gate` while it's set, noting
-    one began in :attr:`loading` and one ended in :attr:`loaded`."""
+    """A store whose saves of the scenarios named in :attr:`refused` fail, whose reads of those
+    in :attr:`unreadable` fail, whose reads wait for :attr:`load_gate` while it's set, noting
+    one began in :attr:`loading` and one ended in :attr:`loaded`, and noting the ids each read
+    of commands asked for in :attr:`command_reads`."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -102,6 +106,7 @@ class SavingFails(FakeStore):
         self.load_gate: asyncio.Event | None = None
         self.loading = asyncio.Event()
         self.loaded = asyncio.Event()
+        self.command_reads: list[list[int]] = []
 
     async def update_scenario(self, stored: StoredScenario) -> bool:
         if stored.id in self.refused:
@@ -109,23 +114,42 @@ class SavingFails(FakeStore):
         return await super().update_scenario(stored)
 
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
+        async with self._reading((scenario_id,)):
+            return await super().load_scenario(scenario_id)
+
+    async def read_scenario_commands(
+        self, scenario_ids: Collection[int]
+    ) -> tuple[ScenarioCommand, ...]:
+        self.command_reads.append(list(scenario_ids))
+        async with self._reading(scenario_ids):
+            return await super().read_scenario_commands(scenario_ids)
+
+    @asynccontextmanager
+    async def _reading(self, scenario_ids: Collection[int]) -> AsyncIterator[None]:
         self.loading.set()
         if self.load_gate is not None:
             await asyncio.wait_for(self.load_gate.wait(), 5)
         try:
-            if scenario_id in self.unreadable:
-                raise ReadFailed(f"Couldn't read the scenario S{scenario_id}")
-            return await super().load_scenario(scenario_id)
+            unread = sorted(set(scenario_ids) & self.unreadable)
+            if unread:
+                raise ReadFailed(f"Couldn't read the scenario S{unread[0]}")
+            yield
         finally:
             self.loaded.set()
 
 
 class FiringSetRuns(SetRuns):
-    """Set runs noting the name of each set run in :attr:`fired`."""
+    """Set runs noting the name of each set run in :attr:`fired`, and the names of the steps of
+    each set given in :attr:`given`."""
 
     def __init__(self, site: SetSite, tracing: SetTracing) -> None:
         super().__init__((), site, tracing)
         self.fired: list[str] = []
+        self.given: list[list[str]] = []
+
+    def use_sets(self, sets: Sequence[CheckSet]) -> None:
+        self.given.extend([step.name for step in given.steps] for given in sets)
+        super().use_sets(sets)
 
     def run(self, name: str, trigger: str) -> None:
         self.fired.append(name)
@@ -256,6 +280,7 @@ async def test_firing_with_two_ready_runs_one_run_of_their_two_steps() -> None:
     assert run.runs.fire("scenarios") is True
     await run.ended()
 
+    assert run.firing.given == [[f"S{first}", f"S{second}"]]
     assert run.ran == [f"S{first}", f"S{second}"]
     assert run.commands == [FILES.command, OTHER_FILES.command]
     assert [files for _, files in run.copies.hidden] == [FILES.files, OTHER_FILES.files]
@@ -405,35 +430,36 @@ async def test_files_the_store_cant_read_for_a_step_fail_it_unread() -> None:
         await run.runs.read_hidden_files("scenarios", step)
 
 
-async def test_a_scenario_whose_command_cant_be_read_is_left_out_and_noted() -> None:
+async def test_a_fired_run_reads_its_ready_scenarios_commands_in_one_read() -> None:
     run = Run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+
+    run.runs.fire("scenarios")
+    await run.ended()
+
+    assert run.store.command_reads == [[first, second]]
+
+
+async def test_a_failed_read_of_the_commands_is_noted_once_and_starts_no_run() -> None:
+    run = Run()
+    first, _ = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.store.unreadable = {first}
     traced = Traced()
 
     with traced.telemetry.span(SpanName.CHECK_SET, {}):
         assert run.runs.fire("scenarios") is True
-        await run.ended()
+        await asyncio.wait_for(run.store.loaded.wait(), 5)
+        await run.runs.close()
     traced.close()
 
-    assert run.ran == [f"S{second}"]
     [span] = traced.spans(SpanName.CHECK_SET)
-    assert list_unread_ids(span) == [first]
-
-
-async def test_no_run_starts_when_no_ready_scenarios_command_can_be_read() -> None:
-    run = Run()
-    scenario_id = await run.add(SCENARIO)
-    run.store.unreadable = {scenario_id}
-    run.store.load_gate = asyncio.Event()
-
-    assert run.runs.fire("scenarios") is True
-    await asyncio.wait_for(run.store.loading.wait(), 5)
-    run.store.load_gate.set()
-    await asyncio.wait_for(run.store.loaded.wait(), 5)
-    await run.runs.close()
-
-    assert run.firing.fired == []
+    unread = [
+        dict(e.attributes or {}) for e in span.events if e.name == SpanEventName.SCENARIO_UNREAD
+    ]
+    assert unread == [
+        {AttributeKey.SCENARIO_COUNT: 2, "error": f"Couldn't read the scenario S{first}"}
+    ]
+    assert (run.firing.fired, run.ran) == ([], [])
 
 
 async def test_a_scenario_retired_while_its_command_is_read_is_left_out() -> None:
@@ -447,6 +473,7 @@ async def test_a_scenario_retired_while_its_command_is_read_is_left_out() -> Non
     run.store.load_gate.set()
     await run.ended()
 
+    assert run.firing.given == [[f"S{second}"]]
     assert run.ran == [f"S{second}"]
 
 
@@ -461,6 +488,7 @@ async def test_a_scenario_gone_from_the_store_while_its_command_is_read_is_left_
     run.store.load_gate.set()
     await run.ended()
 
+    assert run.firing.given == [[f"S{second}"]]
     assert run.ran == [f"S{second}"]
 
 

@@ -157,6 +157,7 @@ from orbit.agent.domain.runtimes import (
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioFiles,
     ScenarioWriting,
     StoredScenario,
@@ -1373,6 +1374,18 @@ class FakeStore:
             return None
         stored = self._hold_scenario(scenario_id)
         return LoadedScenario(stored, self._find_scenario_files(scenario_id))
+
+    async def read_scenario_commands(
+        self, scenario_ids: Collection[int]
+    ) -> tuple[ScenarioCommand, ...]:
+        await self._read(self.scenario_read_failure)
+        return tuple(
+            ScenarioCommand(
+                self._hold_scenario(scenario_id), self._find_scenario_files(scenario_id).command
+            )
+            for scenario_id in sorted(self.scenarios)
+            if scenario_id in scenario_ids
+        )
 
     async def list_scenarios(self, session_id: str) -> tuple[StoredScenario, ...]:
         await self._read(self.scenario_read_failure)

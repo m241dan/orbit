@@ -1,3 +1,4 @@
+import sqlite3
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -8,9 +9,11 @@ from orbit.agent.application.ports import ReadFailed, SessionStore, StorageFaile
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioFiles,
     StoredScenario,
 )
+from orbit.agent.external import sqlite_scenarios
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from orbit.protocol import PLANNER_SCENARIO_AUTHOR, WRITER_SCENARIO_AUTHOR
@@ -228,6 +231,66 @@ async def test_deleting_a_session_deletes_its_scenarios_and_their_ids_arent_give
     assert await store.add_scenario(SCENARIO) == 4
 
 
+async def test_commands_read_for_several_ids_give_each_one_held_by_id_without_others(
+    stores: Stores,
+) -> None:
+    first = await add_written(stores.store)
+    unwritten_id = await stores.store.add_scenario(SCENARIO)
+    third = await add_written(stores.store, replace(WRITTEN, title="A third"))
+    await add_written(stores.other)
+
+    commands = await stores.store.read_scenario_commands((third, 9, first, unwritten_id))
+
+    assert commands == (
+        ScenarioCommand(StoredScenario(first, WRITTEN), FILES.command),
+        ScenarioCommand(StoredScenario(unwritten_id, SCENARIO), ()),
+        ScenarioCommand(StoredScenario(third, replace(WRITTEN, title="A third")), FILES.command),
+    )
+    assert await stores.store.read_scenario_commands((9,)) == ()
+
+
+def test_commands_for_many_ids_are_read_in_one_query(
+    connection: sqlite3.Connection,
+) -> None:
+    ids = [sqlite_scenarios.add(connection, "w1", SCENARIO) for _ in range(3)]
+    statements: list[str] = []
+    connection.set_trace_callback(statements.append)
+
+    commands = sqlite_scenarios.read_commands(connection, "w1", (*ids, 99))
+
+    assert [command.stored.id for command in commands] == ids
+    assert len(statements) == 1
+
+
+async def test_commands_read_while_a_rows_files_cant_be_decoded(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    scenario_id = await add_written(store)
+    with database(state) as connection:
+        connection.execute("UPDATE scenarios SET files = ?", (f'{{"{MARKER}',))
+
+    assert await store.read_scenario_commands((scenario_id,)) == (
+        ScenarioCommand(StoredScenario(scenario_id, WRITTEN), FILES.command),
+    )
+
+
+@pytest.mark.parametrize(
+    ("column", "value"), [("command", f'"{MARKER}"'), ("status", "gone"), ("needs", MARKER)]
+)
+async def test_commands_whose_row_isnt_valid_fail_to_read_naming_it_without_its_text(
+    open_store: Opener, state: Path, workspace: Path, column: str, value: str
+) -> None:
+    store = await open_store(workspace)
+    await add_written(store)
+    with database(state) as connection:
+        connection.execute(f"UPDATE scenarios SET {column} = ?", (value,))
+
+    with pytest.raises(ReadFailed, match="the scenario S1 isn't a valid scenario") as read:
+        await store.read_scenario_commands((1,))
+    assert MARKER not in str(read.value)
+
+
 async def test_the_fakes_failing_scenario_writes_fail_as_storage() -> None:
     store = FakeStore()
     store.scenario_failure = "disk I/O error"
@@ -248,6 +311,8 @@ async def test_the_fakes_failing_scenario_reads_fail_as_reads() -> None:
 
     with pytest.raises(ReadFailed, match="disk I/O error"):
         await store.load_scenario(1)
+    with pytest.raises(ReadFailed, match="disk I/O error"):
+        await store.read_scenario_commands((1,))
     with pytest.raises(ReadFailed, match="disk I/O error"):
         await store.list_scenarios("s1")
 
@@ -270,6 +335,8 @@ async def test_scenario_reads_once_the_store_is_closed_fail_as_reads(store: Sqli
     view = store.workspace_view("w1")
     with pytest.raises(ReadFailed, match="Couldn't read the scenario S1 from"):
         await view.load_scenario(1)
+    with pytest.raises(ReadFailed, match="Couldn't read the scenarios' commands from"):
+        await view.read_scenario_commands((1,))
     with pytest.raises(ReadFailed, match="Couldn't list the session s1's scenarios in"):
         await view.list_scenarios("s1")
 

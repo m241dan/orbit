@@ -22,6 +22,7 @@ from orbit.agent.domain.scenario_runs import (
 )
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
+    ScenarioCommand,
     ScenarioFiles,
     ScenarioRefused,
     ScenarioRunResult,
@@ -115,21 +116,26 @@ class ScenarioRuns:
         await self._loading.close()
 
     async def _run(self, ready: Sequence[StoredScenario], trigger: str) -> None:
-        loaded = await self._load_all(ready)
+        commands = await self._read_commands(ready)
         sets = self._sets()
-        if sets is None or not loaded:
+        if sets is None or not commands:
             return
-        check_set = build_scenario_set(loaded)
-        fired = FiredRun(check_set.steps, capture_versions(loaded))
+        check_set = build_scenario_set(commands)
+        fired = FiredRun(check_set.steps, capture_versions(commands))
         self._fired = keep_latest_fires(self._fired, fired)
         sets.use_sets((check_set,))
         sets.run(SCENARIO_SET, trigger)
 
-    async def _load_all(self, ready: Sequence[StoredScenario]) -> tuple[LoadedScenario, ...]:
-        loaded = [await self._load(stored.id) for stored in ready]
-        return tuple(
-            found for found in loaded if found is not None and not is_retired(found.stored)
-        )
+    async def _read_commands(self, ready: Sequence[StoredScenario]) -> tuple[ScenarioCommand, ...]:
+        try:
+            commands = await self._scenarios.read_commands([stored.id for stored in ready])
+        except ReadFailed as error:
+            current_span().event(
+                SpanEventName.SCENARIO_UNREAD,
+                {AttributeKey.SCENARIO_COUNT: len(ready), "error": str(error)},
+            )
+            return ()
+        return tuple(command for command in commands if not is_retired(command.stored))
 
     async def _load(self, scenario_id: int) -> LoadedScenario | None:
         try:

@@ -79,6 +79,15 @@ class LoadedScenario:
 
 
 @dataclass(frozen=True)
+class ScenarioCommand:
+    """The scenario ``stored`` with the ``command`` written for it, read without its files; the
+    command stays out of the ``repr``."""
+
+    stored: StoredScenario
+    command: tuple[str, ...] = field(repr=False)
+
+
+@dataclass(frozen=True)
 class ScenarioRefused:
     reason: str
 

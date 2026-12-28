@@ -96,7 +96,8 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 
 `Scenarios` (`orbit.agent.application.scenarios`), which each workspace's host builds with its
 store, owns the state of the open session's scenarios as one tuple, replaced whole, never their
-files or command, which it reads from the store by id only when they're wanted (`load`). It reads them as the
+files or command, which it reads from the store by id only when they're wanted (`load`), or
+the commands alone, without the files, of several scenarios in one read (`read_commands`). It reads them as the
 session opens, at start and on every switch, so a restart shows them with their states, and
 reads them again when this orbit takes ownership from another, so it shows the states and
 scenarios the owner left rather than those it read while read-only. A switch's snapshot carries
@@ -255,10 +256,12 @@ least one need left once the tasks removed from the board are set aside, every o
 landed, completed with a commit (`list_landed_tasks`, `list_removed_needs`). So a scenario first
 runs once it's written and the tasks it covers have landed, whichever comes last, against the
 latest code, and an unapproved one runs too. With none ready, `fire` runs nothing and returns
-false. Otherwise it returns true and, in the background, reads each ready scenario's command from
-the store by id; one that can't be read is left out, noted as `orbit.scenario.unread` with its id
-and the error on the span current where it was fired, and one retired or gone by then is left
-out too. Then `build_scenario_set` makes a hidden set that reports, one step per scenario named
+false. Otherwise it returns true and, in the background, reads the ready scenarios' states and
+commands from the store in one read, without their files (`Scenarios.read_commands`, through the
+store's `read_scenario_commands`); a read that fails starts no run, noted once as
+`orbit.scenario.unread` with `orbit.scenario.count`, the number of scenarios ready, and the error
+on the span current where it was fired, and a scenario retired or gone by then is left out. Then
+`build_scenario_set` makes a hidden set that reports, one step per scenario named
 `S<id>` and running its command, and the set is given to the session's set runs and run, as a
 fired set is. `ScenarioRuns` holds each run fired, its steps with the version of each scenario as
 it fired (`capture_versions`: a `ScenarioVersion` of its `write_attempts`, title, sentence and
@@ -303,6 +306,7 @@ step's sealed container, or for `read_scenario` to
 return them to a role granted it: no span or error message carries a file's text, no protocol
 model has a field for them, and `ScenarioFiles`' `repr` leaves both out. They aren't held in
 memory either: `Scenarios` holds each scenario's state alone, and the files are read by id for
-`read_scenario` and for each step of a run, then dropped. An agent's calls and
+`read_scenario` and for each step of a run, then dropped; firing a run reads only the
+commands. An agent's calls and
 orbit's replies reach the owner's frontends as every agent's do, so the scenario writer's
 `read_scenario` replies show there, to the owner, and never in a coder's prompt.

@@ -177,6 +177,7 @@ class AttributeKey:
     APPEAL_VERDICT: Final = "orbit.appeal.verdict"
     APPEAL_ANSWERER: Final = "orbit.appeal.answered_by"
     SCENARIO_ID: Final = "orbit.scenario.id"
+    SCENARIO_COUNT: Final = "orbit.scenario.count"
     SCENARIO_OUTCOME: Final = "orbit.scenario.outcome"
     SCENARIO_VERDICT: Final = "orbit.scenario.verdict"
     SCENARIO_REASON: Final = "orbit.scenario.reason"

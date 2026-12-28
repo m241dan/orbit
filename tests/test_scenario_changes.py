@@ -10,6 +10,7 @@ from orbit.agent.domain.scenario_tools import MAX_LIVE_SCENARIOS, TOO_MANY_LIVE
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioFiles,
     ScenarioRefused,
     StoredScenario,
@@ -337,6 +338,33 @@ async def test_a_scenario_that_cant_be_loaded_raises_the_read_failure() -> None:
     store.scenario_read_failure = "database locked"
     with pytest.raises(ReadFailed, match="database locked"):
         await scenarios.load(1)
+
+
+async def test_the_open_sessions_scenarios_commands_are_read_without_another_sessions() -> None:
+    store = FakeStore()
+    scenarios, _ = await opened_with(store, SCENARIO)
+    saved = await scenarios.save_files(1, WRITTEN)
+    await store.add_scenario(replace(SECOND, session_id="other"))
+    assert isinstance(saved, StoredScenario)
+
+    assert await scenarios.read_commands((1, 2, 9)) == (ScenarioCommand(saved, WRITTEN.command),)
+
+
+async def test_reading_commands_of_no_open_sessions_scenario_reads_nothing_from_the_store() -> None:
+    store = FakeStore()
+    scenarios, _ = await opened_with(store, SCENARIO)
+    await store.add_scenario(replace(SECOND, session_id="other"))
+    store.scenario_read_failure = "database locked"
+
+    assert await scenarios.read_commands((2, 9)) == ()
+
+
+async def test_commands_that_cant_be_read_raise_the_read_failure() -> None:
+    store = FakeStore()
+    scenarios, _ = await opened_with(store, SCENARIO)
+    store.scenario_read_failure = "database locked"
+    with pytest.raises(ReadFailed, match="database locked"):
+        await scenarios.read_commands((1,))
 
 
 async def opened_at_cap(store: FakeStore, retired: int = 0) -> tuple[Scenarios, list[Event]]:

@@ -7,6 +7,7 @@ from orbit.agent.domain.scenarios import (
     WRITTEN_SCENARIO,
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioRefused,
     ScenarioRunResult,
     StoredScenario,
@@ -40,22 +41,22 @@ class ScenarioVersion:
     command: tuple[str, ...] = field(repr=False)
 
 
-def capture_version(loaded: LoadedScenario) -> ScenarioVersion:
-    scenario = loaded.stored.scenario
+def capture_version(ready: ScenarioCommand) -> ScenarioVersion:
+    scenario = ready.stored.scenario
     return ScenarioVersion(
-        scenario.write_attempts, scenario.title, scenario.sentence, loaded.written.command
+        scenario.write_attempts, scenario.title, scenario.sentence, ready.command
     )
 
 
-def capture_versions(ready: Sequence[LoadedScenario]) -> Mapping[str, ScenarioVersion]:
+def capture_versions(ready: Sequence[ScenarioCommand]) -> Mapping[str, ScenarioVersion]:
     """The version of each of ``ready`` as fired, by the name of the step that runs it."""
-    return {name_scenario(loaded.stored.id): capture_version(loaded) for loaded in ready}
+    return {name_scenario(command.stored.id): capture_version(command) for command in ready}
 
 
 def is_same_version(snapshot: ScenarioVersion, loaded: LoadedScenario) -> bool:
     """Whether ``loaded`` is still the version ``snapshot`` took; its approval and status may
     have changed."""
-    return capture_version(loaded) == snapshot
+    return capture_version(ScenarioCommand(loaded.stored, loaded.written.command)) == snapshot
 
 
 def record_scenario_version(
@@ -112,10 +113,10 @@ def list_removed_needs(
     )
 
 
-def build_scenario_set(ready: Sequence[LoadedScenario]) -> CheckSet:
+def build_scenario_set(ready: Sequence[ScenarioCommand]) -> CheckSet:
     steps = tuple(
-        VerificationStep(name_scenario(loaded.stored.id), loaded.written.command, SCENARIO_SET)
-        for loaded in ready
+        VerificationStep(name_scenario(command.stored.id), command.command, SCENARIO_SET)
+        for command in ready
     )
     return CheckSet(SCENARIO_SET, steps, "reports", "hidden")
 

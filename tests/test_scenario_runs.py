@@ -21,6 +21,7 @@ from orbit.agent.domain.scenario_runs import (
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioFiles,
     ScenarioRefused,
     ScenarioStatus,
@@ -121,8 +122,8 @@ def test_the_scenario_set_is_hidden_and_reports_with_a_step_per_scenario() -> No
 
     built = build_scenario_set(
         (
-            LoadedScenario(StoredScenario(1, SCENARIO), WRITTEN),
-            LoadedScenario(StoredScenario(12, SCENARIO), other),
+            ScenarioCommand(StoredScenario(1, SCENARIO), WRITTEN.command),
+            ScenarioCommand(StoredScenario(12, SCENARIO), other.command),
         )
     )
 
@@ -166,6 +167,7 @@ def test_an_unsettled_scenario_of_any_status_runs(status: ScenarioStatus) -> Non
 
 
 FIRED = LoadedScenario(StoredScenario(7, SCENARIO), WRITTEN)
+FIRED_COMMAND = ScenarioCommand(FIRED.stored, WRITTEN.command)
 
 
 def rewrite(scenario: Scenario, command: tuple[str, ...] = WRITTEN.command) -> LoadedScenario:
@@ -198,24 +200,24 @@ def rewrite(scenario: Scenario, command: tuple[str, ...] = WRITTEN.command) -> L
 def test_a_scenario_is_the_version_fired_until_its_writes_title_sentence_or_command_change(
     loaded: LoadedScenario, is_same: bool
 ) -> None:
-    assert is_same_version(capture_version(FIRED), loaded) is is_same
+    assert is_same_version(capture_version(FIRED_COMMAND), loaded) is is_same
 
 
 def test_a_fired_versions_repr_leaves_out_its_command() -> None:
-    assert WRITTEN.command[1] not in repr(capture_version(FIRED))
+    assert WRITTEN.command[1] not in repr(capture_version(FIRED_COMMAND))
 
 
 def test_the_versions_fired_are_keyed_by_step_name() -> None:
-    other = LoadedScenario(StoredScenario(9, SCENARIO), WRITTEN)
+    other = ScenarioCommand(StoredScenario(9, SCENARIO), WRITTEN.command)
 
-    assert capture_versions((FIRED, other)) == {
-        "S7": capture_version(FIRED),
+    assert capture_versions((FIRED_COMMAND, other)) == {
+        "S7": capture_version(FIRED_COMMAND),
         "S9": capture_version(other),
     }
 
 
 def test_a_verdict_is_recorded_on_the_version_fired_and_refused_on_another() -> None:
-    fired = capture_version(FIRED)
+    fired = capture_version(FIRED_COMMAND)
     rewritten = rewrite(replace(SCENARIO, write_attempts=2))
 
     recorded = record_scenario_version(FIRED, fired, "passed")

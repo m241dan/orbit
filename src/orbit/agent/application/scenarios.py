@@ -1,11 +1,12 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore
 from orbit.agent.domain.scenario_tools import refuse_live_scenario
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioFiles,
     ScenarioRefused,
     StoredScenario,
@@ -52,6 +53,13 @@ class Scenarios:
         if self.find(scenario_id) is None:
             return None
         return await self._store.load_scenario(scenario_id)
+
+    async def read_commands(self, scenario_ids: Collection[int]) -> tuple[ScenarioCommand, ...]:
+        """The state and command of each of the open session's scenarios ``scenario_ids`` that
+        it has, read from the store in one read, without their files. Raises
+        :class:`ReadFailed` when they can't be read."""
+        held = [scenario_id for scenario_id in scenario_ids if self.find(scenario_id) is not None]
+        return await self._store.read_scenario_commands(held) if held else ()
 
     async def open(self, session_id: str) -> None:
         """Take on the scenarios of the session ``session_id``: none, with an error published,

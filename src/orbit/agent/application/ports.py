@@ -47,6 +47,7 @@ from orbit.agent.domain.runtimes import Capabilities, Failure
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     Scenario,
+    ScenarioCommand,
     ScenarioFiles,
     StoredScenario,
 )
@@ -1393,6 +1394,14 @@ class SessionStore(EventLog, Protocol):
         """The workspace's scenario ``scenario_id`` with its files and command, if it has one.
         Raises :class:`ReadFailed`, naming the scenario but none of its files' text, when it
         can't be read or isn't a valid scenario."""
+        ...
+
+    async def read_scenario_commands(
+        self, scenario_ids: Collection[int]
+    ) -> tuple[ScenarioCommand, ...]:
+        """The state and command of each of the workspace's scenarios ``scenario_ids`` that it
+        has, by id, read at once without their files. Raises :class:`ReadFailed`, naming no
+        file's text, when they can't be read or one isn't a valid scenario."""
         ...
 
     async def list_scenarios(self, session_id: str) -> tuple[StoredScenario, ...]:
