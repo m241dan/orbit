@@ -28,8 +28,9 @@ from orbit.protocol import (
 from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
 type ScenarioVerdict = Literal["code", "scenario"]
-type ArbiterNext = Literal["queue", "going", "capped", "unneeded"]
-type FixNext = Literal["queue", "capped"]
+type ArbiterNext = Literal["queue", "going", "capped", "held", "unneeded"]
+type FixNext = Literal["queue", "capped", "unstaffed"]
+type Staffing = Literal["staffed", "unstaffed"]
 
 VERDICTS: Final[tuple[ScenarioVerdict, ...]] = ("code", "scenario")
 MAX_JUDGEMENT_CHARACTERS: Final = 2000
@@ -55,6 +56,15 @@ class JudgementStale:
     or a fix for it is going."""
 
     scenario_id: int
+
+
+@dataclass(frozen=True)
+class FixPolicy:
+    """The fixes a scenario may take, ``limit``, and whether a coder is enabled to make them,
+    ``staffing``."""
+
+    limit: int
+    staffing: Staffing
 
 
 @dataclass(frozen=True)
@@ -112,16 +122,31 @@ def refuse_quoting(words: str, loaded: LoadedScenario) -> str | None:
     return QUOTED if hidden else None
 
 
-def decide_arbiter(stored: StoredScenario, tasks: Sequence[TaskState], fixes: int) -> ArbiterNext:
+def decide_arbiter(
+    stored: StoredScenario,
+    tasks: Sequence[TaskState],
+    policy: FixPolicy,
+    unacted: ScenarioVerdict | None,
+) -> ArbiterNext:
     """Whether ``stored`` gets an arbiter: only once it's approved and failing, not while one of
-    ``tasks`` judges it or fixes it, and not once ``tasks`` hold :func:`find_arbiter_limit` of
-    ``fixes`` arbiters' tasks for it, settled or not."""
+    ``tasks`` judges it or fixes it, not once ``tasks`` hold :func:`find_arbiter_limit` of
+    ``policy``'s limit arbiters' tasks for it, settled or not, and not while its last verdict,
+    ``unacted``, is a ``code`` one ``policy`` still gives no fix."""
     if not _is_approved_failing(stored):
         return "unneeded"
-    going = any(is_judging(state, stored.id) or is_fixing(state, stored.id) for state in tasks)
-    if going:
+    if _is_going(stored.id, tasks):
         return "going"
-    return "capped" if count_arbiters(stored.id, tasks) >= find_arbiter_limit(fixes) else "queue"
+    if count_arbiters(stored.id, tasks) >= find_arbiter_limit(policy.limit):
+        return "capped"
+    return "held" if _is_held(stored, policy, unacted) else "queue"
+
+
+def _is_going(scenario_id: int, tasks: Sequence[TaskState]) -> bool:
+    return any(is_judging(state, scenario_id) or is_fixing(state, scenario_id) for state in tasks)
+
+
+def _is_held(stored: StoredScenario, policy: FixPolicy, unacted: ScenarioVerdict | None) -> bool:
+    return unacted == "code" and decide_fix(stored, policy) != "queue"
 
 
 def find_arbiter_limit(fixes: int) -> int:
@@ -168,9 +193,12 @@ def act_on_judged(
     return act(stored) if stale is None else stale
 
 
-def decide_fix(stored: StoredScenario, limit: int) -> FixNext:
-    """Whether the code ``stored`` found wrong gets a fix task: not once it has taken ``limit``."""
-    return "capped" if stored.scenario.fix_attempts >= limit else "queue"
+def decide_fix(stored: StoredScenario, policy: FixPolicy) -> FixNext:
+    """Whether the code ``stored`` found wrong gets a fix task: not once it has taken
+    ``policy``'s limit, nor while no coder is enabled to make it."""
+    if stored.scenario.fix_attempts >= policy.limit:
+        return "capped"
+    return "queue" if policy.staffing == "staffed" else "unstaffed"
 
 
 def is_judging(state: TaskState, scenario_id: int) -> bool:

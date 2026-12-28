@@ -9,8 +9,11 @@ from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.scenario_judging import (
+    FixPolicy,
     JudgementStale,
     ScenarioJudgement,
+    ScenarioVerdict,
+    Staffing,
     act_on_judged,
     count_arbiters,
     count_fix,
@@ -51,7 +54,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
-type _CapKind = Literal["arbiters", "fixes"]
+type _CapKind = Literal["arbiters", "fixes", "unstaffed"]
 
 
 @dataclass(frozen=True)
@@ -76,13 +79,15 @@ class ScenarioJudging:
     fixes it already, its arbiters reach their cap, which the owner is told of once, or the role
     is missing or disabled, and acts on the arbiter's judgement: a coder's fix task worded by
     behaviour, until the scenario's fixes reach the cap, which the owner is told of once, or the
-    scenario disputed and sent back to its writer; with no coder enabled, the owner is told. A
+    scenario disputed and sent back to its writer; with no coder enabled, the owner is told once.
+    A ``code`` verdict left unacted holds back the next arbiter until a fix could be queued. A
     fix that lands leaves its scenario waiting, so its next failure is confirmed and judged
     afresh."""
 
     def __init__(self, parts: JudgingParts) -> None:
         self._parts = parts
         self._capped: frozenset[tuple[_CapKind, int]] = frozenset()
+        self._unacted: frozenset[int] = frozenset()
 
     async def hear_confirmed(self, scenario_ids: Sequence[int]) -> None:
         held = (self._parts.scenarios.find(scenario_id) for scenario_id in scenario_ids)
@@ -95,14 +100,16 @@ class ScenarioJudging:
         if role is None:
             return
         tasks = self._parts.tasks.board.tasks
-        match decide_arbiter(stored, tasks, self._parts.fallback_fixes()):
+        policy = self._read_fix_policy(self._find_role(CODER))
+        match decide_arbiter(stored, tasks, policy, self._find_unacted(stored.id)):
             case "queue":
+                self._unacted = self._unacted - {stored.id}
                 prompt = word_arbiter_prompt(stored, find_scenario_plans(stored, tasks))
                 await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN)
             case "capped":
                 capped = word_arbiters_capped(stored, count_arbiters(stored.id, tasks))
                 await self._tell_capped("arbiters", stored.id, capped)
-            case "going" | "unneeded":
+            case "going" | "held" | "unneeded":
                 return
             case unexpected:
                 assert_never(unexpected)
@@ -170,20 +177,29 @@ class ScenarioJudging:
                 assert_never(unexpected)
 
     async def _fix(self, stored: StoredScenario, words: str) -> Reply | None:
-        if decide_fix(stored, self._parts.fallback_fixes()) == "capped":
-            await self._tell_capped("fixes", stored.id, word_fix_capped(stored))
-            return None
-        role = self._find_role(CODER)
-        if role is None:
-            await self._parts.publish(Notice(message=word_fix_unstaffed(stored)))
-            return None
+        coder = self._find_role(CODER)
+        match decide_fix(stored, self._read_fix_policy(coder)):
+            case "capped":
+                await self._hold("fixes", stored.id, word_fix_capped(stored))
+                return None
+            case "queue" if coder is not None:
+                return await self._queue_fix(stored, words, coder)
+            case _:
+                await self._hold("unstaffed", stored.id, word_fix_unstaffed(stored))
+                return None
+
+    async def _queue_fix(self, stored: StoredScenario, words: str, coder: Role) -> Reply | None:
         counted = await self._change_judged(stored.id, count_fix)
         if not isinstance(counted, StoredScenario):
             return counted
         plans = find_scenario_plans(counted, self._parts.tasks.board.tasks)
         prompt = word_scenario_fix(counted, words, plans)
-        await self._queue(role_task(CODER, role, prompt), SCENARIO_FIX_ORIGIN)
+        await self._queue(role_task(CODER, coder, prompt), SCENARIO_FIX_ORIGIN)
         return None
+
+    async def _hold(self, kind: _CapKind, scenario_id: int, message: str) -> None:
+        self._unacted = self._unacted | {scenario_id}
+        await self._tell_capped(kind, scenario_id, message)
 
     async def _tell_capped(self, kind: _CapKind, scenario_id: int, message: str) -> None:
         if (kind, scenario_id) in self._capped:
@@ -218,6 +234,13 @@ class ScenarioJudging:
                 return _reply_stale(changed)
             case unexpected:
                 assert_never(unexpected)
+
+    def _find_unacted(self, scenario_id: int) -> ScenarioVerdict | None:
+        return "code" if scenario_id in self._unacted else None
+
+    def _read_fix_policy(self, coder: Role | None) -> FixPolicy:
+        staffing: Staffing = "unstaffed" if coder is None else "staffed"
+        return FixPolicy(self._parts.fallback_fixes(), staffing)
 
     def _find_role(self, name: str) -> Role | None:
         role = self._parts.roles().get(name)

@@ -409,7 +409,14 @@ tasks, settled or not (`count_arbiters`, `find_arbiter_limit`, `SPARE_ARBITERS`)
 fix and two spare for those that end without a verdict acted on. Past them `decide_arbiter` says
 `capped`, nothing is queued, and the owner is told, once per scenario while orbit runs, `S<id>
 still fails after <n> arbiters, so Orbit has stopped judging it: <sentence>`
-(`word_arbiters_capped`). Its prompt, `word_arbiter_prompt`, is titled `Judge hidden scenario S<id>: <title>`,
+(`word_arbiters_capped`). A `code` verdict that queued no fix, because the scenario's fixes
+reached `fallback_fixes` or no coder is enabled, holds back its next arbiter: while the fix it
+asked for still can't be queued (`decide_fix`, over a `FixPolicy` of `fallback_fixes` and whether
+the coder is enabled), `decide_arbiter` says `held` and nothing is queued, so the same verdict and
+notice don't repeat on every failing run; the arbiters' cap still comes first. Once a fix could
+be queued, the coder enabled again or `fallback_fixes` raised, the next run that finds it failing
+queues an arbiter, which judges it afresh. `ScenarioJudging` remembers the unacted verdict while
+orbit runs, and forgets it when it queues the scenario's next arbiter. Its prompt, `word_arbiter_prompt`, is titled `Judge hidden scenario S<id>: <title>`,
 tells it to call `read_scenario` for the files, command and last output and `judge_scenario`
 with its verdict, and gives the sentence, the interface and the plan records the prompts of the
 tasks it needs name (`find_scenario_plans`, over `find_plan_records`), never its files or
@@ -448,8 +455,10 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
   and `The behaviour holds as the sentence says, pinned by your tests.` under Done. Once its
   fixes reach `fallback_fixes` it queues nothing and tells the owner, once per scenario while
   orbit runs, `S<id> still fails after <n> fixes, so Orbit has stopped fixing it: <sentence>`
-  (`word_fix_capped`). With the coder missing or disabled, nothing is queued or counted, and the owner is told `S<id>
-  still fails, and no coder is enabled to fix it: <sentence>` (`word_fix_unstaffed`).
+  (`word_fix_capped`). With the coder missing or disabled, nothing is queued or counted, and the
+  owner is told, once per scenario while orbit runs, `S<id> still fails, and no coder is enabled
+  to fix it: <sentence>` (`word_fix_unstaffed`). Each of the three notices is told once for its
+  own kind, so one scenario past both caps tells the owner of each.
 - `scenario`: the scenario is `disputed`, so it isn't run, and goes back to its writer through
   `ScenarioRepairs.dispute`, as a run that couldn't start does: one `Repair hidden scenario
   S<id>: <title>` task at a time, its prompt (`word_disputed_repair`) saying `The arbiter found
