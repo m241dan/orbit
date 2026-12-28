@@ -4,6 +4,7 @@ title: Check spans
 description: The orbit.check_set span of each run of a named set; the startup check's orbit.startup_check span is gone with it.
 covers:
   - src/orbit/agent/application/set_trace.py
+  - src/orbit/agent/application/scenario_runs.py
 ---
 
 # Check spans
@@ -33,5 +34,13 @@ The result and the failed step are recorded together once the run has added its 
 failure, so a run cancelled before then is just `cancelled`, with no failed step. A run that
 couldn't run, as when git couldn't find the base's latest commit or make its checkout, has no
 result, but the span's error status with the error's message, and an `exception` event.
+
+A run of Orbit's own `scenarios` set adds an event for each scenario it couldn't record (see
+[Hidden scenarios](../verification/scenarios.md#running-them)), never a step's output:
+
+| Event | Attributes | When |
+| --- | --- | --- |
+| `orbit.scenario.unrun` | `orbit.scenario.id`, `orbit.scenario.verdict` (`killed` or `unstarted`) | The scenario's step was killed every time it ran, or couldn't start, so its status is left as it was. |
+| `orbit.scenario.unsaved` | `orbit.scenario.id`, `error` | Saving the scenario's result failed, so it's skipped. |
 
 The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.

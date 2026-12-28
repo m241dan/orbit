@@ -13,28 +13,36 @@ from orbit.agent.application.ports import (
     Publish,
     ReadHiddenFiles,
     RunStep,
+    SpecCopyFailed,
     StepRunner,
     TreeFailed,
 )
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.verifier import (
     convert_to_failure,
-    find_failures,
     first_failure,
+    list_failures,
     record_result,
     retry_kills,
+    run_every_step,
+    run_to_first_unpassed,
 )
 from orbit.agent.domain.checks import Setup, setup_step
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.memory import choose_set_rank
+from orbit.agent.domain.proofs import classify_step
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     CheckSet,
     Killed,
+    StepFailed,
     StepFailure,
+    StepOutcome,
     StepProgress,
     StepReport,
+    StepVerdict,
+    VerificationStep,
     can_raise_triggers,
     choose_found,
     choose_visibility,
@@ -72,17 +80,34 @@ def set_agent(name: str) -> str:
 
 Found = StepFailure | Killed
 
+Verdicts = tuple[tuple[str, StepVerdict], ...]
+
+
+@dataclass(frozen=True)
+class StepsRan:
+    failures: tuple[Found, ...] = ()
+    verdicts: Verdicts = ()
+
+
+def _judge_steps(steps: Sequence[VerificationStep], outcomes: Sequence[StepOutcome]) -> StepsRan:
+    verdicts = tuple(
+        (step.name, classify_step(outcome)) for step, outcome in zip(steps, outcomes, strict=False)
+    )
+    return StepsRan(list_failures(steps, outcomes), verdicts)
+
 
 @dataclass(frozen=True)
 class SetResult:
     """``check_set`` is the set as the run ran it, hidden if it was hidden then or is now;
     ``failures`` is every step that failed or was killed, in order, ``found`` the first that
-    failed, else the first killed."""
+    failed, else the first killed; ``verdicts`` says how each step that ran came out, by its
+    name, in order."""
 
     check_set: CheckSet
     commit: str
     trigger: str
     failures: tuple[Found, ...] = ()
+    verdicts: Verdicts = ()
 
     @property
     def found(self) -> Found | None:
@@ -108,8 +133,9 @@ def _outcome_of(result: SetResult) -> SetOutcome:
 @dataclass(frozen=True)
 class SetSite:
     """``finished`` raises ``set_finished`` for each run that ended and returns whether a trigger
-    queued a task for it; each run holds a slot at ``seat`` from its setup to its last step,
-    running a step the system killed again."""
+    queued a task for it; ``ended`` hears every run that ended, before ``heard`` and ``finished``
+    do; each run holds a slot at ``seat`` from its setup to its last step, running a step the
+    system killed again."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -120,6 +146,13 @@ class SetSite:
     seat: CheckSeat
     images: StepImages
     hidden_files: ReadHiddenFiles
+    ended: Callable[[SetResult], Awaitable[None]]
+
+
+def _refuse_unprepared(name: str, exc: Exception) -> StepFailed:
+    reason = word_hidden_files_unprepared(name)
+    current_span().error(reason, exc)
+    return StepFailed(reason)
 
 
 class SetRun:
@@ -224,7 +257,7 @@ class SetRun:
     async def _check(self, check_set: CheckSet, trigger: str) -> AgentExitReason:
         publish = self._site.publish
         try:
-            commit, failures = await self._verify_base(check_set)
+            commit, ran = await self._verify_base(check_set)
         except asyncio.CancelledError:
             await self._cancel_running()
             await publish(Notice(message=word_set_cancelled(check_set.name)))
@@ -235,11 +268,11 @@ class SetRun:
             await publish(ErrorOccurred(code=GIT_FAILED, message=message))
             return "crashed"
         visibility = choose_visibility(check_set.visibility, self._set.visibility)
-        ran = replace(check_set, visibility=visibility)
-        await self._report(SetResult(ran, commit, trigger, failures))
+        ran_as = replace(check_set, visibility=visibility)
+        await self._report(SetResult(ran_as, commit, trigger, ran.failures, ran.verdicts))
         return "finished"
 
-    async def _verify_base(self, check_set: CheckSet) -> tuple[str, tuple[Found, ...]]:
+    async def _verify_base(self, check_set: CheckSet) -> tuple[str, StepsRan]:
         tree = self._site.tree
         commit = await tree.base_commit()
         images = self._site.images
@@ -248,48 +281,61 @@ class SetRun:
         async with checkout as root:
             return commit, await self._verify(check_set, root, tree.setup)
 
-    async def _verify(
-        self, check_set: CheckSet, root: str, setup: Setup | None
-    ) -> tuple[Found, ...]:
+    async def _verify(self, check_set: CheckSet, root: str, setup: Setup | None) -> StepsRan:
         env = self._site.images.make_run_env()
         async with self._site.seat.hold(choose_set_rank(check_set.visibility)):
             if setup is not None:
                 set_up = self._make_runner(self._image, "writable", env)
                 failure = await first_failure((setup_step(setup),), set_up, root)
                 if failure is not None:
-                    return (failure,)
+                    return StepsRan((failure,))
             return await self._verify_steps(check_set, root, env)
 
-    async def _verify_steps(self, check_set: CheckSet, root: str, env: RunEnv) -> tuple[Found, ...]:
+    async def _verify_steps(self, check_set: CheckSet, root: str, env: RunEnv) -> StepsRan:
         match check_set.visibility:
             case "hidden":
                 return await self._verify_hidden(check_set, root, env)
             case "shown":
                 runner = self._make_runner(self._image, "overlay", env)
-                found = await first_failure(check_set.steps, runner, root, self._set_step)
-                return () if found is None else (found,)
+                steps = check_set.steps
+                outcomes = await run_to_first_unpassed(steps, runner, root, self._set_step)
+                return _judge_steps(steps, outcomes)
             case unexpected:
                 assert_never(unexpected)
 
-    async def _verify_hidden(
-        self, check_set: CheckSet, root: str, env: RunEnv
-    ) -> tuple[Found, ...]:
-        images = self._site.images
+    async def _verify_hidden(self, check_set: CheckSet, root: str, env: RunEnv) -> StepsRan:
+        runner = self._make_hidden_runner(check_set.name, env)
+        steps = check_set.steps
         try:
-            files = await self._site.hidden_files(check_set.name)
-            async with images.enter_hidden(self._image, root, files) as sealed:
-                runner = self._make_runner(sealed, "overlay", env)
-                return await find_failures(check_set.steps, runner, root, self._set_step)
-        except (HiddenFilesUnread, TreeFailed) as exc:
+            outcomes = await run_every_step(steps, runner, root, self._set_step)
+        except TreeFailed as exc:
             return await self._fail_unprepared(check_set, exc)
+        return _judge_steps(steps, outcomes)
 
-    async def _fail_unprepared(self, check_set: CheckSet, exc: Exception) -> tuple[Found, ...]:
+    def _make_hidden_runner(self, name: str, env: RunEnv) -> RunStep:
+        """The runner of each step of the hidden set ``name`` in a container of its own, sealed
+        with that step's own files alone, whose workroom is dropped when the step ends; a step
+        whose files can't be read or written fails unstarted. Its runs raise :class:`TreeFailed`
+        when the workroom can't be made."""
+        site = self._site
+
+        async def run(step: VerificationStep, root: str) -> StepOutcome:
+            try:
+                files = await site.hidden_files(name, step.name)
+                async with site.images.enter_hidden(self._image, root, files) as sealed:
+                    return await self._make_runner(sealed, "overlay", env)(step, root)
+            except (HiddenFilesUnread, SpecCopyFailed) as exc:
+                return _refuse_unprepared(name, exc)
+
+        return run
+
+    async def _fail_unprepared(self, check_set: CheckSet, exc: Exception) -> StepsRan:
         reason = word_hidden_files_unprepared(check_set.name)
         current_span().error(reason, exc)
         failures = tuple(StepFailure(step, reason) for step in check_set.steps)
         self._progress = self._progress.fail_all()
         await self._show()
-        return failures
+        return StepsRan(failures)
 
     def _make_runner(self, image: StepImage, mode: MountMode, env: RunEnv) -> RunStep:
         site = self._site
@@ -313,6 +359,7 @@ class SetRun:
         if failure is not None:
             self._failing_output = withhold_output(visibility, trim_output(failure.reason))
             await self._show()
+        await self._site.ended(result)
         holds = result.check_set.effect == "holds_merges"
         if holds:
             await self._site.heard(result)

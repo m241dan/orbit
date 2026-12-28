@@ -170,11 +170,7 @@ async def find_unpassed(
     on_step: OnStep | None = None,
 ) -> StepFailure | Killed | MissingTool | None:
     ordered = tuple(steps)
-
-    async def run(step: VerificationStep, done: tuple[StepOutcome, ...]) -> StepOutcome:
-        return await _run_reported(len(done), step, run_step, root, on_step)
-
-    outcomes = await run_until_unpassed(ordered, run, _keep_outcome)
+    outcomes = await run_to_first_unpassed(ordered, run_step, root, on_step)
     return next(
         (
             _classify_unpassed(step, outcome)
@@ -185,22 +181,44 @@ async def find_unpassed(
     )
 
 
-async def find_failures(
-    steps: Iterable[VerificationStep],
+async def run_every_step(
+    steps: Sequence[VerificationStep],
     run_step: RunStep,
     root: str,
     on_step: OnStep | None = None,
+) -> tuple[StepOutcome, ...]:
+    """How each of ``steps`` came out, in order, each run whatever the ones before it did."""
+    return tuple(
+        [
+            await _run_reported(number, step, run_step, root, on_step)
+            for number, step in enumerate(steps)
+        ]
+    )
+
+
+async def run_to_first_unpassed(
+    steps: Sequence[VerificationStep],
+    run_step: RunStep,
+    root: str,
+    on_step: OnStep | None = None,
+) -> tuple[StepOutcome, ...]:
+    """How each of ``steps`` came out, in order, up to and including the first that didn't
+    pass."""
+
+    async def run(step: VerificationStep, done: tuple[StepOutcome, ...]) -> StepOutcome:
+        return await _run_reported(len(done), step, run_step, root, on_step)
+
+    return await run_until_unpassed(steps, run, _keep_outcome)
+
+
+def list_failures(
+    steps: Sequence[VerificationStep], outcomes: Sequence[StepOutcome]
 ) -> tuple[StepFailure | Killed, ...]:
-    """Every step of ``steps`` that failed or was killed, in order, each run whatever the ones
-    before it did."""
-    ordered = tuple(steps)
-    outcomes = [
-        await _run_reported(number, step, run_step, root, on_step)
-        for number, step in enumerate(ordered)
-    ]
+    """Each step of ``steps`` whose outcome, in ``outcomes`` in the same order, failed or was
+    killed; steps past the last outcome didn't run."""
     return tuple(
         convert_missing(_classify_unpassed(step, outcome))
-        for step, outcome in zip(ordered, outcomes, strict=True)
+        for step, outcome in zip(steps, outcomes, strict=False)
         if not isinstance(outcome, StepPassed)
     )
 

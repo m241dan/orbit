@@ -17,6 +17,7 @@ RUN_STATUSES: Mapping[ScenarioRunResult, ScenarioStatus] = {
     "passed": "passing",
     "failed": "failing",
 }
+SCENARIO_PREFIX = "S"
 SETTLED_STATUSES: frozenset[ScenarioStatus] = frozenset({"disputed", "retired"})
 
 
@@ -54,7 +55,14 @@ class ScenarioRefused:
 
 
 def name_scenario(scenario_id: int) -> str:
-    return f"S{scenario_id}"
+    return f"{SCENARIO_PREFIX}{scenario_id}"
+
+
+def parse_scenario_name(name: str) -> int | None:
+    number = name.removeprefix(SCENARIO_PREFIX)
+    if number == name or not number.isascii() or not number.isdigit():
+        return None
+    return int(number)
 
 
 def describe_scenario(stored: StoredScenario) -> ScenarioChanged:

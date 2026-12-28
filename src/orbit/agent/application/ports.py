@@ -744,12 +744,12 @@ class HiddenFilesUnread(Exception):
     """Raised when a hidden set's files can't be read."""
 
 
-ReadHiddenFiles = Callable[[str], Awaitable[Mapping[str, str]]]
-"""The hidden files of the set named, each by its path inside the hidden folder to its text.
-Raises :class:`HiddenFilesUnread` when they can't be read."""
+ReadHiddenFiles = Callable[[str, str], Awaitable[Mapping[str, str]]]
+"""The hidden files of the set named first, for its step named second, each by its path inside
+the hidden folder to its text. Raises :class:`HiddenFilesUnread` when they can't be read."""
 
 
-async def read_no_hidden_files(name: str) -> Mapping[str, str]:
+async def read_no_hidden_files(name: str, step: str) -> Mapping[str, str]:
     return {}
 
 

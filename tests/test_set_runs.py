@@ -12,6 +12,7 @@ from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import (
     ContainerPlace,
     HiddenFilesUnread,
+    SpecCopyFailed,
     StepRunner,
     TreeFailed,
 )
@@ -29,6 +30,7 @@ from orbit.agent.domain.verification import (
     StepFailure,
     StepKilled,
     StepOutcome,
+    StepPassed,
     VerificationStep,
     word_hidden_files_unprepared,
     word_retry,
@@ -117,9 +119,10 @@ class Runs:
         self.slots = slots or CheckSlots()
         self.checkouts = FakeCheckouts()
         self.runtime = LocalRuntime()
-        self.copies = FakeSpecCopies()
+        self.copies = self.make_copies()
         self.hidden: dict[str, str] = {}
-        self.reads: list[str] = []
+        self.reads: list[tuple[str, str]] = []
+        self.results: list[SetResult] = []
         self.unread: HiddenFilesUnread | None = None
         self.memory = RankedMemory()
         seat = CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND, lambda: self.memory)
@@ -133,21 +136,28 @@ class Runs:
             seat,
             self.images or images_making(self.checkouts, self.runtime, self.copies),
             self.read_hidden,
+            self.end,
         )
         tracing = trace_as(SetTracing) if traced is None else SetTracing(traced.telemetry, "ws")
         self.runs = SetRuns(sets or (SLOW,), site, tracing)
 
+    def make_copies(self) -> FakeSpecCopies:
+        return FakeSpecCopies()
+
     async def publish(self, event: Event) -> None:
         self.events.append(event)
 
-    async def read_hidden(self, name: str) -> Mapping[str, str]:
-        self.reads.append(name)
+    async def read_hidden(self, name: str, step: str) -> Mapping[str, str]:
+        self.reads.append((name, step))
         if self.unread is not None:
             raise self.unread
         return self.hidden
 
     async def hear(self, result: SetResult) -> None:
         self.heard.append(result)
+
+    async def end(self, result: SetResult) -> None:
+        self.results.append(result)
 
     async def finish(self, outcome: SetOutcome) -> bool:
         self.finished.append(outcome)
@@ -331,8 +341,14 @@ async def test_a_holding_sets_runs_are_heard_with_their_commit_and_trigger_and_n
             "base",
             "nightly",
             failures=(StepFailure(SOAK, "1 test failed"),),
+            verdicts=((MUTATION.name, "passed"), (SOAK.name, "unstarted")),
         ),
-        SetResult(stress, "base", "by-hand"),
+        SetResult(
+            stress,
+            "base",
+            "by-hand",
+            verdicts=((MUTATION.name, "passed"), (SOAK.name, "passed")),
+        ),
     ]
 
 
@@ -391,6 +407,7 @@ async def test_a_holding_sets_failure_is_heard_and_raises_set_finished_too() -> 
             "base",
             "nightly",
             failures=(StepFailure(MUTATION, "1 test failed"),),
+            verdicts=((MUTATION.name, "unstarted"),),
         )
     ]
     assert runs.finished == [SetOutcome("stress", "base", (MUTATION.name, "1 test failed"))]
@@ -493,6 +510,7 @@ async def test_a_set_changed_while_it_runs_ends_as_it_started_and_runs_as_change
             "base",
             "nightly",
             failures=(StepFailure(MUTATION, "1 test failed"),),
+            verdicts=((MUTATION.name, "unstarted"),),
         )
     ]
     assert runs.runs.panel == VerificationChanged(
@@ -979,17 +997,18 @@ async def test_a_hidden_sets_steps_run_sealed_with_its_files_bound_read_only_aft
     runs.runs.run("slow", "slow")
     await runs.ended()
 
-    [(directory, files)] = runs.copies.hidden
+    [(first, files), (second, _)] = runs.copies.hidden
     [(_, setup), *steps] = runs.runtime.started
     assert files == {"test_x.py": SCENARIO}
-    assert runs.reads == ["slow"]
+    assert runs.reads == [("slow", MUTATION.name), ("slow", SOAK.name)]
     assert (hidden_binds(setup), is_sealed(setup), dict(setup.env)) == ([], False, RUN_ENV)
     assert setup.test_access == "test-podman"
     assert [is_sealed(spec) for _, spec in steps] == [True, True]
     assert [hidden_binds(spec) for _, spec in steps] == [
-        [BindMount(directory, HIDDEN_TARGET, "read-only")]
-    ] * 2
-    assert runs.checkouts.dropped == [directory, CHECKOUT]
+        [BindMount(first, HIDDEN_TARGET, "read-only")],
+        [BindMount(second, HIDDEN_TARGET, "read-only")],
+    ]
+    assert runs.checkouts.dropped == [first, second, CHECKOUT]
 
 
 async def test_a_hidden_sets_setup_gets_the_kept_directory_but_its_sealed_steps_dont() -> None:
@@ -1008,8 +1027,7 @@ async def test_a_hidden_set_with_no_files_still_runs_every_step_sealed() -> None
     runs.runs.run("slow", "slow")
     await runs.ended()
 
-    [(_, files)] = runs.copies.hidden
-    assert files == {}
+    assert [files for _, files in runs.copies.hidden] == [{}, {}]
     assert [is_sealed(spec) for _, spec in runs.runtime.started] == [True, True]
 
 
@@ -1079,7 +1097,7 @@ async def test_hidden_files_orbit_cannot_read_fail_every_step_unstarted() -> Non
     assert word_hidden_files_unprepared("slow") in recorded_text(span)
 
 
-async def test_hidden_files_orbit_cannot_write_fail_every_step_and_drop_the_workroom() -> None:
+async def test_hidden_files_orbit_cannot_write_fail_every_step_and_drop_each_workroom() -> None:
     traced = Traced()
     steps = Steps()
     runs = Runs(steps, HIDDEN, traced=traced)
@@ -1088,9 +1106,9 @@ async def test_hidden_files_orbit_cannot_write_fail_every_step_and_drop_the_work
     runs.runs.run("slow", "slow")
     await runs.ended()
 
-    [workroom] = runs.checkouts.workrooms
+    workrooms = runs.checkouts.workrooms
     assert steps.runs == []
-    assert workroom in runs.checkouts.dropped
+    assert len(workrooms) == 2 and set(workrooms) <= set(runs.checkouts.dropped)
     assert runs.notices() == ["slow reported: Mutation tests, Soak failed. Its output is hidden."]
     assert leaked(runs.events) == []
     [span] = traced.spans(SpanName.CHECK_SET)
@@ -1100,9 +1118,9 @@ async def test_hidden_files_orbit_cannot_write_fail_every_step_and_drop_the_work
 class NoRoomRuns(Runs):
     """Runs whose checkouts can make no more once a hidden set's files are read."""
 
-    async def read_hidden(self, name: str) -> Mapping[str, str]:
+    async def read_hidden(self, name: str, step: str) -> Mapping[str, str]:
         self.checkouts.make_failure = "disk full"
-        return await super().read_hidden(name)
+        return await super().read_hidden(name, step)
 
 
 async def test_a_hidden_workroom_orbit_cannot_make_fails_every_step() -> None:
@@ -1153,3 +1171,153 @@ async def test_a_refused_hidden_run_fails_every_step_making_no_workroom() -> Non
 
     assert (steps.runs, runs.checkouts.workrooms, runs.copies.hidden) == ([], [], [])
     assert runs.runs.panel == shown("failed", "failed")
+
+
+class PerStepRuns(Runs):
+    """Runs whose hidden files are each step's own, from :attr:`files` by the step's name; a step
+    named in :attr:`unread_steps` has its files unread."""
+
+    def __init__(self, steps: StepRunner, *sets: CheckSet) -> None:
+        super().__init__(steps, *sets)
+        self.files: dict[str, dict[str, str]] = {}
+        self.unread_steps: set[str] = set()
+
+    async def read_hidden(self, name: str, step: str) -> Mapping[str, str]:
+        self.reads.append((name, step))
+        if step in self.unread_steps:
+            raise HiddenFilesUnread("the store is locked")
+        return self.files.get(step, {})
+
+
+class FailingOnceCopies(FakeSpecCopies):
+    """Spec copies whose first hidden write fails, as a full disk would."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.writes = 0
+
+    async def write_hidden(self, directory: str, files: Mapping[str, str]) -> None:
+        self.writes += 1
+        if self.writes == 1:
+            raise SpecCopyFailed("disk full")
+        await super().write_hidden(directory, files)
+
+
+class FailingOnceRuns(Runs):
+    def make_copies(self) -> FakeSpecCopies:
+        return FailingOnceCopies()
+
+
+class DropsSeen:
+    """A step runner passing every step, noting the workrooms dropped as each step starts."""
+
+    def __init__(self) -> None:
+        self.checkouts: FakeCheckouts | None = None
+        self.seen: list[list[str]] = []
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        assert self.checkouts is not None
+        self.seen.append(list(self.checkouts.dropped))
+        return StepPassed("ok")
+
+
+async def test_each_hidden_step_runs_sealed_with_only_its_own_files_dropped_after_it() -> None:
+    steps = DropsSeen()
+    runs = PerStepRuns(steps, HIDDEN)
+    steps.checkouts = runs.checkouts
+    runs.files = {MUTATION.name: {"test_x.py": "A"}, SOAK.name: {"test_x.py": "B"}}
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    [(first, first_files), (second, second_files)] = runs.copies.hidden
+    started = [spec for _, spec in runs.runtime.started]
+    assert (first_files, second_files) == ({"test_x.py": "A"}, {"test_x.py": "B"})
+    assert first != second
+    assert [hidden_binds(spec) for spec in started] == [
+        [BindMount(first, HIDDEN_TARGET, "read-only")],
+        [BindMount(second, HIDDEN_TARGET, "read-only")],
+    ]
+    assert [is_sealed(spec) for spec in started] == [True, True]
+    assert steps.seen == [[], [first]]
+    assert runs.checkouts.dropped == [first, second, CHECKOUT]
+
+
+async def test_a_step_whose_files_cant_be_read_fails_unstarted_and_the_next_still_runs() -> None:
+    steps = Steps(True)
+    runs = PerStepRuns(steps, HIDDEN)
+    runs.unread_steps = {MUTATION.name}
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    [result] = runs.results
+    reason = word_hidden_files_unprepared("slow")
+    assert steps.runs == [SOAK.name]
+    assert result.failures == (StepFailure(MUTATION, reason),)
+    assert result.verdicts == ((MUTATION.name, "unstarted"), (SOAK.name, "passed"))
+    assert runs.runs.panel == shown("failed", "passed")
+
+
+async def test_a_step_whose_files_cant_be_written_fails_unstarted_and_the_next_still_runs() -> None:
+    steps = Steps(True)
+    runs = FailingOnceRuns(steps, HIDDEN)
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    [result] = runs.results
+    reason = word_hidden_files_unprepared("slow")
+    assert steps.runs == [SOAK.name]
+    assert result.failures == (StepFailure(MUTATION, reason),)
+    assert result.verdicts == ((MUTATION.name, "unstarted"), (SOAK.name, "passed"))
+    assert len(runs.checkouts.workrooms) == 2
+    assert set(runs.checkouts.workrooms) <= set(runs.checkouts.dropped)
+
+
+async def test_each_step_that_ran_has_its_verdict_by_how_it_came_out() -> None:
+    killed = StepKilled(SECRET)
+    lint = VerificationStep("Lint", ("lint",), "slow")
+    four = CheckSet("slow", (SMOKE, MUTATION, SOAK, lint), visibility="hidden")
+    outcomes = (True, StepFailed(SECRET, 1), killed, killed, killed, StepFailed("no podman"))
+    runs = Runs(Steps(*outcomes), four)
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    [result] = runs.results
+    assert result.verdicts == (
+        (SMOKE.name, "passed"),
+        (MUTATION.name, "failed"),
+        (SOAK.name, "killed"),
+        (lint.name, "unstarted"),
+    )
+
+
+async def test_a_shown_run_has_verdicts_for_the_steps_it_ran_alone() -> None:
+    runs = Runs(Steps(StepFailed(SECRET, 1)))
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    [result] = runs.results
+    assert result.verdicts == ((MUTATION.name, "failed"),)
+
+
+async def test_every_run_is_heard_as_it_ends_a_reporting_one_too() -> None:
+    runs = Runs(Steps(True, True))
+    runs.runs.run("slow", "nightly")
+    await runs.ended()
+
+    assert runs.heard == []
+    assert runs.results == [
+        SetResult(
+            SLOW, "base", "nightly", verdicts=((MUTATION.name, "passed"), (SOAK.name, "passed"))
+        )
+    ]
+
+
+async def test_a_failing_setup_runs_no_step_and_has_no_verdicts() -> None:
+    runs = Runs(Steps(False), HIDDEN, tree=set_up_tree())
+    runs.runs.run("slow", "slow")
+    await runs.ended()
+
+    [result] = runs.results
+    assert (len(result.failures), result.verdicts) == (1, ())

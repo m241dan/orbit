@@ -71,17 +71,21 @@ class HiddenRuns:
             CheckSeat(lambda: slots, "ws", lambda: BACKGROUND),
             build_images(),
             self.read_hidden,
+            self.end,
         )
         self.runs = SetRuns((check_set,), site, trace_as(SetTracing))
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
 
-    async def read_hidden(self, name: str) -> Mapping[str, str]:
+    async def read_hidden(self, name: str, step: str) -> Mapping[str, str]:
         return {}
 
     async def hear(self, result: SetResult) -> None:
         self.heard.append(result)
+
+    async def end(self, result: SetResult) -> None:
+        pass
 
     async def finish(self, outcome: SetOutcome) -> bool:
         self.finished.append(outcome)

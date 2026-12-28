@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, and how its files stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them and records their results, and how its files stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -10,6 +10,8 @@ covers:
   - src/orbit/agent/application/scenario_tools.py
   - src/orbit/agent/domain/scenario_writing.py
   - src/orbit/agent/application/scenario_writing.py
+  - src/orbit/agent/domain/scenario_runs.py
+  - src/orbit/agent/application/scenario_runs.py
   - src/orbit/agent/external/instructions/scenario-writer.md
   - src/orbit/agent/external/instructions/planner.md
 ---
@@ -19,8 +21,9 @@ covers:
 A hidden scenario is a behaviour test a coder must pass without seeing it: the coder sees only
 its one-line title and its Given/When/Then sentence. So far orbit stores scenarios, decides
 their states, sends them to frontends, queues the scenario writer beside each phase, has the
-planner propose their lines, tells coders they exist and offers agents the tools to propose and
-write them; nothing runs them yet. The
+planner propose their lines, tells coders they exist, offers agents the tools to propose and
+write them, and runs the ready ones as its own `scenarios` set, recording each result; nothing
+fires that set yet but tests. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the rest of the
 design.
 
@@ -207,9 +210,43 @@ interface, say so in your complete_task summary.` It's read as the brief is buil
 scenario, the brief is as before. The coder never sees a scenario's title, files or command from
 orbit, only the sentences its Done part cites.
 
+## Running them
+
+Orbit's own check set named `scenarios` (`SCENARIO_SET`, in `orbit.agent.domain.scenario_runs`)
+has its steps made from the store when it's fired, never from `.orbit/config.toml`.
+`ScenarioRuns.fire(trigger)` (`orbit.agent.application.scenario_runs`) takes the scenarios that
+are ready (`find_ready_scenarios`): not disputed or retired, with files and a command, and with at
+least one need left once the tasks removed from the board are set aside, every one of which has
+landed, completed with a commit (`list_landed_tasks`, `list_removed_needs`). So a scenario first
+runs once it's written and the tasks it covers have landed, whichever comes last, against the
+latest code, and an unapproved one runs too. With none ready, `fire` runs nothing and returns
+false. Otherwise `build_scenario_set` makes a hidden set that reports, one step per scenario named
+`S<id>` and running its command, and the set is given to the session's set runs and run, as a
+fired set is: a run already going finishes with the steps it started with, and the set runs once
+more after it, with the scenarios ready at the last firing.
+
+Each step runs as a hidden set's step does (see
+[A hidden set's run](check-sets.md#a-hidden-sets-run)): after the project's setup, in a sealed
+container of its own, with only its own scenario's files mounted at `<checkout>/.orbit-hidden`,
+read through `ScenarioRuns.read_hidden_files`, so two scenarios can each have a `test_x.py`. A
+step whose scenario is missing or retired by then (`HiddenFilesUnread`) fails without starting,
+and the others still run. Its output stays withheld as every hidden set's does.
+
+As the run ends, `ScenarioRuns.hear` reads its `SetResult.verdicts` (`read_scenario_verdicts`):
+a step that passed records `passed` and one that failed records `failed`, through
+`Scenarios.change` with `record_scenario_run`, so the scenario becomes `passing` or `failing`, a
+draft staying a draft, and each change is published as `ScenarioChanged`. A step killed every
+time, or one that couldn't start, changes nothing: the run's span gets an `orbit.scenario.unrun`
+event with `orbit.scenario.id` and `orbit.scenario.verdict` (`killed` or `unstarted`), never its
+output. A save that fails is noted on the span as `orbit.scenario.unsaved`, with the scenario's id
+and the store's error, and skips that scenario while the others are still recorded. A run cut
+short, by cancelling it or closing the host, records nothing, so each scenario keeps the status it
+had.
+
 ## Files stay in the store
 
-A scenario's files and command never leave the store but to run it, or for `read_scenario` to
+A scenario's files and command never leave the store but to run it, mounted only into its own
+step's sealed container, or for `read_scenario` to
 return them to a role granted it: no span or error message carries a file's text, no protocol
 model has a field for them, and a `Scenario`'s `repr` leaves its files out. An agent's calls and
 orbit's replies reach the owner's frontends as every agent's do, so the scenario writer's

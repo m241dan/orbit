@@ -56,6 +56,8 @@ class SpanEventName:
     FAILS_BEFORE_UNRUN: Final = "orbit.fails_before.unrun"
     EGRESS_REFUSED: Final = "orbit.egress.refused"
     FETCH_PAGE: Final = "orbit.fetch_page"
+    SCENARIO_UNRUN: Final = "orbit.scenario.unrun"
+    SCENARIO_UNSAVED: Final = "orbit.scenario.unsaved"
 
 
 class AttributeKey:
@@ -174,6 +176,7 @@ class AttributeKey:
     APPEAL_ANSWERER: Final = "orbit.appeal.answered_by"
     SCENARIO_ID: Final = "orbit.scenario.id"
     SCENARIO_OUTCOME: Final = "orbit.scenario.outcome"
+    SCENARIO_VERDICT: Final = "orbit.scenario.verdict"
 
     BATCH_NAME: Final = "orbit.batch.name"
     BATCH_STAGE: Final = "orbit.batch.stage"

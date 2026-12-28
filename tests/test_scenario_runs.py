@@ -1,0 +1,147 @@
+from dataclasses import replace
+from datetime import UTC, datetime
+
+import pytest
+
+from orbit.agent.domain.scenario_runs import (
+    SCENARIO_SET,
+    build_scenario_set,
+    find_ready_scenarios,
+    list_landed_tasks,
+    list_removed_needs,
+    list_unrun_scenarios,
+    read_scenario_verdicts,
+)
+from orbit.agent.domain.scenarios import (
+    WRITER_AUTHOR,
+    Scenario,
+    ScenarioStatus,
+    StoredScenario,
+    parse_scenario_name,
+)
+from orbit.agent.domain.verification import CheckSet, StepVerdict, VerificationStep
+from orbit.protocol import TaskSpec, TaskState, TaskStatus
+
+SCENARIO = Scenario(
+    session_id="s1",
+    title="A late login is refused",
+    sentence="Given an expired token, when a user logs in, then the login is refused.",
+    interface="the login endpoint",
+    needs=("3", "4"),
+    author=WRITER_AUTHOR,
+    at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
+    files={"test_login.py": "def test_login(): ...\n"},
+    command=("pytest", ".orbit-hidden/test_login.py"),
+)
+
+
+def ready(scenario: Scenario, landed: tuple[str, ...], removed: tuple[str, ...] = ()) -> bool:
+    return find_ready_scenarios((StoredScenario(7, scenario),), landed, removed) != ()
+
+
+@pytest.mark.parametrize(
+    ("scenario", "landed", "removed", "is_ready"),
+    [
+        (SCENARIO, ("3",), (), False),
+        (SCENARIO, ("3", "4"), (), True),
+        (replace(SCENARIO, files={}), ("3", "4"), (), False),
+        (replace(SCENARIO, command=()), ("3", "4"), (), False),
+        (replace(SCENARIO, status="disputed"), ("3", "4"), (), False),
+        (replace(SCENARIO, status="retired"), ("3", "4"), (), False),
+        (replace(SCENARIO, status="failing"), ("3", "4"), (), True),
+        (replace(SCENARIO, approval="approved"), ("3", "4"), (), True),
+        (SCENARIO, ("4",), ("3",), True),
+        (SCENARIO, (), ("3", "4"), False),
+        (replace(SCENARIO, needs=()), (), (), False),
+    ],
+    ids=[
+        "one need landed of two",
+        "both landed",
+        "no files",
+        "no command",
+        "disputed",
+        "retired",
+        "failing",
+        "approved",
+        "one removed and the other landed",
+        "all needs removed",
+        "no needs",
+    ],
+)
+def test_a_scenario_is_ready_once_it_is_written_and_its_needs_left_have_landed(
+    scenario: Scenario, landed: tuple[str, ...], removed: tuple[str, ...], is_ready: bool
+) -> None:
+    assert ready(scenario, landed, removed) is is_ready
+
+
+def test_ready_scenarios_keep_their_order() -> None:
+    held = tuple(StoredScenario(n, SCENARIO) for n in (2, 1, 5))
+    unready = StoredScenario(4, replace(SCENARIO, files={}))
+
+    found = find_ready_scenarios((*held, unready), ("3", "4"), ())
+
+    assert [stored.id for stored in found] == [2, 1, 5]
+
+
+def task(task_id: str, status: TaskStatus, commit: str | None = None) -> TaskState:
+    spec = TaskSpec(prompt="Do it.")
+    return TaskState(id=task_id, task=spec, status=status, commit=commit)
+
+
+def test_landed_tasks_are_those_completed_with_a_commit() -> None:
+    tasks = (
+        task("1", "completed", "abc123"),
+        task("2", "completed"),
+        task("3", "running"),
+        task("4", "gave_up", "def456"),
+    )
+    assert list_landed_tasks(tasks) == {"1"}
+
+
+def test_the_needs_naming_no_task_on_the_board_were_removed() -> None:
+    held = (StoredScenario(1, SCENARIO), StoredScenario(2, replace(SCENARIO, needs=("5",))))
+    assert list_removed_needs(held, (task("3", "pending"),)) == {"4", "5"}
+
+
+def test_the_scenario_set_is_hidden_and_reports_with_a_step_per_scenario() -> None:
+    other = replace(SCENARIO, command=("pytest", ".orbit-hidden/test_other.py"))
+
+    built = build_scenario_set((StoredScenario(1, SCENARIO), StoredScenario(12, other)))
+
+    assert built == CheckSet(
+        "scenarios",
+        (
+            VerificationStep("S1", SCENARIO.command, SCENARIO_SET),
+            VerificationStep("S12", other.command, SCENARIO_SET),
+        ),
+        "reports",
+        "hidden",
+    )
+
+
+def test_only_passed_and_failed_steps_give_a_scenario_result() -> None:
+    verdicts: tuple[tuple[str, StepVerdict], ...] = (
+        ("S1", "passed"),
+        ("S2", "failed"),
+        ("S3", "killed"),
+        ("S4", "unstarted"),
+        ("setup", "failed"),
+    )
+    assert read_scenario_verdicts(verdicts) == ((1, "passed"), (2, "failed"))
+    assert list_unrun_scenarios(verdicts) == ((3, "killed"), (4, "unstarted"))
+
+
+@pytest.mark.parametrize(
+    ("name", "scenario_id"),
+    [("S1", 1), ("S42", 42), ("S", None), ("1", None), ("Sx", None), ("S٣", None), ("T1", None)],
+)
+def test_a_scenario_step_name_gives_back_its_id(name: str, scenario_id: int | None) -> None:
+    assert parse_scenario_name(name) == scenario_id
+
+
+STATUSES: tuple[ScenarioStatus, ...] = ("waiting", "failing", "passing")
+
+
+@pytest.mark.parametrize("status", STATUSES)
+def test_an_unsettled_scenario_of_any_status_runs(status: ScenarioStatus) -> None:
+    assert ready(replace(SCENARIO, status=status), ("3", "4"))

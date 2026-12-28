@@ -76,33 +76,47 @@ traced as an `orbit.check_set` span naming the set in `orbit.verify.set` (see
 
 A hidden set's files, its scenarios, live where no coder can read them: never in git, a plan
 record, a report, a finding or a prompt. `SetSite.hidden_files`, the `ReadHiddenFiles` port in
-`application/ports.py`, reads the set's files by name, each by its path inside the hidden folder
-to its text, raising `HiddenFilesUnread` when it can't; Orbit's store will hold them, and until
-then the host gives `read_no_hidden_files`, which finds none.
+`application/ports.py`, reads the files of the set named for the step named, each by its path
+inside the hidden folder to its text, raising `HiddenFilesUnread` when it can't. The host gives
+`ScenarioRuns.read_hidden_files`: Orbit's own `scenarios` set reads each step's scenario from the
+store (see [Hidden scenarios](scenarios.md#running-them)), and a project's own hidden set finds
+no files, so its steps mount an empty folder.
 
 A run of a set hidden as the run starts runs the project's setup command first, as any set does,
-with no hidden files and unsealed. It then reads the set's files, writes them with
-`SpecCopies.write_hidden` into a workroom of its own, `<state>/checkouts/<workspace-id>/hidden-set-<n>`
-(`StepImages.enter_hidden`), and runs every step, even with no files read, in a sealed container,
+with no hidden files and unsealed. Then, for each step alone, it reads that step's files, writes
+them with `SpecCopies.write_hidden` into a workroom of the step's own,
+`<state>/checkouts/<workspace-id>/hidden-set-<n>` (`StepImages.enter_hidden`), and runs the
+step, even with no files read, in a sealed container of its own,
 as a proof's hidden variant runs: no network, no test Podman, none of the run's variables and no
 writable bind that outlasts the run, so the set's kept directory reaches only its setup
 (`build_variant_image` drops every writable bind). Only
-those step containers bind the workroom, read-only, at `<checkout>/.orbit-hidden`
+that step's container binds the workroom, read-only, at `<checkout>/.orbit-hidden`
 (`HIDDEN_FOLDER` in `orbit.agent.domain.mounts`, the bind built by `build_hidden_image` in
 `orbit.agent.domain.step_images`), so a step's command runs them from the checkout's root, such
-as `uv run pytest .orbit-hidden`. The workroom is dropped however the run ends, cancelled
-included. Every step runs whatever the earlier ones did, each showing its state in the panel as it
+as `uv run pytest .orbit-hidden`, and two steps can each have a `test_x.py` without either seeing
+the other's. The workroom is dropped when its step ends, however it ends, cancelled included.
+Every step runs whatever the earlier ones did, each showing its state in the panel as it
 ends, and the run's `SetResult.failures` lists every step that failed or was killed, in order,
 `found` (`choose_found`) the first that failed, else the first killed, which a hold,
 `set_finished` and the notice go by; a killed step is run again as in any set, and a step killed every time
-leaves a later step's real failure to raise `set_finished` and to word the hold's fix. If the files can't be read or written, every step fails without starting, its
-reason `Orbit couldn't prepare scenarios's hidden files.` (`word_hidden_files_unprepared`), and
-the error goes on the run's span, without any file's text. A set made hidden while a shown run
+leaves a later step's real failure to raise `set_finished` and to word the hold's fix. A step
+whose files can't be read (`HiddenFilesUnread`) or written (`SpecCopyFailed`) fails without
+starting, its reason `Orbit couldn't prepare scenarios's hidden files.`
+(`word_hidden_files_unprepared`), and the later steps still run; if a workroom can't be made at
+all, every step fails so. Either way the error goes on the run's span, without any file's text. A set made hidden while a shown run
 goes, or shown while a hidden run goes, ends as it started, its output withheld as below. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the requirements
 (decisions 14, 15 and 29).
 
 ## What a run reports
+
+Every run's `SetResult` carries `verdicts`, how each step that ran came out, by its name, in
+order: `passed`, `failed` (with an exit status), `killed` (killed every time it ran) or
+`unstarted` (no exit status, as when it couldn't start), the `StepVerdict` that `classify_step`
+in `orbit.agent.domain.proofs` gives by the rule a proof's steps are classified by. A shown set
+has verdicts for the steps up to its first failure, a hidden one for all of them, and a run whose
+setup fails has none. `SetSite.ended` hears every run's result as it ends, before a hold or a
+trigger does; the host gives it `ScenarioRuns.hear`.
 
 A failing run of any set shows the last 10 lines of the failing step's output, trimmed as a fix
 task's prompt quotes it, under the set's steps in the panel, until the set's next run starts or

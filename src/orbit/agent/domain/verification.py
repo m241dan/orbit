@@ -85,6 +85,8 @@ class StepKilled:
 
 StepOutcome = StepPassed | StepFailed | StepKilled
 
+StepVerdict = Literal["passed", "failed", "killed", "unstarted"]
+
 
 def classify_step_exit(returncode: int, text: str) -> StepOutcome:
     if returncode == 0:

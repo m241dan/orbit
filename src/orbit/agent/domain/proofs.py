@@ -8,6 +8,7 @@ from orbit.agent.domain.verification import (
     StepKilled,
     StepOutcome,
     StepPassed,
+    StepVerdict,
     VerificationStep,
 )
 from orbit.protocol import TaskState
@@ -296,6 +297,20 @@ def classify_proof_step(outcome: StepOutcome) -> ProofStepResult:
             return ProofStepUnstarted() if status is None else ProofStepFailed(status)
         case StepKilled():
             return ProofStepKilled()
+        case unexpected:
+            assert_never(unexpected)
+
+
+def classify_step(outcome: StepOutcome) -> StepVerdict:
+    match classify_proof_step(outcome):
+        case ProofStepPassed():
+            return "passed"
+        case ProofStepFailed():
+            return "failed"
+        case ProofStepKilled():
+            return "killed"
+        case ProofStepUnstarted():
+            return "unstarted"
         case unexpected:
             assert_never(unexpected)
 

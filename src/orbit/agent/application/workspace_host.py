@@ -80,7 +80,6 @@ from orbit.agent.application.ports import (
     SessionStore,
     UsageLedger,
     WriteContract,
-    read_no_hidden_files,
 )
 from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
@@ -89,6 +88,7 @@ from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.scenario_runs import ScenarioRuns
 from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
 from orbit.agent.application.scenario_writing import ScenarioWriting
 from orbit.agent.application.scenarios import Scenarios
@@ -426,14 +426,13 @@ class WorkspaceHost:
         self._proposals = self._make_habitat_proposals(parts)
         self._waits = self._make_habitat_waits()
         self._appeals = self._make_appeals(parts)
+        self._scenario_runs = self._make_scenario_runs()
         self._holds, self._sets = self._check_sets(parts.verification)
         self._outages = Outages()
         self._work = self._work_lane()
         self._turns = self._work_turns()
         self._activity = self._session_activity()
-        self._writing = ScenarioWriting(
-            self._tasks, self._roles, self._lanes.kick_for, lambda: self._scenarios.stored
-        )
+        self._writing = self._make_scenario_writing()
         self._autopilot = self._make_autopilot()
         self._switcher = self._session_switcher(parts.pick_session)
         self._resume = self._storage_resume()
@@ -447,6 +446,14 @@ class WorkspaceHost:
         self._entries = self._catalog_entries()
         self._accounting = self._usage_accounting()
         self._watch_background()
+
+    def _make_scenario_runs(self) -> ScenarioRuns:
+        return ScenarioRuns(self._scenarios, lambda: self._board.tasks, lambda: self._sets)
+
+    def _make_scenario_writing(self) -> ScenarioWriting:
+        return ScenarioWriting(
+            self._tasks, self._roles, self._lanes.kick_for, lambda: self._scenarios.stored
+        )
 
     def _make_session_settings(self, parts: HostParts) -> SessionSettings:
         return SessionSettings(
@@ -1157,7 +1164,8 @@ class WorkspaceHost:
             self._set_finished,
             self._make_background_seat(),
             self._images,
-            read_no_hidden_files,
+            self._scenario_runs.read_hidden_files,
+            self._scenario_runs.hear,
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
 

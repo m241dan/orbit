@@ -3035,6 +3035,7 @@ def quiet_set_site(
         UNCAPPED,
         images,
         read_no_hidden_files,
+        ignore_awaited,
     )
 
 

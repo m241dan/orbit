@@ -29,6 +29,7 @@ from orbit.agent.domain.proofs import (
     choose_run_start,
     classify_prerun,
     classify_proof_step,
+    classify_step,
     find_carrying_tasks,
     find_earliest_commit,
     find_hidden_variant,
@@ -50,6 +51,7 @@ from orbit.agent.domain.verification import (
     StepKilled,
     StepOutcome,
     StepPassed,
+    StepVerdict,
     VerificationStep,
 )
 from orbit.protocol import TaskSpec, TaskState
@@ -235,6 +237,20 @@ def test_a_proof_step_is_classified_by_how_it_ended(
     outcome: StepOutcome, result: ProofStepResult
 ) -> None:
     assert classify_proof_step(outcome) == result
+
+
+@pytest.mark.parametrize(
+    ("outcome", "verdict"),
+    [
+        (StepPassed("ok"), "passed"),
+        (StepFailed("1 failed", 1), "failed"),
+        (StepKilled("killed"), "killed"),
+        (StepFailed("habitat isn't ready"), "unstarted"),
+    ],
+    ids=["passed", "failed with 1", "killed", "failed with no exit status"],
+)
+def test_a_step_has_its_verdict_by_how_it_ended(outcome: StepOutcome, verdict: StepVerdict) -> None:
+    assert classify_step(outcome) == verdict
 
 
 CARRIED = (StoredProof(1, TEST_PROOF),)
