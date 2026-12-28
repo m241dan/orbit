@@ -1,18 +1,21 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, and how its files stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the tools agents propose, save, list and read them with, and how its files stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
   - src/orbit/agent/external/sqlite_scenarios.py
+  - src/orbit/agent/domain/scenario_tools.py
+  - src/orbit/agent/application/scenario_tools.py
 ---
 
 # Hidden scenarios
 
 A hidden scenario is a behaviour test a coder must pass without seeing it: the coder sees only
 its one-line title and its Given/When/Then sentence. So far orbit stores scenarios, decides
-their states and sends them to frontends; nothing writes or runs them yet. The
+their states, sends them to frontends and offers agents the tools to propose and write them;
+nothing runs them yet. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the rest of the
 design.
 
@@ -75,8 +78,53 @@ at a time. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, a
 lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown id is refused with
 `No scenario S<id>.`, and scenarios that can't be read open as none, with an error.
 
+## The scenario tools
+
+Four of orbit's tools work on the open session's scenarios. No built-in role is granted them
+yet; a role that lists them in its `[roles.<name>.tools]` `orbit` gets them, and any other role
+calling one is refused as for any tool it hasn't. Each is answered by `ScenarioTools`
+(`orbit.agent.application.scenario_tools`), which each workspace's host gives its desk over its
+`Scenarios`; its arguments are parsed by `orbit.agent.domain.scenario_tools`.
+
+- `propose_scenario(title, sentence, needs, interface)`: one behaviour, as a scenario drafted
+  for the owner to approve. `title` is one line of at most 120 characters; `sentence` one line
+  of at most 500 holding `Given`, `When` and `Then` in that order, in any case (otherwise
+  `Write the sentence as one line: Given …, When …, Then ….`); `needs` the ids of tasks on the
+  board, an unknown one refused by name; `interface` the part of the interface the plan declares
+  that the scenario calls, its commands, events, CLI or signatures, at most 2000 characters. The
+  scenario is added as a waiting draft of the session, its author the calling role's name and its
+  time the host's clock, and is published; the reply is `Proposed S<id>: <title>. It counts once
+  the owner approves its title.` A task's run proposes at most 30 (`MAX_SCENARIO_PROPOSALS`); the
+  31st is refused, and a proposal the store fails isn't counted.
+- `save_scenario(id, files, command)`: the scenario's files and the command that runs them from
+  the repository's root. Each file is a relative path under `.orbit-hidden/` with no `..`,
+  at most 20 of them (`MAX_PROOF_FILES`), and the command's first argument isn't blank. Only an
+  agent working in a copy, a role with `workspace = "copy"`, can save files, since a copy is
+  never committed; orbit reads them from that copy as a prover's proof is read, through the
+  checkouts' `read_files`, as the copy changed them since the commit it shares with the base,
+  reading only the paths named, never a file reached through a symlink, at most 256 KB in all
+  (`MAX_PROOF_BYTES`). A file the copy didn't add, one over the cap, or one git can't read as
+  text is refused, with nothing stored. The files are keyed by their path inside `.orbit-hidden/`
+  and applied with `save_scenario_files` through `Scenarios.change`; the reply is `Saved S<id>:
+  <n> files. It runs once it's written and the tasks it needs have landed.` An id the session
+  hasn't is refused with `No scenario S<id>.`, a transition's refusal, such as a retired
+  scenario's, is replied as an error, and a store that fails is replied as `Orbit couldn't save
+  S<id>: <error>`, the scenario and frontends left as they were.
+- `list_scenarios`: a line per scenario of the session, `S<id> [<approval>, <status>] <title>
+  (needs <ids>)`, or `No scenarios yet.`
+- `read_scenario(id)`: one scenario as held: its title, sentence, interface, needs, approval,
+  status, both attempt counts, its command, then each file's path and text. It's the only way a
+  scenario's files leave the store for an agent.
+
+Each call's `orbit.agent.request` span records the scenario it names and its outcome
+(`orbit.scenario.id`, `orbit.scenario.outcome`; see
+[Agent spans](../telemetry/agent-spans.md#orbitagentrequest)), never its sentence, files or
+command.
+
 ## Files stay in the store
 
-A scenario's files and command never leave the store but to run it: no log, span or error
-message carries a file's text, no protocol model has a field for them, and a `Scenario`'s `repr`
-leaves its files out.
+A scenario's files and command never leave the store but to run it, or for `read_scenario` to
+return them to a role granted it: no span or error message carries a file's text, no protocol
+model has a field for them, and a `Scenario`'s `repr` leaves its files out. An agent's calls and
+orbit's replies reach the owner's frontends as every agent's do, so the scenario writer's
+`read_scenario` replies show there, to the owner, and never in a coder's prompt.

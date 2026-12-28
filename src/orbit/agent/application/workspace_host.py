@@ -89,6 +89,7 @@ from orbit.agent.application.review_count import ReviewCount
 from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.schedules import (
     FiredTimes,
@@ -273,6 +274,11 @@ def _make_owner_notes(parts: HostParts) -> tuple[str, ...]:
 def _make_habitat_checkouts(parts: HostParts) -> NumberedCheckouts | None:
     made = parts.habitat_checkouts
     return None if made is None else NumberedCheckouts(made.checkouts, parts.workspace_id)
+
+
+def _make_scenario_copies(parts: HostParts) -> ScenarioCopies | None:
+    made, tree = parts.habitat_checkouts, parts.agents.tree
+    return None if made is None or tree is None else ScenarioCopies(tree, made.checkouts)
 
 
 def _find_workspace_kind(parts: HostParts) -> WorkspaceKind:
@@ -698,6 +704,9 @@ class WorkspaceHost:
         desk.planner_depth_in_effect = lambda: self._settings.depth_in_effect
         desk.container_memory = lambda: self.container_memory
         desk.pairs = self._pairs
+        desk.scenario_tools = ScenarioTools(
+            self._scenarios, lambda: self._keeper.id, parts.clock, _make_scenario_copies(parts)
+        )
         self._events.find_agent = desk.describe
         return desk
 

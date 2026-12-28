@@ -20,6 +20,12 @@ def read_string(arguments: Mapping[str, Any], name: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def read_integer(arguments: Mapping[str, Any], name: str) -> int | None:
+    """The whole number of argument ``name``, or none when it isn't one; a bool isn't."""
+    value = arguments.get(name)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
 def read_strings(arguments: Mapping[str, Any], name: str) -> tuple[str, ...]:
     """The strings of argument ``name``, or none when it isn't a list of strings."""
     value = arguments.get(name)

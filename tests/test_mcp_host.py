@@ -789,3 +789,25 @@ async def test_a_repair_and_a_referral_pass_their_arguments_to_the_handler() -> 
         ("tok-1", "repair_proof", repair),
         ("tok-1", "refer_appeal", referral),
     ]
+
+
+async def test_the_scenario_tools_pass_their_arguments_to_the_handler() -> None:
+    handler = RecordingHandler()
+    proposal = {
+        "title": "A late login is refused",
+        "sentence": "Given an expired token, When a user logs in, Then the login is refused.",
+        "needs": ["3"],
+        "interface": "POST /login",
+    }
+    save = {"id": 1, "files": [".orbit-hidden/test_x.py"], "command": ["pytest"]}
+    async with serving(handler) as url, connected(url) as client:
+        await client.call_tool("propose_scenario", proposal)
+        await client.call_tool("save_scenario", save)
+        await client.call_tool("list_scenarios", {})
+        await client.call_tool("read_scenario", {"id": 1})
+    assert handler.calls == [
+        ("tok-1", "propose_scenario", proposal),
+        ("tok-1", "save_scenario", save),
+        ("tok-1", "list_scenarios", {}),
+        ("tok-1", "read_scenario", {"id": 1}),
+    ]

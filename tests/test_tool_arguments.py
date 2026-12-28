@@ -9,6 +9,7 @@ from orbit.agent.domain.board import read_draft_move, read_task_id
 from orbit.agent.domain.consultations import read_consultation
 from orbit.agent.domain.skills import read_skill_file_request
 from orbit.agent.domain.tool_arguments import (
+    read_integer,
     read_optional_text,
     read_string,
     read_text,
@@ -62,6 +63,17 @@ def test_a_string_is_read_as_given_and_none_when_missing_or_not_a_string(
     arguments: dict[str, Any], expected: str | None
 ) -> None:
     assert read_string(arguments, "summary") == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [({"id": 3}, 3), ({}, None), ({"id": "3"}, None), ({"id": True}, None), ({"id": 2.0}, None)],
+    ids=["present", "missing", "string", "bool", "float"],
+)
+def test_an_integer_is_read_as_given_and_none_when_missing_or_not_a_whole_number(
+    arguments: dict[str, Any], expected: int | None
+) -> None:
+    assert read_integer(arguments, "id") == expected
 
 
 @pytest.mark.parametrize(

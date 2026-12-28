@@ -397,6 +397,15 @@
     "name": "list_reports"
   },
   {
+    "description": "List the session's scenarios with their states: each one's id, approval, status, title and the tasks it needs.",
+    "input_schema": {
+      "properties": {},
+      "title": "list_scenariosArguments",
+      "type": "object"
+    },
+    "name": "list_scenarios"
+  },
+  {
     "description": "The session's task list: unfinished tasks, then the 20 most recently finished;\npage=N for earlier finished tasks.",
     "input_schema": {
       "properties": {
@@ -709,6 +718,41 @@
     "name": "propose_paired_task"
   },
   {
+    "description": "Propose a hidden scenario: one behaviour the plan asks for, which a separate test checks without the coders seeing it. title, one line naming the behaviour; sentence, the behaviour as one line, Given \u2026, When \u2026, Then \u2026; needs, the ids of the tasks on the board that deliver it; and interface, which part of the interface the plan declares it calls, its commands, events, CLI or signatures, and nothing else. It's a draft until the owner approves its title; a task proposes at most 30.",
+    "input_schema": {
+      "properties": {
+        "interface": {
+          "title": "Interface",
+          "type": "string"
+        },
+        "needs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Needs",
+          "type": "array"
+        },
+        "sentence": {
+          "title": "Sentence",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "sentence",
+        "needs",
+        "interface"
+      ],
+      "title": "propose_scenarioArguments",
+      "type": "object"
+    },
+    "name": "propose_scenario"
+  },
+  {
     "description": "Propose a task for the plan: a short title, and a prompt. It's added as a draft the user accepts or drops. Name in skills what the task's coder needs beyond its role's own: the language and kind of the code it changes, and the project's skills that bear on it. The coder starts fresh with only the prompt, so write it in four parts: Where (the files and functions), Change (what to do), Keep (what must stay as it is) and Done (the behaviours tests must pin down).",
     "input_schema": {
       "properties": {
@@ -778,6 +822,23 @@
       "type": "object"
     },
     "name": "read_report"
+  },
+  {
+    "description": "Read one scenario, by its id, such as 1 for S1, with its files: its title, sentence, interface, needs, state, attempts, command and each file's text.",
+    "input_schema": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "read_scenarioArguments",
+      "type": "object"
+    },
+    "name": "read_scenario"
   },
   {
     "description": "Read a file of one of your skills, by the skill's name and the file's path in it, such as testing.md.",
@@ -1135,6 +1196,39 @@
       "type": "object"
     },
     "name": "save_report"
+  },
+  {
+    "description": "Save a scenario's files: id, the scenario's number, such as 1 for S1; files, the files you wrote under .orbit-hidden/ in your copy, by their paths from the repository's root; and command, its arguments, which run them from the repository's root, such as uv run pytest .orbit-hidden/test_x.py. Orbit reads them from your copy and keeps them only in its store, never in git; the scenario runs once the tasks it needs have landed.",
+    "input_schema": {
+      "properties": {
+        "command": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "array"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "files",
+        "command"
+      ],
+      "title": "save_scenarioArguments",
+      "type": "object"
+    },
+    "name": "save_scenario"
   },
   {
     "description": "Send a message to the coder of the other task of your pair, in the other workspace: text, at most 8 KB, a longer one cut. It returns at once; the other side reads it with check_peer. Send questions about the contract itself to the planner instead.",

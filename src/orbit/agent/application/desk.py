@@ -52,6 +52,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.scenario_tools import ScenarioTools
 from orbit.agent.application.skill_delivery import SkillDelivery
 from orbit.agent.application.tasks import IdMaker, make_id
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
@@ -348,6 +349,7 @@ class AgentDesk:
         self.answer_appeal: AnswerAppeal | None = None
         self.repair_proof: RepairProof | None = None
         self.refer_appeal: ReferAppeal | None = None
+        self.scenario_tools: ScenarioTools | None = None
         self.prover_job: Callable[[str], ProverJob] = _prove_findings
         self._appealing: set[str] = set()
         self.completion_refusal: Callable[[str], str | None] = _refuse_nothing

@@ -29,6 +29,10 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   and not the finding's, and every other prover the finding's and not the repair tools; a call to
   one withheld is refused (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)). The planner has `propose_paired_task` and
   `revise_contract` (see [Proposing a pair](../habitats/pairs.md#proposing-a-pair)).
+  `propose_scenario`, `save_scenario`, `list_scenarios` and `read_scenario` propose, save, list
+  and read hidden scenarios, and no built-in role is granted them yet; a role listing
+  `save_scenario` saves files only from a copy, `workspace = "copy"` (see
+  [The scenario tools](../verification/scenarios.md#the-scenario-tools)).
   `fetch_page` comes with `web`: every role with web access is granted it, in place of its
   runtime's own page fetching (see [Fetching pages](../habitats/network.md#fetching-pages)); a
   role mustn't list it either.

@@ -20,6 +20,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_window import RunWindow
+from orbit.agent.application.scenario_tools import record_scenario_call
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import (
     CheckedStep,
@@ -113,6 +114,14 @@ from orbit.agent.domain.repairs import (
 )
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.scenario_tools import (
+    NO_SCENARIO_TOOLS,
+    read_scenario_id,
+    read_scenario_proposal,
+    read_scenario_save,
+    refuse_copyless,
+    refuse_scenario_proposal,
+)
 from orbit.agent.domain.self_check import (
     NO_LISTING,
     TaskWork,
@@ -134,13 +143,17 @@ from orbit.agent.domain.tools import (
     DISMISS_FINDING,
     GET_TASK,
     GIVE_UP,
+    LIST_SCENARIOS,
     NEEDS_HABITAT,
     PROPOSE_HABITAT,
+    PROPOSE_SCENARIO,
+    READ_SCENARIO,
     REFER_APPEAL,
     REPAIR_PROOF,
     REPORT_FINDING,
     REPORT_PROGRESS,
     RUN_CHECK,
+    SAVE_SCENARIO,
     SUGGEST_TASK,
     VERIFY_FINDING,
     choose_prover_job,
@@ -226,6 +239,11 @@ def _cancel(claim: asyncio.Future[Reply] | None) -> None:
     _answer(claim, Reply("The task was cancelled.", is_error=True))
 
 
+def _refuse_scenario_call(refusal: str, scenario_id: int | None = None) -> Reply:
+    record_scenario_call("refused", scenario_id)
+    return Reply(refusal, is_error=True)
+
+
 def _fail(claim: asyncio.Future[Reply] | None, exc: BaseException) -> None:
     if isinstance(exc, asyncio.CancelledError):
         _cancel(claim)
@@ -262,6 +280,7 @@ class AgentRun:
         self._unlanded_ending: Ending | None = None
         self._habitat_need: HabitatNeed | None = None
         self._appeal: Appeal | None = None
+        self._scenarios_proposed = 0
         state = self._board.get(task_id)
         self._role: Role | None = desk.agents.roles.get(state.task.role)
         self._job = choose_prover_job(state)
@@ -303,6 +322,10 @@ class AgentRun:
             PROPOSE_HABITAT: self._propose_habitat,
             NEEDS_HABITAT: self._ask_habitat,
             APPEAL_SPEC: self._ask_for_appeal,
+            PROPOSE_SCENARIO: self._propose_scenario,
+            SAVE_SCENARIO: self._save_scenario,
+            LIST_SCENARIOS: self._list_scenarios,
+            READ_SCENARIO: self._read_scenario,
         }
 
     @property
@@ -871,6 +894,47 @@ class AgentRun:
         if reply.is_error:
             return reply
         return self._end_unproven(reply.text)
+
+    async def _propose_scenario(self, arguments: dict[str, Any]) -> Reply:
+        tools = self._desk.scenario_tools
+        if tools is None:
+            return _refuse_scenario_call(NO_SCENARIO_TOOLS)
+        proposal = read_scenario_proposal(arguments, [state.id for state in self._board.tasks])
+        if isinstance(proposal, ArgumentsRefused):
+            return _refuse_scenario_call(proposal.text)
+        refusal = refuse_scenario_proposal(self._scenarios_proposed)
+        if refusal is not None:
+            return _refuse_scenario_call(refusal)
+        self._scenarios_proposed += 1
+        reply = await tools.propose(proposal, self._work.task.role)
+        if reply.is_error:
+            self._scenarios_proposed -= 1
+        return reply
+
+    async def _save_scenario(self, arguments: dict[str, Any]) -> Reply:
+        tools = self._desk.scenario_tools
+        if tools is None:
+            return _refuse_scenario_call(NO_SCENARIO_TOOLS)
+        save = read_scenario_save(arguments)
+        if isinstance(save, ArgumentsRefused):
+            return _refuse_scenario_call(save.text)
+        copyless = refuse_copyless(self.role.workspace)
+        if copyless is not None:
+            return _refuse_scenario_call(copyless, save.scenario)
+        return await tools.save(save, self._place.root)
+
+    async def _list_scenarios(self, arguments: dict[str, Any]) -> Reply:
+        tools = self._desk.scenario_tools
+        return _refuse_scenario_call(NO_SCENARIO_TOOLS) if tools is None else tools.list()
+
+    async def _read_scenario(self, arguments: dict[str, Any]) -> Reply:
+        tools = self._desk.scenario_tools
+        if tools is None:
+            return _refuse_scenario_call(NO_SCENARIO_TOOLS)
+        wanted = read_scenario_id(arguments)
+        if isinstance(wanted, ArgumentsRefused):
+            return _refuse_scenario_call(wanted.text)
+        return tools.read(wanted)
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
         reason = read_give_up_reason(arguments)

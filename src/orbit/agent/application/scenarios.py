@@ -32,6 +32,14 @@ class Scenarios:
     def snapshot(self) -> tuple[ScenarioChanged, ...]:
         return tuple(describe_scenario(stored) for stored in self._scenarios)
 
+    @property
+    def stored(self) -> tuple[StoredScenario, ...]:
+        return self._scenarios
+
+    def find(self, scenario_id: int) -> StoredScenario | None:
+        """The open session's scenario ``scenario_id`` as held, files included, if it has one."""
+        return next((stored for stored in self._scenarios if stored.id == scenario_id), None)
+
     async def open(self, session_id: str) -> None:
         """Take on the scenarios of the session ``session_id``: none, with an error published,
         when they can't be read."""
@@ -75,7 +83,7 @@ class Scenarios:
         self, scenario_id: int, transition: ScenarioTransition
     ) -> StoredScenario | ScenarioRefused:
         async with self._changing:
-            current = self._find(scenario_id)
+            current = self.find(scenario_id)
             if current is None:
                 return ScenarioRefused(word_unknown_scenario(scenario_id))
             changed = transition(current)
@@ -91,9 +99,6 @@ class Scenarios:
         )
         await self._publish(describe_scenario(changed))
         return changed
-
-    def _find(self, scenario_id: int) -> StoredScenario | None:
-        return next((stored for stored in self._scenarios if stored.id == scenario_id), None)
 
     async def _list(self, session_id: str) -> tuple[StoredScenario, ...] | ReadFailed:
         try:

@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/application/agent_trace.py
   - src/orbit/agent/application/tool_proxy.py
   - src/orbit/agent/domain/shell_commands.py
+  - src/orbit/agent/application/scenario_tools.py
 ---
 
 # Agent spans
@@ -116,6 +117,8 @@ recorded.
 | `orbit.agent.request.error` | boolean | Whether orbit's reply was an error, such as a refusal or the reply to a call orbit stopped handling; a check that ran and failed isn't one. |
 | `orbit.skill.name` | string | For a `read_skill` call, the skill asked for, refused or not; absent for any other call. |
 | `orbit.skill.file` | string | For a `read_skill` call, the file of it asked for, refused or not; absent for any other call. |
+| `orbit.scenario.outcome` | string | For a call to a scenario tool (`propose_scenario`, `save_scenario`, `list_scenarios`, `read_scenario`), what came of it: `proposed`, `saved`, `listed`, `read`, `refused`, `unknown` (no such scenario in the session), `unread` (git couldn't read the files) or `unsaved` (the store failed); absent for any other call. A scenario's sentence, files and command are never recorded. |
+| `orbit.scenario.id` | integer | For a call to a scenario tool that names a scenario, its id, such as 1 for `S1`; absent otherwise. |
 
 A `complete_task` call's span lasts until its claim is verified, as the agent waits that long
 for the reply.

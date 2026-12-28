@@ -172,6 +172,8 @@ class AttributeKey:
     APPEAL_LENS: Final = "orbit.appeal.lens"
     APPEAL_VERDICT: Final = "orbit.appeal.verdict"
     APPEAL_ANSWERER: Final = "orbit.appeal.answered_by"
+    SCENARIO_ID: Final = "orbit.scenario.id"
+    SCENARIO_OUTCOME: Final = "orbit.scenario.outcome"
 
     BATCH_NAME: Final = "orbit.batch.name"
     BATCH_STAGE: Final = "orbit.batch.stage"

@@ -35,6 +35,7 @@ from orbit.agent.domain.egress import (
 from orbit.agent.domain.finding_list import FINDINGS_PER_PAGE
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
+from orbit.agent.domain.scenario_tools import MAX_SCENARIO_PROPOSALS
 from orbit.agent.domain.tools import (
     ANSWER_APPEAL,
     APPEAL_SPEC,
@@ -53,15 +54,18 @@ from orbit.agent.domain.tools import (
     LIST_DRAFTS,
     LIST_FINDINGS,
     LIST_REPORTS,
+    LIST_SCENARIOS,
     LIST_TASKS,
     MOVE_DRAFT,
     NEEDS_HABITAT,
     ORBIT_TOOLS,
     PROPOSE_HABITAT,
     PROPOSE_PAIRED_TASK,
+    PROPOSE_SCENARIO,
     PROPOSE_TASK,
     READ_DRAFT,
     READ_REPORT,
+    READ_SCENARIO,
     READ_SKILL,
     READ_TASK,
     REFER_APPEAL,
@@ -73,6 +77,7 @@ from orbit.agent.domain.tools import (
     REVISE_CONTRACT,
     RUN_CHECK,
     SAVE_REPORT,
+    SAVE_SCENARIO,
     SEND_TO_PEER,
     SUGGEST_TASK,
     VERIFY_FINDING,
@@ -239,6 +244,33 @@ CHECK_PEER_DESCRIPTION = (
     " it was sent; each is read once. It returns at once, with none if none wait."
 )
 
+PROPOSE_SCENARIO_DESCRIPTION = (
+    "Propose a hidden scenario: one behaviour the plan asks for, which a separate test checks"
+    " without the coders seeing it. title, one line naming the behaviour; sentence, the behaviour"
+    " as one line, Given …, When …, Then …; needs, the ids of the tasks on the board that deliver"
+    " it; and interface, which part of the interface the plan declares it calls, its commands,"
+    " events, CLI or signatures, and nothing else. It's a draft until the owner approves its"
+    f" title; a task proposes at most {MAX_SCENARIO_PROPOSALS}."
+)
+
+SAVE_SCENARIO_DESCRIPTION = (
+    "Save a scenario's files: id, the scenario's number, such as 1 for S1; files, the files you"
+    " wrote under .orbit-hidden/ in your copy, by their paths from the repository's root; and"
+    " command, its arguments, which run them from the repository's root, such as uv run pytest"
+    " .orbit-hidden/test_x.py. Orbit reads them from your copy and keeps them only in its store,"
+    " never in git; the scenario runs once the tasks it needs have landed."
+)
+
+LIST_SCENARIOS_DESCRIPTION = (
+    "List the session's scenarios with their states: each one's id, approval, status, title and"
+    " the tasks it needs."
+)
+
+READ_SCENARIO_DESCRIPTION = (
+    "Read one scenario, by its id, such as 1 for S1, with its files: its title, sentence,"
+    " interface, needs, state, attempts, command and each file's text."
+)
+
 READ_SKILL_DESCRIPTION = (
     "Read a file of one of your skills, by the skill's name and the file's path in it, such as"
     " testing.md."
@@ -391,7 +423,33 @@ def build_server(handler: CallHandler, lister: ToolLister = list_every_tool) -> 
     _add_review_tools(server, call)
     _add_draft_tools(server, call)
     _add_task_list_tools(server, call)
+    _add_scenario_tools(server, call)
     return server
+
+
+def _add_scenario_tools(server: MCPServer, call: ToolCall) -> None:
+    @server.tool(
+        name=PROPOSE_SCENARIO, structured_output=False, description=PROPOSE_SCENARIO_DESCRIPTION
+    )
+    async def propose_scenario(
+        title: str, sentence: str, needs: list[str], interface: str, ctx: Context
+    ) -> str:
+        arguments = {"title": title, "sentence": sentence, "needs": needs, "interface": interface}
+        return await call(ctx, PROPOSE_SCENARIO, arguments)
+
+    @server.tool(name=SAVE_SCENARIO, structured_output=False, description=SAVE_SCENARIO_DESCRIPTION)
+    async def save_scenario(id: int, files: list[str], command: list[str], ctx: Context) -> str:
+        return await call(ctx, SAVE_SCENARIO, {"id": id, "files": files, "command": command})
+
+    @server.tool(
+        name=LIST_SCENARIOS, structured_output=False, description=LIST_SCENARIOS_DESCRIPTION
+    )
+    async def list_scenarios(ctx: Context) -> str:
+        return await call(ctx, LIST_SCENARIOS, {})
+
+    @server.tool(name=READ_SCENARIO, structured_output=False, description=READ_SCENARIO_DESCRIPTION)
+    async def read_scenario(id: int, ctx: Context) -> str:
+        return await call(ctx, READ_SCENARIO, {"id": id})
 
 
 def _add_peer_tools(server: MCPServer, call: ToolCall) -> None:

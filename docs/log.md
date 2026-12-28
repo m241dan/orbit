@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-28
+
+- Agents can propose, save, list and read hidden scenarios with four new Orbit tools, granted to no built-in role yet: `propose_scenario(title, sentence, needs, interface)` adds a waiting draft authored by the calling role, at most 30 per task run; `save_scenario(id, files, command)` reads the files a copy added under `.orbit-hidden/` as a proof's are read, keys them by their path inside it and saves them with `save_scenario_files`, only for an agent working in a copy; `list_scenarios` and `read_scenario` read the session's rows, `read_scenario` with the files. Arguments are parsed by the new `orbit.agent.domain.scenario_tools`, the calls answered by `ScenarioTools` over the host's `Scenarios`, and each call's span records `orbit.scenario.id` and `orbit.scenario.outcome`, never a sentence, file or command ([Hidden scenarios](verification/scenarios.md#the-scenario-tools), [What a role's agents may use](runtimes/role-tools.md), [Agent spans](telemetry/agent-spans.md), [plan](plans/00112-feature-hidden-scenarios.md)).
+
 ## 2026-12-27
 
 - The open session's scenarios read at start are published as `ScenarioChanged`s once read, so a frontend that attached during the read no longer shows none; and a host taking ownership re-reads them (`Scenarios.reopen`, from `_reread_saved`) and publishes them, so it shows the states and scenarios the previous owner left and a later change applies to the stored row; a failed re-read holds none and publishes one error, as at start ([Hidden scenarios](verification/scenarios.md#how-they-reach-frontends)).

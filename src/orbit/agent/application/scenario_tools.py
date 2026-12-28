@@ -1,0 +1,163 @@
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+from orbit.agent.application.ports import (
+    Checkouts,
+    CoderTree,
+    CopyChanges,
+    FilesTooLarge,
+    Reply,
+    StoreFailed,
+    TreeFailed,
+)
+from orbit.agent.application.scenarios import Scenarios
+from orbit.agent.domain.proving import MAX_PROOF_BYTES
+from orbit.agent.domain.scenario_tools import (
+    NO_COPY,
+    ScenarioProposal,
+    ScenarioSave,
+    key_scenario_files,
+    word_scenario,
+    word_scenario_list,
+    word_scenario_proposed,
+    word_scenario_saved,
+    word_scenario_size,
+    word_scenario_unproposed,
+    word_scenario_unread,
+    word_scenario_unsaved,
+)
+from orbit.agent.domain.scenarios import (
+    Scenario,
+    ScenarioRefused,
+    StoredScenario,
+    save_scenario_files,
+    word_unknown_scenario,
+)
+from orbit.tracing import AttributeKey, current_span
+
+ScenarioCallOutcome = Literal[
+    "proposed", "saved", "listed", "read", "refused", "unknown", "unread", "unsaved"
+]
+
+
+def record_scenario_call(outcome: ScenarioCallOutcome, scenario_id: int | None = None) -> None:
+    """Record on the span current a scenario tool call's ``outcome`` and the scenario it named;
+    never its sentence, files or command."""
+    named = {} if scenario_id is None else {AttributeKey.SCENARIO_ID: scenario_id}
+    current_span().set_attributes({AttributeKey.SCENARIO_OUTCOME: outcome, **named})
+
+
+@dataclass(frozen=True)
+class ScenarioCopies:
+    """Reads a scenario's files from an agent's copy: ``checkouts`` reads them as the copy
+    changed them since the commit it shares with the ``tree``'s base."""
+
+    tree: CoderTree
+    checkouts: Checkouts
+
+    async def read(self, copy_root: str, names: Sequence[str]) -> CopyChanges | FilesTooLarge:
+        """The files among ``names`` the copy at ``copy_root`` changed, with their text, or their
+        size past :data:`MAX_PROOF_BYTES`. Raises :class:`TreeFailed` when git can't read them,
+        one isn't a regular file of the copy's own, or one isn't text."""
+        base = await self.tree.base_commit()
+        return await self.checkouts.read_files(copy_root, base, names, MAX_PROOF_BYTES)
+
+
+class ScenarioTools:
+    """The scenario tools' answers over the open session's ``scenarios``: proposals are of the
+    session ``session`` names, written at the ``clock``'s time, and files are read through
+    ``copies``, none being saved without them."""
+
+    def __init__(
+        self,
+        scenarios: Scenarios,
+        session: Callable[[], str],
+        clock: Callable[[], datetime],
+        copies: ScenarioCopies | None,
+    ) -> None:
+        self._scenarios = scenarios
+        self._session = session
+        self._clock = clock
+        self._copies = copies
+
+    async def propose(self, proposal: ScenarioProposal, author: str) -> Reply:
+        scenario = Scenario(
+            session_id=self._session(),
+            title=proposal.title,
+            sentence=proposal.sentence,
+            interface=proposal.interface,
+            needs=proposal.needs,
+            author=author,
+            at=self._clock(),
+        )
+        try:
+            stored = await self._scenarios.add(scenario)
+        except StoreFailed as error:
+            record_scenario_call("unsaved")
+            return Reply(word_scenario_unproposed(str(error)), is_error=True)
+        record_scenario_call("proposed", stored.id)
+        return Reply(word_scenario_proposed(stored))
+
+    async def save(self, save: ScenarioSave, copy_root: str) -> Reply:
+        """Save the files ``save`` names, read from the copy at ``copy_root``, and its command;
+        refused for a scenario the session hasn't, and nothing changed when they can't be read
+        or stored."""
+        scenario_id = save.scenario
+        if self._scenarios.find(scenario_id) is None:
+            record_scenario_call("unknown", scenario_id)
+            return Reply(word_unknown_scenario(scenario_id), is_error=True)
+        files = await self._read_files(save, copy_root)
+        if isinstance(files, ScenarioRefused):
+            return Reply(files.reason, is_error=True)
+        return await self._change(scenario_id, files, save.command)
+
+    async def _read_files(
+        self, save: ScenarioSave, copy_root: str
+    ) -> dict[str, str] | ScenarioRefused:
+        if self._copies is None:
+            record_scenario_call("refused", save.scenario)
+            return ScenarioRefused(NO_COPY)
+        try:
+            copy = await self._copies.read(copy_root, save.files)
+        except TreeFailed as error:
+            record_scenario_call("unread", save.scenario)
+            return ScenarioRefused(word_scenario_unread(str(error)))
+        keyed = (
+            ScenarioRefused(word_scenario_size(copy.size))
+            if isinstance(copy, FilesTooLarge)
+            else key_scenario_files(save.files, copy.files)
+        )
+        if isinstance(keyed, ScenarioRefused):
+            record_scenario_call("refused", save.scenario)
+        return keyed
+
+    async def _change(
+        self, scenario_id: int, files: dict[str, str], command: tuple[str, ...]
+    ) -> Reply:
+        def save_files(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+            return save_scenario_files(stored, files, command)
+
+        try:
+            changed = await self._scenarios.change(scenario_id, save_files)
+        except StoreFailed as error:
+            record_scenario_call("unsaved", scenario_id)
+            return Reply(word_scenario_unsaved(scenario_id, str(error)), is_error=True)
+        if isinstance(changed, ScenarioRefused):
+            record_scenario_call("refused", scenario_id)
+            return Reply(changed.reason, is_error=True)
+        record_scenario_call("saved", scenario_id)
+        return Reply(word_scenario_saved(scenario_id, len(files)))
+
+    def list(self) -> Reply:
+        record_scenario_call("listed")
+        return Reply(word_scenario_list(self._scenarios.stored))
+
+    def read(self, scenario_id: int) -> Reply:
+        stored = self._scenarios.find(scenario_id)
+        if stored is None:
+            record_scenario_call("unknown", scenario_id)
+            return Reply(word_unknown_scenario(scenario_id), is_error=True)
+        record_scenario_call("read", scenario_id)
+        return Reply(word_scenario(stored))

@@ -921,6 +921,10 @@ ORBIT_DENIED = (
     "mcp__orbit__send_to_peer",
     "mcp__orbit__check_peer",
     "mcp__orbit__request_contract_change",
+    "mcp__orbit__propose_scenario",
+    "mcp__orbit__save_scenario",
+    "mcp__orbit__list_scenarios",
+    "mcp__orbit__read_scenario",
 )
 
 READING = ("Read", "Glob", "Grep")
