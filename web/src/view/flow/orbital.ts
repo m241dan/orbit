@@ -1,4 +1,4 @@
-import type { TaskState } from "../../protocol";
+import type { ScenarioChanged, TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
   findIndexedFiledFrom,
@@ -12,6 +12,7 @@ import { countNoun, cutText } from "../wording";
 import type { AreaSize, ViewBox } from "./area";
 import type { FlowContext, FlowTasks } from "./filters";
 import { FLAT_LABEL_FONT, measureLabelWidth, ORBITAL_LABEL_CHARS, RING_LABEL_FONT } from "./labels";
+import { hasScenarios } from "./scenarioGate";
 import { type FlowPlace, type FlowStation, placeTask } from "./stages";
 import {
   type FlowWindow,
@@ -24,19 +25,43 @@ import {
 } from "./window";
 import { wordFlowItem, wordLandedEarlier } from "./words";
 
-export type OrbitalRing = "code" | "verify" | "lenses" | "prove" | "merge";
+export type OrbitalRing = "code" | "verify" | "lenses" | "prove" | "merge" | "scenarios";
 
-export const ORBITAL_RINGS: readonly {
+interface OrbitalRingSpec {
   readonly ring: OrbitalRing;
   readonly label: string;
   readonly radius: number;
-}[] = [
-  { ring: "code", label: "Code", radius: 0.3 },
+}
+
+const INNER_RING_RADIUS = 0.3;
+const OUTER_RING_RADIUS = 0.9;
+
+export const ORBITAL_RINGS: readonly OrbitalRingSpec[] = [
+  { ring: "code", label: "Code", radius: INNER_RING_RADIUS },
   { ring: "verify", label: "Verify", radius: 0.45 },
   { ring: "lenses", label: "Lenses", radius: 0.6 },
   { ring: "prove", label: "Prove", radius: 0.75 },
-  { ring: "merge", label: "Merge pass", radius: 0.9 },
+  { ring: "merge", label: "Merge pass", radius: OUTER_RING_RADIUS },
 ];
+
+const SCENARIOS_RING: OrbitalRingSpec = { ring: "scenarios", label: "Scenarios", radius: 0 };
+
+function placeRings(rings: readonly OrbitalRingSpec[]): OrbitalRingSpec[] {
+  const last = rings.length - 1;
+  return rings.map((ring, at) => ({
+    ...ring,
+    radius: (INNER_RING_RADIUS * (last - at) + OUTER_RING_RADIUS * at) / last,
+  }));
+}
+
+const SCENARIO_RINGS = placeRings([...ORBITAL_RINGS, SCENARIOS_RING]);
+
+/** Scenarios join outside Merge pass while any scenario isn't retired, the radii re-spaced evenly. */
+export function listOrbitalRings(
+  scenarios: readonly ScenarioChanged[],
+): readonly OrbitalRingSpec[] {
+  return hasScenarios(scenarios) ? SCENARIO_RINGS : ORBITAL_RINGS;
+}
 
 export const CORE_RADIUS = 0.13;
 
@@ -185,15 +210,16 @@ export function fitRingLabels(
   spokeAngles: readonly number[],
   arcSectors: readonly OrbitalSector[],
   unit: number,
+  rings: readonly OrbitalRingSpec[] = ORBITAL_RINGS,
 ): OrbitalRing[] {
   const blocked = [
     ...spokeAngles.map((spoke) => ({ start: turnAround(spoke), length: 0 })),
     ...arcSectors.map(findSpan),
   ];
   const clearance = Math.min(Infinity, ...blocked.map((span) => measureFromSpan(angle, span)));
-  return ORBITAL_RINGS.filter(
-    ({ label, radius }) => measureRingLabelAngle(label, radius * unit) <= clearance,
-  ).map(({ ring }) => ring);
+  return rings
+    .filter(({ label, radius }) => measureRingLabelAngle(label, radius * unit) <= clearance)
+    .map(({ ring }) => ring);
 }
 
 /** `fade` runs from 0 to 1: 1 in flight and in Session, fainter as Live's recent work ages. */
@@ -223,8 +249,12 @@ export interface OrbitalArc {
   readonly end: OrbitalPoint;
 }
 
-/** `items` are the spokes' ids clockwise from the top, the order `j`/`k` step through. */
+/**
+ * `items` are the spokes' ids clockwise from the top, the order `j`/`k` step through; `rings` are
+ * the rings drawn, inside out.
+ */
 export interface Orbital {
+  readonly rings: readonly OrbitalRingSpec[];
   readonly count: number;
   readonly spokes: readonly OrbitalSpoke[];
   readonly agents: readonly OrbitalAgent[];
@@ -242,12 +272,24 @@ const STATION_RINGS: Readonly<Record<FlowStation, OrbitalRing | null>> = {
   lenses: "lenses",
   prove: "prove",
   merge: "merge",
+  scenarios: "scenarios",
   done: "merge",
 };
 
-const RADII: Readonly<Record<OrbitalRing, number>> = Object.fromEntries(
-  ORBITAL_RINGS.map(({ ring, radius }) => [ring, radius]),
-) as Record<OrbitalRing, number>;
+function findOuterRing(rings: readonly OrbitalRingSpec[]): OrbitalRing {
+  return (rings.at(-1) as OrbitalRingSpec).ring;
+}
+
+function findStationRing(
+  station: FlowStation,
+  rings: readonly OrbitalRingSpec[],
+): OrbitalRing | null {
+  return station === "done" ? findOuterRing(rings) : STATION_RINGS[station];
+}
+
+function findRingRadius(ring: OrbitalRing, rings: readonly OrbitalRingSpec[]): number {
+  return (rings.find((each) => each.ring === ring) as OrbitalRingSpec).radius;
+}
 
 interface Placed {
   readonly task: TaskState;
@@ -263,8 +305,8 @@ function findOutcome(place: FlowPlace): OrbitalOutcome {
   return isLanded(place) ? "landed" : "open";
 }
 
-function findRadius(ring: OrbitalRing | null): number {
-  return ring === null ? CORE_RADIUS : RADII[ring];
+function findRadius(ring: OrbitalRing | null, rings: readonly OrbitalRingSpec[]): number {
+  return ring === null ? CORE_RADIUS : findRingRadius(ring, rings);
 }
 
 function isFix(task: TaskState, index: ReviewIndex): boolean {
@@ -273,8 +315,13 @@ function isFix(task: TaskState, index: ReviewIndex): boolean {
 
 const LANDED_LEAST_SHARE = 0.5;
 
-function measureReach(ring: OrbitalRing | null, outcome: OrbitalOutcome, fade: number): number {
-  const radius = findRadius(ring);
+function measureReach(
+  ring: OrbitalRing | null,
+  outcome: OrbitalOutcome,
+  fade: number,
+  rings: readonly OrbitalRingSpec[],
+): number {
+  const radius = findRadius(ring, rings);
   return outcome === "landed" ? radius * Math.max(fade, LANDED_LEAST_SHARE) : radius;
 }
 
@@ -282,16 +329,21 @@ function fadeSpoke({ task, place }: Placed, window: FlowWindow, now: number): nu
   return fadeInWindow(task, place, window, now, fadeByAge);
 }
 
-function buildTaskSpoke(placed: Placed, index: ReviewIndex, fade: number): Unplaced {
+function buildTaskSpoke(
+  placed: Placed,
+  index: ReviewIndex,
+  fade: number,
+  rings: readonly OrbitalRingSpec[],
+): Unplaced {
   const { task, place } = placed;
-  const ring = STATION_RINGS[place.station];
+  const ring = findStationRing(place.station, rings);
   const outcome = findOutcome(place);
   return {
     id: task.id,
     label: wordFlowItem(task.id, extractTitle(task.task.prompt)),
     note: isFix(task, index) ? FIX_NOTE : null,
     ring,
-    radius: measureReach(ring, outcome, fade),
+    radius: measureReach(ring, outcome, fade, rings),
     outcome,
     fade,
   };
@@ -304,13 +356,14 @@ interface Folded {
   readonly label: LandedLabel;
 }
 
-function buildLandedSpoke({ tasks, label }: Folded): Unplaced {
+function buildLandedSpoke({ tasks, label }: Folded, rings: readonly OrbitalRingSpec[]): Unplaced {
+  const ring = findOuterRing(rings);
   return {
     id: LANDED_SPOKE,
     label: label === "landed-earlier" ? wordLandedEarlier(tasks.size) : `${tasks.size} landed`,
     note: null,
-    ring: "merge",
-    radius: RADII.merge,
+    ring,
+    radius: findRingRadius(ring, rings),
     outcome: "landed",
     fade: 1,
   };
@@ -338,6 +391,12 @@ const DIAL_END = 330;
 const LEAST_GAP = 8;
 
 const UNSTARTED_SPAN = 90;
+
+interface SpokeFrame {
+  readonly window: FlowWindow;
+  readonly now: number;
+  readonly rings: readonly OrbitalRingSpec[];
+}
 
 interface Timed {
   readonly spoke: Unplaced;
@@ -392,15 +451,15 @@ function buildSpokes(
   placed: readonly Placed[],
   folded: Folded,
   index: ReviewIndex,
-  { window, now }: { readonly window: FlowWindow; readonly now: number },
+  { window, now, rings }: SpokeFrame,
 ): OrbitalSpoke[] {
   const timed = placed
     .filter((each) => !folded.tasks.has(each))
     .map((each) => ({
-      spoke: buildTaskSpoke(each, index, fadeSpoke(each, window, now)),
+      spoke: buildTaskSpoke(each, index, fadeSpoke(each, window, now), rings),
       started: readTime(each.task.started_at),
     }));
-  const landed = folded.tasks.size > 0 ? buildLandedSpoke(folded) : null;
+  const landed = folded.tasks.size > 0 ? buildLandedSpoke(folded, rings) : null;
   if (window === "live") {
     return placeByStart(timed, landed, now);
   }
@@ -421,12 +480,16 @@ function mapSpokes(
   return (id) => byId.get(drawn.get(id ?? "") ?? "");
 }
 
-function findPoint(spoke: OrbitalSpoke, ring: OrbitalRing): OrbitalPoint {
+function findPoint(
+  spoke: OrbitalSpoke,
+  ring: OrbitalRing,
+  rings: readonly OrbitalRingSpec[],
+): OrbitalPoint {
   if (ring === spoke.ring) {
     return { angle: spoke.angle, radius: spoke.radius };
   }
-  const share = spoke.radius / findRadius(spoke.ring);
-  return { angle: spoke.angle, radius: RADII[ring] * share };
+  const share = spoke.radius / findRadius(spoke.ring, rings);
+  return { angle: spoke.angle, radius: findRingRadius(ring, rings) * share };
 }
 
 interface OrbitalPass {
@@ -434,11 +497,14 @@ interface OrbitalPass {
   readonly at: OrbitalPoint;
 }
 
-export function listPasses(spoke: OrbitalSpoke): OrbitalPass[] {
-  const reached = ORBITAL_RINGS.findIndex((each) => each.ring === spoke.ring);
-  return ORBITAL_RINGS.slice(0, reached + 1).map(({ ring }) => ({
+export function listPasses(
+  spoke: OrbitalSpoke,
+  rings: readonly OrbitalRingSpec[] = ORBITAL_RINGS,
+): OrbitalPass[] {
+  const reached = rings.findIndex((each) => each.ring === spoke.ring);
+  return rings.slice(0, reached + 1).map(({ ring }) => ({
     ring,
-    at: findPoint(spoke, ring),
+    at: findPoint(spoke, ring, rings),
   }));
 }
 
@@ -468,6 +534,7 @@ function buildAgents(
   tasks: readonly TaskState[],
   context: FlowContext,
   spokeOf: SpokeOf,
+  rings: readonly OrbitalRingSpec[],
 ): OrbitalAgent[] {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   return [...context.agentTasks].flatMap(([agent, taskId]) => {
@@ -480,13 +547,18 @@ function buildAgents(
             agent,
             spoke: placed.spoke.id,
             ring: placed.ring,
-            at: findPoint(placed.spoke, placed.ring),
+            at: findPoint(placed.spoke, placed.ring, rings),
           },
         ];
   });
 }
 
-function buildArc(task: TaskState, index: ReviewIndex, spokeOf: SpokeOf): OrbitalArc | null {
+function buildArc(
+  task: TaskState,
+  index: ReviewIndex,
+  spokeOf: SpokeOf,
+  rings: readonly OrbitalRingSpec[],
+): OrbitalArc | null {
   const from = spokeOf(findIndexedFiledFrom(task.id, index)?.reviewed[0]);
   const to = spokeOf(task.id);
   if (from === undefined || to === undefined || from.id === to.id) {
@@ -496,8 +568,8 @@ function buildArc(task: TaskState, index: ReviewIndex, spokeOf: SpokeOf): Orbita
     fix: task.id,
     from: from.id,
     to: to.id,
-    start: findPoint(from, "merge"),
-    end: findPoint(to, "code"),
+    start: findPoint(from, "merge", rings),
+    end: findPoint(to, "code", rings),
   };
 }
 
@@ -512,18 +584,20 @@ export function buildOrbital(
   now = 0,
 ): Orbital {
   const shown = filterTab(kept, "work");
+  const rings = listOrbitalRings(context.scenarios);
   const placed = shown.map((task) => ({
     task,
-    place: placeTask(task, buildIndexedStrip(task.id, index), context.waitingToMerge),
+    place: placeTask(task, buildIndexedStrip(task.id, index), context),
   }));
   const folded = foldPlaced(placed, window, now);
-  const spokes = buildSpokes(placed, folded, index, { window, now });
+  const spokes = buildSpokes(placed, folded, index, { window, now, rings });
   const spokeOf = mapSpokes(placed, folded.tasks, spokes);
-  const arcs = shown.flatMap((task) => buildArc(task, index, spokeOf) ?? []);
+  const arcs = shown.flatMap((task) => buildArc(task, index, spokeOf, rings) ?? []);
   return {
+    rings,
     count: shown.length,
     spokes,
-    agents: buildAgents(tasks, context, spokeOf),
+    agents: buildAgents(tasks, context, spokeOf, rings),
     arcs,
     folded: listTitles([...folded.tasks].map(({ task }) => task)),
     items: spokes.map((spoke) => spoke.id),
@@ -565,14 +639,15 @@ export interface OrbitalScale {
 
 export type LabelledSpoke = Pick<OrbitalSpoke, "angle" | "label" | "note">;
 
-export function placeLegend(height: number): number {
-  return height - LEGEND_INSET - (ORBITAL_RINGS.length + 2) * LEGEND_ROW;
+/** `ringCount` is how many rings the legend names. */
+export function placeLegend(height: number, ringCount = ORBITAL_RINGS.length): number {
+  return height - LEGEND_INSET - (ringCount + 2) * LEGEND_ROW;
 }
 
-export function findLegendBox(height: number): ViewBox {
+export function findLegendBox(height: number, ringCount = ORBITAL_RINGS.length): ViewBox {
   return {
     left: LEGEND_INSET,
-    top: placeLegend(height) - LABEL_HEIGHT,
+    top: placeLegend(height, ringCount) - LABEL_HEIGHT,
     right: LEGEND_INSET + LEGEND_WIDTH,
     bottom: height - LEGEND_INSET,
   };

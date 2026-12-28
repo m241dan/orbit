@@ -1,10 +1,10 @@
 import type { TaskState } from "../../protocol";
-import { makeProver, NOTHING_HELD, review } from "../../testing/flow";
+import { makeProver, makeScenario, NOTHING_HELD, review } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import { LANDED_SPOKE } from "./orbital";
-import { buildTrace, listCollapsed, listTraceRows, type Trace } from "./trace";
+import { buildTrace, GATE_COLUMNS, listCollapsed, listTraceRows, type Trace } from "./trace";
 import { LIVE_WINDOW } from "./window";
 
 const T0 = Date.parse("2026-12-09T10:00:00Z");
@@ -838,4 +838,59 @@ test("in Live the window's gates list the two landings inside it, every gate all
 
   expect(result.windowGates?.map((row) => row.id)).toEqual(["3", "2"]);
   expect(result.gates.map((row) => row.id)).toEqual(["3", "2", "1"]);
+});
+
+function traceScenarios(...scenarios: ReturnType<typeof makeScenario>[]): Trace {
+  const context = { ...NOTHING_HELD, scenarios };
+  return trace([makeLanded("1", 0, 1), makeLanded("2", 2, 3), makeLanded("3", 4, 5)], context);
+}
+
+function listScenarioCells(built: Trace): Record<string, unknown> {
+  return Object.fromEntries(built.gates.map((row) => [row.id, row.cells.at(-1)]));
+}
+
+test.each<[string, ReturnType<typeof makeScenario>[]]>([
+  ["no scenarios", []],
+  ["only retired scenarios", [makeScenario(1, "retired", ["1"])]],
+])("with %s, Trace shows no Scen. gate", (_, scenarios) => {
+  const built = traceScenarios(...scenarios);
+
+  expect(built.columns).toBe(GATE_COLUMNS);
+  expect(built.gates.every((row) => row.cells.length === GATE_COLUMNS.length)).toBe(true);
+});
+
+test("while scenarios exist, Trace shows a Scen. gate after Merge for each landed task", () => {
+  const built = traceScenarios(
+    makeScenario(3, "failing", ["1"], { title: "Refunds settle" }),
+    makeScenario(4, "passing", ["2"], { title: "Login holds" }),
+    makeScenario(5, "waiting", ["2"], { title: "Exports finish", approval: "draft" }),
+  );
+
+  expect(built.columns).toEqual([...GATE_COLUMNS, "Scen."]);
+  expect(listScenarioCells(built)).toEqual({
+    "1": { look: "failed", label: "S3 failing: Refunds settle" },
+    "2": { look: "waiting", label: "S4 passing: Login holds\nS5 waiting: Exports finish" },
+    "3": { look: "none", label: "Scenarios: none" },
+  });
+});
+
+test("a landed task whose scenarios all pass shows a passing Scen. gate", () => {
+  const built = traceScenarios(makeScenario(3, "passing", ["1"], { title: "Refunds settle" }));
+
+  expect(listScenarioCells(built)["1"]).toEqual({
+    look: "passed",
+    label: "S3 passing: Refunds settle",
+  });
+});
+
+test("in Live, the window's gates carry the Scen. gate too", () => {
+  const context = { ...NOTHING_HELD, scenarios: [makeScenario(3, "failing", ["1"])] };
+  const tasks = [makeLanded("1", 50, 55)];
+
+  const built = buildTrace(selectFlowTasks(tasks, "all", context), context, NOW, "live");
+
+  expect(built.windowGates?.[0]?.cells.at(-1)).toEqual({
+    look: "failed",
+    label: "S3 failing: Scenario 3",
+  });
 });

@@ -1,11 +1,12 @@
 import type { TaskState } from "../../protocol";
-import { makeProver, NOTHING_HELD, review } from "../../testing/flow";
+import { makeProver, makeScenario, NOTHING_HELD, review } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
 import {
   buildMetro,
   isDraftStart,
+  listMetroStations,
   METRO_STATIONS,
   type Metro,
   type MetroFrame,
@@ -951,4 +952,93 @@ test("a line carries its task's start and end, and the map the window and time i
   ]);
   expect(times("8")).toEqual([null, null]);
   expect(metro.window).toBe("live");
+});
+
+const REVIEWED_LANDED: readonly TaskState[] = [
+  task("1", "completed", { commit: "abc1234" }),
+  review("2", "1", "bugs-reviewer", "completed"),
+];
+
+function buildScenarioContext(...scenarios: ReturnType<typeof makeScenario>[]): FlowContext {
+  return { ...NOTHING_HELD, scenarios };
+}
+
+function buildScenarioMetro(context: FlowContext): Metro {
+  return buildMetro(selectFlowTasks(REVIEWED_LANDED, "all", context), context);
+}
+
+test("a landed, reviewed task whose scenario waits stands at Scenarios, here", () => {
+  const metro = buildScenarioMetro(buildScenarioContext(makeScenario(3, "waiting", ["1"])));
+
+  expect(metro.lines[0]).toMatchObject({ station: "scenarios", reach: "here", reason: null });
+  expect(metro.stations[metro.lines[0]?.column ?? -1]?.label).toBe("Scenarios");
+});
+
+test("a landed, reviewed task whose scenario fails is failed at Scenarios with scenario failing", () => {
+  const context = buildScenarioContext(makeScenario(3, "failing", ["1"]));
+
+  expect(findPlace(REVIEWED_LANDED, "1", context)).toEqual({
+    station: "scenarios",
+    reach: "failed",
+    reason: "scenario failing",
+    column: 7,
+  });
+});
+
+test("a landed, reviewed task whose scenarios pass reaches Done, past Scenarios", () => {
+  const context = buildScenarioContext(makeScenario(3, "passing", ["1"]));
+
+  expect(findPlace(REVIEWED_LANDED, "1", context)).toEqual({
+    station: "done",
+    reach: "passed",
+    reason: null,
+    column: 8,
+  });
+});
+
+test("a landed task no scenario needs reaches Done while the session has scenarios", () => {
+  const context = buildScenarioContext(makeScenario(3, "failing", ["9"]));
+
+  expect(findPlace(REVIEWED_LANDED, "1", context)).toMatchObject({ station: "done", column: 8 });
+});
+
+test("a task held at Merge pass stays there whatever its scenario says", () => {
+  const tasks = [
+    task("1", "completed"),
+    review("2", "1", "bugs-reviewer", "completed", {
+      findings: [{ id: "F1", lens: "bugs", title: "Off by one" }],
+    }),
+  ];
+  const context = buildScenarioContext(makeScenario(3, "failing", ["1"]));
+
+  expect(findPlace(tasks, "1", context)).toMatchObject({ station: "merge", reach: "here" });
+});
+
+test("the Scenarios column stands between Merge pass and Done while scenarios exist", () => {
+  const metro = buildScenarioMetro(buildScenarioContext(makeScenario(3, "waiting", ["1"])));
+
+  expect(metro.stations.map(({ label }) => label)).toEqual([
+    "Draft",
+    "Code",
+    "Checks",
+    "Land",
+    "Lenses",
+    "Prove",
+    "Merge pass",
+    "Scenarios",
+    "Done",
+  ]);
+  expect(metro.columns).toBe(9);
+});
+
+test.each<[string, FlowContext]>([
+  ["no scenarios", NOTHING_HELD],
+  ["only retired scenarios", buildScenarioContext(makeScenario(3, "retired", ["1"]))],
+])("a session with %s draws no Scenarios column", (_, context) => {
+  const metro = buildScenarioMetro(context);
+
+  expect(metro.stations).toBe(METRO_STATIONS);
+  expect(metro.columns).toBe(8);
+  expect(metro.lines[0]).toMatchObject({ station: "done", column: 7 });
+  expect(listMetroStations(context.scenarios)).toBe(METRO_STATIONS);
 });

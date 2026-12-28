@@ -1,5 +1,5 @@
 import type { TaskState } from "../../protocol";
-import { NOTHING_HELD } from "../../testing/flow";
+import { makeScenario, NOTHING_HELD } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { type FlowContext, type FlowFilter, selectFlowTasks } from "./filters";
@@ -110,6 +110,27 @@ test.each<[string, TaskState[], FlowFilter, FlowContext, string[]]>([
     "attention",
     { ...NOTHING_HELD, heldAgents: ["a2", "gone"], agentTasks: new Map([["a2", "2"]]) },
     ["2"],
+  ],
+  [
+    "Needs attention keeps a landed task whose scenario fails, and drops one whose scenarios pass",
+    [task("1", "completed"), task("2", "completed"), task("3", "completed")],
+    "attention",
+    {
+      ...NOTHING_HELD,
+      scenarios: [
+        makeScenario(1, "failing", ["1"]),
+        makeScenario(2, "passing", ["2"]),
+        makeScenario(3, "waiting", ["3"]),
+      ],
+    },
+    ["1"],
+  ],
+  [
+    "Needs attention keeps a task whose scenario is disputed, even a draft",
+    [task("1", "completed")],
+    "attention",
+    { ...NOTHING_HELD, scenarios: [makeScenario(1, "disputed", ["1"], { approval: "draft" })] },
+    ["1"],
   ],
   [
     "Needs attention drops a running task with nothing held",

@@ -1,5 +1,5 @@
 import type { TaskState } from "../protocol";
-import { NOTHING_HELD } from "../testing/flow";
+import { makeScenario, NOTHING_HELD } from "../testing/flow";
 import { attachTo, receive, reduceAll } from "../testing/state";
 import { findMark } from "../view/browsing";
 import { type FlowTab, selectFlowTasks } from "../view/flow/filters";
@@ -815,4 +815,20 @@ test("in Session, Metro has no history stub and lists no Landed card", () => {
   drawFlow(readFlowSource(state), NOW);
 
   expect(listCard(state)).toBeNull();
+});
+
+test("a scenario changing redraws Flow, its task standing at Scenarios and its filter re-read", () => {
+  const shown = reduceAll(attachSession({ tasks: [TASKS[0]] }), FLOW, IN_TASK_ORDER);
+  const before = drawFlow(readFlowSource(shown), NOW);
+  const changed = reduceAll(shown, receive(makeScenario(3, "failing", ["7"])));
+  const drawing = drawFlow(readFlowSource(changed), NOW);
+  const attention = reduceAll(changed, { kind: "flowFiltered", filter: "attention" });
+
+  expect(drawing).not.toBe(before);
+  expect(drawing.tab === "metro" ? drawing.metro.lines[0] : null).toMatchObject({
+    id: "7",
+    station: "scenarios",
+    reach: "failed",
+  });
+  expect(orderFlow(readFlowSource(attention))).toEqual(["7"]);
 });

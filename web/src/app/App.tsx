@@ -1038,12 +1038,12 @@ function FlowBox({
   readonly clock: Clock;
   readonly flow: FlowControl;
 }) {
-  const { flow: shown, waitingToMerge, mergeHolds, held } = state;
+  const { flow: shown, waitingToMerge, mergeHolds, held, scenarios } = state;
   const { tasks: listed } = state.conversation;
   const agents = useSteady(state.agentsPane.rows, isSameFlowAgents);
   const source = useMemo(
-    () => ({ tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, agents }),
-    [listed, shown, waitingToMerge, mergeHolds, held, agents],
+    () => ({ tasks: listed, flow: shown, waitingToMerge, mergeHolds, held, scenarios, agents }),
+    [listed, shown, waitingToMerge, mergeHolds, held, scenarios, agents],
   );
   const draw = useCallback((now: number) => drawFlow(source, now), [source]);
   const isMoving = useCallback(
@@ -1097,11 +1097,20 @@ function Sidebar({
   );
   const counts = useMemo(() => countTabs(listed), [listed]);
   const { flow, waitingToMerge, mergeHolds, held } = state;
+  const flowScenarios = state.scenarios;
   const agentRows = useSteady(state.agentsPane.rows, isSameFlowAgents);
   const landed = useMemo(
     () =>
-      listLandedCard({ tasks: listed, flow, waitingToMerge, mergeHolds, held, agents: agentRows }),
-    [listed, flow, waitingToMerge, mergeHolds, held, agentRows],
+      listLandedCard({
+        tasks: listed,
+        flow,
+        waitingToMerge,
+        mergeHolds,
+        held,
+        scenarios: flowScenarios,
+        agents: agentRows,
+      }),
+    [listed, flow, waitingToMerge, mergeHolds, held, flowScenarios, agentRows],
   );
   const holds = useMemo(() => listHoldLines(state.mergeHolds), [state.mergeHolds]);
   const waiting = useMemo(

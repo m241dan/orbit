@@ -36,7 +36,7 @@ export function putScenario(
     : [...scenarios, changed];
 }
 
-function isShown(scenario: ScenarioChanged): boolean {
+export function isScenarioShown(scenario: ScenarioChanged): boolean {
   return scenario.status !== RETIRED;
 }
 
@@ -49,7 +49,7 @@ function wordScenarioState(scenario: ScenarioChanged): string {
 }
 
 export function listScenarioRows(scenarios: readonly ScenarioChanged[]): ScenarioRow[] {
-  return scenarios.filter(isShown).map((scenario) => ({
+  return scenarios.filter(isScenarioShown).map((scenario) => ({
     id: scenario.scenario_id,
     label: `S${scenario.scenario_id}`,
     title: scenario.title,

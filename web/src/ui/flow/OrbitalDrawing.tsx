@@ -14,7 +14,6 @@ import {
   layOrbitalArea,
   listPasses,
   ORBITAL_LEGEND,
-  ORBITAL_RINGS,
   type Orbital,
   type OrbitalAgent,
   type OrbitalArc,
@@ -36,7 +35,10 @@ const RING_COLOURS: Readonly<Record<OrbitalRing, string>> = {
   lenses: "var(--role-4)",
   prove: "var(--role-5)",
   merge: "var(--role-1)",
+  scenarios: "var(--role-6)",
 };
+
+type RingList = Orbital["rings"];
 
 interface Pixel {
   readonly x: number;
@@ -74,9 +76,10 @@ export function OrbitalDrawing({
   const area = useRef<HTMLDivElement>(null);
   const size = useAreaSize(area);
   const { width, height } = size;
+  const ringCount = orbital.rings.length;
   const scale = useMemo(
-    () => layOrbitalArea({ width, height }, orbital.spokes, findLegendBox(height)),
-    [width, height, orbital.spokes],
+    () => layOrbitalArea({ width, height }, orbital.spokes, findLegendBox(height, ringCount)),
+    [width, height, orbital.spokes, ringCount],
   );
   return (
     <div className="orbital" ref={area}>
@@ -106,12 +109,14 @@ export function OrbitalDrawing({
           </marker>
         </defs>
         <Rings
+          rings={orbital.rings}
           angle={orbital.ringLabelAngle}
           fitting={fitRingLabels(
             orbital.ringLabelAngle,
             orbital.spokes.map((spoke) => spoke.angle),
             orbital.arcs.map(findArcSector),
             scale.unit,
+            orbital.rings,
           )}
           scale={scale}
         />
@@ -120,6 +125,7 @@ export function OrbitalDrawing({
           <Spoke
             key={spoke.id}
             spoke={spoke}
+            rings={orbital.rings}
             scale={scale}
             chosen={spoke.id === chosen}
             onTask={onTask}
@@ -131,7 +137,7 @@ export function OrbitalDrawing({
         {orbital.agents.map((agent) => (
           <AgentDot key={agent.agent} agent={agent} scale={scale} />
         ))}
-        <Legend height={size.height} />
+        <Legend rings={orbital.rings} height={size.height} />
       </svg>
     </div>
   );
@@ -142,10 +148,12 @@ function isLower(angle: number): boolean {
 }
 
 function Rings({
+  rings,
   angle,
   fitting,
   scale,
 }: {
+  readonly rings: RingList;
   readonly angle: number;
   readonly fitting: readonly OrbitalRing[];
   readonly scale: OrbitalScale;
@@ -154,7 +162,7 @@ function Rings({
   const turn = lower ? angle - 180 : angle;
   return (
     <g className="orbital-rings">
-      {ORBITAL_RINGS.map(({ ring, label, radius }) => {
+      {rings.map(({ ring, label, radius }) => {
         const at = place({ angle, radius }, scale);
         return (
           <g key={ring} style={{ stroke: RING_COLOURS[ring], fill: RING_COLOURS[ring] }}>
@@ -196,11 +204,13 @@ function Core({ count, scale }: { readonly count: number; readonly scale: Orbita
 
 function Spoke({
   spoke,
+  rings,
   scale,
   chosen,
   onTask,
 }: {
   readonly spoke: OrbitalSpoke;
+  readonly rings: RingList;
   readonly scale: OrbitalScale;
   readonly chosen: boolean;
   readonly onTask: (id: string) => void;
@@ -231,7 +241,7 @@ function Spoke({
         y2={reached.y}
         style={{ stroke: colour }}
       />
-      {listPasses(spoke).map(({ ring, at: point }) => {
+      {listPasses(spoke, rings).map(({ ring, at: point }) => {
         const at = place(point, scale);
         return (
           <circle
@@ -304,14 +314,14 @@ function AgentDot({
   );
 }
 
-function Legend({ height }: { readonly height: number }) {
-  const top = placeLegend(height);
+function Legend({ rings, height }: { readonly rings: RingList; readonly height: number }) {
+  const top = placeLegend(height, rings.length);
   return (
     <g className="orbital-legend">
       <text className="orbital-legend-head" x={LEGEND_INSET} y={top}>
         {ORBITAL_LEGEND}
       </text>
-      {ORBITAL_RINGS.map(({ ring, label }, at) => (
+      {rings.map(({ ring, label }, at) => (
         <g key={ring}>
           <circle
             cx={LEGEND_INSET + 6}
@@ -331,7 +341,7 @@ function Legend({ height }: { readonly height: number }) {
       <text
         className="orbital-legend-text orbital-legend-arc"
         x={LEGEND_INSET}
-        y={top + LEGEND_ROW * (ORBITAL_RINGS.length + 1) + 4}
+        y={top + LEGEND_ROW * (rings.length + 1) + 4}
       >
         {ARC_LEGEND}
       </text>

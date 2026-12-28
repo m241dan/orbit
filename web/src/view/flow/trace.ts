@@ -1,4 +1,4 @@
-import type { FindingState, MergeHold, TaskState } from "../../protocol";
+import type { FindingState, MergeHold, ScenarioChanged, TaskState } from "../../protocol";
 import { clockTime, findOffset, findUtc, localTime } from "../clock";
 import {
   buildIndexedStrip,
@@ -24,6 +24,12 @@ import { totalTokens } from "../usage";
 import { countNoun, shortenCommit, wordByCount } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { LANDED_SPOKE } from "./orbital";
+import {
+  findScenarioGate,
+  hasScenarios,
+  listTaskScenarios,
+  type ScenarioGate,
+} from "./scenarioGate";
 import { placeTask } from "./stages";
 import {
   type AgedTask,
@@ -66,6 +72,12 @@ export const GATE_COLUMNS: readonly string[] = [
   "Prove",
   "Merge",
 ];
+
+const SCENARIO_COLUMN = "Scen.";
+
+function listGateColumns(scenarios: readonly ScenarioChanged[]): readonly string[] {
+  return hasScenarios(scenarios) ? [...GATE_COLUMNS, SCENARIO_COLUMN] : GATE_COLUMNS;
+}
 
 export const GATE_LEGEND: readonly { readonly look: GateLook; readonly label: string }[] = [
   { look: "passed", label: "passed / clean" },
@@ -129,8 +141,12 @@ export interface TraceAxis {
 
 type TraceMotion = "running" | "still";
 
-/** `items` are the ids `j`/`k` step through, in the waterfall's order. */
+/**
+ * `items` are the ids `j`/`k` step through, in the waterfall's order; `columns` head the gates'
+ * cells.
+ */
 export interface Trace {
+  readonly columns: readonly string[];
   readonly gates: readonly GateRow[];
   readonly windowGates: readonly GateRow[] | null;
   readonly why: string | null;
@@ -196,7 +212,36 @@ function buildStepCell(square: LensSquare | null, none: string): GateCell {
     : { look: MERGE_GATES[square.look], label: square.label };
 }
 
-function buildGateRow(task: TaskState, commit: string, index: ReviewIndex): GateRow {
+const SCENARIO_GATES: Readonly<Record<ScenarioGate, GateLook>> = {
+  none: "none",
+  waiting: "waiting",
+  failing: "failed",
+  passing: "passed",
+};
+
+function wordScenarioCell(needing: readonly ScenarioChanged[]): string {
+  if (needing.length === 0) {
+    return "Scenarios: none";
+  }
+  return needing
+    .map((scenario) => `S${scenario.scenario_id} ${scenario.status}: ${scenario.title}`)
+    .join("\n");
+}
+
+function buildScenarioCells(taskId: string, scenarios: readonly ScenarioChanged[]): GateCell[] {
+  if (!hasScenarios(scenarios)) {
+    return [];
+  }
+  const look = SCENARIO_GATES[findScenarioGate(taskId, scenarios)];
+  return [{ look, label: wordScenarioCell(listTaskScenarios(taskId, scenarios)) }];
+}
+
+function buildGateRow(
+  task: TaskState,
+  commit: string,
+  index: ReviewIndex,
+  scenarios: readonly ScenarioChanged[],
+): GateRow {
   const strip = buildIndexedStrip(task.id, index);
   const checks = lookChecks(task);
   return {
@@ -207,6 +252,7 @@ function buildGateRow(task: TaskState, commit: string, index: ReviewIndex): Gate
       ...buildLensCells(strip),
       buildStepCell(strip?.provers ?? null, "Provers: none"),
       buildStepCell(strip?.merge ?? null, "Merge pass: none"),
+      ...buildScenarioCells(task.id, scenarios),
     ],
   };
 }
@@ -216,9 +262,13 @@ function orderLandings(tasks: readonly TaskState[]): TaskState[] {
   return [...tasks].reverse().sort((first, second) => ended(second) - ended(first));
 }
 
-function buildGates(shown: readonly TaskState[], index: ReviewIndex): GateRow[] {
+function buildGates(
+  shown: readonly TaskState[],
+  index: ReviewIndex,
+  scenarios: readonly ScenarioChanged[],
+): GateRow[] {
   return orderLandings(shown).flatMap((task) =>
-    task.commit ? [buildGateRow(task, task.commit, index)] : [],
+    task.commit ? [buildGateRow(task, task.commit, index, scenarios)] : [],
   );
 }
 
@@ -480,7 +530,7 @@ function listAgedTasks(
   now: number,
 ): AgedTrace[] {
   return shown.map((task) => {
-    const place = placeTask(task, buildIndexedStrip(task.id, index), context.waitingToMerge);
+    const place = placeTask(task, buildIndexedStrip(task.id, index), context);
     return { task, place, age: findTaskAge(task, place, now) };
   });
 }
@@ -493,11 +543,13 @@ function buildWindowGates(
   rest: readonly AgedTrace[],
   window: FlowWindow,
   index: ReviewIndex,
+  scenarios: readonly ScenarioChanged[],
 ): GateRow[] | null {
   return window === "live"
     ? buildGates(
         rest.map(({ task }) => task),
         index,
+        scenarios,
       )
     : null;
 }
@@ -529,8 +581,9 @@ export function buildTrace(
   const history = buildHistory(older);
   const items = listTraceItems(history, groups);
   return {
-    gates: buildGates(shown, index),
-    windowGates: buildWindowGates(rest, window, index),
+    columns: listGateColumns(context.scenarios),
+    gates: buildGates(shown, index, context.scenarios),
+    windowGates: buildWindowGates(rest, window, index, context.scenarios),
     why: wordWhyHeld(context.mergeHolds, waiting),
     history,
     groups,

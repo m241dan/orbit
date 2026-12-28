@@ -1,4 +1,4 @@
-import type { TaskState } from "../protocol";
+import type { ScenarioChanged, TaskState } from "../protocol";
 import type { FlowContext } from "../view/flow/filters";
 import type { TaskStatus } from "../view/tasks";
 
@@ -7,6 +7,7 @@ export const NOTHING_HELD: FlowContext = {
   mergeHolds: [],
   heldAgents: [],
   agentTasks: new Map(),
+  scenarios: [],
 };
 
 export function review(
@@ -33,4 +34,23 @@ export function makeProver(
   extra: Partial<TaskState> = {},
 ): TaskState {
   return review(id, reviewed, "prover", status, { origin: "prove", ...extra });
+}
+
+export function makeScenario(
+  id: number,
+  status: string,
+  needs: readonly string[],
+  extra: Partial<ScenarioChanged> = {},
+): ScenarioChanged {
+  return {
+    type: "scenario_changed",
+    scenario_id: id,
+    title: `Scenario ${id}`,
+    sentence: `Scenario ${id} holds`,
+    author: "planner",
+    approval: "approved",
+    status,
+    needs: [...needs],
+    ...extra,
+  };
 }

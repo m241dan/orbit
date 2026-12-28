@@ -1,6 +1,6 @@
 import { fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
-import { NOTHING_HELD } from "../../testing/flow";
+import { makeScenario, NOTHING_HELD } from "../../testing/flow";
 import { FakeResizeObserver } from "../../testing/resize";
 import { selectFlowTasks } from "../../view/flow/filters";
 import {
@@ -386,4 +386,57 @@ test("in Live, a recently landed spoke draws its passed rings' dots at its stati
   expect(dots.at(-1)?.getAttribute("cx")).toBe(node?.getAttribute("cx"));
   expect(dots.at(-1)?.getAttribute("cy")).toBe(node?.getAttribute("cy"));
   vi.unstubAllGlobals();
+});
+
+function buildWithScenario(status: string): Orbital {
+  const context = {
+    ...NOTHING_HELD,
+    scenarios: [makeScenario(3, status, ["7"], { title: "Refunds settle" })],
+  };
+  const tasks: TaskState[] = [
+    ...FIX_FILED.slice(2),
+    { id: "7", status: "completed", task: { prompt: "Landed" } },
+  ];
+  return buildOrbital(selectFlowTasks(tasks, "all", context), context);
+}
+
+test("while scenarios exist, a Scenarios ring in its own colour sits outside Merge pass", () => {
+  const container = draw(buildWithScenario("waiting"));
+  const rings = [...container.querySelectorAll(".orbital-rings > g")] as SVGElement[];
+  const radius = (at: number) =>
+    Number(rings[at]?.querySelector(".orbital-ring")?.getAttribute("r"));
+
+  expect(
+    [...container.querySelectorAll(".orbital-ring-label")].map((ring) => ring.textContent),
+  ).toEqual(["Code", "Verify", "Lenses", "Prove", "Merge pass", "Scenarios"]);
+  expect(radius(5)).toBeGreaterThan(radius(4));
+  expect(rings[5]?.style.stroke).toBe("var(--role-6)");
+  expect(new Set(rings.map((ring) => ring.style.stroke)).size).toBe(6);
+  expect(container.querySelector(".orbital-legend")?.textContent).toContain("Merge passScenarios");
+});
+
+test("a spoke whose scenario waits reaches the Scenarios ring, passing a dot on each ring", () => {
+  const container = draw(buildWithScenario("waiting"));
+  const spoke = findSpoke(container, "7");
+
+  expect(
+    [...spoke.querySelectorAll(".orbital-pass")].map((dot) => dot.getAttribute("data-ring")),
+  ).toEqual(["code", "verify", "lenses", "prove", "merge", "scenarios"]);
+  expect(spoke.getAttribute("data-outcome")).toBe("open");
+  expect(findColour(container, "7")).toBe("var(--role-6)");
+  expect(container.textContent).not.toContain("Refunds settle");
+});
+
+test("a spoke whose scenario fails is marked failed at the Scenarios ring", () => {
+  const container = draw(buildWithScenario("failing"));
+
+  expect(findSpoke(container, "7").getAttribute("data-outcome")).toBe("failed");
+  expect(findColour(container, "7")).toBe("var(--error)");
+});
+
+test("without scenarios no Scenarios ring is drawn", () => {
+  const container = draw(buildFor(FIX_FILED));
+
+  expect(container.querySelectorAll(".orbital-ring")).toHaveLength(5);
+  expect(container.querySelector(".orbital-legend")?.textContent).not.toContain("Scenarios");
 });

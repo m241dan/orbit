@@ -22,7 +22,15 @@ function stampTimes(task: TaskState, index: number): TaskState {
 const tasks = makeReviewedSession().map(stampTimes);
 
 function readSource(flow: Flow): FlowSource {
-  return { tasks: [...tasks], flow, waitingToMerge: [], mergeHolds: [], held: [], agents: [] };
+  return {
+    tasks: [...tasks],
+    flow,
+    waitingToMerge: [],
+    mergeHolds: [],
+    held: [],
+    scenarios: [],
+    agents: [],
+  };
 }
 
 function showTab(tab: FlowTab): Flow {

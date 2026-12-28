@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
-import { NOTHING_HELD } from "../../testing/flow";
+import { makeScenario, NOTHING_HELD } from "../../testing/flow";
 import { type FlowContext, selectFlowTasks } from "../../view/flow/filters";
 import { LANDED_SPOKE } from "../../view/flow/orbital";
 import { buildTrace, type Trace } from "../../view/flow/trace";
@@ -323,4 +323,21 @@ test("the bars leave the history row's lane empty, the first bar on the row belo
     String(rows * 27),
   );
   expect(lane.getAttribute("y")).toBe("28");
+});
+
+test("while scenarios exist, the gates show a Scen. column whose cell's tooltip names each scenario", () => {
+  const context = {
+    ...NOTHING_HELD,
+    scenarios: [makeScenario(3, "failing", ["7"], { title: "Refunds settle" })],
+  };
+  const container = draw(buildSampleTrace(context));
+  const row = container.querySelector('.trace-gates tr[data-task="7"]') as Element;
+  const cell = [...row.querySelectorAll(".trace-gate")].at(-1);
+
+  expect(
+    [...container.querySelectorAll(".trace-gates thead th")].map((th) => th.textContent).at(-1),
+  ).toBe("Scen.");
+  expect(cell?.getAttribute("title")).toBe("S3 failing: Refunds settle");
+  expect(cell?.getAttribute("data-look")).toBe("failed");
+  expect(container.textContent).not.toContain("Refunds settle");
 });

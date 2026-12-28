@@ -1,5 +1,5 @@
 import type { TaskState } from "../../protocol";
-import { makeProver, NOTHING_HELD, review } from "../../testing/flow";
+import { makeProver, makeScenario, NOTHING_HELD, review } from "../../testing/flow";
 import { buildReviewIndex } from "../lensStrip";
 import type { TaskStatus } from "../tasks";
 import { cutText } from "../wording";
@@ -19,6 +19,7 @@ import {
   type LabelledSpoke,
   LEGEND_INSET,
   layOrbitalArea,
+  listOrbitalRings,
   listPasses,
   ORBITAL_RINGS,
   type Orbital,
@@ -1220,4 +1221,111 @@ test("the legend's box runs from its head's top to the inset, beside the left ed
     bottom: 500 - LEGEND_INSET,
   });
   expect(placeLegend(500)).toBe(500 - 24 - 7 * 18);
+});
+
+const SCENARIO_RADII = [0.3, 0.42, 0.54, 0.66, 0.78, 0.9];
+
+function buildScenarioContext(...scenarios: ReturnType<typeof makeScenario>[]): FlowContext {
+  return { ...NOTHING_HELD, scenarios };
+}
+
+test.each<[string, FlowContext]>([
+  ["no scenarios", NOTHING_HELD],
+  ["only retired scenarios", buildScenarioContext(makeScenario(1, "retired", ["1"]))],
+])("a session with %s draws no Scenarios ring", (_, context) => {
+  const orbital = draw([task("1", "completed")], context);
+
+  expect(orbital.rings).toBe(ORBITAL_RINGS);
+  expect(listOrbitalRings(context.scenarios)).toBe(ORBITAL_RINGS);
+  expect(orbital.spokes[0]).toMatchObject({ ring: "merge", radius: 0.9, outcome: "landed" });
+});
+
+test("while scenarios exist, a Scenarios ring sits outside Merge pass, the radii evenly re-spaced", () => {
+  const orbital = draw(
+    [task("1", "running")],
+    buildScenarioContext(makeScenario(1, "waiting", ["1"])),
+  );
+
+  expect(orbital.rings.map(({ label }) => label)).toEqual([
+    "Code",
+    "Verify",
+    "Lenses",
+    "Prove",
+    "Merge pass",
+    "Scenarios",
+  ]);
+  orbital.rings.forEach(({ radius }, at) => {
+    expect(radius).toBeCloseTo(SCENARIO_RADII[at] as number);
+  });
+  expect(orbital.rings.at(-1)?.radius).toBe(OUTER_RADIUS);
+});
+
+test.each<[string, string, object]>([
+  ["waits", "waiting", { ring: "scenarios", outcome: "open" }],
+  ["fails", "failing", { ring: "scenarios", outcome: "failed" }],
+  ["passes", "passing", { ring: "scenarios", outcome: "landed" }],
+])("a landed, reviewed task whose scenario %s reaches the Scenarios ring", (_, status, spoke) => {
+  const tasks = [task("1", "completed"), review("2", "1", "bugs-reviewer", "completed")];
+  const context = buildScenarioContext(makeScenario(1, status, ["1"]));
+
+  expect(findSpoke(tasks, "1", context)).toMatchObject({ ...spoke, radius: 0.9 });
+});
+
+test("a landed task no scenario needs reaches the Scenarios ring, landed, while scenarios exist", () => {
+  const context = buildScenarioContext(makeScenario(1, "failing", ["9"]));
+
+  expect(findSpoke([task("1", "completed")], "1", context)).toMatchObject({
+    ring: "scenarios",
+    outcome: "landed",
+  });
+});
+
+test("while scenarios exist, a spoke's passes, an arc and an agent sit at the re-spaced radii", () => {
+  const context = {
+    ...buildScenarioContext(makeScenario(1, "passing", ["1"])),
+    agentTasks: new Map([["agent-1", "1"]]),
+  };
+  const orbital = buildOrbital(selectFlowTasks(FIX_FROM_RECENT, "all", context), context);
+  const [landed, fix] = orbital.spokes as [OrbitalSpoke, OrbitalSpoke];
+
+  expect(listPasses(landed, orbital.rings).map((pass) => pass.ring)).toEqual(
+    orbital.rings.map(({ ring }) => ring),
+  );
+  expect(listPasses(landed, orbital.rings).map((pass) => pass.at.radius)).toEqual(
+    orbital.rings.map(({ radius }) => radius),
+  );
+  expect(listPasses(fix, orbital.rings).map((pass) => pass.at.radius)).toEqual([0.3]);
+  expect(orbital.arcs[0]?.start.radius).toBeCloseTo(0.78);
+  expect(orbital.agents[0]?.at.radius).toBe(0.9);
+});
+
+test("while scenarios exist, the landed spoke reaches the Scenarios ring", () => {
+  const tasks = listTasks(16, "completed");
+  const orbital = draw(tasks, buildScenarioContext(makeScenario(1, "passing", ["1"])));
+
+  expect(orbital.spokes.find((spoke) => spoke.id === LANDED_SPOKE)).toMatchObject({
+    ring: "scenarios",
+    radius: 0.9,
+  });
+});
+
+test("in Live, a task long landed whose scenario waits keeps its spoke rather than folding", () => {
+  const tasks = listEnded(1, 40);
+  const context = buildScenarioContext(makeScenario(1, "waiting", ["1"]));
+
+  const orbital = buildOrbital(selectFlowTasks(tasks, "all", context), context, "live", NOW);
+
+  expect(orbital.items).toEqual(["1"]);
+  expect(orbital.folded).toEqual([]);
+});
+
+test("the Scenarios ring's label fits as the others' do", () => {
+  const rings = listOrbitalRings([makeScenario(1, "waiting", [])]);
+
+  expect(fitRingLabels(0, [], [], 80, rings)).toEqual(rings.map(({ ring }) => ring));
+});
+
+test("the legend grows a row for the Scenarios ring", () => {
+  expect(placeLegend(500, 6)).toBe(500 - 24 - 8 * 18);
+  expect(findLegendBox(500, 6).top).toBe(placeLegend(500, 6) - 12);
 });

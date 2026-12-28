@@ -11,7 +11,10 @@ import { type Flow, type FlowDrawing, type FlowWindow, isFoldChosen } from "./fl
 
 type FlowAgent = Pick<AgentRow, "agentId" | "taskId">;
 
-export type FlowSource = Pick<AppState, "flow" | "waitingToMerge" | "mergeHolds" | "held"> & {
+export type FlowSource = Pick<
+  AppState,
+  "flow" | "waitingToMerge" | "mergeHolds" | "held" | "scenarios"
+> & {
   readonly tasks: readonly TaskState[];
   readonly agents: readonly FlowAgent[];
 };
@@ -41,6 +44,7 @@ function findFlowContext(source: FlowSource): FlowContext {
       request.type === "tool_call_held" ? [request.agent_id] : [],
     ),
     agentTasks: new Map(source.agents.map((agent) => [agent.agentId, agent.taskId])),
+    scenarios: source.scenarios,
   };
 }
 
@@ -48,13 +52,20 @@ function isSameFlowShown(before: Flow, after: Flow): boolean {
   return before.filter === after.filter && before.window === after.window;
 }
 
+function isSameFlowContext(before: FlowSource, after: FlowSource): boolean {
+  return (
+    before.waitingToMerge === after.waitingToMerge &&
+    before.mergeHolds === after.mergeHolds &&
+    before.held === after.held &&
+    before.scenarios === after.scenarios
+  );
+}
+
 function isSameFlowInput(before: FlowSource, after: FlowSource): boolean {
   return (
     before.tasks === after.tasks &&
     isSameFlowShown(before.flow, after.flow) &&
-    before.waitingToMerge === after.waitingToMerge &&
-    before.mergeHolds === after.mergeHolds &&
-    before.held === after.held &&
+    isSameFlowContext(before, after) &&
     isSameFlowAgents(before.agents, after.agents)
   );
 }

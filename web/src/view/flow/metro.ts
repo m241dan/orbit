@@ -1,4 +1,4 @@
-import type { TaskState } from "../../protocol";
+import type { ScenarioChanged, TaskState } from "../../protocol";
 import {
   buildIndexedStrip,
   FAIL_LOOK_STATUSES,
@@ -13,6 +13,7 @@ import { filterTab } from "../taskTabs";
 import { countNoun } from "../wording";
 import type { FlowContext, FlowTasks } from "./filters";
 import { LANDED_SPOKE } from "./orbital";
+import { hasScenarios } from "./scenarioGate";
 import { type FlowPlace, type FlowReach, type FlowStation, placeTask } from "./stages";
 import {
   buildHistory,
@@ -27,17 +28,31 @@ import { wordLeftOut } from "./words";
 
 type MetroStation = FlowStation;
 
-export const METRO_STATIONS: readonly { readonly station: MetroStation; readonly label: string }[] =
-  [
-    { station: "draft", label: "Draft" },
-    { station: "code", label: "Code" },
-    { station: "checks", label: "Checks" },
-    { station: "land", label: "Land" },
-    { station: "lenses", label: "Lenses" },
-    { station: "prove", label: "Prove" },
-    { station: "merge", label: "Merge pass" },
-    { station: "done", label: "Done" },
-  ];
+interface MetroStationHead {
+  readonly station: MetroStation;
+  readonly label: string;
+}
+
+export const METRO_STATIONS: readonly MetroStationHead[] = [
+  { station: "draft", label: "Draft" },
+  { station: "code", label: "Code" },
+  { station: "checks", label: "Checks" },
+  { station: "land", label: "Land" },
+  { station: "lenses", label: "Lenses" },
+  { station: "prove", label: "Prove" },
+  { station: "merge", label: "Merge pass" },
+  { station: "done", label: "Done" },
+];
+
+const SCENARIOS_STATION: MetroStationHead = { station: "scenarios", label: "Scenarios" };
+
+export function listMetroStations(
+  scenarios: readonly ScenarioChanged[],
+): readonly MetroStationHead[] {
+  return hasScenarios(scenarios)
+    ? [...METRO_STATIONS.slice(0, -1), SCENARIOS_STATION, ...METRO_STATIONS.slice(-1)]
+    : METRO_STATIONS;
+}
 
 type MetroReach = FlowReach | "drafted";
 
@@ -98,6 +113,7 @@ interface MetroChips {
  * `items` are the lines' task ids in order, then `LANDED_SPOKE` when there is a `history` stub.
  */
 export interface Metro {
+  readonly stations: readonly MetroStationHead[];
   readonly columns: number;
   readonly rows: number;
   readonly lines: readonly MetroLine[];
@@ -113,6 +129,7 @@ const MAX_METRO_LINES = 30;
 const CHECKS_BUSY = "checks busy";
 const CHECKS_FREE = "checks free";
 
+const SCENARIO_FAILING = "scenario failing";
 const MERGE_PASS_FAILED = "merge pass failed";
 const LENS_FAILED = "lens failed";
 
@@ -123,9 +140,16 @@ const REVIEW_FAILURES: Readonly<Partial<Record<MetroStation, string>>> = {
 
 const FIX_OF_CHECKS = "fix of checks";
 
-const COLUMNS: Readonly<Record<MetroStation, number>> = Object.fromEntries(
-  METRO_STATIONS.map(({ station }, column) => [station, column]),
-) as Record<MetroStation, number>;
+type MetroColumns = Readonly<Record<MetroStation, number>>;
+
+function mapColumns(stations: readonly MetroStationHead[]): MetroColumns {
+  return Object.fromEntries(stations.map(({ station }, column) => [station, column])) as Record<
+    MetroStation,
+    number
+  >;
+}
+
+const COLUMNS = mapColumns(METRO_STATIONS);
 
 function findFailedReview(
   station: MetroStation,
@@ -140,6 +164,9 @@ function findFailedReview(
 }
 
 function findReason(task: TaskState, place: MetroPlace, index: ReviewIndex): string {
+  if (place.station === "scenarios") {
+    return SCENARIO_FAILING;
+  }
   const fallback = REVIEW_FAILURES[place.station];
   if (fallback === undefined) {
     return task.reason ?? "";
@@ -191,7 +218,7 @@ function findBranch(
 }
 
 function placeReason(
-  task: TaskState,
+  { task, column }: PlacedTask,
   place: MetroPlace,
   index: ReviewIndex,
   notes: readonly (MetroNote | null)[],
@@ -199,7 +226,6 @@ function placeReason(
   if (place.reach !== "failed") {
     return null;
   }
-  const column = COLUMNS[place.station];
   const shared = notes.some((note) => note?.column === column);
   return { text: findReason(task, place, index), column, tier: shared ? "below" : "beside" };
 }
@@ -212,31 +238,34 @@ interface PlacedTask {
   readonly task: TaskState;
   readonly strip: LensStrip | null;
   readonly place: FlowPlace;
+  readonly column: number;
 }
 
 function placeTasks(
   work: readonly TaskState[],
   index: ReviewIndex,
-  waiting: readonly string[],
+  context: FlowContext,
+  columns: MetroColumns,
 ): PlacedTask[] {
   return work.map((task) => {
     const strip = buildIndexedStrip(task.id, index);
-    return { task, strip, place: placeTask(task, strip, waiting) };
+    const place = placeTask(task, strip, context);
+    return { task, strip, place, column: columns[place.station] };
   });
 }
 
 function buildLine(
-  { task, strip, place: stage }: PlacedTask,
+  placed: PlacedTask,
   row: number,
   index: ReviewIndex,
   rows: ReadonlyMap<string, number>,
   fade: number,
 ): MetroLine {
-  const place = placeLine(task, stage);
+  const { task, strip, column } = placed;
+  const place = placeLine(task, placed.place);
   const lenses = wordLenses(strip);
   const mergeNote = wordMergeNote(strip);
   const branch = findBranch(task, index, rows);
-  const column = COLUMNS[place.station];
   const start = branch === null ? COLUMNS.draft : COLUMNS.code;
   return {
     ...place,
@@ -247,7 +276,7 @@ function buildLine(
     column,
     start,
     reached: Math.max(column, start),
-    reason: placeReason(task, place, index, [lenses, mergeNote]),
+    reason: placeReason(placed, place, index, [lenses, mergeNote]),
     lenses,
     mergeNote,
     branch,
@@ -353,7 +382,8 @@ export function buildMetro(
   window: FlowWindow = "session",
   now = 0,
 ): Metro {
-  const placed = placeTasks(filterTab(kept, "work"), index, context.waitingToMerge);
+  const stations = listMetroStations(context.scenarios);
+  const placed = placeTasks(filterTab(kept, "work"), index, context, mapColumns(stations));
   const { history: older, rest: unordered } = splitLive(placed, window, now);
   const rest = orderLines(unordered, window, now);
   const shown = capLines(rest, window);
@@ -365,7 +395,8 @@ export function buildMetro(
   const lines = built.map((line) => placeLane(line, lanes));
   const history = buildHistory(older);
   return {
-    columns: METRO_STATIONS.length,
+    stations,
+    columns: stations.length,
     rows: lines.length,
     lines,
     items: [...lines.map((line) => line.id), ...(history === null ? [] : [LANDED_SPOKE])],

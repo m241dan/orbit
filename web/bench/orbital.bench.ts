@@ -23,6 +23,7 @@ function listSpokes(count: number): readonly LabelledSpoke[] {
     waitingToMerge: [],
     mergeHolds: [],
     held: [],
+    scenarios: [],
     agents: [],
   };
   const drawing = drawFlow(source, NOW);

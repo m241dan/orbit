@@ -3,7 +3,6 @@ import type { AreaSize } from "../../view/flow/area";
 import { countLabelChars, FLAT_LABEL_FONT } from "../../view/flow/labels";
 import {
   isDraftStart,
-  METRO_STATIONS,
   type Metro,
   type MetroLine,
   type MetroNote,
@@ -95,7 +94,7 @@ export function MetroDrawing({
         role="img"
         aria-label="Metro"
       >
-        <StationHeads scale={scale} />
+        <StationHeads stations={metro.stations} scale={scale} />
         {metro.lines.map((line) => (
           <LineBranch key={`branch-${line.id}`} line={line} scale={scale} />
         ))}
@@ -103,6 +102,7 @@ export function MetroDrawing({
           <Line
             key={line.id}
             line={line}
+            stations={metro.stations}
             scale={scale}
             chosen={line.id === chosen}
             onTask={onTask}
@@ -116,10 +116,18 @@ export function MetroDrawing({
   );
 }
 
-function StationHeads({ scale }: { readonly scale: Scale }) {
+type StationList = Metro["stations"];
+
+function StationHeads({
+  stations,
+  scale,
+}: {
+  readonly stations: StationList;
+  readonly scale: Scale;
+}) {
   return (
     <g className="metro-heads">
-      {METRO_STATIONS.map(({ station, label }, column) => (
+      {stations.map(({ station, label }, column) => (
         <g key={station}>
           <line
             className="metro-guide"
@@ -158,11 +166,13 @@ function placeLabel(line: MetroLine, scale: Scale) {
 
 function Line({
   line,
+  stations,
   scale,
   chosen,
   onTask,
 }: {
   readonly line: MetroLine;
+  readonly stations: StationList;
   readonly scale: Scale;
   readonly chosen: boolean;
   readonly onTask: (id: string) => void;
@@ -171,7 +181,7 @@ function Line({
   const colour = pickLineColour(line);
   const label = wordFlowItem(line.id, line.title);
   const place = placeLabel(line, scale);
-  const end = scale.x(METRO_STATIONS.length - 1);
+  const end = scale.x(stations.length - 1);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: a click selects the task, as j/k do.
     <g
@@ -198,7 +208,7 @@ function Line({
         y2={y}
         style={{ stroke: colour }}
       />
-      <Nodes line={line} scale={scale} colour={colour} />
+      <Nodes line={line} stations={stations} scale={scale} colour={colour} />
       <text className="metro-label" x={place.x} y={place.y} textAnchor={place.anchor}>
         {cutText(label, place.chars)}
       </text>
@@ -209,17 +219,19 @@ function Line({
 
 function Nodes({
   line,
+  stations,
   scale,
   colour,
 }: {
   readonly line: MetroLine;
+  readonly stations: StationList;
   readonly scale: Scale;
   readonly colour: string;
 }) {
   const y = scale.y(line.row);
   return (
     <>
-      {METRO_STATIONS.map(({ station }, column) =>
+      {stations.map(({ station }, column) =>
         column < line.start ? null : column === line.reached ? (
           <Reached key={station} line={line} x={scale.x(column)} y={y} colour={colour} />
         ) : (

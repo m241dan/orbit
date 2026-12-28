@@ -1,6 +1,8 @@
 import type { TaskState } from "../../protocol";
 import { FAIL_LOOK_STATUSES, type LensLook, type LensSquare, type LensStrip } from "../lensStrip";
 import { findStatus, isWaitingToMerge } from "../tasks";
+import type { FlowContext } from "./filters";
+import { findScenarioGate, type ScenarioGate } from "./scenarioGate";
 
 export type FlowStation =
   | "draft"
@@ -10,6 +12,7 @@ export type FlowStation =
   | "lenses"
   | "prove"
   | "merge"
+  | "scenarios"
   | "done";
 
 export type FlowReach = "passed" | "here" | "failed" | "held";
@@ -66,25 +69,30 @@ function placeReviewed(strip: LensStrip): FlowPlace {
   return strip.merge === null ? placeUnmerged(strip) : MERGE_PLACES[strip.merge.look];
 }
 
-function placeCompleted(
-  task: TaskState,
-  strip: LensStrip | null,
-  waiting: readonly string[],
-): FlowPlace {
-  if (isWaitingToMerge(task, waiting)) {
+const SCENARIO_PLACES: Readonly<Record<ScenarioGate, FlowPlace>> = {
+  none: DONE,
+  passing: DONE,
+  waiting: { station: "scenarios", reach: "here" },
+  failing: { station: "scenarios", reach: "failed" },
+};
+
+function placeCompleted(task: TaskState, strip: LensStrip | null, context: FlowContext): FlowPlace {
+  if (isWaitingToMerge(task, context.waitingToMerge)) {
     return { station: "land", reach: "held" };
   }
-  return strip === null ? DONE : placeReviewed(strip);
+  const place = strip === null ? DONE : placeReviewed(strip);
+  return place === DONE ? SCENARIO_PLACES[findScenarioGate(task.id, context.scenarios)] : place;
 }
 
+/** A task that would stand at Done stands at Scenarios while a scenario it needs waits or fails. */
 export function placeTask(
   task: TaskState,
   strip: LensStrip | null,
-  waiting: readonly string[],
+  context: FlowContext,
 ): FlowPlace {
   const status = findStatus(task);
   if (status === "completed") {
-    return placeCompleted(task, strip, waiting);
+    return placeCompleted(task, strip, context);
   }
   if (FAIL_LOOK_STATUSES.has(status)) {
     return { station: task.verify_started_at ? "checks" : "code", reach: "failed" };

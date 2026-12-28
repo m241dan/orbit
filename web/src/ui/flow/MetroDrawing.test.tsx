@@ -1,6 +1,6 @@
 import { fireEvent, render } from "@testing-library/react";
 import type { TaskState } from "../../protocol";
-import { NOTHING_HELD } from "../../testing/flow";
+import { makeScenario, NOTHING_HELD } from "../../testing/flow";
 import { FakeResizeObserver } from "../../testing/resize";
 import { selectFlowTasks } from "../../view/flow/filters";
 import { buildMetro, METRO_STATIONS, type Metro } from "../../view/flow/metro";
@@ -490,4 +490,32 @@ test("a recent line's group is faded in Live, a running line's at full strength"
 
 test("Session's map draws no stub", () => {
   expect(findStub(draw(map(ALL_REACHES)))).toBeNull();
+});
+
+function mapWithScenarios(tasks: readonly TaskState[]): Metro {
+  const context = {
+    ...NOTHING_HELD,
+    scenarios: [makeScenario(3, "failing", ["1"], { title: "Refunds settle" })],
+  };
+  return buildMetro(selectFlowTasks(tasks, "all", context), context);
+}
+
+test("while scenarios exist, a Scenarios head stands before Done and lines run to Done", () => {
+  const container = draw(
+    mapWithScenarios([{ id: "1", status: "completed", task: { prompt: "Landed" } }]),
+  );
+  const heads = [...container.querySelectorAll(".metro-head")];
+  const line = findLine(container, "1");
+  const reached = line.querySelector(".metro-reached circle") as Element;
+
+  expect(heads.map((head) => head.textContent).slice(-3)).toEqual([
+    "Merge pass",
+    "Scenarios",
+    "Done",
+  ]);
+  expect(reached.getAttribute("cx")).toBe(heads[7]?.getAttribute("x"));
+  expect(line.querySelector(".metro-ahead")?.getAttribute("x2")).toBe(heads[8]?.getAttribute("x"));
+  expect(line.querySelectorAll(".metro-node, .metro-reached")).toHaveLength(9);
+  expect(line.textContent).toContain("scenario failing");
+  expect(container.textContent).not.toContain("Refunds settle");
 });

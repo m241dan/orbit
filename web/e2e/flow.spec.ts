@@ -255,3 +255,65 @@ test("with 18 tasks, enter on Orbital's landed spoke lists them; a click on one 
     page.getByRole("region", { name: /^Task list/ }).locator('li[data-task="3"]'),
   ).toHaveAttribute("aria-current", "true");
 });
+
+test("a scenario failing a landed task holds it at Metro's Scenarios, Orbital's ring and Trace's Scen.", {
+  tag: ["@key:alt+v", "@key:1", "@key:3"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  plane.push({
+    type: "tasks_changed",
+    tasks: [
+      {
+        id: "7",
+        status: "completed",
+        commit: "8e41c2a99",
+        started_at: "2026-12-09T10:00:00Z",
+        ended_at: "2026-12-09T10:10:00Z",
+        task: { prompt: "Add a flag" },
+      },
+    ],
+  });
+  plane.push({
+    type: "scenario_changed",
+    scenario_id: 3,
+    title: "Refunds settle",
+    sentence: "Given a refund, when it settles, then the balance holds.",
+    author: "planner",
+    approval: "draft",
+    status: "failing",
+    needs: ["7"],
+  });
+  const flow = page.getByRole("region", { name: "Flow" });
+
+  await page.keyboard.press("Alt+v");
+  await showSession(page);
+  await expect(flow.locator(".metro-head")).toHaveText([
+    "Draft",
+    "Code",
+    "Checks",
+    "Land",
+    "Lenses",
+    "Prove",
+    "Merge pass",
+    "Scenarios",
+    "Done",
+  ]);
+  const line = flow.locator('.metro-line[data-task="7"]');
+  await expect(line.locator(".metro-reached")).toHaveClass("metro-reached failed");
+  await expect(line).toContainText("scenario failing");
+  await expect(flow).not.toContainText("Refunds settle");
+
+  await page.keyboard.press("1");
+  await expect(flow.locator(".orbital-ring")).toHaveCount(6);
+  await expect(flow.locator('.orbital-spoke[data-task="7"]')).toHaveAttribute(
+    "data-outcome",
+    "failed",
+  );
+
+  await page.keyboard.press("3");
+  await expect(flow.locator(".trace-gates thead th").last()).toHaveText("Scen.");
+  await expect(flow.locator('.trace-gates tr[data-task="7"] .trace-gate').last()).toHaveAttribute(
+    "title",
+    "S3 failing: Refunds settle",
+  );
+});

@@ -1,6 +1,7 @@
-import type { MergeHold, TaskState } from "../../protocol";
+import type { MergeHold, ScenarioChanged, TaskState } from "../../protocol";
 import { buildReviewIndex, type ReviewIndex } from "../lensStrip";
 import { ACTIVE_STATUSES, findStatus, listWaitingToMerge } from "../tasks";
+import { findScenarioGate } from "./scenarioGate";
 
 export type FlowFilter = "all" | "work" | "review" | "attention";
 
@@ -28,6 +29,7 @@ export interface FlowContext {
   readonly mergeHolds: readonly MergeHold[];
   readonly heldAgents: readonly string[];
   readonly agentTasks: ReadonlyMap<string, string>;
+  readonly scenarios: readonly ScenarioChanged[];
 }
 
 const ATTENTION_STATUSES: ReadonlySet<TaskState["status"]> = new Set([
@@ -57,7 +59,12 @@ function listHeldTasks(tasks: readonly TaskState[], context: FlowContext): Reado
 
 function filterAttention(tasks: readonly TaskState[], context: FlowContext): readonly TaskState[] {
   const held = listHeldTasks(tasks, context);
-  return tasks.filter((task) => ATTENTION_STATUSES.has(task.status) || held.has(task.id));
+  return tasks.filter(
+    (task) =>
+      ATTENTION_STATUSES.has(task.status) ||
+      held.has(task.id) ||
+      findScenarioGate(task.id, context.scenarios) === "failing",
+  );
 }
 
 function filterFlowTasks(

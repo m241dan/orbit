@@ -498,7 +498,8 @@ list is tall enough to scroll, and checks #14's row in view, so each run scrolls
 Capture 15 stores the window choice `orbit.flowWindow` as `session` before opening Trace. Every capture runs Chromium with `--disable-partial-raster`, since a repaint of part of a
 tile, as after a tab's label changes width, can smooth a rounded corner a shade apart from a whole
 one, and repainting whole tiles saves the same image. The pieces the Flow mockups show that the
-client defers (Hidden scenarios, Prove and its provers, #16, ETA chips) are absent.
+client defers (Prove and its provers, #16, ETA chips) are absent, and the scene serves no
+scenarios, so Flow's hidden scenarios stage is absent too.
 A capture fails only when its scene can't be reached, its data
 drifts from the mockup's or a geometry check fails: the session's tool-call groups leave their
 column, capture 01's panel head (`expectPanelHead`) shows other than its tabs `Work N`,

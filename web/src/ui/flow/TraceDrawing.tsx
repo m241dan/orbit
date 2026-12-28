@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { LANDED_SPOKE } from "../../view/flow/orbital";
 import {
-  GATE_COLUMNS,
   GATE_LEGEND,
   type GateRow,
   type GroupShow,
@@ -38,6 +37,7 @@ export function TraceDrawing({
       <div className="trace-cards">
         <GatesCard
           key={trace.windowGates === null ? "session" : "live"}
+          columns={trace.columns}
           gates={trace.gates}
           windowGates={trace.windowGates}
         />
@@ -56,9 +56,11 @@ export function TraceDrawing({
 type GatesShown = "window" | "all";
 
 function GatesCard({
+  columns,
   gates,
   windowGates,
 }: {
+  readonly columns: readonly string[];
   readonly gates: readonly GateRow[];
   readonly windowGates: readonly GateRow[] | null;
 }) {
@@ -74,7 +76,7 @@ function GatesCard({
           <tr>
             <th aria-label="Task" />
             <th aria-label="Commit" />
-            {GATE_COLUMNS.map((column) => (
+            {columns.map((column) => (
               <th key={column}>{column}</th>
             ))}
           </tr>
@@ -86,7 +88,7 @@ function GatesCard({
               <td className="trace-commit">{row.commit}</td>
               {row.cells.map((cell, index) => (
                 <td
-                  key={GATE_COLUMNS[index]}
+                  key={columns[index]}
                   className="trace-gate"
                   data-look={cell.look}
                   title={cell.label}
