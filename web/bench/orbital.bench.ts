@@ -3,11 +3,16 @@
 import type { TaskState } from "../src/protocol";
 import { NO_FLOW } from "../src/state/flow";
 import { drawFlow } from "../src/state/flow-view";
-import { findLegendBox, type LabelledSpoke, layOrbitalArea } from "../src/view/flow/orbital";
+import {
+  findLegendBox,
+  type LabelledSpoke,
+  layOrbitalArea,
+  ORBITAL_RINGS,
+} from "../src/view/flow/orbital";
 
 const NOW = Date.parse("2026-12-01T09:00:00Z");
 const SIZE = { width: 1200, height: 800 };
-const LEGEND = findLegendBox(SIZE.height);
+const LEGEND = findLegendBox(SIZE.height, ORBITAL_RINGS.length);
 const COUNTS: readonly number[] = [15, 60, 150];
 
 function makeTask(index: number): TaskState {

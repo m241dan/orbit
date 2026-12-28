@@ -640,11 +640,11 @@ export interface OrbitalScale {
 export type LabelledSpoke = Pick<OrbitalSpoke, "angle" | "label" | "note">;
 
 /** `ringCount` is how many rings the legend names. */
-export function placeLegend(height: number, ringCount = ORBITAL_RINGS.length): number {
+export function placeLegend(height: number, ringCount: number): number {
   return height - LEGEND_INSET - (ringCount + 2) * LEGEND_ROW;
 }
 
-export function findLegendBox(height: number, ringCount = ORBITAL_RINGS.length): ViewBox {
+export function findLegendBox(height: number, ringCount: number): ViewBox {
   return {
     left: LEGEND_INSET,
     top: placeLegend(height, ringCount) - LABEL_HEIGHT,

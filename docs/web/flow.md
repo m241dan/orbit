@@ -249,7 +249,7 @@ in each ring's colour where it passes that ring, up to the ring it reached; its 
 the outer ring, cut with an ellipsis, the whole in the spoke's `<title>` tooltip. Fix arcs are dashed amber (`--warn`), sweeping round the core with an
 arrow at the fix, each keyed by its fix's task id (`data-fix`). A legend at the foot says `Spoke = task · ring = stage · dot = agent`, the
 colours of the rings drawn, a row each, and the dashed arc's meaning; with the Scenarios ring it's a
-row taller (`findLegendBox(height, ringCount)`), and the layout keeps the labels clear of it. The selected item's spoke is emphasised
+row taller (`placeLegend` and `findLegendBox(height, ringCount)`, whose ring count has no default, so the drawn legend and the box the layout keeps clear of always count the rings drawn), and the layout keeps the labels clear of it. The selected item's spoke is emphasised
 (`aria-current`), and a click on a spoke selects its task, as `j`/`k` do.
 
 Selecting the landed spoke, with `j`/`k`, marks it alone, the task list marking no row; `enter`

@@ -11,10 +11,12 @@ import {
   layOrbitalArea,
   listPasses,
   ORBITAL_LEGEND,
+  ORBITAL_RINGS,
   type Orbital,
   type OrbitalArc,
   type OrbitalSpoke,
   OUTER_RADIUS,
+  placeLegend,
   placeSpokeLabel,
 } from "../../view/flow/orbital";
 import { OrbitalDrawing } from "./OrbitalDrawing";
@@ -260,7 +262,7 @@ test("the drawing redraws to the area's size, its outer ring the fitted one and 
   const fitted = layOrbitalArea(
     { width: 1384, height: 844 },
     buildFor(FIX_FILED).spokes,
-    findLegendBox(844),
+    findLegendBox(844, ORBITAL_RINGS.length),
   );
 
   observer.resize({ width: 1384, height: 844 });
@@ -282,7 +284,11 @@ test("each spoke's label and note are drawn where the view places them", () => {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   const orbital = buildFor(FIX_FILED);
   const container = draw(orbital);
-  const scale = layOrbitalArea({ width: 1384, height: 844 }, orbital.spokes, findLegendBox(844));
+  const scale = layOrbitalArea(
+    { width: 1384, height: 844 },
+    orbital.spokes,
+    findLegendBox(844, ORBITAL_RINGS.length),
+  );
 
   (FakeResizeObserver.last as FakeResizeObserver).resize({ width: 1384, height: 844 });
   for (const spoke of orbital.spokes) {
@@ -314,7 +320,7 @@ test("choosing another spoke keeps the layout, and a resize lays it out again", 
   expect(laid).toHaveBeenLastCalledWith(
     { width: 1384, height: 844 },
     orbital.spokes,
-    findLegendBox(844),
+    findLegendBox(844, ORBITAL_RINGS.length),
   );
   vi.unstubAllGlobals();
 });
@@ -361,7 +367,11 @@ test("in Live, a recently landed spoke draws its passed rings' dots at its stati
   );
   const spoke = orbital.spokes[0] as OrbitalSpoke;
   const container = draw(orbital);
-  const scale = layOrbitalArea({ width: 1384, height: 844 }, orbital.spokes, findLegendBox(844));
+  const scale = layOrbitalArea(
+    { width: 1384, height: 844 },
+    orbital.spokes,
+    findLegendBox(844, ORBITAL_RINGS.length),
+  );
 
   (FakeResizeObserver.last as FakeResizeObserver).resize({ width: 1384, height: 844 });
   const dots = [...findSpoke(container, "1").querySelectorAll(".orbital-pass")];
@@ -432,6 +442,57 @@ test("a spoke whose scenario fails is marked failed at the Scenarios ring", () =
 
   expect(findSpoke(container, "7").getAttribute("data-outcome")).toBe("failed");
   expect(findColour(container, "7")).toBe("var(--error)");
+});
+
+function drawAtScreenSize(orbital: Orbital): HTMLElement {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const container = draw(orbital);
+  (FakeResizeObserver.last as FakeResizeObserver).resize({ width: 1384, height: 844 });
+  vi.unstubAllGlobals();
+  return container;
+}
+
+function readLegendY(container: HTMLElement, selector: string): number {
+  return Number(container.querySelector(selector)?.getAttribute("y"));
+}
+
+test("with a Scenarios ring, the legend rises a row and its arc line stays inside the height", () => {
+  const container = drawAtScreenSize(buildWithScenario("waiting"));
+
+  expect(readLegendY(container, ".orbital-legend-head")).toBe(placeLegend(844, 6));
+  expect(readLegendY(container, ".orbital-legend-arc")).toBeLessThanOrEqual(844);
+});
+
+test("with a Scenarios ring, the layout keeps clear of the six-ring legend's box", () => {
+  const orbital = buildWithScenario("waiting");
+  const laid = vi.mocked(layOrbitalArea);
+  drawAtScreenSize(orbital);
+
+  expect(laid).toHaveBeenLastCalledWith(
+    { width: 1384, height: 844 },
+    orbital.spokes,
+    findLegendBox(844, 6),
+  );
+});
+
+test("without scenarios, the legend and the layout's box are the five-ring ones", () => {
+  const orbital = buildFor(FIX_FILED);
+  const laid = vi.mocked(layOrbitalArea);
+  const container = drawAtScreenSize(orbital);
+
+  expect(readLegendY(container, ".orbital-legend-head")).toBe(placeLegend(844, 5));
+  expect(laid).toHaveBeenLastCalledWith(
+    { width: 1384, height: 844 },
+    orbital.spokes,
+    findLegendBox(844, 5),
+  );
+});
+
+test("the legend's place and box need the ring count", () => {
+  // @ts-expect-error the ring count has no default
+  expect(() => placeLegend(844)).not.toThrow();
+  // @ts-expect-error the ring count has no default
+  expect(() => findLegendBox(844)).not.toThrow();
 });
 
 test("without scenarios no Scenarios ring is drawn", () => {

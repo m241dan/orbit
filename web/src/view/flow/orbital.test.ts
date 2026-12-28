@@ -918,7 +918,7 @@ function isWithin(box: ViewBox, size: AreaSize): boolean {
 test.each(SCREEN_SIZES)(
   "at $width×$height every label lies inside the area, clear of the legend",
   (size) => {
-    const legend = findLegendBox(size.height);
+    const legend = findLegendBox(size.height, ORBITAL_RINGS.length);
     const boxes = measureLabelBoxes(SCREEN_SPOKES, layOrbitalArea(size, SCREEN_SPOKES, legend));
 
     expect(boxes.filter((box) => !isWithin(box, size))).toEqual([]);
@@ -929,7 +929,7 @@ test.each(SCREEN_SIZES)(
 test.each(SCREEN_SIZES)(
   "at $width×$height two pixels more of unit leave no clear centre",
   (size) => {
-    const legend = findLegendBox(size.height);
+    const legend = findLegendBox(size.height, ORBITAL_RINGS.length);
     const scale = layOrbitalArea(size, SCREEN_SPOKES, legend);
     const larger = { ...scale, unit: scale.unit + 2 };
     const boxes = measureLabelBoxes(SCREEN_SPOKES, larger);
@@ -989,7 +989,7 @@ const EDGE_BOUND_SPOKES: LabelledSpoke[] = [
 test.each(SCREEN_SIZES)(
   "at $width×$height no centre on a 2px grid clears two pixels more of unit",
   (size) => {
-    const legend = findLegendBox(size.height);
+    const legend = findLegendBox(size.height, ORBITAL_RINGS.length);
     const unit = layOrbitalArea(size, SCREEN_SPOKES, legend).unit + 2;
 
     expect(sweepCentres(size, SCREEN_SPOKES, legend, unit)).toEqual([]);
@@ -997,7 +997,7 @@ test.each(SCREEN_SIZES)(
 );
 
 test("where a label must meet the legend's edge no centre on a 2px grid clears two pixels more of unit", () => {
-  const legend = findLegendBox(EDGE_BOUND_SIZE.height);
+  const legend = findLegendBox(EDGE_BOUND_SIZE.height, ORBITAL_RINGS.length);
   const unit = layOrbitalArea(EDGE_BOUND_SIZE, EDGE_BOUND_SPOKES, legend).unit + 2;
 
   expect(sweepCentres(EDGE_BOUND_SIZE, EDGE_BOUND_SPOKES, legend, unit)).toEqual([]);
@@ -1005,7 +1005,7 @@ test("where a label must meet the legend's edge no centre on a 2px grid clears t
 
 test("a centre moved clear of the legend beats the best unit a middle centre allows", () => {
   const size = { width: 1000, height: 600 };
-  const legend = findLegendBox(size.height);
+  const legend = findLegendBox(size.height, ORBITAL_RINGS.length);
   const spokes = [{ angle: 225, label: "x".repeat(22), note: null }];
   const middle = { cx: size.width / 2, cy: size.height / 2 };
   const middleBest = Math.max(
@@ -1024,7 +1024,11 @@ test("a centre moved clear of the legend beats the best unit a middle centre all
 
 test("at 1384×844 the outer ring is larger than a flat side margin left it", () => {
   const size = { width: 1384, height: 844 };
-  const scale = layOrbitalArea(size, SCREEN_SPOKES, findLegendBox(size.height));
+  const scale = layOrbitalArea(
+    size,
+    SCREEN_SPOKES,
+    findLegendBox(size.height, ORBITAL_RINGS.length),
+  );
 
   expect(OUTER_RADIUS * scale.unit).toBeGreaterThan(0.9 * (844 / 2 - 56));
 });
@@ -1038,7 +1042,7 @@ const CROWDED_SPOKES: LabelledSpoke[] = Array.from({ length: 30 }, (_, at) => ({
 test.each(SCREEN_SIZES)(
   "at $width×$height thirty spokes fit, every label inside the area and clear of the legend",
   (size) => {
-    const legend = findLegendBox(size.height);
+    const legend = findLegendBox(size.height, ORBITAL_RINGS.length);
     const scale = layOrbitalArea(size, CROWDED_SPOKES, legend);
 
     expect(scale.unit).toBeGreaterThan(80);
@@ -1187,7 +1191,7 @@ test("a label's baseline sits 4px under its point, and its note's 18px", () => {
 
 test("with no spokes the rings fill the area's shorter side, centred", () => {
   const size = { width: 600, height: 400 };
-  const scale = layOrbitalArea(size, [], findLegendBox(size.height));
+  const scale = layOrbitalArea(size, [], findLegendBox(size.height, ORBITAL_RINGS.length));
 
   expect(scale.cx).toBe(300);
   expect(scale.cy).toBe(200);
@@ -1198,7 +1202,7 @@ test("with no spokes the rings fill the area's shorter side, centred", () => {
 test("the centre moves off the middle when that lets the drawing grow", () => {
   const size = { width: 1000, height: 600 };
   const spokes = [{ angle: 0, label: "x".repeat(22), note: null }];
-  const scale = layOrbitalArea(size, spokes, findLegendBox(size.height));
+  const scale = layOrbitalArea(size, spokes, findLegendBox(size.height, ORBITAL_RINGS.length));
 
   expect(scale.cy).toBeGreaterThan(300);
 });
@@ -1206,7 +1210,7 @@ test("the centre moves off the middle when that lets the drawing grow", () => {
 test("an area too small for the least unit centres the drawing at it", () => {
   const size = { width: 200, height: 200 };
 
-  expect(layOrbitalArea(size, SCREEN_SPOKES, findLegendBox(200))).toEqual({
+  expect(layOrbitalArea(size, SCREEN_SPOKES, findLegendBox(200, ORBITAL_RINGS.length))).toEqual({
     cx: 100,
     cy: 100,
     unit: 80,
@@ -1214,13 +1218,13 @@ test("an area too small for the least unit centres the drawing at it", () => {
 });
 
 test("the legend's box runs from its head's top to the inset, beside the left edge", () => {
-  expect(findLegendBox(500)).toEqual({
+  expect(findLegendBox(500, ORBITAL_RINGS.length)).toEqual({
     left: LEGEND_INSET,
-    top: placeLegend(500) - 12,
+    top: placeLegend(500, ORBITAL_RINGS.length) - 12,
     right: LEGEND_INSET + 290,
     bottom: 500 - LEGEND_INSET,
   });
-  expect(placeLegend(500)).toBe(500 - 24 - 7 * 18);
+  expect(placeLegend(500, ORBITAL_RINGS.length)).toBe(500 - 24 - 7 * 18);
 });
 
 const SCENARIO_RADII = [0.3, 0.42, 0.54, 0.66, 0.78, 0.9];
