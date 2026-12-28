@@ -1,0 +1,75 @@
+import type { ScenarioChanged } from "../protocol";
+
+export const SCENARIOS_TITLE = "Scenarios";
+export const SCENARIO_ROWS_LABEL = "Scenario titles";
+export const APPROVE_LABEL = "Approve";
+export const APPROVE_ALL_LABEL = "Approve all";
+
+const RETIRED = "retired";
+const DRAFT = "draft";
+
+export type ScenarioTone = "ok" | "error" | null;
+
+const STATUS_TONES: Readonly<Record<string, ScenarioTone>> = {
+  passing: "ok",
+  failing: "error",
+};
+
+export interface ScenarioRow {
+  readonly id: number;
+  readonly label: string;
+  readonly title: string;
+  readonly tooltip: string;
+  readonly state: string;
+  readonly tone: ScenarioTone;
+  readonly draft: boolean;
+}
+
+export function putScenario(
+  scenarios: readonly ScenarioChanged[],
+  changed: ScenarioChanged,
+): readonly ScenarioChanged[] {
+  const known = scenarios.some((each) => each.scenario_id === changed.scenario_id);
+  return known
+    ? scenarios.map((each) => (each.scenario_id === changed.scenario_id ? changed : each))
+    : [...scenarios, changed];
+}
+
+function isShown(scenario: ScenarioChanged): boolean {
+  return scenario.status !== RETIRED;
+}
+
+function isDraft(scenario: ScenarioChanged): boolean {
+  return scenario.approval === DRAFT;
+}
+
+function wordScenarioState(scenario: ScenarioChanged): string {
+  return isDraft(scenario) ? `${DRAFT} · ${scenario.status}` : scenario.status;
+}
+
+export function listScenarioRows(scenarios: readonly ScenarioChanged[]): ScenarioRow[] {
+  return scenarios.filter(isShown).map((scenario) => ({
+    id: scenario.scenario_id,
+    label: `S${scenario.scenario_id}`,
+    title: scenario.title,
+    tooltip: `${scenario.title}\n${scenario.sentence}`,
+    state: wordScenarioState(scenario),
+    tone: STATUS_TONES[scenario.status] ?? null,
+    draft: isDraft(scenario),
+  }));
+}
+
+export function listDraftIds(scenarios: readonly ScenarioChanged[]): number[] {
+  return scenarios
+    .filter((scenario) => isShown(scenario) && isDraft(scenario))
+    .map((scenario) => scenario.scenario_id);
+}
+
+export function wordScenarioCount(scenarios: readonly ScenarioChanged[]): string | null {
+  const drafts = listDraftIds(scenarios).length;
+  return drafts === 0 ? null : `${drafts} to approve`;
+}
+
+export function canApproveAll(drafts: readonly number[]): boolean {
+  return drafts.length >= 2;
+}

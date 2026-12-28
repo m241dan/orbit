@@ -45,9 +45,10 @@ and the frontends as they were. Changes are made one at a time, each to the scen
 left it. When the scenarios can't be read, it holds none, with an
 `ErrorOccurred` coded `internal`: `The scenarios couldn't be read, so none are shown: <why>`.
 
-The web app and `orbit overview` accept the event and ignore it for now; the driving-orbit
-skill's driver lists a draft's title as waiting for the owner (see
-[Driving orbit from an assistant](../serving/driving-skill.md)).
+The web app lists the scenarios on its Checks tab, with a way to approve each draft's title (see
+[The web app's panels](../web/panels.md#scenarios)); `orbit overview` accepts the event and
+ignores it for now; the driving-orbit skill's driver lists a draft's title as waiting for the
+owner (see [Driving orbit from an assistant](../serving/driving-skill.md)).
 
 ## Approving titles
 

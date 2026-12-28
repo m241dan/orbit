@@ -41,7 +41,7 @@
 - [The web app's panels](panels.md): the sidebar's cards beside the task list on the Work, Reviews
   and Checks tabs, the verification steps with their status icons and a failed set's output, the
   usage limits as meters with the spend by role, the review status, the merge holds card with the
-  work waiting to merge, the spend in the conversation's corner, and the viewing and paused
+  work waiting to merge, the scenarios card approving hidden scenarios' titles, the spend in the conversation's corner, and the viewing and paused
   banners.
 - [The web app's agents pane](agents-pane.md): the sidebar's pane listing the agents running,
   what each is doing and has cost, kept current by the Snapshot and the agent events, reached with

@@ -45,6 +45,9 @@ Snapshot's `active` make it the active one, so `enter` sends the prompt again.
 
 No session active (none the `Catalog` lists as active) offers nothing.
 
+While the session viewed is read-only, the Scenarios card's `Approve` and `Approve all` buttons
+are disabled, and send nothing (see [The web app's panels](panels.md#scenarios)).
+
 ## Taking over the repository
 
 While another orbit owns the workspace's repository, the `Catalog` and the Snapshot's `read_only`

@@ -42,12 +42,12 @@ export function stepPanelView(view: PanelView, by: 1 | -1): PanelView {
   return (PANEL_VIEWS[(index + by + count) % count] as (typeof PANEL_VIEWS)[number]).view;
 }
 
-export type PanelCard = "pipeline" | "tasks" | "steps" | "usage" | "agents" | "holds";
+export type PanelCard = "pipeline" | "tasks" | "steps" | "usage" | "agents" | "holds" | "scenarios";
 
 const VIEW_CARDS: Readonly<Record<PanelView, readonly PanelCard[]>> = {
   work: ["pipeline", "tasks", "steps", "agents", "usage"],
   reviews: ["tasks"],
-  checks: ["steps", "holds"],
+  checks: ["steps", "holds", "scenarios"],
 };
 
 export function listPanelCards(view: PanelView): readonly PanelCard[] {

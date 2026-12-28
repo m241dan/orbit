@@ -20,6 +20,14 @@ import {
   type Verification,
   WAITING_TO_MERGE_TITLE,
 } from "../view/panels";
+import {
+  APPROVE_ALL_LABEL,
+  APPROVE_LABEL,
+  canApproveAll,
+  SCENARIO_ROWS_LABEL,
+  SCENARIOS_TITLE,
+  type ScenarioRow,
+} from "../view/scenarios";
 import { OPEN_SPENDING_LABEL } from "../view/spend";
 import type { TitledTask } from "../view/tasks";
 import type { StageCount } from "../view/taskTabs";
@@ -120,6 +128,71 @@ function WaitingLines({ waiting }: { readonly waiting: readonly TitledTask[] }) 
         ))}
       </ol>
     </>
+  );
+}
+
+export interface ScenariosShown {
+  readonly rows: readonly ScenarioRow[];
+  readonly drafts: readonly number[];
+  readonly count: string | null;
+  readonly enabled: boolean;
+}
+
+export function ScenariosPanel({
+  shown,
+  onApprove,
+}: {
+  readonly shown: ScenariosShown;
+  readonly onApprove: (ids: readonly number[]) => void;
+}) {
+  const { rows, drafts, count, enabled } = shown;
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <Panel
+      title={SCENARIOS_TITLE}
+      className="scenarios"
+      head={
+        <>
+          {count === null ? null : <span className="sub">{count}</span>}
+          {canApproveAll(drafts) ? (
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={!enabled}
+              onClick={() => onApprove(drafts)}
+            >
+              {APPROVE_ALL_LABEL}
+            </button>
+          ) : null}
+        </>
+      }
+    >
+      <ul className="scenario-rows" aria-label={SCENARIO_ROWS_LABEL}>
+        {rows.map((row) => (
+          <li key={row.id} className="scenario">
+            <span className="scenario-label">{row.label}</span>
+            <span className="scenario-title" title={row.tooltip}>
+              {row.title}
+            </span>
+            <span className={`scenario-state${row.tone === null ? "" : ` tone-${row.tone}`}`}>
+              {row.state}
+            </span>
+            {row.draft ? (
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!enabled}
+                onClick={() => onApprove([row.id])}
+              >
+                {APPROVE_LABEL}
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 

@@ -34,6 +34,7 @@ import { PromptControl } from "../control/prompt-keys";
 import { receiveEnvelope } from "../control/received";
 import { ReportsControl } from "../control/report-keys";
 import { RunControl } from "../control/run-keys";
+import { ScenarioApproval } from "../control/scenarios";
 import { SessionPicking } from "../control/sessions";
 import { SettingsControl } from "../control/settings-keys";
 import { ShortcutsControl } from "../control/shortcut-keys";
@@ -51,6 +52,7 @@ import type { ReportShown } from "../protocol";
 import {
   type AppEvent,
   type AppState,
+  canApproveScenarios,
   canOpenReports,
   type DetailPane,
   findBanners,
@@ -122,7 +124,14 @@ import { Inspector, type InspectorActions } from "../ui/Inspector";
 import { Modal } from "../ui/Modal";
 import { Nav } from "../ui/Nav";
 import { PanelHead } from "../ui/PanelHead";
-import { MergeHoldsPanel, PipelinePanel, UsagePanel, VerificationPanel } from "../ui/Panels";
+import {
+  MergeHoldsPanel,
+  PipelinePanel,
+  ScenariosPanel,
+  type ScenariosShown,
+  UsagePanel,
+  VerificationPanel,
+} from "../ui/Panels";
 import { type OpenMenu, Prompt } from "../ui/Prompt";
 import { ReportsList, ReportsPage, ReportView } from "../ui/ReportsPage";
 import { SessionPicker } from "../ui/SessionPicker";
@@ -163,6 +172,7 @@ import {
 } from "../view/panels";
 import { promptPlaceholder, promptTitle } from "../view/prompt";
 import { reportMarkdown, reportTitle } from "../view/reports";
+import { listDraftIds, listScenarioRows, wordScenarioCount } from "../view/scenarios";
 import { describeListedRow, JUST_LOOK_CHOICE, labelNameBox, sessionsHint } from "../view/sessions";
 import { filterShortcutGroups, listShortcutGroups } from "../view/shortcuts";
 import { CLOSE_SPENDING_LABEL, SPENDING_HINT, SPENDING_TITLE } from "../view/spend";
@@ -236,6 +246,7 @@ export function App({
   const [prompt] = useState(() => new PromptControl({ desk, dispatch, read }));
   const [tasks] = useState(() => new TaskListControl({ desk, dispatch, clipboard, read }));
   const [agents] = useState(() => new AgentsControl({ desk, dispatch, read }));
+  const [scenarios] = useState(() => new ScenarioApproval({ desk, read }));
   const [editor] = useState(() => new TaskEditing({ desk, dispatch, read }));
   const [run] = useState(() => new RunControl({ desk, dispatch, read }));
   const [spending] = useState(() => new SpendingControl({ dispatch, read }));
@@ -262,6 +273,7 @@ export function App({
     prompt,
     tasks,
     agents,
+    scenarios,
     editor,
     run,
     spending,
@@ -1077,7 +1089,7 @@ function Sidebar({
   readonly controllers: Controllers;
   readonly dispatch: Dispatch;
 }) {
-  const { run, tasks, agents, spending, flow: flowControl } = controllers;
+  const { run, tasks, agents, scenarios, spending, flow: flowControl } = controllers;
   const { tasks: listed } = state.conversation;
   const stages = useMemo(
     () => countStages(listed, state.waitingToMerge),
@@ -1115,6 +1127,7 @@ function Sidebar({
     ),
     agents: () => <AgentsBox state={state} agents={agents} />,
     holds: () => <MergeHoldsPanel holds={holds} waiting={waiting} />,
+    scenarios: () => <ScenariosBox state={state} scenarios={scenarios} />,
   };
   return (
     <aside className="panel" aria-label="Sidebar">
@@ -1134,6 +1147,26 @@ function Sidebar({
       </div>
     </aside>
   );
+}
+
+function ScenariosBox({
+  state,
+  scenarios,
+}: {
+  readonly state: AppState;
+  readonly scenarios: ScenarioApproval;
+}) {
+  const enabled = canApproveScenarios(state);
+  const shown = useMemo<ScenariosShown>(
+    () => ({
+      rows: listScenarioRows(state.scenarios),
+      drafts: listDraftIds(state.scenarios),
+      count: wordScenarioCount(state.scenarios),
+      enabled,
+    }),
+    [state.scenarios, enabled],
+  );
+  return <ScenariosPanel shown={shown} onApprove={scenarios.approve} />;
 }
 
 function AgentsBox({
@@ -1392,6 +1425,7 @@ interface Controllers {
   readonly prompt: PromptControl;
   readonly tasks: TaskListControl;
   readonly agents: AgentsControl;
+  readonly scenarios: ScenarioApproval;
   readonly editor: TaskEditing;
   readonly run: RunControl;
   readonly spending: SpendingControl;

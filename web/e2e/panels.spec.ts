@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import type { StepState, TaskState } from "../src/protocol";
+import type { ScenarioChanged, StepState, TaskState } from "../src/protocol";
 import { viewSession } from "./support/journey";
 
 function panel(page: Page, name: string) {
@@ -265,6 +265,47 @@ test("the panel head's tabs switch by click to Reviews' rows, then Checks' steps
   await expect(
     holds.getByRole("list", { name: "Waiting to merge" }).getByRole("listitem"),
   ).toHaveText(["5 Fix the parser", "3 Add login"]);
+});
+
+function buildScenario(id: number, approval: string, status: string): ScenarioChanged {
+  return {
+    type: "scenario_changed",
+    scenario_id: id,
+    title: `Scenario ${id} holds`,
+    sentence: `Given ${id}, when it runs, then it holds.`,
+    author: "planner",
+    approval,
+    status,
+    needs: [],
+  };
+}
+
+test("Checks lists the scenarios after the holds, and Approve all approves every draft", {
+  tag: ["@key:enter"],
+}, async ({ page }) => {
+  const plane = await viewSession(page);
+  await page.getByRole("tablist", { name: "Panel" }).getByRole("tab").nth(2).click();
+  const scenarios = panel(page, "Scenarios");
+  await expect(scenarios).toHaveCount(0);
+
+  plane.push(buildScenario(1, "draft", "failing"));
+  plane.push(buildScenario(2, "draft", "waiting"));
+  plane.push(buildScenario(3, "approved", "passing"));
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" });
+  await expect(sidebar.getByRole("region").last()).toHaveAccessibleName("Scenarios");
+  await expect(scenarios.getByText("2 to approve")).toBeVisible();
+  await expect(scenarios.getByRole("listitem")).toHaveText([
+    /^S1Scenario 1 holdsdraft · failingApprove$/,
+    /^S2Scenario 2 holdsdraft · waitingApprove$/,
+    /^S3Scenario 3 holdspassing$/,
+  ]);
+
+  await scenarios.getByRole("button", { name: "Approve all" }).click();
+  expect((await plane.next("approve_scenarios")).payload.scenario_ids).toEqual([1, 2]);
+  plane.push(buildScenario(1, "approved", "failing"));
+  plane.push(buildScenario(2, "approved", "waiting"));
+  await expect(scenarios.getByRole("button")).toHaveCount(0);
+  await expect(scenarios.getByText("2 to approve")).toHaveCount(0);
 });
 
 function lensOf(

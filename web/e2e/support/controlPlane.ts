@@ -71,7 +71,7 @@ function commandOf<T extends CommandType>(envelope: CommandEnvelope, _type: T): 
 
 /**
  * Serves one page across every WebSocket it opens; make one with `attach` before the page loads. It
- * only accepts the commands that change tasks, fire triggers or cancel agents, leaving the journey
+ * only accepts the commands that change tasks or scenarios, fire triggers or cancel agents, leaving the journey
  * to push what follows.
  */
 export class ControlPlane {
@@ -90,6 +90,7 @@ export class ControlPlane {
     add_task: (envelope) => this.#accepted(envelope),
     edit_task: (envelope) => this.#accepted(envelope),
     accept_task: (envelope) => this.#accepted(envelope),
+    approve_scenarios: (envelope) => this.#accepted(envelope),
     remove_task: (envelope) => this.#accepted(envelope),
     show_task: (envelope) => this.#accepted(envelope),
     fire_trigger: (envelope) => this.#accepted(envelope),

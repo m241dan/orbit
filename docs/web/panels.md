@@ -1,9 +1,11 @@
 ---
 type: concept
 title: The web app's panels
-description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, and the merge holds card with the work waiting to merge on Checks; the spend of the tab shown in the conversation's corner, but All's, and the viewing and paused banners over the composer; and what each follows.
+description: The cards in the web app's sidebar beside the task list on the panel header's Work, Reviews and Checks tabs, the verification steps with their status icons, a running step's time, a set's title and a failed set's output, the usage limits as meters once reported with the breakdown of spend by role in their head, the review status under the agents pane, the merge holds card with the work waiting to merge on Checks, and the scenarios card listing the hidden scenarios' titles and states with Approve and Approve all; the spend of the tab shown in the conversation's corner, but All's, and the viewing and paused banners over the composer; and what each follows.
 covers:
   - web/src/view/panels.ts
+  - web/src/view/scenarios.ts
+  - web/src/control/scenarios.ts
   - web/src/view/limits.ts
   - web/src/view/spend.ts
   - web/src/control/spending-keys.ts
@@ -27,7 +29,8 @@ session viewed, each a card as `orbit.css` draws the right panel's (`.card`, hea
   [task list](task-list.md)'s Work rows, then the verification steps, the
   [agents pane](agents-pane.md), with the review status in its head, and the usage limits.
 - **Reviews**: the task list's review rows alone.
-- **Checks**: the verification steps first, then the [merge holds card](#merge-holds).
+- **Checks**: the verification steps first, then the [merge holds card](#merge-holds), then the
+  [scenarios card](#scenarios) while the session has a scenario that isn't retired.
 
 Work counts its tasks and Reviews its reviews, the groups its tasks make (`countTabTasks` in
 `web/src/view/taskTabs.ts`), `Work 2`, `Reviews 1`; Checks no count. The tabs
@@ -169,3 +172,28 @@ and title (`listWaitingLines`): only the completed tasks listed waiting to merge
 (`listWaitingToMerge`, built on `isWaitingToMerge`), so a running or verifying task listed
 waiting, as when the tasks and the holds arrive in separate events, is left out, and so is an id
 the list no longer has, whose status can't be checked.
+
+## Scenarios
+
+On Checks, under the merge holds card, the `Scenarios` card lists the session's
+[hidden scenarios](../verification/scenarios.md) so the owner can approve their one-line titles
+(see [Approving titles](../protocol/scenarios.md#approving-titles)). It shows only while the
+session has a scenario that isn't retired. The app keeps the session's scenarios in order from the
+`Snapshot`'s `scenarios`, replaced whole by each `Snapshot`, and applies each `ScenarioChanged` of
+the session viewed by id, replacing a known one in place and appending a new one (`putScenario`
+in `web/src/view/scenarios.ts`).
+
+Each scenario that isn't retired is a row (`listScenarioRows`): its label, `S4`, its title, cut
+with an ellipsis and whole in its tooltip with the sentence under it, and its state, `waiting`,
+`failing`, `passing` or `disputed`, prefixed `draft · ` while its title is unapproved, such as
+`draft · failing`. A failing state is in the error colour and a passing one in the ok colour, as
+the steps' icons are. Nothing waits for approval: a draft still runs and its state shows.
+
+The card's head counts the drafts, `2 to approve`, or says nothing when none waits
+(`wordScenarioCount`). A draft's row has an `Approve` button sending `ApproveScenarios` with its
+id, and while two or more drafts wait the head has `Approve all`, sending every draft's id in one
+command (`listDraftIds`, `ScenarioApproval` in `web/src/control/scenarios.ts`). A row turns
+approved only when its `ScenarioChanged` says so; a refusal shows in the conversation as other
+refused commands do, and the row stays a draft. While the session is viewed read-only (see
+[Read-only views and orbits in the web app](read-only.md)) or the link is down, the buttons are
+disabled and nothing is sent (`canApproveScenarios` in `web/src/state/app.ts`).

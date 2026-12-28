@@ -10,6 +10,7 @@ import type {
   HistoryPage,
   MergeHold,
   ReviewStatus,
+  ScenarioChanged,
   SessionStateChanged,
   SessionSummary,
   Settings,
@@ -89,6 +90,7 @@ import {
   type SidebarWindow,
 } from "../view/panels";
 import { buildSubmission, findLabel, findSeat, type Seat, type Submission } from "../view/prompt";
+import { putScenario } from "../view/scenarios";
 import {
   type ActivationOffer,
   findTurnedIdle,
@@ -441,6 +443,7 @@ export interface AppState {
   readonly loadingTask: string | null;
   readonly waitingToMerge: readonly string[];
   readonly mergeHolds: readonly MergeHold[];
+  readonly scenarios: readonly ScenarioChanged[];
   readonly review: ReviewStatus | null;
   readonly usage: UsageChanged | null;
   readonly roleSpent: RoleSpent;
@@ -659,6 +662,7 @@ export const INITIAL_STATE: AppState = {
   loadingTask: null,
   waitingToMerge: [],
   mergeHolds: [],
+  scenarios: [],
   review: null,
   usage: null,
   roleSpent: {},
@@ -780,6 +784,10 @@ const RECEIVERS: Receivers = {
     isOurs(state, envelope)
       ? { ...state, depth: readDepth(changed.depth, changed.in_effect, changed.default) }
       : state,
+  scenario_changed: (state, changed, envelope) =>
+    isOurs(state, envelope)
+      ? { ...state, scenarios: putScenario(state.scenarios, changed) }
+      : state,
   approval_requested: (state, request, envelope) => holdRequest(state, request, envelope),
   tool_call_held: (state, request, envelope) => holdRequest(state, request, envelope),
   approval_decided: (state, decided, envelope) =>
@@ -862,6 +870,10 @@ function readHolds(snapshot: Snapshot): Pick<AppState, "waitingToMerge" | "merge
     waitingToMerge: snapshot.waiting_to_merge ?? [],
     mergeHolds: snapshot.merge_holds ?? [],
   };
+}
+
+function readScenarios(snapshot: Snapshot): Pick<AppState, "scenarios"> {
+  return { scenarios: snapshot.scenarios ?? [] };
 }
 
 function readSpent(snapshot: Snapshot): Pick<AppState, "roleSpent" | "causedSpent"> {
@@ -1262,6 +1274,10 @@ export function findSettingsMenu(state: AppState): {
 
 export function isWorkspaceReadOnly(state: AppState): boolean {
   return findById(state.workspaces, state.place.workspace)?.readOnly === true;
+}
+
+export function canApproveScenarios(state: AppState): boolean {
+  return state.link?.kind === "connected" && !isViewedReadOnly(state);
 }
 
 export function isViewedReadOnly(state: AppState): boolean {
@@ -1770,6 +1786,7 @@ function viewing(
     why: null,
     loadingTask: null,
     ...readHolds(snapshot),
+    ...readScenarios(snapshot),
     ...keepHeld(state, snapshot, place),
     halt: readHalt(snapshot.storage_halt),
     review: snapshot.review ?? null,

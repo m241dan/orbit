@@ -98,10 +98,10 @@ test("a failed set's output shows its last lines", () => {
   expect(outputTail("")).toEqual([]);
 });
 
-test("Work lists the task list, steps, agents and usage; Reviews the task list; Checks the steps and holds", () => {
+test("Work lists the task list, steps, agents and usage; Reviews the task list; Checks the steps, holds and scenarios", () => {
   expect(listPanelCards("work")).toEqual(["pipeline", "tasks", "steps", "agents", "usage"]);
   expect(listPanelCards("reviews")).toEqual(["tasks"]);
-  expect(listPanelCards("checks")).toEqual(["steps", "holds"]);
+  expect(listPanelCards("checks")).toEqual(["steps", "holds", "scenarios"]);
 });
 
 test("each tab shows the sidebar's windows among its cards, and the task list's tab, if any", () => {
