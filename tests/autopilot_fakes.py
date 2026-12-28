@@ -43,4 +43,5 @@ def autopilot_parts(
         outages=Outages(),
         announce=ignore_change,
         save=ignore_awaited,
+        phase_queued=ignore_awaited,
     )

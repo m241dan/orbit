@@ -180,7 +180,8 @@ async def test_cancelling_an_unknown_lane_stops_neither_lane() -> None:
     await send(session, CancelTurn(lane="x"))
     events = await events_until(session, lambda e: isinstance(e, CommandRefused))
     assert events[-1] == refused(
-        UNKNOWN, "No lane 'x'; the lanes are work, planner, experimenter, review and habitat."
+        UNKNOWN,
+        "No lane 'x'; the lanes are work, planner, experimenter, review, habitat and scenario.",
     )
     assert errors(events) == []
 

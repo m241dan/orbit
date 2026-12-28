@@ -739,6 +739,7 @@ def test_skills_maps_each_skill_to_where_each_role_gets_it(project: Path) -> Non
         "mapped",
         "mapped",
         "mapped",
+        "mapped",
     ]
     assert (rows["python"]["coder"], rows["python"]["bugs-reviewer"]) == ("mapped", "mapped")
     assert (rows["cpp"]["bugs-reviewer"], rows["cpp"]["planner"]) == ("reviewed task", "—")
@@ -750,6 +751,7 @@ def test_skills_maps_each_skill_to_where_each_role_gets_it(project: Path) -> Non
         "reviewed task",
         *["reviewed task"] * lenses,
         "reviewed task",
+        "task",
         "task",
         "task",
         "task",
@@ -796,6 +798,7 @@ def test_skills_with_json_gives_each_skills_cells_by_role(project: Path) -> None
         "lessons-writer": "task",
         "overview-writer": "task",
         "habitat-builder": "task",
+        "scenario-writer": "task",
     }
     assert skills["python"]["reviewer"] == "mapped"
 

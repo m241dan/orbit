@@ -209,6 +209,7 @@ async def test_a_disabled_conversational_role_is_refused_as_not_configured() -> 
         "experimenter": False,
         "review": False,
         "habitat": False,
+        "scenario": False,
     }
     await session.close()
 
@@ -310,9 +311,10 @@ async def test_a_lane_a_disabled_planner_shares_with_an_enabled_role_stays_liste
         "experimenter": False,
         "review": False,
         "habitat": False,
+        "scenario": False,
     }
     assert (await snapshot_of(session)).busy == busy
-    lanes = ("work", "experimenter", "planner", "review", "habitat")
+    lanes = ("work", "experimenter", "planner", "review", "habitat", "scenario")
     assert session.lanes == lanes
     assert (await read_catalog(session)).lanes == lanes
 
@@ -338,6 +340,7 @@ async def test_the_architects_lane_shows_in_the_snapshot_and_the_catalog() -> No
         DESIGN: False,
         "review": False,
         "habitat": False,
+        "scenario": False,
     }
     assert (await snapshot_of(session)).busy == busy
     listed = await read_catalog(session)
@@ -346,7 +349,15 @@ async def test_the_architects_lane_shows_in_the_snapshot_and_the_catalog() -> No
         (EXPERIMENTER, True),
         (ARCHITECT, True),
     ]
-    assert listed.lanes == ("work", "planner", "experimenter", DESIGN, "review", "habitat")
+    assert listed.lanes == (
+        "work",
+        "planner",
+        "experimenter",
+        DESIGN,
+        "review",
+        "habitat",
+        "scenario",
+    )
 
 
 async def test_the_conversations_of_roles_without_a_seat_are_saved_back() -> None:

@@ -74,14 +74,19 @@ class LaneRunner:
     even before its agent's run begins, and the lane carries on with the others."""
 
     def __init__(
-        self, lane: BusyLane, roles: Collection[str], parts: LaneParts, work: LaneWork | None = None
+        self,
+        lane: BusyLane,
+        roles: Collection[str],
+        parts: LaneParts,
+        work: LaneWork | None = None,
+        slots: int = 1,
     ) -> None:
         self.lane = lane
         self.roles = frozenset(roles)
         self._desk = parts.desk
         self._tasks = parts.tasks
         self._parts = parts
-        self._work = work or LaneWork(self._next_in_lane, self.run_in_workspace)
+        self._work = work or LaneWork(self._next_in_lane, self.run_in_workspace, slots=slots)
         self._background = Background(lane, parts.desk.publish)
         self._background.ended = self._ended
         self._stopped: Callable[[], None] = ignore_change

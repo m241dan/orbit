@@ -1,21 +1,24 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the tools agents propose, save, list and read them with, and how its files stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, the tools agents propose, save, list and read them with, and how its files stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
   - src/orbit/agent/external/sqlite_scenarios.py
   - src/orbit/agent/domain/scenario_tools.py
   - src/orbit/agent/application/scenario_tools.py
+  - src/orbit/agent/domain/scenario_writing.py
+  - src/orbit/agent/application/scenario_writing.py
+  - src/orbit/agent/external/instructions/scenario-writer.md
 ---
 
 # Hidden scenarios
 
 A hidden scenario is a behaviour test a coder must pass without seeing it: the coder sees only
 its one-line title and its Given/When/Then sentence. So far orbit stores scenarios, decides
-their states, sends them to frontends and offers agents the tools to propose and write them;
-nothing runs them yet. The
+their states, sends them to frontends, queues the scenario writer beside each phase and offers
+agents the tools to propose and write them; nothing runs them yet. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the rest of the
 design.
 
@@ -78,10 +81,41 @@ at a time. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, a
 lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown id is refused with
 `No scenario S<id>.`, and scenarios that can't be read open as none, with an error.
 
+## The scenario writer
+
+The built-in `scenario-writer` role writes them (see [Roles](../configuration/roles.md)). At the
+auto depth, as the planner's drafts for a phase are accepted and the goal is armed with them,
+orbit also queues one `scenario-writer` task for the phase, at the end of the task list, with
+origin `scenarios` (`SCENARIO_ORIGIN`). `ScenarioWriting.queue_phase`
+(`orbit.agent.application.scenario_writing`), which each workspace's host gives its autopilot as
+`phase_queued`, queues it, and kicks the writer's lane; it queues nothing when the role is
+missing or disabled, nor when no draft was accepted. Off the auto depth, drafts you accept
+yourself queue no writer.
+
+The writer's prompt, worded by `word_writer_prompt` (`orbit.agent.domain.scenario_writing`), is
+titled `Write the hidden scenarios of phase <n>`, the phase the goal now counts. It names the plan
+records the phase's tasks mention, every `docs/plans/<five digits>-<slug>.md` path once, in
+order (`find_plan_records`), or, with none, says `No plan record is named; read
+docs/plans/index.md for the plan these tasks belong to.`; then lists the phase's tasks as
+`- <id>: <title>`, ids and titles only, never their prompts, so the writer works from the plan
+record rather than from the planner's reading of it; then reminds it to name in each scenario's
+`needs` the tasks that deliver it. Its instructions (`scenario-writer.md`) tell it to bind only
+to the interface the plan declares, to propose what the plan requires that no line covers, to
+write plain tests under `.orbit-hidden/` whose docstrings are the scenarios' sentences, to need
+no network, and to keep every file, value and output out of its reports, notes and summary,
+which name scenarios by title only.
+
+Nothing waits for the writer. Its task isn't armed, so the phase ends on its own tasks, and a
+running or waiting writer's task holds neither the goal's wake-up (`decide_idle`) nor the idle
+the autopilot is told of (`SessionStates`, which leaves the writer's lane tasks out). It runs in
+its own `scenario` lane, up to `scenario_slots` at once, 1 by default, so it never takes a coder's
+slot (see [Lanes](../configuration/lanes.md)); a second phase's writer waits for the first while
+the slots are full.
+
 ## The scenario tools
 
-Four of orbit's tools work on the open session's scenarios. No built-in role is granted them
-yet; a role that lists them in its `[roles.<name>.tools]` `orbit` gets them, and any other role
+Four of orbit's tools work on the open session's scenarios. Of the built-in roles only the
+`scenario-writer` is granted them; a role that lists them in its `[roles.<name>.tools]` `orbit` gets them, and any other role
 calling one is refused as for any tool it hasn't. Each is answered by `ScenarioTools`
 (`orbit.agent.application.scenario_tools`), which each workspace's host gives its desk over its
 `Scenarios`; its arguments are parsed by `orbit.agent.domain.scenario_tools`.

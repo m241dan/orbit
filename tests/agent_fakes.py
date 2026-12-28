@@ -209,6 +209,7 @@ from orbit.protocol import (
     PROTOCOL_VERSION,
     QUEUED_UNTIL_OWNED,
     REVIEWER,
+    SCENARIO_WRITER,
     STORAGE_FAILED,
     SUPER_REVIEW,
     WORK_LANE,
@@ -476,7 +477,8 @@ KNOWN_RULES = RuntimeRules(KNOWN_CAPABILITIES, {CLAUDE: CLAUDE_MODELS})
 
 class ScriptedLauncher:
     """Each launch plays the next script as the agent, of ``reviewers`` for the reviewer's agents,
-    else of ``scripts``, and ``converse()`` plays ``planner_turns``. Its other lists (``usages``,
+    of ``writers`` for the scenario writer's, :func:`writes_nothing` once out, else of
+    ``scripts``, and ``converse()`` plays ``planner_turns``. Its other lists (``usages``,
     ``tool_calls``, ``streams``, ``turn_errors`` and the ``planner_`` ones) are used up from the
     front, a launch or a turn at a time, and give none once out."""
 
@@ -488,6 +490,7 @@ class ScriptedLauncher:
         self.failures: dict[str, Failure] = {}
         self.scripts = list(scripts)
         self.reviewers = list(reviewers)
+        self.writers: list[Script] = []
         self.launches: list[AgentLaunch] = []
         self.planner_turns: list[Script] = []
         self.planner_replies: list[str] = []
@@ -505,8 +508,7 @@ class ScriptedLauncher:
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         self.launches.append(launch)
         agent = launch.agent
-        reviewing = agent.role in SCRIPTED_REVIEWERS
-        script = (self.reviewers if reviewing else self.scripts).pop(0)
+        script = self._choose_script(agent.role)
         for event in self._opening(agent.id):
             yield event
 
@@ -520,6 +522,13 @@ class ScriptedLauncher:
             )
         for usage in self.usages.pop(0) if self.usages else (None,):
             yield TurnFinished(turn_id=agent.id, reason=reason, agent_id=agent.id, usage=usage)
+
+    def _choose_script(self, role: str) -> Script:
+        if role in SCRIPTED_REVIEWERS:
+            return self.reviewers.pop(0)
+        if role == SCENARIO_WRITER:
+            return self.writers.pop(0) if self.writers else writes_nothing
+        return self.scripts.pop(0)
 
     def _opening(self, agent_id: str) -> list[Event]:
         names = self.tool_calls.pop(0) if self.tool_calls else ()
@@ -1717,6 +1726,7 @@ def agents_for(
         "mcp": McpProxying({}, FakeConnector(), FakeCredentials({}), "."),
         "pages": PageFetching(refuse_pages, LOCAL_HABITATS),
         "spec_folder": None,
+        "scenario_slots": 1,
     }
     options = {**defaults, "pdfs": PypdfReader(), **options}
     options.setdefault("uploads", FileUploads(options["root"]))
@@ -2670,6 +2680,12 @@ def reasoning(seq: int, session: str | None = "a") -> EventEnvelope:
 async def claims_done(call: Call, summary: str = "done") -> TurnEndReason:
     await call("get_task")
     await call("complete_task", summary=summary)
+    return "completed"
+
+
+async def writes_nothing(call: Call) -> TurnEndReason:
+    await call("get_task")
+    await call("complete_task", summary="No scenarios to write.")
     return "completed"
 
 

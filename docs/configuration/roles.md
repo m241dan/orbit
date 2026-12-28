@@ -20,7 +20,7 @@ for tasks orbit queues in that role; a task you queue keeps its own settings. A 
 which lane runs it, where it works, whether you talk to it, whether its work merges, whether it's
 enabled, how hard its agents think, what they run on and whether its agents' suggestions are queued
 or drafted for you to accept (see [A role's fields](role-fields.md)).
-Built in, every one but the `lessons-writer` with web access:
+Built in, every one but the `lessons-writer` and the `scenario-writer` with web access:
 
 | Role | Tools | Verified | Default model / workspace | Skills |
 |---|---|---|---|---|
@@ -42,6 +42,7 @@ Built in, every one but the `lessons-writer` with web access:
 | `lessons-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `list_findings`, `suggest_task` | no | default / `shell` | `code-style` |
 | `overview-writer` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up` | yes | default / `shell` | `code-style`, `overview` |
 | `habitat-builder` | `get_task`, `propose_habitat`, `report_progress`, `give_up` | no | default / `shell` | `code-style`, `security` |
+| `scenario-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `propose_scenario`, `save_scenario`, `list_scenarios`, `read_scenario` | no | default / `shell` | `code-style` |
 
 The `reviewer` is the merge pass of each review, and the six per-commit lens reviewers its lenses
 (see [Lens reviews](../reviews/lens-reviews.md)); they share one instructions file,
@@ -81,6 +82,12 @@ It works as a coder does, in the coder's checkout, in the `work` lane, verified,
 The `habitat-builder` writes and fixes the habitat's Dockerfile, in a throwaway `copy` of the
 project, in its own `habitat` lane, unverified and never merged: it ends its task by proposing
 the habitat with `propose_habitat` (see [The habitat builder](../habitats/builder.md)).
+
+The `scenario-writer` writes a phase's hidden scenarios, the behaviour tests coders never see,
+from the plan record, in a throwaway `copy` of the project, in its own `scenario` lane, for at
+most 60 minutes, unverified, never merged and without the web; it runs on the coder's model
+unless a project sets one. At the auto depth orbit queues one of its tasks beside each phase's
+tasks, and no coder or phase waits for it (see [Hidden scenarios](../verification/scenarios.md)).
 
 The coder's `needs_habitat`, `send_to_peer`, `check_peer` and `request_contract_change` and
 the planner's `propose_paired_task` and `revise_contract` are habitats' tools (see [Habitat

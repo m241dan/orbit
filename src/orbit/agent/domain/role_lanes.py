@@ -7,6 +7,7 @@ from orbit.protocol import (
     PROVER,
     REVIEW_ROLES,
     REVIEWER,
+    SCENARIO_WRITER,
     SUPER_LENS_REVIEWERS,
     WORK_LANE,
 )
@@ -137,6 +138,17 @@ def task_lanes(roles: Mapping[str, Role]) -> dict[str, frozenset[str]]:
         if role.enabled and not role.conversation:
             lanes.setdefault(find_task_lane(roles, name), set()).add(name)
     return {lane: frozenset(names) for lane, names in lanes.items()}
+
+
+def count_lane_slots(roles: Mapping[str, Role], lane: str, scenario_slots: int) -> int:
+    return scenario_slots if lane == find_writers_lane(roles) else 1
+
+
+def find_writers_lane(roles: Mapping[str, Role]) -> str | None:
+    writer = roles.get(SCENARIO_WRITER)
+    if writer is None or not writer.enabled or writer.conversation:
+        return None
+    return find_task_lane(roles, SCENARIO_WRITER)
 
 
 def find_task_lane(roles: Mapping[str, Role], name: str) -> str:

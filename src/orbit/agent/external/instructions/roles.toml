@@ -434,3 +434,32 @@ runtime = "claude"
 orbit = ["get_task", "propose_habitat", "report_progress", "give_up"]
 workspace = "shell"
 web = true
+
+# The scenario writer: writes a phase's hidden scenarios from the plan record in a throwaway copy,
+# in its own lane so it never takes a coder's slot, and saves them to orbit rather than landing them.
+
+[roles.scenario-writer]
+instructions = "scenario-writer.md"
+skills = ["code-style"]
+timeout_minutes = 60
+verify = false
+lane = "scenario"
+workspace = "copy"
+conversation = false
+merge = false
+enabled = true
+runtime = "claude"
+
+[roles.scenario-writer.tools]
+orbit = [
+  "get_task",
+  "complete_task",
+  "report_progress",
+  "give_up",
+  "propose_scenario",
+  "save_scenario",
+  "list_scenarios",
+  "read_scenario",
+]
+workspace = "shell"
+web = false

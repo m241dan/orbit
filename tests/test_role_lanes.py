@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.domain.role_lanes import (
     consult_clashes,
     conversational_roles,
+    count_lane_slots,
     find_lane_reviewers,
     find_listed_lane,
     lane_clashes,
@@ -25,6 +26,7 @@ from orbit.protocol import (
     LENS_REVIEWERS,
     LESSONS_WRITER,
     PROVER,
+    SCENARIO_WRITER,
     SUPER_LENS_REVIEWERS,
     WORK_LANE,
 )
@@ -193,6 +195,7 @@ def test_the_built_in_task_roles_run_in_the_work_review_and_habitat_lanes() -> N
         "work": frozenset({"coder", "overview-writer"}),
         "review": frozenset(REVIEW_LANE),
         "habitat": frozenset({"habitat-builder"}),
+        "scenario": frozenset({"scenario-writer"}),
     }
 
 
@@ -380,3 +383,23 @@ def test_a_role_other_than_the_prover_is_listed_in_its_configured_lane() -> None
     moved = {name: {"lane": "lenses"} for name in ["reviewer", *LENSES, *SUPERS]}
     roles = with_roles({**moved, LESSONS_WRITER: {"lane": "notes"}})
     assert find_listed_lane(roles, LESSONS_WRITER) == "notes"
+
+
+def test_the_scenario_lane_has_the_scenario_slots_and_every_other_lane_one() -> None:
+    slots = {lane: count_lane_slots(BUILT_IN_ROLES, lane, 3) for lane in task_lanes(BUILT_IN_ROLES)}
+    assert slots == {"work": 1, "review": 1, "habitat": 1, "scenario": 3}
+
+
+def test_the_scenario_slots_follow_the_writer_into_the_lane_it_moved_to() -> None:
+    roles = with_roles({SCENARIO_WRITER: {"lane": "habitat"}})
+    assert (count_lane_slots(roles, "habitat", 2), count_lane_slots(roles, "scenario", 2)) == (2, 1)
+
+
+@pytest.mark.parametrize("fields", [{"enabled": False}, {"conversation": True}])
+def test_a_writer_taking_no_tasks_gives_no_lane_the_scenario_slots(fields: dict[str, Any]) -> None:
+    assert count_lane_slots(with_roles({SCENARIO_WRITER: fields}), "scenario", 2) == 1
+
+
+def test_without_the_writers_role_no_lane_has_the_scenario_slots() -> None:
+    roles = {name: role for name, role in BUILT_IN_ROLES.items() if name != SCENARIO_WRITER}
+    assert count_lane_slots(roles, "scenario", 2) == 1

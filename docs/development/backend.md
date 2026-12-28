@@ -177,8 +177,9 @@ call timed as an `orbit.verify.step` child of the call's span, and given a `Clai
 marking the leading steps `count_reusable_steps` counts `reused` rather than running them; `Lander` (in `landing`) commits and merges
 verified work; every lane of the roles' but the one whose roles merge runs on a `LaneRunner`
 (in `lane_runner`), which starts its tasks by itself, one at a time, or for the review lane up
-to `review_slots` at once through `SideBySide` (in `orbit.execution.side_by_side`), unless a
-halt stops it,
+to `review_slots` at once, and for the scenario writer's up to `scenario_slots`
+(`count_lane_slots`, in `orbit.agent.domain.role_lanes`), through `SideBySide` (in
+`orbit.execution.side_by_side`), unless a halt stops it,
 skipping those on the runtime whose pause the work lane waits out, and `Lanes` (also
 there) holds the lanes by name; `TriggerEngine` (in `triggers`) fires the triggers on the
 events of a task's end, queuing their tasks; `ReviewLane` (in `review_lane`)

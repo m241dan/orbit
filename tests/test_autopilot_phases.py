@@ -19,6 +19,7 @@ from orbit.agent.domain.autopilot import (
     StopOutcome,
     Wake,
     arm_goal,
+    count_phases,
     decide_idle,
     disarm_goal,
     end_turn,
@@ -40,6 +41,7 @@ from orbit.protocol import (
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
     PLANNER,
+    SCENARIO_WRITER,
     PlannerDepth,
     TaskSpec,
     TaskState,
@@ -70,6 +72,19 @@ def test_a_task_still_waiting_keeps_the_wake_up_waiting() -> None:
 def test_a_task_waiting_that_wasnt_armed_keeps_the_wake_up_waiting() -> None:
     goal = Goal(armed=("1",))
     assert decide_idle(goal, [task("1", "completed"), task("3", "pending")]) is None
+
+
+def test_a_scenario_writers_task_still_waiting_keeps_no_wake_up_waiting() -> None:
+    writer = TaskState(
+        id="3", task=TaskSpec(prompt="Write", role=SCENARIO_WRITER), status="running"
+    )
+    decision = decide_idle(Goal(armed=("1",)), [task("1", "completed"), writer])
+    assert isinstance(decision, Wake)
+    assert decision.note == f"Phase 1 has finished. Landed: Task 1. {CHECK}"
+
+
+def test_the_phase_count_takes_in_the_phase_armed() -> None:
+    assert (count_phases(Goal(finished=2)), count_phases(Goal(finished=2, armed=("1",)))) == (2, 3)
 
 
 def test_the_armed_tasks_ended_wake_the_planner_on_the_phase_and_count_it() -> None:

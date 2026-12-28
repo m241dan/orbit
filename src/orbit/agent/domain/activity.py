@@ -1,5 +1,5 @@
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 
 from orbit.agent.domain.memory import MemoryWait
@@ -75,6 +75,11 @@ class Activity:
     @property
     def running(self) -> bool:
         return first_running(self) is not None
+
+
+def is_idle_but_for(activity: Activity, background: Callable[[str], bool]) -> bool:
+    held = tuple(task_id for task_id in activity.lane_tasks if not background(task_id))
+    return not replace(activity, lane_tasks=held).running
 
 
 def first_running(activity: Activity) -> Running | None:

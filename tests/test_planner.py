@@ -269,7 +269,11 @@ async def test_at_the_auto_depth_a_completed_turns_drafts_are_accepted_and_run()
     await send(session, SetPlannerDepth(depth="auto"))
     await send(session, SendMessage(agent=PLANNER, text="Plan it."))
     events = await until_idle(session)
-    assert [(t.id, t.status) for t in board(events)] == [("1", "completed"), ("2", "completed")]
+    assert [(t.id, t.status) for t in board(events)] == [
+        ("1", "completed"),
+        ("2", "completed"),
+        ("3", "completed"),
+    ]
     assert Notice(message="Accepted 2 tasks and started the run.") in events
 
 

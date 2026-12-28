@@ -15,6 +15,8 @@
 # review_rounds = 3
 # Review-lane tasks that run at once: lens and super reviews, merge passes.
 # review_slots = 3
+# How many scenario writers run at once, in their own lane.
+# scenario_slots = 1
 # Commits between super reviews; moving to [triggers.super-review] every.
 # super_review_every = 10
 # Tasks one review may suggest.
@@ -108,7 +110,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "planner"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "checkout"
@@ -158,7 +161,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes = 30.0
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "experimenter"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "copy"
@@ -206,7 +210,8 @@
 # verify = true
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "work"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "worktree"
@@ -254,7 +259,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -302,7 +308,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -350,7 +357,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -398,7 +406,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -446,7 +455,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -494,7 +504,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -542,7 +553,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -590,7 +602,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -638,7 +651,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -686,7 +700,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -734,7 +749,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -782,7 +798,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes = 30.0
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "copy"
@@ -830,7 +847,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "review"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"
@@ -878,7 +896,8 @@
 # verify = true
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "work"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "worktree"
@@ -926,7 +945,8 @@
 # verify = false
 # How long its agents may take, in minutes; unset, no limit.
 # timeout_minutes: unset
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "habitat"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "copy"
@@ -961,13 +981,63 @@
 # The MCP servers its agents may use: a name for all its tools, or { server, tools }.
 # mcp = []
 
+# [roles.scenario-writer]
+# What its agents are told about their job: the text, or a Markdown file under .orbit/ it names.
+# instructions: orbit's own scenario-writer.md
+# Its tasks' model, an alias such as "opus" or a full id; unset, the user config's, else the CLI's.
+# model: unset
+# Whether its agents may report a finding as blocking with report_finding.
+# blocking_findings = false
+# Whether a prover reproduces its agents' findings before the merge pass.
+# provable = false
+# Whether its agents' claims of being done are verified.
+# verify = false
+# How long its agents may take, in minutes; unset, no limit.
+# timeout_minutes = 60.0
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
+# lane = "scenario"
+# Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
+# workspace = "copy"
+# Whether you talk to it, as you do the planner, rather than it taking tasks.
+# conversation = false
+# Whether its finished work is committed and merged.
+# merge = false
+# Whether it runs at all.
+# enabled = true
+# Its effort: "low", "medium", "high", "xhigh" or "max"; unset, the user config's, else the CLI's.
+# effort: unset
+# The runtime its agents run on: "claude" or "kiro". Left out, the user config's, else "claude".
+# runtime = "claude"
+# The other conversational roles a conversational role may consult, by name.
+# consults = []
+# Consultations it may start in an hour; 0, no limit.
+# consult_limit_per_hour = 6
+# What becomes of its agents' suggest_task suggestions: "queued", run in turn, or "draft", for you
+# to accept.
+# suggestions = "queued"
+# The skills its agents get, by name: orbit's own, or the project's in .orbit/skills/.
+# skills = ["code-style"]
+
+# What its agents may use: orbit's tools, their workspace, the web and MCP servers.
+# [roles.scenario-writer.tools]
+# The orbit tools its agents may call.
+# orbit: 8 of orbit's own; orbit config show roles.scenario-writer.tools.orbit lists them
+# What its agents may do in their workspace: "none", "read", "write" or "shell".
+# workspace = "shell"
+# Whether its agents may search and fetch the web.
+# web = false
+# The MCP servers its agents may use: a name for all its tools, or { server, tools }.
+# mcp = []
+
 # A role of your own, which must set its instructions. For example:
 # [roles.license-reviewer]
 # What its agents are told about their job: the text, or a Markdown file under .orbit/ it names.
 # instructions = "roles/license-reviewer.md"
 # Whether its agents' claims of being done are verified.
 # verify = false
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "licenses"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"

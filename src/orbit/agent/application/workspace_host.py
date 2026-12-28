@@ -90,6 +90,7 @@ from orbit.agent.application.review_lane import ReviewHooks, ReviewLane
 from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
+from orbit.agent.application.scenario_writing import ScenarioWriting
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.schedules import (
     FiredTimes,
@@ -164,6 +165,7 @@ from orbit.agent.domain.proofs import FindingKey, OfferedCommand, ProofsUnread, 
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import (
+    count_lane_slots,
     find_lane_reviewers,
     merging_lane,
     review_lane,
@@ -429,6 +431,7 @@ class WorkspaceHost:
         self._work = self._work_lane()
         self._turns = self._work_turns()
         self._activity = self._session_activity()
+        self._writing = ScenarioWriting(self._tasks, self._roles, self._lanes.kick_for)
         self._autopilot = self._make_autopilot()
         self._switcher = self._session_switcher(parts.pick_session)
         self._resume = self._storage_resume()
@@ -869,6 +872,7 @@ class WorkspaceHost:
             self._find_hold_views,
             lambda: self._work.waiting_to_merge,
             lambda: self._autopilot.note_idle(),
+            lambda task_id: self._writing.is_writing(task_id),
         )
         return SessionStates(parts)
 
@@ -1032,6 +1036,9 @@ class WorkspaceHost:
             outages=self._outages,
             announce=self._events.put_nowait,
             save=self._save,
+            phase_queued=lambda task_ids: self._writing.queue_phase(
+                task_ids, self._autopilot.phase
+            ),
         )
         return Autopilot(parts)
 
@@ -1589,8 +1596,9 @@ class WorkspaceHost:
         parts = LaneParts(
             desk, self._tasks, self._gate, self._paused, post, self._pauses, self._is_habitat_ready
         )
+        slots = desk.agents.scenario_slots
         return tuple(
-            LaneRunner(lane, names, parts)
+            LaneRunner(lane, names, parts, slots=count_lane_slots(roles, lane, slots))
             for lane, names in task_lanes(roles).items()
             if lane not in taken
         )

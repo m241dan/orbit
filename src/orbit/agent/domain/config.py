@@ -147,6 +147,9 @@ class _FileConfig(_Config):
         gt=0,
         description="Review-lane tasks that run at once: lens and super reviews, merge passes.",
     )
+    scenario_slots: int = Field(
+        default=1, gt=0, description="How many scenario writers run at once, in their own lane."
+    )
     super_review_every: int = Field(
         default=_SUPER_REVIEW_EVERY,
         ge=1,

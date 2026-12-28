@@ -114,7 +114,8 @@
 # instructions = "roles/helper.md"
 # Whether its agents' claims of being done are verified.
 # verify = false
-# The lane that runs its agents, a plain name; a lane runs one task at a time.
+# The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
+# scenario lanes run as many as their slots allow.
 # lane = "helper"
 # Where its agents work: "worktree", "snapshot", "checkout", "none" or "copy".
 # workspace = "snapshot"

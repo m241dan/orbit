@@ -24,6 +24,7 @@ from orbit.protocol import (
     PLANNER,
     PROVER,
     REVIEWER,
+    SCENARIO_WRITER,
     SUPER_LENS_REVIEWERS,
     SUPER_REVIEW,
     UNKNOWN,
@@ -127,7 +128,7 @@ async def test_with_every_role_enabled_the_catalog_lists_them_their_triggers_and
         (OVERVIEW, "overview"),
     ]
     assert fireable(listed) == [SUPER_REVIEW, KNOWLEDGE_REVIEW, KNOWLEDGE_SWEEP, LESSONS, OVERVIEW]
-    assert listed.lanes == ("work", "planner", "experimenter", "review", "habitat")
+    assert listed.lanes == ("work", "planner", "experimenter", "review", "habitat", "scenario")
 
 
 async def test_one_disabled_super_lens_leaves_the_super_review_in_the_catalog() -> None:
@@ -154,8 +155,9 @@ async def test_disabled_reviewers_and_planner_take_their_lanes_out_of_the_catalo
         CODER,
         OVERVIEW_WRITER,
         HABITAT_BUILDER,
+        SCENARIO_WRITER,
     ]
-    assert listed.lanes == ("work", "experimenter", "habitat")
+    assert listed.lanes == ("work", "experimenter", "habitat", "scenario")
 
 
 def lanes_of(agents: Iterable[AgentEntry]) -> dict[str, str]:
@@ -243,11 +245,18 @@ async def test_a_disabled_planners_lane_leaves_the_snapshot_and_cancel_turn_refu
     events = await refusal_of(session, CancelTurn(lane="planner"))
     await session.close()
     assert (busy, session.lanes) == (
-        {"work": False, "experimenter": False, "review": False, "habitat": False},
-        ("work", "experimenter", "review", "habitat"),
+        {
+            "work": False,
+            "experimenter": False,
+            "review": False,
+            "habitat": False,
+            "scenario": False,
+        },
+        ("work", "experimenter", "review", "habitat", "scenario"),
     )
     assert events[-1] == refused(
-        UNKNOWN, "No lane 'planner'; the lanes are work, experimenter, review and habitat."
+        UNKNOWN,
+        "No lane 'planner'; the lanes are work, experimenter, review, habitat and scenario.",
     )
 
 
@@ -262,13 +271,20 @@ async def test_a_planner_disabled_as_a_reset_reads_its_role_again_takes_its_lane
     busy = (await snapshot_of(session)).busy
     events = await refusal_of(session, CancelTurn(lane="planner"))
     await session.close()
-    assert enabled == ("work", "planner", "experimenter", "review", "habitat")
+    assert enabled == ("work", "planner", "experimenter", "review", "habitat", "scenario")
     assert (busy, session.lanes) == (
-        {"work": False, "experimenter": False, "review": False, "habitat": False},
-        ("work", "experimenter", "review", "habitat"),
+        {
+            "work": False,
+            "experimenter": False,
+            "review": False,
+            "habitat": False,
+            "scenario": False,
+        },
+        ("work", "experimenter", "review", "habitat", "scenario"),
     )
     assert events[-1] == refused(
-        UNKNOWN, "No lane 'planner'; the lanes are work, experimenter, review and habitat."
+        UNKNOWN,
+        "No lane 'planner'; the lanes are work, experimenter, review, habitat and scenario.",
     )
 
 

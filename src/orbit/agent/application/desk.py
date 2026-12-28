@@ -223,6 +223,7 @@ class Agents:
     tree: CoderTree | None = None
     review: bool = False
     review_limits: ReviewLimits = field(default_factory=ReviewLimits)
+    scenario_slots: int = field(kw_only=True)
     root: str = field(kw_only=True)
     uploads: Uploads = field(kw_only=True)
     pdfs: PdfReader = field(kw_only=True)

@@ -3,11 +3,10 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from orbit.agent.application.connection import Connections
-from orbit.agent.domain.activity import Activity, reported
+from orbit.agent.domain.activity import Activity, is_idle_but_for, reported
 from orbit.agent.domain.habitat_waits import HabitatPaused, RunPause
 from orbit.agent.domain.role_spend import RoleSpend
 from orbit.agent.domain.usage_limits import Paused
-from orbit.execution import ignore_change
 from orbit.protocol import PAUSED_FOR_HABITAT, Event, MergeHold, SessionStateChanged
 
 _PauseFields = tuple[datetime | None, str | None, str | None, tuple[str, ...]]
@@ -23,7 +22,8 @@ class StateParts:
     spend: Callable[[], RoleSpend]
     holds: Callable[[], tuple[MergeHold, ...]]
     waiting: Callable[[], tuple[str, ...]]
-    idle: Callable[[], None] = ignore_change
+    idle: Callable[[], None]
+    background: Callable[[str], bool]
 
 
 def _unviewed(session_id: str) -> SessionStateChanged:
@@ -83,7 +83,8 @@ class SessionStates:
     def check(self) -> None:
         """Publish the state of each session that changed since it was last published: first those
         no longer open nor viewed, then those viewed, then the open session; then tell ``idle`` if
-        the open session is idle with no work waiting on a merge hold."""
+        the open session is idle but for the lane tasks in the ``background``, with no work waiting
+        on a merge hold."""
         now = self.current()
         last, self._last = self._last, now
         left = [_unviewed(session_id) for session_id in last if session_id not in now]
@@ -93,5 +94,6 @@ class SessionStates:
         self._tell_idle(now[self._parts.open_session()])
 
     def _tell_idle(self, opened: SessionStateChanged) -> None:
-        if opened.state == "idle" and not opened.waiting_to_merge:
-            self._parts.idle()
+        parts = self._parts
+        if is_idle_but_for(parts.activity(), parts.background) and not opened.waiting_to_merge:
+            parts.idle()

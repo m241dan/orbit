@@ -108,7 +108,8 @@ async def test_a_limited_auto_turn_carries_on_at_the_reset_and_its_drafts_then_r
     assert CARRYING_ON_NOTE in read_notices(events)
     assert "Accepted 2 tasks and started the run." in read_notices(events)
     assert {state.status for state in board_of(session).tasks} == {"completed"}
-    assert launcher.launches[-3].prompt.endswith(
+    planner_turns = [launch for launch in launcher.launches if launch.agent.role == PLANNER]
+    assert planner_turns[-1].prompt.endswith(
         "Your last turn was cut off by the usage limit; carry on from where you stopped."
     )
     await session.close()

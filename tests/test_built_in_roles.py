@@ -25,6 +25,7 @@ from orbit.protocol import (
     OVERVIEW_WRITER,
     PINNED_ROLE_NAMES,
     PROVER,
+    SCENARIO_WRITER,
     SUPER_LENS_REVIEWERS,
     PlannerDepth,
 )
@@ -41,6 +42,7 @@ INSTRUCTION_FILES = {
     LESSONS_WRITER: "lessons-writer.md",
     OVERVIEW_WRITER: "overview-writer.md",
     HABITAT_BUILDER: "habitat-builder.md",
+    SCENARIO_WRITER: "scenario-writer.md",
 }
 ROLES_TOML = (FOLDER / "roles.toml").read_text(encoding="utf-8")
 
@@ -269,6 +271,30 @@ BUILT_IN_FIELDS["habitat-builder"] = BUILT_IN_FIELDS["coder"] | {
     "merge": False,
 }
 
+BUILT_IN_FIELDS["scenario-writer"] = BUILT_IN_FIELDS["coder"] | {
+    "tools": {
+        "orbit": (
+            "get_task",
+            "complete_task",
+            "report_progress",
+            "give_up",
+            "propose_scenario",
+            "save_scenario",
+            "list_scenarios",
+            "read_scenario",
+        ),
+        "workspace": "shell",
+        "web": False,
+        "mcp": (),
+    },
+    "verify": False,
+    "timeout_minutes": 60,
+    "lane": "scenario",
+    "workspace": "copy",
+    "merge": False,
+    "skills": ("code-style",),
+}
+
 BUILT_IN_FIELDS["prover"] = BUILT_IN_FIELDS["reviewer"] | {
     "tools": {
         "orbit": (
@@ -313,7 +339,14 @@ def test_there_is_one_markdown_file_per_role_but_the_lenses_and_one_each_kind_of
     names = {entry.name for entry in FOLDER.iterdir() if entry.name.endswith(".md")}
     roles = {
         f"{name}.md"
-        for name in (*PINNED_ROLE_NAMES, PROVER, LESSONS_WRITER, OVERVIEW_WRITER, HABITAT_BUILDER)
+        for name in (
+            *PINNED_ROLE_NAMES,
+            PROVER,
+            LESSONS_WRITER,
+            OVERVIEW_WRITER,
+            HABITAT_BUILDER,
+            SCENARIO_WRITER,
+        )
     }
     assert names == roles | {LENS_FILE, SUPER_LENS_FILE} | set(DEPTH_FILES.values())
 
@@ -495,7 +528,7 @@ def test_the_roles_doc_lists_each_built_in_roles_tools() -> None:
 def test_the_roles_doc_lists_each_built_in_roles_workspace_level() -> None:
     for name, role in read_built_in_roles().items():
         assert roles_doc_column(name, 4)[-1] == role.workspace_level, name
-        assert role.web == (name != LESSONS_WRITER), name
+        assert role.web == (name not in {LESSONS_WRITER, SCENARIO_WRITER}), name
 
 
 def test_the_roles_doc_lists_each_built_in_roles_skills() -> None:

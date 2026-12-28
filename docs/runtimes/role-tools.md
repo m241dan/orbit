@@ -30,7 +30,8 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   one withheld is refused (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)). The planner has `propose_paired_task` and
   `revise_contract` (see [Proposing a pair](../habitats/pairs.md#proposing-a-pair)).
   `propose_scenario`, `save_scenario`, `list_scenarios` and `read_scenario` propose, save, list
-  and read hidden scenarios, and no built-in role is granted them yet; a role listing
+  and read hidden scenarios; of the built-in roles only the `scenario-writer` is granted them,
+  beside `get_task`, `complete_task`, `report_progress` and `give_up`. A role listing
   `save_scenario` saves files only from a copy, `workspace = "copy"` (see
   [The scenario tools](../verification/scenarios.md#the-scenario-tools)).
   `fetch_page` comes with `web`: every role with web access is granted it, in place of its
@@ -39,10 +40,11 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
 - `workspace`: what its agents may do in their workspace, its **workspace level**: `none`, `read`
   (the default), `write` or `shell` (see the levels under
   [Workspace levels and web access](workspace-levels.md)). The `coder`, the
-  `experimenter`, the `prover`, the `lessons-writer`, the `overview-writer` and the
-  `habitat-builder` have `shell`, every other built-in role `read`.
+  `experimenter`, the `prover`, the `lessons-writer`, the `overview-writer`, the
+  `habitat-builder` and the `scenario-writer` have `shell`, every other built-in role `read`.
 - `web`: whether its agents may search and fetch the web, `true` by default, as it is for every
-  built-in role but the `lessons-writer`, which has none. They fetch pages with orbit's
+  built-in role but the `lessons-writer` and the `scenario-writer`, which have none: hidden
+  scenarios run with no network, so the writer writes without one too. They fetch pages with orbit's
   `fetch_page` alone.
 - `mcp`: the external MCP servers its agents may use, none by default, each declared in an
   `[mcp.<name>]` table (see [MCP servers](mcp-servers.md)): a server's name for all its tools, or

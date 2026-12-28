@@ -24,6 +24,7 @@ from orbit.agent.domain.sessions import SessionRecord, locked_message
 from orbit.agent.domain.workspaces import PathKind
 from orbit.protocol import (
     BUSY,
+    CODER,
     INVALID,
     PLANNER,
     UNKNOWN,
@@ -370,7 +371,8 @@ def planner_prompts(source: AgentSource, workspace_id: str) -> list[str]:
 
 async def landed(running: Running, workspace_id: str, count: int) -> bool:
     snapshot = await running.snapshot(workspace_id)
-    return [task.status for task in snapshot.tasks] == ["completed"] * count
+    coded = [task.status for task in snapshot.tasks if task.task.role == CODER]
+    return coded == ["completed"] * count
 
 
 async def stopped_mid_turn(source: DraftingSource) -> Running:

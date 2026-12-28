@@ -58,3 +58,24 @@ async def test_the_configured_spec_folder_reaches_the_agents(
     site = host._images.site
     assert site is not None
     assert site.spec_copies is host.agents.mounts._spec_copies
+
+
+async def test_the_configured_scenario_slots_reach_the_scenario_lane(
+    store: SqliteStore, repo: Path, tmp_path: Path
+) -> None:
+    (repo / ".orbit").mkdir(exist_ok=True)
+    (repo / ".orbit" / "config.toml").write_text("scenario_slots = 3\n")
+    habitats = HabitatSettings(runner=f"unix://{tmp_path}/runner.sock")
+    user = UserConfig(tmp_path / "config", StorageSettings(), habitats)
+    make = build_maker(FLAGS, user, build_habitat_runtime(habitats), pick_session=False)
+    configuring = Configuring(user.directory, worktree=True)
+    source = ServedWorkspaces(store, make, Cloner(tmp_path / "clones"), configuring=configuring)
+    with ExitStack() as stack:
+        stack.callback(source.let_go)
+        host = await source.open(str(repo))
+        await host.close()
+
+    assert host.agents is not None and host.agents.scenario_slots == 3
+    scenario, habitat = host._lanes.runner("scenario"), host._lanes.runner("habitat")
+    assert scenario is not None and habitat is not None
+    assert (scenario._work.slots, habitat._work.slots) == (3, 1)

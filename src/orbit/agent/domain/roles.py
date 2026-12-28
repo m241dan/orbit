@@ -213,7 +213,10 @@ class Role(_Config):
     )
     lane: str = Field(
         default="work",
-        description="The lane that runs its agents, a plain name; a lane runs one task at a time.",
+        description=(
+            "The lane that runs its agents, a plain name; a lane runs one task at a time, but"
+            " the review and scenario lanes run as many as their slots allow."
+        ),
     )
     workspace: Workspace = Field(
         default="worktree",

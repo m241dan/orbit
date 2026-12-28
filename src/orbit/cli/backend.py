@@ -434,6 +434,7 @@ def _agents(
         config.limits,
         review=backend.review,
         review_limits=config.review_limits,
+        scenario_slots=config.scenario_slots,
         planner_role=lambda: _planner_role(where, config_dir, runtime),
         file_names=file_names,
         root=where,

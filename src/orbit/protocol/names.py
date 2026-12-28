@@ -67,6 +67,7 @@ PROVER = "prover"
 OVERVIEW_WRITER = "overview-writer"
 HABITAT_BUILDER = "habitat-builder"
 LESSONS_WRITER = "lessons-writer"
+SCENARIO_WRITER = "scenario-writer"
 
 LENS_REVIEWERS = (
     FIT_REVIEWER,
@@ -92,6 +93,7 @@ BUILT_IN_ROLE_NAMES = (
     LESSONS_WRITER,
     OVERVIEW_WRITER,
     HABITAT_BUILDER,
+    SCENARIO_WRITER,
 )
 
 REVIEW_ROLES = frozenset(
@@ -110,6 +112,7 @@ REVIEW_ORIGIN = "review"
 HABITAT_ORIGIN = "habitat"
 PAIRED_ORIGIN = "paired"
 APPEAL_ORIGIN = "appeal"
+SCENARIO_ORIGIN = "scenarios"
 
 
 FindingOutcome = str
@@ -175,7 +178,7 @@ PAUSED_FOR_HABITAT = "habitat"
 ScenarioAuthor = str
 
 PLANNER_SCENARIO_AUTHOR = "planner"
-WRITER_SCENARIO_AUTHOR = "scenario-writer"
+WRITER_SCENARIO_AUTHOR = SCENARIO_WRITER
 
 
 ScenarioApprovalName = str

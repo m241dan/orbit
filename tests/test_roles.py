@@ -180,6 +180,7 @@ def test_built_in_roles_cover_coding_reviewing_and_planning() -> None:
         "lessons-writer",
         "overview-writer",
         "habitat-builder",
+        "scenario-writer",
     }
     coder = BUILT_IN_ROLES["coder"]
     assert coder.verify and coder.workspace_level == "shell"
@@ -240,6 +241,28 @@ def test_the_habitat_builder_proposes_from_a_copy_in_its_own_lane() -> None:
     )
 
 
+def test_the_scenario_writer_writes_from_a_copy_in_its_own_lane_off_the_web() -> None:
+    writer = BUILT_IN_ROLES["scenario-writer"]
+    assert (writer.lane, writer.workspace, writer.verify, writer.merge, writer.model) == (
+        "scenario",
+        "copy",
+        False,
+        False,
+        None,
+    )
+    assert writer.granted_tools == (
+        "get_task",
+        "complete_task",
+        "report_progress",
+        "give_up",
+        "propose_scenario",
+        "save_scenario",
+        "list_scenarios",
+        "read_scenario",
+        "read_skill",
+    )
+
+
 @pytest.mark.parametrize("text", [None, "", "  \n"])
 def test_every_built_in_role_needs_instructions(text: str | None) -> None:
     instructions = {name: "x" for name in BUILT_IN_ROLE_NAMES if name != "planner"}
@@ -287,10 +310,11 @@ SHIPPED_LEVELS: dict[str, WorkspaceLevel] = {
     "lessons-writer": "shell",
     "overview-writer": "shell",
     "habitat-builder": "shell",
+    "scenario-writer": "shell",
 }
 """As each shipped role's tool access gave it before, or as a newer role is given it."""
 
-OFF_THE_WEB = frozenset({"lessons-writer"})
+OFF_THE_WEB = frozenset({"lessons-writer", "scenario-writer"})
 
 
 def test_the_shipped_levels_cover_every_built_in_role() -> None:

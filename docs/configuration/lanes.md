@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Lanes
-description: A role's lane, which runs its agents one task at a time beside the other lanes, and when each lane starts its tasks.
+description: A role's lane, which runs its agents one task at a time beside the other lanes, or as many as its slots allow, and when each lane starts its tasks.
 covers:
   - src/orbit/agent/domain/role_lanes.py
   - src/orbit/agent/application/lanes.py
@@ -14,9 +14,13 @@ covers:
 A role's `lane` is the lane that runs its agents, a plain name of letters, digits, `-` and `_`.
 Each lane of the enabled roles that aren't conversational runs the next task on the task list
 whose role is in it, beside the others: one at a time, but for the review lane, which runs up to
-`review_slots` at once (see [Lens reviews](../reviews/lens-reviews.md)). The built-in roles use
-`work`, `review`, `planner`, `experimenter` and `habitat`, the habitat builder's (see
-[The habitat builder](../habitats/builder.md)).
+`review_slots` at once (see [Lens reviews](../reviews/lens-reviews.md)), and the scenario writer's
+lane, which runs up to `scenario_slots` at once, 1 by default. The built-in roles use `work`,
+`review`, `planner`, `experimenter`, `habitat`, the habitat builder's (see
+[The habitat builder](../habitats/builder.md)), and `scenario`, the scenario writer's (see
+[Hidden scenarios](../verification/scenarios.md)), so a writer never takes a coder's slot.
+`scenario_slots` follows the `scenario-writer` into whichever lane it's moved to; with the writer
+disabled, no lane has them.
 
 ## When a lane starts its tasks
 

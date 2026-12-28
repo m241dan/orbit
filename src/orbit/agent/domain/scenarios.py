@@ -3,14 +3,14 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Literal
 
-from orbit.protocol import PLANNER_SCENARIO_AUTHOR, WRITER_SCENARIO_AUTHOR, ScenarioChanged
+from orbit.protocol import PLANNER_SCENARIO_AUTHOR, SCENARIO_WRITER, ScenarioChanged
 
 ScenarioApproval = Literal["draft", "approved"]
 ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
 ScenarioRunResult = Literal["passed", "failed"]
 
 PLANNER_AUTHOR = PLANNER_SCENARIO_AUTHOR
-WRITER_AUTHOR = WRITER_SCENARIO_AUTHOR
+WRITER_AUTHOR = SCENARIO_WRITER
 NO_FILES = "Give the scenario at least one file."
 NO_COMMAND = "Give the command that runs the scenario."
 RUN_STATUSES: Mapping[ScenarioRunResult, ScenarioStatus] = {

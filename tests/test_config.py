@@ -104,6 +104,16 @@ def test_a_file_overrides_settings_and_role_fields() -> None:
     assert config.roles["reviewer"] == BUILT_IN_ROLES["reviewer"]
 
 
+def test_a_file_sets_the_scenario_slots_which_default_to_one() -> None:
+    assert load_config({"scenario_slots": 2}, BUILT_IN_ROLES).scenario_slots == 2
+    assert load_config({}, BUILT_IN_ROLES).scenario_slots == 1
+
+
+def test_no_scenario_slots_are_refused() -> None:
+    with pytest.raises(ConfigError, match="scenario_slots"):
+        load_config({"scenario_slots": 0}, BUILT_IN_ROLES)
+
+
 def test_a_file_sets_the_proofs_per_review_which_may_be_zero_and_default_to_ten() -> None:
     assert load_config({"proofs_per_review": 2}, BUILT_IN_ROLES).review_limits.proofs == 2
     assert load_config({"proofs_per_review": 0}, BUILT_IN_ROLES).review_limits.proofs == 0

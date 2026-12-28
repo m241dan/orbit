@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol, assert_never
@@ -26,6 +26,7 @@ from orbit.agent.domain.autopilot import (
     arm_goal,
     cancel_carried,
     carry_on_note,
+    count_phases,
     decide_drafts,
     decide_idle,
     decide_start,
@@ -104,6 +105,7 @@ class AutopilotParts:
     outages: Outages
     announce: Callable[[Event], None]
     save: Callable[[], Awaitable[None]]
+    phase_queued: Callable[[Sequence[str]], Awaitable[None]]
 
 
 class Autopilot:
@@ -208,6 +210,10 @@ class Autopilot:
         await self._goal_saving.close()
 
     @property
+    def phase(self) -> int:
+        return count_phases(self._goal)
+
+    @property
     def state(self) -> AutoState:
         return AutoState(self._goal, self._carried)
 
@@ -279,6 +285,8 @@ class Autopilot:
             await self._parts.post(Notice(message=refused.message))
             return
         self._goal = arm_goal(self._goal, accepted)
+        if accepted:
+            await self._parts.phase_queued(accepted)
         start = await self._start()
         await self._parts.post(Notice(message=word_accepted(len(accepted), start, refusal)))
 

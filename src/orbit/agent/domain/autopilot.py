@@ -8,6 +8,7 @@ from orbit.agent.domain.usage_limits import RuntimeStop, word_time
 from orbit.protocol import (
     PLANNER,
     QUEUED_UNTIL_OWNED,
+    SCENARIO_WRITER,
     UNSETTLED_STATUSES,
     Disposition,
     PlannerDepth,
@@ -302,18 +303,22 @@ def _is_planning_nothing(goal: Goal, turn: EndedTurn, decision: AutoDecision) ->
     return turn.reason == "completed" and not has_drafts and goal.summary is None
 
 
+def count_phases(goal: Goal) -> int:
+    return goal.finished + 1 if goal.armed else goal.finished
+
+
 def decide_idle(
     goal: Goal,
     tasks: Sequence[TaskState],
     carried: CarriedTurns = NO_CARRIED,
     turn_pending: bool = False,
 ) -> IdleDecision | None:
-    """What to do as the session is idle with ``tasks`` on the board; none while a task waits,
-    while the ``carried`` turns carry on, or while the goal's wake-up is held or has nothing
-    armed and the goal isn't done."""
+    """What to do as the session is idle with ``tasks`` on the board; none while a task other
+    than a scenario writer's waits, while the ``carried`` turns carry on, or while the goal's
+    wake-up is held or has nothing armed and the goal isn't done."""
     if is_carrying_on(carried, turn_pending) or not _is_due(goal, tasks):
         return None
-    phases = goal.finished + 1 if goal.armed else goal.finished
+    phases = count_phases(goal)
     if goal.summary is not None:
         return EndGoal(phases, goal.summary)
     return _decide_phase(goal, phases, _find_armed(goal, tasks))
@@ -340,7 +345,11 @@ def _is_landing_nothing(phase: Sequence[TaskState]) -> bool:
 def _is_due(goal: Goal, tasks: Sequence[TaskState]) -> bool:
     pending = bool(goal.armed) or goal.summary is not None
     live = pending and goal.hold == "live"
-    return live and not any(task.status in UNSETTLED_STATUSES for task in tasks)
+    return live and not any(map(_is_holding_phase, tasks))
+
+
+def _is_holding_phase(task: TaskState) -> bool:
+    return task.status in UNSETTLED_STATUSES and task.task.role != SCENARIO_WRITER
 
 
 _STOPPED: Mapping[StopOutcome, str] = {

@@ -120,6 +120,11 @@ its owner rather than being applied, so by default two apply and the third escal
 `propose_paired_task` (see
 [Proposing a pair](../habitats/pairs.md#proposing-a-pair)).
 
+Beside `review_slots`, `scenario_slots` (default 1, at least 1; `0` is refused,
+`scenario_slots: Input should be greater than 0`) is how many scenario writers run at once, in
+their own lane, so writing a phase's hidden scenarios never takes a coder's slot (see
+[Lanes](lanes.md) and [Hidden scenarios](../verification/scenarios.md)).
+
 ## Reading it
 
 `orbit serve` reads `.orbit/config.toml` at startup and as a frontend
