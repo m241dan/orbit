@@ -1,7 +1,9 @@
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
+
+import pytest
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.outcomes import Outcome
@@ -13,7 +15,12 @@ from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.scenario_judging import QUOTED, ScenarioJudgement
-from orbit.agent.domain.scenarios import ScenarioFiles, StoredScenario, approve_scenario
+from orbit.agent.domain.scenarios import (
+    ScenarioFiles,
+    StoredScenario,
+    approve_scenario,
+    record_scenario_run,
+)
 from orbit.agent.domain.trees import NotTaken
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
@@ -31,6 +38,15 @@ COPY = "/state/checkouts/ws/copy-1"
 FILE_LINE = "assert login(expired_token) is refused_marker_77"
 WRITTEN = ScenarioFiles({"test_login.py": f"def test_login():\n    {FILE_LINE}\n"}, ("pytest",))
 WORDS = "A login with an expired token is let in; it should be refused."
+ARBITER_PROMPT = "Judge hidden scenario S1: x"
+
+
+def record_failure(stored: StoredScenario) -> StoredScenario:
+    return record_scenario_run(stored, "failed")
+
+
+def record_pass(stored: StoredScenario) -> StoredScenario:
+    return record_scenario_run(stored, "passed")
 
 
 @dataclass(frozen=True)
@@ -42,7 +58,11 @@ class Judged:
 
 
 async def run_arbiter(
-    calls: Sequence[tuple[str, dict[str, Any]]], wired: bool = True, breaks_first: bool = False
+    calls: Sequence[tuple[str, dict[str, Any]]],
+    wired: bool = True,
+    breaks_first: bool = False,
+    prompt: str = ARBITER_PROMPT,
+    ran: Callable[[StoredScenario], StoredScenario] = record_failure,
 ) -> Judged:
     replies: list[tuple[str, bool]] = []
     published: list[Event] = []
@@ -64,9 +84,10 @@ async def run_arbiter(
     assert isinstance(added, StoredScenario)
     await scenarios.save_files(added.id, WRITTEN)
     await scenarios.change(added.id, approve_scenario)
+    await scenarios.change(added.id, ran)
     board = TaskBoard()
     tasks = Tasks(board, publish)
-    task_id = board.add(TaskSpec(prompt="Judge hidden scenario S1: x", role=ARBITER))
+    task_id = board.add(TaskSpec(prompt=prompt, role=ARBITER))
     writing = ScenarioWriting(tasks, lambda: ROLES, ignore_change, lambda: scenarios.stored)
     judging = ScenarioJudging(
         JudgingParts(
@@ -93,8 +114,8 @@ async def run_arbiter(
     return Judged(replies, outcome, board, scenarios.find(added.id))
 
 
-def judging(verdict: str, words: str = WORDS) -> tuple[str, dict[str, Any]]:
-    return ("judge_scenario", {"scenario": 1, "verdict": verdict, "words": words})
+def judging(verdict: str, words: str = WORDS, scenario: int = 1) -> tuple[str, dict[str, Any]]:
+    return ("judge_scenario", {"scenario": scenario, "verdict": verdict, "words": words})
 
 
 async def test_judging_the_code_wrong_queues_a_fix_and_ends_the_arbiters_task() -> None:
@@ -148,3 +169,41 @@ async def test_a_judgement_that_raises_leaves_the_arbiter_working_to_judge_again
         ("Orbit failed to handle judge_scenario: the store fell over", True),
         ("Judged S1: code. End your turn now.", False),
     ]
+
+
+async def test_an_arbiter_naming_another_scenario_is_refused_and_left_working() -> None:
+    judged = await run_arbiter([judging("scenario", scenario=2), judging("scenario")])
+
+    assert judged.replies == [
+        ("This task judges S1 only, not S2.", True),
+        ("Judged S1: scenario. End your turn now.", False),
+    ]
+    assert judged.stored is not None and judged.stored.scenario.status == "disputed"
+
+
+@pytest.mark.parametrize("prompt", ["Fix the login.", "Judge hidden scenario S1 now"])
+async def test_a_task_that_judges_no_scenario_is_refused_acting_on_nothing(prompt: str) -> None:
+    judged = await run_arbiter([judging("code")], prompt=prompt)
+
+    fixes = [state for state in judged.board.tasks if state.origin == SCENARIO_FIX_ORIGIN]
+    assert judged.replies == [("This task judges no hidden scenario.", True)]
+    assert fixes == []
+    assert judged.stored is not None and judged.stored.scenario.fix_attempts == 0
+
+
+async def test_a_verdict_on_a_scenario_passing_since_ends_the_arbiters_task_acting_on_nothing() -> (
+    None
+):
+    judged = await run_arbiter([judging("code")], ran=record_pass)
+
+    fixes = [state for state in judged.board.tasks if state.origin == SCENARIO_FIX_ORIGIN]
+    assert judged.replies == [
+        (
+            "S1 needs no verdict now: it isn't failing, or a fix for it is going."
+            " End your turn now.",
+            False,
+        )
+    ]
+    assert judged.outcome.status == "completed"
+    assert fixes == []
+    assert judged.stored is not None and judged.stored.scenario.fix_attempts == 0

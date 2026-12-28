@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal
 
@@ -25,7 +25,7 @@ from orbit.protocol import (
     TaskState,
     extract_title,
 )
-from orbit.protocol.scenarios import name_scenario
+from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
 type ScenarioVerdict = Literal["code", "scenario"]
 type ArbiterNext = Literal["queue", "going", "unneeded"]
@@ -44,6 +44,16 @@ HIDDEN_FIX = (
     " when your work lands."
 )
 FIX_DONE = "- The behaviour holds as the sentence says, pinned by your tests."
+NOT_ARBITER = "This task judges no hidden scenario."
+ARBITER_HEAD_PREFIX: Final = "Judge hidden scenario "
+
+
+@dataclass(frozen=True)
+class JudgementStale:
+    """The judged scenario ``scenario_id`` needs no verdict now: it isn't approved and failing,
+    or a fix for it is going."""
+
+    scenario_id: int
 
 
 @dataclass(frozen=True)
@@ -104,11 +114,38 @@ def refuse_quoting(words: str, loaded: LoadedScenario) -> str | None:
 def decide_arbiter(stored: StoredScenario, tasks: Sequence[TaskState]) -> ArbiterNext:
     """Whether ``stored`` gets an arbiter: only once it's approved and failing, and not while one
     of ``tasks`` judges it or fixes it."""
-    scenario = stored.scenario
-    if scenario.approval != APPROVED_SCENARIO or scenario.status != FAILING_SCENARIO:
+    if not _is_approved_failing(stored):
         return "unneeded"
     going = any(is_judging(state, stored.id) or is_fixing(state, stored.id) for state in tasks)
     return "going" if going else "queue"
+
+
+def find_stale(stored: StoredScenario, tasks: Sequence[TaskState]) -> JudgementStale | None:
+    """Why a verdict on ``stored`` can't be acted on now, or none: it must still be approved and
+    failing, with none of ``tasks`` fixing it; arbiters' tasks, the judging one's included, don't
+    count."""
+    needed = _is_approved_failing(stored) and not any(
+        is_fixing(state, stored.id) for state in tasks
+    )
+    return None if needed else JudgementStale(stored.id)
+
+
+def _is_approved_failing(stored: StoredScenario) -> bool:
+    scenario = stored.scenario
+    return scenario.approval == APPROVED_SCENARIO and scenario.status == FAILING_SCENARIO
+
+
+def act_on_judged(
+    stored: StoredScenario,
+    tasks: Sequence[TaskState],
+    act: Callable[[StoredScenario], StoredScenario | ScenarioRefused],
+) -> StoredScenario | ScenarioRefused | JudgementStale:
+    """``stored`` changed by ``act`` on its verdict, refused once it's retired, and left stale
+    when :func:`find_stale` finds it so among ``tasks``."""
+    if is_retired(stored):
+        return refuse_retired(stored)
+    stale = find_stale(stored, tasks)
+    return act(stored) if stale is None else stale
 
 
 def decide_fix(stored: StoredScenario, limit: int) -> FixNext:
@@ -162,7 +199,28 @@ def find_scenario_plans(stored: StoredScenario, tasks: Sequence[TaskState]) -> t
 
 
 def _word_arbiter_head(scenario_id: int) -> str:
-    return f"Judge hidden scenario {name_scenario(scenario_id)}:"
+    return f"{ARBITER_HEAD_PREFIX}{name_scenario(scenario_id)}:"
+
+
+def read_judged_scenario(prompt: str) -> int | None:
+    """The scenario an arbiter's task, by its ``prompt``'s title, judges, or none when it isn't
+    one."""
+    title = extract_title(prompt)
+    if not title.startswith(ARBITER_HEAD_PREFIX):
+        return None
+    name, colon, _ = title.removeprefix(ARBITER_HEAD_PREFIX).partition(":")
+    return parse_scenario_name(name) if colon else None
+
+
+def refuse_judging(prompt: str, scenario_id: int) -> str | None:
+    """Why the task of ``prompt`` can't judge the scenario ``scenario_id``, or none: an arbiter
+    judges only the scenario its title names."""
+    judged = read_judged_scenario(prompt)
+    if judged is None:
+        return NOT_ARBITER
+    if judged != scenario_id:
+        return f"This task judges {name_scenario(judged)} only, not {name_scenario(scenario_id)}."
+    return None
 
 
 def _word_fix_head(scenario_id: int) -> str:
@@ -211,6 +269,13 @@ def word_scenario_fix(stored: StoredScenario, words: str, plans: Sequence[str]) 
 
 def word_judged(judgement: ScenarioJudgement) -> str:
     return f"Judged {name_scenario(judgement.scenario)}: {judgement.verdict}."
+
+
+def word_judgement_stale(stale: JudgementStale) -> str:
+    return (
+        f"{name_scenario(stale.scenario_id)} needs no verdict now: it isn't failing, or a fix"
+        " for it is going."
+    )
 
 
 def word_fix_capped(stored: StoredScenario) -> str:

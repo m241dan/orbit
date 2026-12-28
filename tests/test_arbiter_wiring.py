@@ -73,6 +73,7 @@ async def test_the_hosts_judging_caps_fixes_at_the_verification_setting() -> Non
     added = await host.scenarios.add(replace(SCENARIO, session_id="session-1"))
     assert isinstance(added, StoredScenario)
     await host.scenarios.change(added.id, approve_scenario)
+    await host.scenarios.change(added.id, record_failure)
     judge = host._desk.judge_scenario
     assert judge is not None
     connection = await joined(host, "owner", read=True)
@@ -80,6 +81,8 @@ async def test_the_hosts_judging_caps_fixes_at_the_verification_setting() -> Non
 
     for _ in range(4):
         await judge(ScenarioJudgement(added.id, "code", WORDS))
+        for fix in roles_of(host, CODER):
+            host._board.finish(fix.id, "completed", SCENARIO.at)
 
     notices = [event for event in await received(connection) if isinstance(event, Notice)]
     await host.close()

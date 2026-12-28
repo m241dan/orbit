@@ -116,7 +116,11 @@ from orbit.agent.domain.repairs import (
 )
 from orbit.agent.domain.reviews import read_finding_report
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.scenario_judging import ScenarioJudgement, read_judgement
+from orbit.agent.domain.scenario_judging import (
+    ScenarioJudgement,
+    read_judgement,
+    refuse_judging,
+)
 from orbit.agent.domain.scenario_tools import (
     NO_SCENARIO_TOOLS,
     read_scenario_id,
@@ -932,6 +936,9 @@ class AgentRun:
         judgement = read_judgement(arguments)
         if isinstance(judgement, ArgumentsRefused):
             return refuse_scenario_call(judgement.text)
+        unjudged = refuse_judging(self._work.task.prompt, judgement.scenario)
+        if unjudged is not None:
+            return refuse_scenario_call(unjudged, judgement.scenario)
         refusal = self._work.start_judgement()
         if refusal is not None:
             return Reply(refusal, is_error=True)

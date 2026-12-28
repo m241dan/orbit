@@ -401,7 +401,16 @@ last output, one of at least 16 characters besides spaces (`find_quoted`), are r
 `Word it by behaviour: your text repeats the scenario's files or output.` (`refuse_quoting`),
 acting on nothing; a line of its sentence or interface, which coders see, may be repeated. A
 scenario the session hasn't or that's retired is refused too, as is one the store can't read or
-save, and a refused call leaves the arbiter working. Otherwise the reply is
+save. An arbiter judges only the scenario its task's title names (`read_judged_scenario`, asked
+by `refuse_judging` before `AgentRun` hands the call on): naming another is refused with `This
+task judges S<id> only, not S<other>.`, and a task whose title names none with `This task judges
+no hidden scenario.`, acting on nothing. A refused call leaves the arbiter working. The arbiter
+may run long after it was queued, so a verdict on a scenario no longer approved and `failing`, or
+with a fix task for it pending or running (`find_stale`, which ignores arbiters' tasks, the
+judging one's included), acts on nothing: the reply is `S<id> needs no verdict now: it isn't
+failing, or a fix for it is going.` (`word_judgement_stale`) and the task ends. The check runs
+again inside the same `Scenarios.change` that counts the fix or disputes the scenario
+(`act_on_judged`), so a run recorded meanwhile can't slip between them. Otherwise the reply is
 `Judged S<id>: <verdict>.` and the task ends, done:
 
 - `code`: Orbit files the fix itself, rather than as a finding through the merge pass, since
@@ -427,7 +436,8 @@ first tells `ScenarioJudging.hear_landed` (the `hear_landed` hook of `TriggerHoo
 leaves the scenario the fix's title names `waiting` if it's `failing` (`find_fixed_scenario`,
 `reopen_fixed`), so the `scenarios` trigger runs it again and a failure is confirmed and judged
 afresh; a save that fails is noted `orbit.scenario.unsaved`. Each `judge_scenario` call's span
-records the scenario and its outcome (`judged`, `refused`, `unknown`, `unread` or `unsaved`).
+records the scenario and its outcome (`judged`, `stale`, `refused`, `unknown`, `unread` or
+`unsaved`).
 The requirement being unclear, a question for the owner while the scenario waits, isn't a
 verdict yet.
 

@@ -8,20 +8,27 @@ from orbit.agent.domain.scenario_judging import (
     HIDDEN_FIX,
     NO_VERDICT,
     NO_WORDS,
+    NOT_ARBITER,
     QUOTED,
+    JudgementStale,
     ScenarioJudgement,
+    act_on_judged,
     count_fix,
     decide_arbiter,
     decide_fix,
     find_fixed_scenario,
     find_quoted,
     find_scenario_plans,
+    find_stale,
+    read_judged_scenario,
     read_judgement,
+    refuse_judging,
     refuse_quoting,
     reopen_fixed,
     word_arbiter_prompt,
     word_fix_capped,
     word_judged,
+    word_judgement_stale,
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import NO_SCENARIO_ID
@@ -182,6 +189,100 @@ def test_an_arbiter_is_queued_only_for_an_approved_failure_none_judges_or_fixes(
     scenario: StoredScenario, tasks: tuple[TaskState, ...], decided: str
 ) -> None:
     assert decide_arbiter(scenario, tasks) == decided
+
+
+@pytest.mark.parametrize(
+    ("scenario", "tasks", "stale"),
+    [
+        (stored(), (), False),
+        (stored(), (task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, "running"),), False),
+        (stored(), (task(FIX_HEAD, SCENARIO_FIX_ORIGIN, status="completed"),), False),
+        (stored(scenario_id=11), (task(FIX_HEAD, SCENARIO_FIX_ORIGIN),), False),
+        (stored(approval="draft"), (), True),
+        (stored(status="passing"), (), True),
+        (stored(status="waiting"), (), True),
+        (stored(status="disputed"), (), True),
+        (stored(), (task(FIX_HEAD, SCENARIO_FIX_ORIGIN),), True),
+        (stored(), (task(FIX_HEAD, SCENARIO_FIX_ORIGIN, status="running"),), True),
+    ],
+    ids=[
+        "approved and failing",
+        "its own arbiter running",
+        "a fix landed",
+        "another scenario's fix",
+        "a draft",
+        "passing",
+        "reset to waiting",
+        "disputed",
+        "a fix pending",
+        "a fix running",
+    ],
+)
+def test_a_verdict_is_acted_on_only_for_an_approved_failure_none_fixes(
+    scenario: StoredScenario, tasks: tuple[TaskState, ...], stale: bool
+) -> None:
+    expected = JudgementStale(scenario.id) if stale else None
+    assert find_stale(scenario, tasks) == expected
+
+
+def test_acting_on_a_verdict_changes_an_approved_failure() -> None:
+    assert act_on_judged(stored(), (), count_fix) == stored(fix_attempts=1)
+
+
+def test_acting_on_a_verdict_on_a_passing_scenario_leaves_it_stale() -> None:
+    assert act_on_judged(stored(status="passing"), (), count_fix) == JudgementStale(1)
+
+
+def test_acting_on_a_verdict_on_a_retired_scenario_is_refused() -> None:
+    assert act_on_judged(stored(status="retired"), (), count_fix) == ScenarioRefused(
+        "Scenario S1 is retired."
+    )
+
+
+def test_a_stale_verdict_is_worded_by_its_scenario() -> None:
+    assert word_judgement_stale(JudgementStale(4)) == (
+        "S4 needs no verdict now: it isn't failing, or a fix for it is going."
+    )
+
+
+@pytest.mark.parametrize(
+    ("prompt", "judged"),
+    [
+        ("Judge hidden scenario S1: A late login is refused\n\nSentence: x", 1),
+        ("  Judge hidden scenario S12: x", 12),
+        ("Judge hidden scenario S1:", 1),
+        ("Judge hidden scenario S1 x", None),
+        ("Judge hidden scenario 1: x", None),
+        ("Judge hidden scenario Sx: x", None),
+        ("Judge hidden scenario S-1: x", None),
+        ("Make S1's behaviour hold: x", None),
+        ("Fix it.\n\nJudge hidden scenario S1: x", None),
+        ("", None),
+    ],
+)
+def test_the_judged_scenario_is_read_from_an_arbiters_title(
+    prompt: str, judged: int | None
+) -> None:
+    assert read_judged_scenario(prompt) == judged
+
+
+@pytest.mark.parametrize(
+    ("prompt", "scenario_id", "refusal"),
+    [
+        ("Judge hidden scenario S1: x", 1, None),
+        ("Judge hidden scenario S1: x", 2, "This task judges S1 only, not S2."),
+        ("Judge hidden scenario S12: x", 1, "This task judges S12 only, not S1."),
+        ("Fix the login.", 1, NOT_ARBITER),
+    ],
+)
+def test_an_arbiter_may_judge_only_the_scenario_its_title_names(
+    prompt: str, scenario_id: int, refusal: str | None
+) -> None:
+    assert refuse_judging(prompt, scenario_id) == refusal
+
+
+def test_an_arbiters_prompt_names_the_scenario_it_judges() -> None:
+    assert read_judged_scenario(word_arbiter_prompt(stored(scenario_id=7), ())) == 7
 
 
 @pytest.mark.parametrize(

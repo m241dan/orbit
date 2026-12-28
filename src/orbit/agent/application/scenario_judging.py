@@ -9,17 +9,21 @@ from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.scenario_judging import (
+    JudgementStale,
     ScenarioJudgement,
+    act_on_judged,
     count_fix,
     decide_arbiter,
     decide_fix,
     find_fixed_scenario,
     find_scenario_plans,
+    find_stale,
     refuse_quoting,
     reopen_fixed,
     word_arbiter_prompt,
     word_fix_capped,
     word_judged,
+    word_judgement_stale,
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import word_scenario_unloaded, word_scenario_unsaved
@@ -105,7 +109,8 @@ class ScenarioJudging:
     async def judge(self, judgement: ScenarioJudgement) -> Reply:
         """Act on ``judgement``, refused for a scenario the session hasn't or that's retired,
         one the store can't read or save, and words that repeat its files or output, each
-        acting on nothing."""
+        acting on nothing. A scenario no longer approved and failing, or with a fix going, is
+        left as it is, with a reply saying so."""
         loaded = await self._load(judgement.scenario)
         if isinstance(loaded, Reply):
             return loaded
@@ -137,6 +142,9 @@ class ScenarioJudging:
         return loaded
 
     async def _act(self, judgement: ScenarioJudgement, stored: StoredScenario) -> Reply | None:
+        stale = find_stale(stored, self._parts.tasks.board.tasks)
+        if stale is not None:
+            return _reply_stale(stale)
         match judgement.verdict:
             case "code":
                 return await self._fix(stored, judgement.words)
@@ -152,9 +160,9 @@ class ScenarioJudging:
         role = self._find_role(CODER)
         if role is None:
             return None
-        counted = await self._parts.scenarios.change(stored.id, count_fix)
-        if isinstance(counted, ScenarioRefused):
-            return _refuse(stored.id, counted)
+        counted = await self._change_judged(stored.id, count_fix)
+        if not isinstance(counted, StoredScenario):
+            return counted
         plans = find_scenario_plans(counted, self._parts.tasks.board.tasks)
         prompt = word_scenario_fix(counted, words, plans)
         await self._queue(role_task(CODER, role, prompt), SCENARIO_FIX_ORIGIN)
@@ -167,11 +175,32 @@ class ScenarioJudging:
         await self._parts.publish(Notice(message=word_fix_capped(stored)))
 
     async def _dispute(self, stored: StoredScenario, words: str) -> Reply | None:
-        disputed = await self._parts.scenarios.change(stored.id, dispute_scenario)
-        if isinstance(disputed, ScenarioRefused):
-            return _refuse(stored.id, disputed)
+        disputed = await self._change_judged(stored.id, dispute_scenario)
+        if not isinstance(disputed, StoredScenario):
+            return disputed
         await self._parts.repairs.dispute(disputed, words)
         return None
+
+    async def _change_judged(
+        self, scenario_id: int, act: Callable[[StoredScenario], StoredScenario | ScenarioRefused]
+    ) -> StoredScenario | Reply:
+        board = self._parts.tasks.board
+
+        def act_judged(stored: StoredScenario) -> StoredScenario | ScenarioRefused | JudgementStale:
+            return act_on_judged(stored, board.tasks, act)
+
+        changed: (
+            StoredScenario | ScenarioRefused | JudgementStale
+        ) = await self._parts.scenarios.change(scenario_id, act_judged)
+        match changed:
+            case StoredScenario():
+                return changed
+            case ScenarioRefused():
+                return _refuse(scenario_id, changed)
+            case JudgementStale():
+                return _reply_stale(changed)
+            case unexpected:
+                assert_never(unexpected)
 
     def _find_role(self, name: str) -> Role | None:
         role = self._parts.roles().get(name)
@@ -180,6 +209,11 @@ class ScenarioJudging:
     async def _queue(self, task: TaskSpec, origin: TaskOrigin) -> None:
         await self._parts.tasks.change(lambda board: board.add_triggered(task, origin))
         self._parts.kick(task.role)
+
+
+def _reply_stale(stale: JudgementStale) -> Reply:
+    record_scenario_call("stale", stale.scenario_id)
+    return Reply(word_judgement_stale(stale))
 
 
 def _refuse(scenario_id: int, refused: ScenarioRefused) -> Reply:

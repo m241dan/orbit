@@ -16,6 +16,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioFiles,
     StoredScenario,
     approve_scenario,
+    record_scenario_run,
     retire_scenario,
     wait_scenario,
 )
@@ -161,9 +162,13 @@ async def test_a_fix_past_the_setting_queues_nothing_and_tells_the_owner_once() 
     run = ScenarioSetRun(FakeStore())
     run.fallback_fixes = 2
     await add_approved(run)
+    await fail_confirmed(run, 2)
     for _ in range(2):
         assert await judge(run, "code") == "Judged S1: code."
+        [fix, *_] = [state for state in tasks_of(run, CODER) if state.status == "pending"]
+        finish(run, fix)
     fixes = len(tasks_of(run, CODER))
+    told = len(notices(run))
 
     for _ in range(2):
         assert await judge(run, "code") == "Judged S1: code."
@@ -171,8 +176,8 @@ async def test_a_fix_past_the_setting_queues_nothing_and_tells_the_owner_once() 
     stored = run.scenarios.find(1)
     assert stored is not None
     assert (fixes, len(tasks_of(run, CODER)), stored.scenario.fix_attempts) == (2, 2, 2)
-    assert notices(run) == [word_fix_capped(stored)]
-    assert notices(run) == [
+    assert notices(run)[told:] == [word_fix_capped(stored)]
+    assert notices(run)[told:] == [
         f"S1 still fails after 2 fixes, so Orbit has stopped fixing it: {SCENARIO.sentence}"
     ]
 
@@ -182,12 +187,13 @@ async def test_a_fix_with_the_coder_disabled_queues_and_counts_nothing() -> None
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"enabled": False})}
     run.roles = roles
     await add_approved(run)
+    await fail_confirmed(run, 2)
 
     assert await judge(run, "code") == "Judged S1: code."
 
     stored = run.scenarios.find(1)
     assert stored is not None and stored.scenario.fix_attempts == 0
-    assert run.board.tasks == ()
+    assert tasks_of(run, CODER) == []
 
 
 async def test_judging_the_scenario_wrong_disputes_it_and_queues_its_writer_with_the_words() -> (
@@ -234,6 +240,7 @@ async def test_words_repeating_a_file_or_output_line_are_refused_and_nothing_is_
 async def test_words_reusing_only_the_sentence_are_taken() -> None:
     run = ScenarioSetRun(FakeStore())
     await add_approved(run)
+    await fail_confirmed(run, 2)
 
     reply = await judge(run, "code", f"It breaks: {SCENARIO.sentence}")
 
@@ -281,12 +288,14 @@ async def test_a_judgement_the_store_cant_save_is_refused_and_queues_nothing() -
     store = UnsavableStore()
     run = ScenarioSetRun(store)
     await add_approved(run)
+    await fail_confirmed(run, 2)
+    before = run.board.tasks
     store.failing = True
 
     replies = [await judge(run, "code"), await judge(run, "scenario")]
 
     assert replies == ["Orbit couldn't save S1: disk full"] * 2
-    assert run.board.tasks == ()
+    assert run.board.tasks == before
 
 
 async def test_a_pending_fix_holds_back_the_arbiter_and_its_landing_lets_a_new_one_judge() -> None:
@@ -342,15 +351,17 @@ async def test_a_landed_fix_the_store_cant_reopen_is_noted_and_left_failing() ->
 async def test_each_judgements_span_records_the_scenario_and_outcome() -> None:
     run = ScenarioSetRun(FakeStore())
     await add_approved(run)
+    await fail_confirmed(run, 2)
 
     await judge(run, "code", f"It did this: {FILE_LINE}")
+    await judge(run, "code")
     await judge(run, "code")
 
     outcomes = [
         (span.attributes or {}).get(AttributeKey.SCENARIO_OUTCOME)
         for span in run.traced.spans(JUDGING)
     ]
-    assert outcomes == ["refused", "judged"]
+    assert outcomes == ["refused", "judged", "stale"]
 
 
 class RetiringStore(FakeStore):
@@ -374,6 +385,8 @@ async def test_a_scenario_retired_as_its_judgement_is_read_is_refused_acting_on_
     store = RetiringStore()
     run = ScenarioSetRun(store)
     await add_approved(run)
+    await fail_confirmed(run, 2)
+    before = run.board.tasks
 
     async def retire() -> object:
         return await run.scenarios.change(1, retire_scenario)
@@ -386,7 +399,7 @@ async def test_a_scenario_retired_as_its_judgement_is_read_is_refused_acting_on_
     assert reply == "Scenario S1 is retired."
     assert stored is not None
     assert (stored.scenario.status, stored.scenario.fix_attempts) == ("retired", 0)
-    assert run.board.tasks == ()
+    assert run.board.tasks == before
 
 
 async def test_a_confirmed_failure_of_a_scenario_no_longer_held_queues_nothing() -> None:
@@ -395,3 +408,87 @@ async def test_a_confirmed_failure_of_a_scenario_no_longer_held_queues_nothing()
     await run.judging.hear_confirmed([7])
 
     assert run.board.tasks == ()
+
+
+@pytest.mark.parametrize("verdict", VERDICTS)
+async def test_a_verdict_on_a_scenario_passing_since_its_arbiter_acts_on_nothing(
+    verdict: ScenarioVerdict,
+) -> None:
+    run = ScenarioSetRun(FakeStore())
+    await add_approved(run)
+    await fail_confirmed(run, 2)
+    run.outcomes = {}
+    run.runs.fire("scenarios")
+    await run.ended(3)
+    before = run.board.tasks
+
+    reply = await judge(run, verdict)
+
+    stored = run.scenarios.find(1)
+    assert stored is not None
+    assert reply == "S1 needs no verdict now: it isn't failing, or a fix for it is going."
+    assert (stored.scenario.status, stored.scenario.fix_attempts) == ("passing", 0)
+    assert run.board.tasks == before
+
+
+@pytest.mark.parametrize("verdict", VERDICTS)
+async def test_a_verdict_while_a_fix_is_going_queues_no_second_fix_nor_dispute(
+    verdict: ScenarioVerdict,
+) -> None:
+    run = ScenarioSetRun(FakeStore())
+    await add_approved(run)
+    await fail_confirmed(run, 2)
+    await judge(run, "code")
+    before = run.board.tasks
+
+    reply = await judge(run, verdict)
+
+    stored = run.scenarios.find(1)
+    assert stored is not None
+    assert reply.startswith("S1 needs no verdict now")
+    assert (stored.scenario.status, stored.scenario.fix_attempts) == ("failing", 1)
+    assert run.board.tasks == before
+
+
+def record_passed(stored: StoredScenario) -> StoredScenario:
+    return record_scenario_run(stored, "passed")
+
+
+@pytest.mark.parametrize("verdict", VERDICTS)
+async def test_a_scenario_passing_as_its_judgement_is_read_is_left_as_it_is(
+    verdict: ScenarioVerdict,
+) -> None:
+    store = RetiringStore()
+    run = ScenarioSetRun(store)
+    await add_approved(run)
+    await fail_confirmed(run, 2)
+    before = run.board.tasks
+
+    async def pass_it() -> object:
+        return await run.scenarios.change(1, record_passed)
+
+    store.meanwhile = pass_it
+
+    reply = await judge(run, verdict)
+
+    stored = run.scenarios.find(1)
+    assert stored is not None
+    assert reply.startswith("S1 needs no verdict now")
+    assert (stored.scenario.status, stored.scenario.fix_attempts) == ("passing", 0)
+    assert run.board.tasks == before
+
+
+async def test_a_verdict_on_a_capped_scenario_since_passing_tells_the_owner_nothing() -> None:
+    run = ScenarioSetRun(FakeStore())
+    run.fallback_fixes = 0
+    await add_approved(run)
+    await fail_confirmed(run, 2)
+    run.outcomes = {}
+    run.runs.fire("scenarios")
+    await run.ended(3)
+    told = len(notices(run))
+
+    reply = await judge(run, "code")
+
+    assert reply.startswith("S1 needs no verdict now")
+    assert notices(run)[told:] == []
