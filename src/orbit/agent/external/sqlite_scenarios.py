@@ -4,11 +4,17 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from orbit.agent.domain.scenarios import Scenario, StoredScenario, name_scenario
+from orbit.agent.domain.scenarios import (
+    LoadedScenario,
+    Scenario,
+    ScenarioFiles,
+    StoredScenario,
+    name_scenario,
+)
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.sqlite_usage import stored_time
 
-_COLUMNS = (
+_STATE_COLUMNS = (
     "session_id",
     "title",
     "sentence",
@@ -18,14 +24,19 @@ _COLUMNS = (
     "at",
     "approval",
     "status",
-    "files",
-    "command",
     "fix_attempts",
     "write_attempts",
 )
-_JSON_COLUMNS = ("needs", "files", "command")
-_CHANGEABLE = tuple(column for column in _COLUMNS if column != "session_id")
+_FILE_COLUMNS = ("files", "command")
+_CHANGEABLE = tuple(column for column in _STATE_COLUMNS if column != "session_id")
+_WRITING = (
+    "CASE WHEN files != '{}' AND command != '[]' THEN 'written' ELSE 'unwritten' END AS writing"
+)
+_STATE_SELECT = f"id, {', '.join(_STATE_COLUMNS)}, {_WRITING}"
 _SCENARIO = TypeAdapter(Scenario)
+_FILES = TypeAdapter(dict[str, str])
+_COMMAND = TypeAdapter(tuple[str, ...])
+_NO_FILES = ScenarioFiles({}, ())
 
 
 class UndecodableScenario(Exception):
@@ -51,49 +62,72 @@ def add(connection: sqlite3.Connection, workspace: str, scenario: Scenario) -> i
             "SELECT last_id FROM scenario_counters WHERE workspace_id = ?", (workspace,)
         ).fetchone()
         scenario_id = int(last)
+        columns = (*_STATE_COLUMNS, *_FILE_COLUMNS)
         connection.execute(
-            f"INSERT INTO scenarios (workspace_id, id, {', '.join(_COLUMNS)})"
-            f" VALUES (?, ?, {', '.join('?' for _ in _COLUMNS)})",
-            (workspace, scenario_id, *_encode(scenario)),
+            f"INSERT INTO scenarios (workspace_id, id, {', '.join(columns)})"
+            f" VALUES (?, ?, {', '.join('?' for _ in columns)})",
+            (workspace, scenario_id, *_encode(scenario), *_encode_files(_NO_FILES)),
         )
     return scenario_id
 
 
 def update(connection: sqlite3.Connection, workspace: str, stored: StoredScenario) -> bool:
-    """Replace the workspace ``workspace``'s scenario ``stored.id`` of ``stored``'s session with
-    ``stored``; returns whether it had one."""
-    values = dict(zip(_COLUMNS, _encode(stored.scenario), strict=True))
+    """Set the state of the workspace ``workspace``'s scenario ``stored.id`` of ``stored``'s
+    session to ``stored``'s, leaving its files and command as they are; returns whether it had
+    one."""
+    return _set(connection, workspace, stored, {})
+
+
+def save_files(
+    connection: sqlite3.Connection, workspace: str, stored: StoredScenario, written: ScenarioFiles
+) -> bool:
+    """Set the state of the workspace ``workspace``'s scenario ``stored.id`` of ``stored``'s
+    session to ``stored``'s and its files and command to ``written``, in one write; returns
+    whether it had one."""
+    file_values = dict(zip(_FILE_COLUMNS, _encode_files(written), strict=True))
+    return _set(connection, workspace, stored, file_values)
+
+
+def _set(
+    connection: sqlite3.Connection,
+    workspace: str,
+    stored: StoredScenario,
+    file_values: dict[str, str],
+) -> bool:
+    state = dict(zip(_STATE_COLUMNS, _encode(stored.scenario), strict=True))
+    values = {**{column: state[column] for column in _CHANGEABLE}, **file_values}
     with transaction(connection):
         cursor = connection.execute(
-            f"UPDATE scenarios SET {', '.join(f'{column} = ?' for column in _CHANGEABLE)}"
+            f"UPDATE scenarios SET {', '.join(f'{column} = ?' for column in values)}"
             " WHERE workspace_id = ? AND id = ? AND session_id = ?",
-            (
-                *(values[column] for column in _CHANGEABLE),
-                workspace,
-                stored.id,
-                stored.scenario.session_id,
-            ),
+            (*values.values(), workspace, stored.id, stored.scenario.session_id),
         )
     return cursor.rowcount > 0
 
 
-def load(connection: sqlite3.Connection, workspace: str, scenario_id: int) -> StoredScenario | None:
-    """The workspace ``workspace``'s scenario ``scenario_id``, if it has one. Raises
-    :class:`UndecodableScenario` if its row isn't a valid scenario."""
+def load(connection: sqlite3.Connection, workspace: str, scenario_id: int) -> LoadedScenario | None:
+    """The workspace ``workspace``'s scenario ``scenario_id`` with its files and command, if it
+    has one. Raises :class:`UndecodableScenario` if its row isn't a valid scenario."""
     row = connection.execute(
-        f"SELECT id, {', '.join(_COLUMNS)} FROM scenarios WHERE workspace_id = ? AND id = ?",
+        f"SELECT {_STATE_SELECT}, {', '.join(_FILE_COLUMNS)} FROM scenarios"
+        " WHERE workspace_id = ? AND id = ?",
         (workspace, scenario_id),
     ).fetchone()
-    return None if row is None else _decode(row)
+    if row is None:
+        return None
+    *state, files, command = row
+    stored = _decode(tuple(state))
+    return LoadedScenario(stored, _decode_files(stored.id, files, command))
 
 
 def list_session(
     connection: sqlite3.Connection, workspace: str, session_id: str
 ) -> tuple[StoredScenario, ...]:
-    """The session ``session_id``'s scenarios in the workspace ``workspace``, oldest first.
-    Raises :class:`UndecodableScenario` if a row isn't a valid scenario."""
+    """The state of each of the session ``session_id``'s scenarios in the workspace
+    ``workspace``, oldest first, without reading their files. Raises
+    :class:`UndecodableScenario` if a row isn't a valid scenario."""
     rows = connection.execute(
-        f"SELECT id, {', '.join(_COLUMNS)} FROM scenarios"
+        f"SELECT {_STATE_SELECT} FROM scenarios"
         " WHERE workspace_id = ? AND session_id = ? ORDER BY id",
         (workspace, session_id),
     ).fetchall()
@@ -111,22 +145,34 @@ def _encode(scenario: Scenario) -> tuple[str | int, ...]:
         stored_time(scenario.at),
         scenario.approval,
         scenario.status,
-        json.dumps(dict(scenario.files)),
-        json.dumps(list(scenario.command)),
         scenario.fix_attempts,
         scenario.write_attempts,
     )
 
 
+def _encode_files(written: ScenarioFiles) -> tuple[str, str]:
+    return json.dumps(dict(written.files)), json.dumps(list(written.command))
+
+
 def _decode(row: tuple[Any, ...]) -> StoredScenario:
     scenario_id, *values = row
-    fields = dict(zip(_COLUMNS, values, strict=True))
-    decoded = {column: _load_json(scenario_id, column, fields[column]) for column in _JSON_COLUMNS}
+    fields = dict(zip((*_STATE_COLUMNS, "writing"), values, strict=True))
+    needs = _load_json(scenario_id, "needs", fields["needs"])
+    scenario = _validate(scenario_id, _SCENARIO, {**fields, "needs": needs})
+    return StoredScenario(id=int(scenario_id), scenario=scenario)
+
+
+def _decode_files(scenario_id: int, files: str, command: str) -> ScenarioFiles:
+    decoded_files = _validate(scenario_id, _FILES, _load_json(scenario_id, "files", files))
+    decoded_command = _validate(scenario_id, _COMMAND, _load_json(scenario_id, "command", command))
+    return ScenarioFiles(files=decoded_files, command=decoded_command)
+
+
+def _validate[T](scenario_id: int, adapter: TypeAdapter[T], value: object) -> T:
     try:
-        scenario = _SCENARIO.validate_python({**fields, **decoded})
+        return adapter.validate_python(value)
     except ValidationError as error:
         raise UndecodableScenario(scenario_id, _word_validation_error(error)) from None
-    return StoredScenario(id=int(scenario_id), scenario=scenario)
 
 
 def _load_json(scenario_id: int, column: str, value: str) -> object:

@@ -42,5 +42,6 @@ A run of Orbit's own `scenarios` set adds an event for each scenario it couldn't
 | --- | --- | --- |
 | `orbit.scenario.unrun` | `orbit.scenario.id`, `orbit.scenario.verdict` (`killed` or `unstarted`) | The scenario's step was killed every time it ran, or couldn't start, so its status is left as it was. |
 | `orbit.scenario.unsaved` | `orbit.scenario.id`, `error` | Saving the scenario's result failed, so it's skipped. |
+| `orbit.scenario.unread` | `orbit.scenario.id`, `error` | Reading the scenario's command for a run failed, so the run leaves it out; noted on the span current where the set was fired. |
 
 The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.

@@ -44,7 +44,12 @@ from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import Capabilities, Failure
-from orbit.agent.domain.scenarios import Scenario, StoredScenario
+from orbit.agent.domain.scenarios import (
+    LoadedScenario,
+    Scenario,
+    ScenarioFiles,
+    StoredScenario,
+)
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.spec_folder import SpecExclusion, TrackedFile
 from orbit.agent.domain.storage_halt import StorageErrorKind
@@ -110,7 +115,7 @@ runtime doesn't answer."""
 PlannerRoleReader = Callable[[], Role | ConfigError]
 
 HeldScenarios = Callable[[], Sequence[StoredScenario]]
-"""The open session's scenarios as held now, files included, in the order they were added."""
+"""The state of the open session's scenarios as held now, in the order they were added."""
 
 UsageSource = Callable[[], Awaitable[UsageFetch]]
 
@@ -1370,19 +1375,28 @@ class SessionStore(EventLog, Protocol):
         ...
 
     async def update_scenario(self, stored: StoredScenario) -> bool:
-        """Replace the workspace's scenario ``stored.id`` of ``stored``'s session with
-        ``stored``; returns whether the workspace had it. Raises :class:`StoreFailed`, a
-        :class:`StorageFailed` when the database failed, when it can't."""
+        """Set the state of the workspace's scenario ``stored.id`` of ``stored``'s session to
+        ``stored``'s, leaving its files and command as they are; returns whether the workspace
+        had it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database failed,
+        when it can't."""
         ...
 
-    async def load_scenario(self, scenario_id: int) -> StoredScenario | None:
-        """The workspace's scenario ``scenario_id``, if it has one. Raises :class:`ReadFailed`,
-        naming the scenario but none of its files' text, when it can't be read or isn't a valid
-        scenario."""
+    async def save_scenario_files(self, stored: StoredScenario, written: ScenarioFiles) -> bool:
+        """Set the state of the workspace's scenario ``stored.id`` of ``stored``'s session to
+        ``stored``'s and its files and command to ``written``, in one write; returns whether the
+        workspace had it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the
+        database failed, when it can't."""
+        ...
+
+    async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
+        """The workspace's scenario ``scenario_id`` with its files and command, if it has one.
+        Raises :class:`ReadFailed`, naming the scenario but none of its files' text, when it
+        can't be read or isn't a valid scenario."""
         ...
 
     async def list_scenarios(self, session_id: str) -> tuple[StoredScenario, ...]:
-        """The workspace's scenarios of the session ``session_id``, oldest first. Raises
+        """The state of each of the workspace's scenarios of the session ``session_id``, oldest
+        first, without their files and command. Raises
         :class:`ReadFailed`, naming the scenario but none of its files' text, when they can't be
         read or one isn't a valid scenario."""
         ...

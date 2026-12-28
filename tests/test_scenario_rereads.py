@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
     Scenario,
+    ScenarioFiles,
     StoredScenario,
     approve_scenario,
 )
@@ -41,8 +42,6 @@ SCENARIO = Scenario(
     needs=("3",),
     author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-    files={".orbit-hidden/test_login.py": "assert True\n"},
-    command=("pytest", ".orbit-hidden/test_login.py"),
 )
 SECOND = replace(SCENARIO, title="A fresh login is let in")
 
@@ -131,3 +130,20 @@ async def test_scenarios_that_cant_be_reread_on_taking_over_show_none_with_one_e
         ErrorOccurred(code=INTERNAL, message=message)
     ]
     assert host.scenarios.snapshot == ()
+
+
+async def test_taking_over_reads_a_scenarios_files_saved_while_read_only() -> None:
+    store = FakeStore()
+    first = replace(SCENARIO, session_id="session-1")
+    scenario_id = await store.add_scenario(first)
+    host = await read_only_host(store)
+    written = ScenarioFiles({"test_login.py": "assert 'saved-marker-4e1b'\n"}, ("pytest",))
+    assert await store.save_scenario_files(StoredScenario(scenario_id, first), written)
+    await send(host, TakeOwnership(take=True))
+    await events_until(host, lambda event: event == ACCEPTED)
+    tools = host._desk.scenario_tools
+    assert tools is not None
+    reply = await tools.read(scenario_id)
+    await host.close()
+
+    assert reply.text.endswith("## .orbit-hidden/test_login.py\n\nassert 'saved-marker-4e1b'\n")

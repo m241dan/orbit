@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping, Sequence
 
-from orbit.agent.application.ports import HiddenFilesUnread, StoreFailed
+from orbit.agent.application.ports import HiddenFilesUnread, ReadFailed, StoreFailed
 from orbit.agent.application.scenarios import Scenarios, ScenarioTransition
 from orbit.agent.application.set_runs import SetResult, SetRuns
 from orbit.agent.domain.scenario_runs import (
@@ -13,6 +13,7 @@ from orbit.agent.domain.scenario_runs import (
     word_scenario_files_unread,
 )
 from orbit.agent.domain.scenarios import (
+    LoadedScenario,
     ScenarioRunResult,
     StoredScenario,
     is_retired,
@@ -20,6 +21,7 @@ from orbit.agent.domain.scenarios import (
     record_scenario_run,
 )
 from orbit.agent.domain.verification import SCENARIO_SET
+from orbit.execution.crew import Crew
 from orbit.protocol import TaskState
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
@@ -33,7 +35,8 @@ def _record_as(result: ScenarioRunResult) -> ScenarioTransition:
 
 class ScenarioRuns:
     """Orbit's own ``scenarios`` set, made from the ready ones of ``scenarios``, whose needs land
-    as the tasks ``tasks`` gives say, and run by the set runs ``sets`` gives, if any."""
+    as the tasks ``tasks`` gives say, and run by the set runs ``sets`` gives, if any. Their
+    commands are read from the store in the background, which :meth:`close` stops."""
 
     def __init__(
         self,
@@ -44,6 +47,7 @@ class ScenarioRuns:
         self._scenarios = scenarios
         self._tasks = tasks
         self._sets = sets
+        self._loading = Crew()
 
     async def read_hidden_files(self, set_name: str, step_name: str) -> Mapping[str, str]:
         """The files of the scenario the step ``step_name`` of the ``scenarios`` set runs; none
@@ -51,20 +55,50 @@ class ScenarioRuns:
         if set_name != SCENARIO_SET:
             return {}
         scenario_id = parse_scenario_name(step_name)
-        stored = None if scenario_id is None else self._scenarios.find(scenario_id)
-        if stored is None or is_retired(stored):
+        try:
+            loaded = None if scenario_id is None else await self._scenarios.load(scenario_id)
+        except ReadFailed as error:
+            raise HiddenFilesUnread(str(error)) from error
+        if loaded is None or is_retired(loaded.stored):
             raise HiddenFilesUnread(word_scenario_files_unread(step_name))
-        return stored.scenario.files
+        return loaded.written.files
 
     def fire(self, trigger: str) -> bool:
-        """Run the scenarios ready now, as a fired set runs, and say whether any were."""
-        sets = self._sets()
+        """Run the scenarios ready now, as a fired set runs, once their commands are read from
+        the store, and say whether any were ready."""
         ready = self._find_ready()
-        if sets is None or not ready:
+        if self._sets() is None or not ready:
             return False
-        sets.use_sets((build_scenario_set(ready),))
-        sets.run(SCENARIO_SET, trigger)
+        self._loading.start(self._run(ready, trigger))
         return True
+
+    async def close(self) -> None:
+        """Stop reading the commands of the scenarios fired, leaving their run unstarted."""
+        await self._loading.close()
+
+    async def _run(self, ready: Sequence[StoredScenario], trigger: str) -> None:
+        loaded = await self._load_all(ready)
+        sets = self._sets()
+        if sets is None or not loaded:
+            return
+        sets.use_sets((build_scenario_set(loaded),))
+        sets.run(SCENARIO_SET, trigger)
+
+    async def _load_all(self, ready: Sequence[StoredScenario]) -> tuple[LoadedScenario, ...]:
+        loaded = [await self._load(stored.id) for stored in ready]
+        return tuple(
+            found for found in loaded if found is not None and not is_retired(found.stored)
+        )
+
+    async def _load(self, scenario_id: int) -> LoadedScenario | None:
+        try:
+            return await self._scenarios.load(scenario_id)
+        except ReadFailed as error:
+            current_span().event(
+                SpanEventName.SCENARIO_UNREAD,
+                {AttributeKey.SCENARIO_ID: scenario_id, "error": str(error)},
+            )
+            return None
 
     def count_ready(self) -> int:
         return len(self._find_ready())

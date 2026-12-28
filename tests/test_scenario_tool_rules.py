@@ -7,6 +7,7 @@ from orbit.agent.domain.proving import MAX_PROOF_BYTES
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.scenario_tools import (
     BAD_SENTENCE,
+    MAX_LIVE_SCENARIOS,
     MAX_SCENARIO_PROPOSALS,
     NO_COPY,
     NO_INTERFACE,
@@ -14,6 +15,7 @@ from orbit.agent.domain.scenario_tools import (
     NO_SCENARIO_ID,
     NO_TITLE,
     TOO_MANY_FILES,
+    TOO_MANY_LIVE,
     TOO_MANY_PROPOSALS,
     ScenarioProposal,
     ScenarioSave,
@@ -22,15 +24,19 @@ from orbit.agent.domain.scenario_tools import (
     read_scenario_proposal,
     read_scenario_save,
     refuse_copyless,
+    refuse_live_scenario,
     refuse_scenario_proposal,
     word_scenario,
     word_scenario_list,
     word_scenario_saved,
+    word_scenario_unloaded,
 )
 from orbit.agent.domain.scenarios import (
     NO_COMMAND,
     NO_FILES,
+    LoadedScenario,
     Scenario,
+    ScenarioFiles,
     ScenarioRefused,
     StoredScenario,
 )
@@ -254,15 +260,18 @@ def test_a_scenario_reads_with_its_state_attempts_command_and_files() -> None:
     written = Scenario(
         **{
             **SCENARIO.__dict__,
-            "files": {"test_x.py": "def test_x(): ...", "a/b.py": "B = 1"},
-            "command": ("uv", "run", "pytest", ".orbit-hidden/test x.py"),
+            "writing": "written",
             "write_attempts": 2,
             "fix_attempts": 1,
             "approval": "approved",
             "status": "failing",
         }
     )
-    assert word_scenario(StoredScenario(3, written)) == (
+    files = ScenarioFiles(
+        {"test_x.py": "def test_x(): ...", "a/b.py": "B = 1"},
+        ("uv", "run", "pytest", ".orbit-hidden/test x.py"),
+    )
+    assert word_scenario(LoadedScenario(StoredScenario(3, written), files)) == (
         "S3: A late login is refused\n"
         "Sentence: Given an expired token, When a user logs in, Then the login is refused.\n"
         "Interface: POST /login\n"
@@ -278,5 +287,32 @@ def test_a_scenario_reads_with_its_state_attempts_command_and_files() -> None:
 
 
 def test_an_unwritten_scenario_reads_with_no_command_or_files() -> None:
-    text = word_scenario(StoredScenario(1, SCENARIO))
+    text = word_scenario(LoadedScenario(StoredScenario(1, SCENARIO), ScenarioFiles({}, ())))
     assert text.endswith("Command: none yet\nFiles: none yet.")
+
+
+def test_an_unread_scenario_is_worded_by_its_name_and_the_error() -> None:
+    assert word_scenario_unloaded(4, "disk I/O error") == "Orbit couldn't read S4: disk I/O error"
+
+
+def make_live_scenarios(count: int, status: str = "waiting") -> list[StoredScenario]:
+    scenario = Scenario(**{**SCENARIO.__dict__, "status": status})
+    return [StoredScenario(number, scenario) for number in range(1, count + 1)]
+
+
+def test_a_session_below_the_live_cap_may_take_another_scenario() -> None:
+    assert refuse_live_scenario(make_live_scenarios(MAX_LIVE_SCENARIOS - 1)) is None
+
+
+def test_a_session_at_the_live_cap_is_refused_another_scenario_with_its_wording() -> None:
+    refusal = refuse_live_scenario(make_live_scenarios(MAX_LIVE_SCENARIOS))
+    assert refusal == ScenarioRefused(TOO_MANY_LIVE)
+    assert (
+        f"A session keeps at most {MAX_LIVE_SCENARIOS} scenarios that aren't retired;"
+        " retire one before proposing another."
+    ) == TOO_MANY_LIVE
+
+
+def test_retired_scenarios_dont_count_toward_the_live_cap() -> None:
+    held = [*make_live_scenarios(MAX_LIVE_SCENARIOS - 1), *make_live_scenarios(5, "retired")]
+    assert refuse_live_scenario(held) is None

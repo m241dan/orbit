@@ -8,6 +8,7 @@ from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
     Scenario,
+    ScenarioFiles,
     StoredScenario,
     approve_scenario,
     retire_scenario,
@@ -28,6 +29,7 @@ from tests.agent_fakes import FakeStore
 from tests.attach_fakes import OPEN, outcome, stored, viewing
 from tests.attach_fakes import workspace as host_over
 from tests.connection_helpers import joined, received, say
+from tests.scenario_helpers import add_written_scenario
 
 SCENARIO = Scenario(
     session_id=OPEN,
@@ -37,8 +39,9 @@ SCENARIO = Scenario(
     needs=("3",),
     author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-    files={".orbit-hidden/test_upload.py": "assert True\n"},
-    command=("pytest", ".orbit-hidden/test_upload.py"),
+)
+WRITTEN = ScenarioFiles(
+    {".orbit-hidden/test_upload.py": "assert True\n"}, ("pytest", ".orbit-hidden/test_upload.py")
 )
 SECOND = replace(SCENARIO, title="Resume the download")
 
@@ -89,13 +92,14 @@ async def test_approving_two_drafts_approves_both_publishing_each_and_is_accepte
 async def test_approving_keeps_the_status_attempts_files_and_command() -> None:
     store = FakeStore()
     host = host_over(store)
-    added = await host.scenarios.add(replace(SCENARIO, status="failing", write_attempts=2))
+    added = await add_written_scenario(host.scenarios, SCENARIO, WRITTEN)
     await approve(host, added.id)
     await host.close()
 
     assert store.scenarios[added.id] == replace(
-        SCENARIO, status="failing", write_attempts=2, approval="approved"
+        SCENARIO, write_attempts=1, writing="written", approval="approved"
     )
+    assert store.scenario_files[added.id] == WRITTEN
 
 
 async def test_approving_an_approved_scenario_is_accepted_publishing_nothing() -> None:

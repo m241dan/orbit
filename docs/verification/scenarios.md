@@ -31,22 +31,32 @@ design.
 
 Each workspace keeps its scenarios in the `scenarios` table of the
 [SQLite store](../storage/sqlite-store.md), numbered per workspace from the `scenario_counters`
-high-water mark, so an id is never given twice, even after its session is deleted. A scenario
-(`Scenario`, in `orbit.agent.domain.scenarios`) holds:
+high-water mark, so an id is never given twice, even after its session is deleted. A scenario's
+state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
 
 - the session it belongs to, its `title`, its `sentence` and the `interface` it drives;
 - `needs`, the ids of the tasks it needs before it can pass;
 - its `author`, the planner (`planner`) or the scenario writer (`scenario-writer`), and when it
   was written (`at`);
 - its state, as `approval` and `status`;
-- its `files`, each by path with its text, and the `command` that runs it;
-- `fix_attempts` and `write_attempts`, how many fixes and writes it has taken.
+- `fix_attempts` and `write_attempts`, how many fixes and writes it has taken;
+- `writing`, `unwritten` or `written`: whether its files and command are saved.
+
+Its files, each by path with its text, and the `command` that runs them are kept apart, as
+`ScenarioFiles`, in the same row; a `LoadedScenario` is a scenario's state with them.
 
 Since states and attempts are in the store, they survive a restart. The store's
-`add_scenario`, `update_scenario`, `load_scenario` and `list_scenarios` (oldest first) are the
-only way in or out; deleting a session deletes its scenarios, and purging a workspace deletes its
-rows from both tables. A row that can't be decoded fails to read, naming the scenario (`S<id>`,
-from `name_scenario`) and the fields that failed, with none of the row's values.
+`add_scenario`, `update_scenario`, `save_scenario_files`, `load_scenario` and `list_scenarios`
+(oldest first) are the only way in or out. `list_scenarios` selects only the state's columns,
+`writing` worked out in SQL from whether the `files` and `command` columns are empty, so listing
+never reads or decodes a file; only `load_scenario` reads them, by id, as a `LoadedScenario`.
+`update_scenario` writes only the state's columns, so a status-only transition never rewrites
+the files; `save_scenario_files` writes the state with the files and command, in one write. Rows
+written before the split read as before, `writing` coming from their saved files. Deleting a
+session deletes its scenarios, and purging a workspace deletes its rows from both tables. A row
+that can't be decoded fails to read, naming the scenario (`S<id>`, from `name_scenario`) and the
+fields that failed, with none of the row's values; files or a command that can't be decoded fail
+only `load_scenario`.
 
 ## Approval and status
 
@@ -74,7 +84,7 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 |---|---|---|
 | `approve_scenario` | draft → approved | already approved (`Scenario S<id> is already approved.`), retired (`Scenario S<id> is retired.`) |
 | `approve_draft` | draft → approved; an approved scenario stays as it was | retired |
-| `save_scenario_files` | sets the files and command, status → waiting, one more write attempt | retired; no files (`Give the scenario at least one file.`); no command or an empty program (`Give the command that runs the scenario.`) |
+| `save_scenario_files` | given the `ScenarioFiles` to save: writing → written, status → waiting, one more write attempt | retired; no files (`Give the scenario at least one file.`); no command or an empty program (`Give the command that runs the scenario.`) |
 | `record_scenario_run` | a pass → passing, a failure → failing, from waiting, failing or passing, whatever the approval; a disputed or retired scenario stays as it was | never |
 | `dispute_scenario` | status → disputed | retired |
 | `retire_scenario` | status → retired, from any state | never |
@@ -85,15 +95,21 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 ## How they reach frontends
 
 `Scenarios` (`orbit.agent.application.scenarios`), which each workspace's host builds with its
-store, owns the open session's scenarios as one tuple, replaced whole. It reads them as the
+store, owns the state of the open session's scenarios as one tuple, replaced whole, never their
+files or command, which it reads from the store by id only when they're wanted (`load`). It reads them as the
 session opens, at start and on every switch, so a restart shows them with their states, and
 reads them again when this orbit takes ownership from another, so it shows the states and
 scenarios the owner left rather than those it read while read-only. A switch's snapshot carries
 what it read (`open`); at start and on taking ownership, frontends may hold a snapshot from
-before the read, so each scenario read is also published (`reopen`). `add`
-saves a scenario, then publishes it; `change` applies a transition to the scenario as held,
-returns a refusal without saving, and otherwise saves it, holds it, then publishes it, one change
-at a time. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
+before the read, so each scenario read is also published (`reopen`); another session's are read
+from the store for its read-only view (`read`), states alone. `add` saves a scenario, then
+publishes it; a session keeps at most 300 scenarios that aren't retired
+(`MAX_LIVE_SCENARIOS`, in `orbit.agent.domain.scenario_tools`), so `add` refuses one more, with
+`refuse_live_scenario`'s `A session keeps at most 300 scenarios that aren't retired; retire one
+before proposing another.`, saving nothing. `change` applies a transition to the scenario as held,
+returns a refusal without saving, and otherwise saves its state with `update_scenario`, holds it,
+then publishes it, one change at a time; `save_files` does the same with `save_scenario_files`,
+saving the files and command with the state. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
 lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown id is refused with
 `No scenario S<id>.`, and scenarios that can't be read open as none, with an error.
 
@@ -161,7 +177,7 @@ calling one is refused as for any tool it hasn't. Each is answered by `ScenarioT
   time the host's clock, and is published; the reply is `Proposed S<id>: <title>. It counts once
   the owner approves its title.` A task's run, or a turn of the planner's, proposes at most 30
   (`MAX_SCENARIO_PROPOSALS`, counted by `ScenarioProposals`); the 31st is refused, and a proposal
-  the store fails isn't counted.
+  the store fails, or one past the session's live-scenario cap, isn't counted.
 - `save_scenario(id, files, command)`: the scenario's files and the command that runs them from
   the repository's root. Each file is a relative path under `.orbit-hidden/` with no `..`,
   at most 20 of them (`MAX_PROOF_FILES`), and the command's first argument isn't blank. Only an
@@ -176,16 +192,18 @@ calling one is refused as for any tool it hasn't. Each is answered by `ScenarioT
   and a blank first argument (`Give the command that runs the scenario.`) are refused by
   `refuse_scenario_save`, both as the call's arguments are read and again by
   `save_scenario_files`. The files are keyed by their path inside `.orbit-hidden/`
-  and applied with `save_scenario_files` through `Scenarios.change`; the reply is `Saved S<id>:
+  and saved through `Scenarios.save_files`; the reply is `Saved S<id>:
   <n> files. It runs once it's written and the tasks it needs have landed.` An id the session
   hasn't is refused with `No scenario S<id>.`, a transition's refusal, such as a retired
   scenario's, is replied as an error, and a store that fails is replied as `Orbit couldn't save
   S<id>: <error>`, the scenario and frontends left as they were.
 - `list_scenarios`: a line per scenario of the session, `S<id> [<approval>, <status>] <title>
   (needs <ids>)`, or `No scenarios yet.`
-- `read_scenario(id)`: one scenario as held: its title, sentence, interface, needs, approval,
-  status, both attempt counts, its command, then each file's path and text. It's the only way a
-  scenario's files leave the store for an agent.
+- `read_scenario(id)`: one scenario of the session, read from the store by id: its title,
+  sentence, interface, needs, approval, status, both attempt counts, its command, then each file's
+  path and text, exactly as saved, after a restart or a takeover too. A store that can't read it
+  is replied as `Orbit couldn't read S<id>: <error>`. It's the only way a scenario's files leave
+  the store for an agent.
 
 Each call's `orbit.agent.request` span records the scenario it names and its outcome
 (`orbit.scenario.id`, `orbit.scenario.outcome`; see
@@ -232,21 +250,26 @@ runs on its save. The host's `run_checks` hands `checks = "scenarios"` to `Scena
 and every other set to the set runs; halted, the run waits as any set's does. Coders' landings
 never wait on it.
 `ScenarioRuns.fire(trigger)` (`orbit.agent.application.scenario_runs`) takes the scenarios that
-are ready (`find_ready_scenarios`): not disputed or retired, with files and a command, and with at
+are ready (`find_ready_scenarios`): not disputed or retired, written, and with at
 least one need left once the tasks removed from the board are set aside, every one of which has
 landed, completed with a commit (`list_landed_tasks`, `list_removed_needs`). So a scenario first
 runs once it's written and the tasks it covers have landed, whichever comes last, against the
 latest code, and an unapproved one runs too. With none ready, `fire` runs nothing and returns
-false. Otherwise `build_scenario_set` makes a hidden set that reports, one step per scenario named
+false. Otherwise it returns true and, in the background, reads each ready scenario's command from
+the store by id; one that can't be read is left out, noted as `orbit.scenario.unread` with its id
+and the error on the span current where it was fired, and one retired or gone by then is left
+out too. Then `build_scenario_set` makes a hidden set that reports, one step per scenario named
 `S<id>` and running its command, and the set is given to the session's set runs and run, as a
-fired set is: a run already going finishes with the steps it started with, and the set runs once
+fired set is; with none left, nothing runs, and closing the host stops the reads, starting no
+run: a run already going finishes with the steps it started with, and the set runs once
 more after it, with the scenarios ready at the last firing.
 
 Each step runs as a hidden set's step does (see
 [A hidden set's run](check-sets.md#a-hidden-sets-run)): after the project's setup, in a sealed
 container of its own, with only its own scenario's files mounted at `<checkout>/.orbit-hidden`,
-read through `ScenarioRuns.read_hidden_files`, so two scenarios can each have a `test_x.py`. A
-step whose scenario is missing or retired by then (`HiddenFilesUnread`) fails without starting,
+read from the store by id through `ScenarioRuns.read_hidden_files`, so two scenarios can each
+have a `test_x.py`. A step whose scenario is missing or retired by then, or whose files the store
+can't read (`HiddenFilesUnread`), fails without starting,
 and the others still run. Its output stays withheld as every hidden set's does.
 
 As the run ends, `ScenarioRuns.hear` reads its `SetResult.verdicts` (`read_scenario_verdicts`):
@@ -265,6 +288,8 @@ had.
 A scenario's files and command never leave the store but to run it, mounted only into its own
 step's sealed container, or for `read_scenario` to
 return them to a role granted it: no span or error message carries a file's text, no protocol
-model has a field for them, and a `Scenario`'s `repr` leaves its files out. An agent's calls and
+model has a field for them, and `ScenarioFiles`' `repr` leaves both out. They aren't held in
+memory either: `Scenarios` holds each scenario's state alone, and the files are read by id for
+`read_scenario` and for each step of a run, then dropped. An agent's calls and
 orbit's replies reach the owner's frontends as every agent's do, so the scenario writer's
 `read_scenario` replies show there, to the owner, and never in a coder's prompt.

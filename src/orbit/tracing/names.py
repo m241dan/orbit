@@ -58,6 +58,7 @@ class SpanEventName:
     FETCH_PAGE: Final = "orbit.fetch_page"
     SCENARIO_UNRUN: Final = "orbit.scenario.unrun"
     SCENARIO_UNSAVED: Final = "orbit.scenario.unsaved"
+    SCENARIO_UNREAD: Final = "orbit.scenario.unread"
 
 
 class AttributeKey:

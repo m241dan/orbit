@@ -10,7 +10,12 @@ from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlot
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import ContainerPlace, HiddenFilesUnread, StorageFailed
+from orbit.agent.application.ports import (
+    ContainerPlace,
+    HiddenFilesUnread,
+    ReadFailed,
+    StorageFailed,
+)
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_runs import ScenarioRuns
 from orbit.agent.application.scenarios import Scenarios
@@ -18,9 +23,12 @@ from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenarios import (
+    LoadedScenario,
     Scenario,
+    ScenarioFiles,
     ScenarioStatus,
     StoredScenario,
+    retire_scenario,
 )
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.triggers import SetOutcome
@@ -59,6 +67,7 @@ from tests.agent_fakes import (
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
+from tests.scenario_helpers import add_written_scenario
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -72,24 +81,54 @@ SCENARIO = Scenario(
     needs=("1",),
     author=WRITER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-    files={"test_x.py": "def test_x(): assert 1\n"},
-    command=("pytest", ".orbit-hidden/test_x.py"),
 )
-OTHER = replace(SCENARIO, files={"test_x.py": "def test_x(): assert 2\n"}, command=("pytest",))
+FILES = ScenarioFiles(
+    {"test_x.py": "def test_x(): assert 1\n"}, ("pytest", ".orbit-hidden/test_x.py")
+)
+OTHER_FILES = ScenarioFiles({"test_x.py": "def test_x(): assert 2\n"}, ("pytest",))
 LANDED = TaskState(id="1", task=TaskSpec(prompt="Do it."), status="completed", commit="abc123")
 
 
 class SavingFails(FakeStore):
-    """A store whose saves of the scenarios named in :attr:`refused` fail."""
+    """A store whose saves of the scenarios named in :attr:`refused` fail, whose loads of those
+    in :attr:`unreadable` fail, whose loads wait for :attr:`load_gate` while it's set, noting
+    one began in :attr:`loading` and one ended in :attr:`loaded`."""
 
     def __init__(self) -> None:
         super().__init__()
         self.refused: set[int] = set()
+        self.unreadable: set[int] = set()
+        self.load_gate: asyncio.Event | None = None
+        self.loading = asyncio.Event()
+        self.loaded = asyncio.Event()
 
     async def update_scenario(self, stored: StoredScenario) -> bool:
         if stored.id in self.refused:
             raise StorageFailed("disk full", "orbit.db", "disk full", StorageErrorKind.UNKNOWN)
         return await super().update_scenario(stored)
+
+    async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
+        self.loading.set()
+        if self.load_gate is not None:
+            await asyncio.wait_for(self.load_gate.wait(), 5)
+        try:
+            if scenario_id in self.unreadable:
+                raise ReadFailed(f"Couldn't read the scenario S{scenario_id}")
+            return await super().load_scenario(scenario_id)
+        finally:
+            self.loaded.set()
+
+
+class FiringSetRuns(SetRuns):
+    """Set runs noting the name of each set run in :attr:`fired`."""
+
+    def __init__(self, site: SetSite, tracing: SetTracing) -> None:
+        super().__init__((), site, tracing)
+        self.fired: list[str] = []
+
+    def run(self, name: str, trigger: str) -> None:
+        self.fired.append(name)
+        super().run(name, trigger)
 
 
 class Run:
@@ -103,6 +142,7 @@ class Run:
         self.tasks = tasks
         self.outcomes: dict[str, StepOutcome] = {}
         self.ran: list[str] = []
+        self.commands: list[tuple[str, ...]] = []
         self.gate: asyncio.Event | None = None
         self.copies = FakeSpecCopies()
         self.scenarios = Scenarios(self.store, self.publish)
@@ -120,7 +160,8 @@ class Run:
             self.runs.read_hidden_files,
             self.runs.hear,
         )
-        self.sets: SetRuns | None = SetRuns((), site, SetTracing(self.traced.telemetry, "ws"))
+        self.firing = FiringSetRuns(site, SetTracing(self.traced.telemetry, "ws"))
+        self.sets: SetRuns | None = self.firing
 
     def images(self) -> StepImages:
         record = prove_habitat("ws", None, ("Dockerfile",))
@@ -130,8 +171,8 @@ class Run:
         )
         return StepImages(site)
 
-    async def add(self, scenario: Scenario) -> int:
-        stored = await self.scenarios.add(scenario)
+    async def add(self, scenario: Scenario, written: ScenarioFiles = FILES) -> int:
+        stored = await add_written_scenario(self.scenarios, scenario, written)
         return stored.id
 
     async def publish(self, event: Event) -> None:
@@ -147,6 +188,7 @@ class Run:
         self, step: VerificationStep, root: str, place: ContainerPlace
     ) -> StepOutcome:
         self.ran.append(step.name)
+        self.commands.append(step.command)
         if self.gate is not None:
             await asyncio.wait_for(self.gate.wait(), 5)
         return self.outcomes.get(step.name, StepPassed(MARKER))
@@ -182,12 +224,20 @@ def unrun_events(span: ReadableSpan) -> list[dict[str, Any]]:
     ]
 
 
+def list_unread_ids(span: ReadableSpan) -> list[object]:
+    return [
+        dict(event.attributes or {})[AttributeKey.SCENARIO_ID]
+        for event in span.events
+        if event.name == SpanEventName.SCENARIO_UNREAD
+    ]
+
+
 async def test_firing_with_no_scenario_ready_runs_nothing() -> None:
     run = Run(tasks=())
     await run.add(SCENARIO)
 
     assert run.runs.fire("scenarios") is False
-    assert run.events[1:] == [] and run.ran == []
+    assert run.events[2:] == [] and run.ran == []
 
 
 async def test_firing_without_set_runs_runs_nothing() -> None:
@@ -200,19 +250,20 @@ async def test_firing_without_set_runs_runs_nothing() -> None:
 
 async def test_firing_with_two_ready_runs_one_run_of_their_two_steps() -> None:
     run = Run()
-    first, second = await run.add(SCENARIO), await run.add(OTHER)
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
 
     assert run.runs.fire("scenarios") is True
     await run.ended()
 
     assert run.ran == [f"S{first}", f"S{second}"]
-    assert [files for _, files in run.copies.hidden] == [SCENARIO.files, OTHER.files]
+    assert run.commands == [FILES.command, OTHER_FILES.command]
+    assert [files for _, files in run.copies.hidden] == [FILES.files, OTHER_FILES.files]
     assert len(run.exits()) == 1
 
 
 async def test_a_run_records_each_scenario_as_passing_or_failing_without_its_output() -> None:
     run = Run()
-    first, second = await run.add(SCENARIO), await run.add(OTHER)
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.outcomes = {f"S{second}": StepFailed(MARKER, 1)}
     before = len(run.changes())
 
@@ -274,7 +325,7 @@ async def test_a_step_that_cant_start_leaves_its_scenario_as_it_was() -> None:
 
 async def test_a_failed_save_skips_its_scenario_and_records_the_others() -> None:
     run = Run()
-    first, second = await run.add(SCENARIO), await run.add(OTHER)
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.store.refused = {first}
 
     run.runs.fire("scenarios")
@@ -309,7 +360,7 @@ async def test_a_run_going_finishes_as_it_started_and_runs_once_more_with_those_
     run.gate = asyncio.Event()
     run.runs.fire("scenarios")
     await eventually(lambda: run.ran)
-    second = await run.add(OTHER)
+    second = await run.add(SCENARIO, OTHER_FILES)
 
     assert run.runs.fire("scenarios") is True
     run.gate.set()
@@ -326,8 +377,8 @@ async def test_another_sets_steps_read_no_files() -> None:
 @pytest.mark.parametrize("step", ["S9", "S1", "setup"])
 async def test_files_of_a_scenario_unknown_or_retired_cant_be_read(step: str) -> None:
     run = Run()
-    retired = replace(SCENARIO, status="retired")
-    await run.add(retired)
+    scenario_id = await run.add(SCENARIO)
+    await run.scenarios.change(scenario_id, retire_scenario)
 
     with pytest.raises(HiddenFilesUnread):
         await run.runs.read_hidden_files("scenarios", step)
@@ -337,7 +388,106 @@ async def test_a_held_scenarios_files_are_read_for_its_step() -> None:
     run = Run()
     scenario_id = await run.add(SCENARIO)
 
-    assert await run.runs.read_hidden_files("scenarios", f"S{scenario_id}") == SCENARIO.files
+    assert await run.runs.read_hidden_files("scenarios", f"S{scenario_id}") == FILES.files
+
+
+async def test_files_the_store_cant_read_for_a_step_fail_it_unread() -> None:
+    run = Run()
+    scenario_id = await run.add(SCENARIO)
+    run.store.unreadable = {scenario_id}
+
+    with pytest.raises(HiddenFilesUnread, match=f"Couldn't read the scenario S{scenario_id}"):
+        await run.runs.read_hidden_files("scenarios", f"S{scenario_id}")
+
+
+async def test_a_scenario_whose_command_cant_be_read_is_left_out_and_noted() -> None:
+    run = Run()
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    run.store.unreadable = {first}
+    traced = Traced()
+
+    with traced.telemetry.span(SpanName.CHECK_SET, {}):
+        assert run.runs.fire("scenarios") is True
+        await run.ended()
+    traced.close()
+
+    assert run.ran == [f"S{second}"]
+    [span] = traced.spans(SpanName.CHECK_SET)
+    assert list_unread_ids(span) == [first]
+
+
+async def test_no_run_starts_when_no_ready_scenarios_command_can_be_read() -> None:
+    run = Run()
+    scenario_id = await run.add(SCENARIO)
+    run.store.unreadable = {scenario_id}
+    run.store.load_gate = asyncio.Event()
+
+    assert run.runs.fire("scenarios") is True
+    await asyncio.wait_for(run.store.loading.wait(), 5)
+    run.store.load_gate.set()
+    await asyncio.wait_for(run.store.loaded.wait(), 5)
+    await run.runs.close()
+
+    assert run.firing.fired == []
+
+
+async def test_a_scenario_retired_while_its_command_is_read_is_left_out() -> None:
+    run = Run()
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    run.store.load_gate = asyncio.Event()
+
+    assert run.runs.fire("scenarios") is True
+    await asyncio.wait_for(run.store.loading.wait(), 5)
+    await run.scenarios.change(first, retire_scenario)
+    run.store.load_gate.set()
+    await run.ended()
+
+    assert run.ran == [f"S{second}"]
+
+
+async def test_a_scenario_gone_from_the_store_while_its_command_is_read_is_left_out() -> None:
+    run = Run()
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    run.store.load_gate = asyncio.Event()
+
+    assert run.runs.fire("scenarios") is True
+    await asyncio.wait_for(run.store.loading.wait(), 5)
+    del run.store.scenarios[first]
+    run.store.load_gate.set()
+    await run.ended()
+
+    assert run.ran == [f"S{second}"]
+
+
+async def test_no_run_starts_when_set_runs_go_while_the_commands_are_read() -> None:
+    run = Run()
+    await run.add(SCENARIO)
+    run.store.load_gate = asyncio.Event()
+
+    assert run.runs.fire("scenarios") is True
+    await asyncio.wait_for(run.store.loading.wait(), 5)
+    errors: list[object] = []
+    asyncio.get_running_loop().set_exception_handler(lambda _, context: errors.append(context))
+    run.sets = None
+    run.store.load_gate.set()
+    await asyncio.wait_for(run.store.loaded.wait(), 5)
+    await run.runs.close()
+    await asyncio.sleep(0)
+
+    assert (run.firing.fired, errors) == ([], [])
+
+
+async def test_closing_while_the_commands_are_read_starts_no_run() -> None:
+    run = Run()
+    await run.add(SCENARIO)
+    run.store.load_gate = asyncio.Event()
+
+    assert run.runs.fire("scenarios") is True
+    await asyncio.wait_for(run.store.loading.wait(), 5)
+    await run.runs.close()
+    run.store.load_gate.set()
+
+    assert (run.ran, run.exits()) == ([], [])
 
 
 async def test_another_sets_run_records_no_scenario() -> None:
@@ -370,7 +520,7 @@ async def landed_task(session: WorkspaceHost) -> TaskState:
 
 async def seed(session: WorkspaceHost, state: TaskState) -> StoredScenario:
     scenario = replace(SCENARIO, session_id=session._keeper.id, needs=(state.id,))
-    return await session._scenarios.add(scenario)
+    return await add_written_scenario(session._scenarios, scenario, FILES)
 
 
 async def test_a_hosts_scenario_run_mounts_a_seeded_scenarios_files_in_its_step() -> None:
@@ -385,7 +535,7 @@ async def test_a_hosts_scenario_run_mounts_a_seeded_scenarios_files_in_its_step(
     await session.close()
 
     assert steps.runs == [LINT.name, f"S{stored.id}"]
-    assert [files for _, files in copies.hidden] == [SCENARIO.files]
+    assert [files for _, files in copies.hidden] == [FILES.files]
     assert found is not None and found.scenario.status == "passing"
 
 

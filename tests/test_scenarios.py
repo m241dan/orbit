@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import fields, replace
 from datetime import UTC, datetime
 from typing import get_args
 
@@ -7,6 +7,7 @@ import pytest
 from orbit.agent.domain.scenarios import (
     Scenario,
     ScenarioApproval,
+    ScenarioFiles,
     ScenarioRefused,
     ScenarioRunResult,
     ScenarioStatus,
@@ -50,6 +51,7 @@ SCENARIO = Scenario(
 )
 FILES = {".orbit-hidden/test_login.py": "def test_login(): ...\n"}
 COMMAND = ("pytest", ".orbit-hidden/test_login.py")
+WRITTEN = ScenarioFiles(FILES, COMMAND)
 STATUSES: tuple[ScenarioStatus, ...] = get_args(ScenarioStatus)
 APPROVALS: tuple[ScenarioApproval, ...] = get_args(ScenarioApproval)
 LIVE: tuple[ScenarioStatus, ...] = ("waiting", "failing", "passing", "disputed")
@@ -101,14 +103,23 @@ def test_a_scenario_is_named_by_its_id() -> None:
     assert name_scenario(12) == "S12"
 
 
-def test_a_new_scenario_is_a_waiting_draft_with_no_files_or_attempts() -> None:
-    assert (SCENARIO.approval, SCENARIO.status) == ("draft", "waiting")
-    assert (SCENARIO.files, SCENARIO.command) == ({}, ())
+def test_a_new_scenario_is_an_unwritten_waiting_draft_with_no_attempts() -> None:
+    assert (SCENARIO.approval, SCENARIO.status, SCENARIO.writing) == (
+        "draft",
+        "waiting",
+        "unwritten",
+    )
     assert (SCENARIO.fix_attempts, SCENARIO.write_attempts) == (0, 0)
 
 
-def test_a_scenarios_repr_carries_none_of_its_files_text() -> None:
-    assert "def test_login" not in repr(replace(SCENARIO, files=FILES))
+def test_a_scenarios_state_holds_no_files_or_command() -> None:
+    assert not {"files", "command"} & {field.name for field in fields(Scenario)}
+
+
+def test_a_scenarios_files_repr_carries_none_of_its_files_text_or_command() -> None:
+    shown = repr(WRITTEN)
+    assert "def test_login" not in shown
+    assert "test_login.py" not in shown
 
 
 @pytest.mark.parametrize("status", LIVE)
@@ -132,20 +143,18 @@ def test_approving_a_retired_scenario_is_refused(approval: ScenarioApproval) -> 
 
 @pytest.mark.parametrize("approval", APPROVALS)
 @pytest.mark.parametrize("status", LIVE)
-def test_saving_files_sets_them_and_makes_the_scenario_wait_counting_the_write(
+def test_saving_files_marks_the_scenario_written_and_waiting_counting_the_write(
     status: ScenarioStatus, approval: ScenarioApproval
 ) -> None:
     before = stored(status, approval)
 
-    after = save_scenario_files(before, FILES, COMMAND)
+    after = save_scenario_files(before, WRITTEN)
 
-    assert after == changed(
-        before, files=FILES, command=COMMAND, status="waiting", write_attempts=1
-    )
+    assert after == changed(before, writing="written", status="waiting", write_attempts=1)
 
 
 def test_saving_files_on_a_failing_scenario_makes_it_waiting_with_one_write() -> None:
-    after = save_scenario_files(stored("failing"), FILES, COMMAND)
+    after = save_scenario_files(stored("failing"), WRITTEN)
 
     assert isinstance(after, StoredScenario)
     assert (after.scenario.status, after.scenario.write_attempts) == ("waiting", 1)
@@ -154,7 +163,7 @@ def test_saving_files_on_a_failing_scenario_makes_it_waiting_with_one_write() ->
 def test_saving_files_again_counts_each_write() -> None:
     before = StoredScenario(7, replace(SCENARIO, write_attempts=2))
 
-    after = save_scenario_files(before, FILES, COMMAND)
+    after = save_scenario_files(before, WRITTEN)
 
     assert isinstance(after, StoredScenario)
     assert after.scenario.write_attempts == 3
@@ -187,7 +196,7 @@ def test_saving_files_is_refused_for_a_retired_scenario_no_files_or_no_command(
     command: tuple[str, ...],
     refusal: ScenarioRefused,
 ) -> None:
-    assert save_scenario_files(stored(status), files, command) == refusal
+    assert save_scenario_files(stored(status), ScenarioFiles(files, command)) == refusal
 
 
 @pytest.mark.parametrize("approval", APPROVALS)
@@ -317,11 +326,9 @@ def test_a_scenario_is_described_by_its_id_wording_author_state_and_needs() -> N
 
 
 def test_a_scenarios_description_holds_none_of_its_files_or_command() -> None:
-    marker = "hidden-marker-5c2e"
-    written = changed(stored(), files={f"{marker}.py": marker}, command=("pytest", marker))
-    described = describe_scenario(written)
-    assert marker not in described.model_dump_json()
-    assert not {"files", "command"} & set(ScenarioChanged.model_fields)
+    described = describe_scenario(changed(stored(), writing="written"))
+    assert "written" not in described.model_dump_json()
+    assert not {"files", "command", "writing"} & set(ScenarioChanged.model_fields)
 
 
 def test_an_unknown_scenario_is_worded_by_its_name() -> None:

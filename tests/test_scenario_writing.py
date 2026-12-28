@@ -37,7 +37,6 @@ from orbit.protocol import (
 from tests.agent_fakes import ROLES
 
 SECRET = "zebra-quartz-marker"
-FILE_MARKER = "file-marker-9d2a"
 AT = datetime(2026, 12, 28, 9, 30, tzinfo=UTC)
 RECORD_PATH = "docs/plans/00113-feature-x.md"
 RECORD = (
@@ -81,8 +80,7 @@ def stored_line(scenario_id: int, needs: tuple[str, ...], status: ScenarioStatus
         author=PLANNER_SCENARIO_AUTHOR,
         at=AT,
         status=status,
-        files={".orbit-hidden/test_case.py": FILE_MARKER},
-        command=("pytest", ".orbit-hidden"),
+        writing="written",
     )
     return StoredScenario(scenario_id, scenario)
 
@@ -139,7 +137,6 @@ def test_the_writers_prompt_carries_the_plans_requirements_and_lines() -> None:
     assert "Read the plan records" not in prompt
     assert NO_PLAN_RECORD not in prompt
     assert NO_SCENARIO_LINES not in prompt
-    assert FILE_MARKER not in prompt
 
 
 def test_the_writers_prompt_names_the_record_only_when_no_text_is_held() -> None:
@@ -240,5 +237,4 @@ async def test_a_first_phase_writer_gets_the_unlanded_records_text_and_the_lines
     assert "- S1: Case 1: Given case 1" in prompt
     assert "S2" not in prompt
     assert SECRET not in prompt
-    assert FILE_MARKER not in prompt
     assert "Read the plan records" not in prompt

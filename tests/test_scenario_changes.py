@@ -4,10 +4,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent.application.ports import StorageFailed
+from orbit.agent.application.ports import ReadFailed, StorageFailed
 from orbit.agent.application.scenarios import Scenarios
+from orbit.agent.domain.scenario_tools import MAX_LIVE_SCENARIOS, TOO_MANY_LIVE
 from orbit.agent.domain.scenarios import (
+    LoadedScenario,
     Scenario,
+    ScenarioFiles,
     ScenarioRefused,
     StoredScenario,
     approve_scenario,
@@ -20,6 +23,7 @@ from orbit.agent.domain.scenarios import (
 from orbit.protocol import INTERNAL, PLANNER_SCENARIO_AUTHOR, ErrorOccurred, Event, ScenarioChanged
 from orbit.tracing import NoSpan, use_span
 from tests.agent_fakes import FakeStore
+from tests.scenario_helpers import add_written_scenario
 from tests.waiting import eventually
 
 SESSION = "s1"
@@ -32,10 +36,12 @@ SCENARIO = Scenario(
     needs=("3",),
     author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-    files={".orbit-hidden/test_login.py": "assert 'hidden-marker-91d4'\n"},
-    command=("pytest", ".orbit-hidden/test_login.py"),
 )
 SECOND = replace(SCENARIO, title="A fresh login is let in")
+WRITTEN = ScenarioFiles(
+    {".orbit-hidden/test_login.py": "assert 'hidden-marker-91d4'\n"},
+    ("pytest", ".orbit-hidden/test_login.py"),
+)
 
 
 @dataclass(frozen=True, eq=False)
@@ -64,6 +70,21 @@ class HeldStore(FakeStore):
         return await super().update_scenario(stored)
 
 
+class NoFileWrites(FakeStore):
+    """A store that fails every save of a scenario's files, noting each state update."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.updated: list[StoredScenario] = []
+
+    async def update_scenario(self, stored: StoredScenario) -> bool:
+        self.updated.append(stored)
+        return await super().update_scenario(stored)
+
+    async def save_scenario_files(self, stored: StoredScenario, written: ScenarioFiles) -> bool:
+        raise AssertionError("a status-only change saved files")
+
+
 def scenarios_in(store: FakeStore) -> tuple[Scenarios, list[Event]]:
     published: list[Event] = []
 
@@ -87,6 +108,7 @@ async def test_an_added_scenario_is_saved_then_published_once_with_its_new_id() 
     scenarios, published = await opened_with(store, SCENARIO)
     added = await scenarios.add(SECOND)
     assert added == StoredScenario(2, SECOND)
+    assert isinstance(added, StoredScenario)
     assert store.scenarios[2] == SECOND
     assert published == [describe_scenario(added)]
     assert [shown.scenario_id for shown in scenarios.snapshot] == [1, 2]
@@ -249,3 +271,111 @@ async def test_scenarios_that_cant_be_reread_hold_none_with_one_error_published(
     message = "The scenarios couldn't be read, so none are shown: database locked"
     assert scenarios.snapshot == ()
     assert published == [ErrorOccurred(code=INTERNAL, message=message)]
+
+
+async def test_saving_files_stores_them_with_the_state_then_publishes_the_state() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO)
+    saved = await scenarios.save_files(1, WRITTEN)
+    expected = StoredScenario(1, replace(SCENARIO, writing="written", write_attempts=1))
+    assert saved == expected
+    assert store.scenario_files[1] == WRITTEN
+    assert scenarios.stored == (expected,)
+    assert published == [describe_scenario(expected)]
+
+
+async def test_status_only_changes_update_the_state_alone_keeping_the_files() -> None:
+    store = NoFileWrites()
+    scenarios, _ = await opened_with(store, SCENARIO)
+    store.scenario_files[1] = WRITTEN
+    await scenarios.change(1, approve_scenario)
+    await scenarios.change(1, lambda s: record_scenario_run(s, "passed"))
+    assert [stored.scenario.status for stored in store.updated] == ["waiting", "passing"]
+    assert store.scenario_files[1] == WRITTEN
+
+
+async def test_a_refused_save_of_files_stores_and_publishes_nothing() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO)
+    await scenarios.change(1, retire_scenario)
+    published.clear()
+    refused = await scenarios.save_files(1, WRITTEN)
+    assert refused == ScenarioRefused("Scenario S1 is retired.")
+    assert (store.scenario_files, published) == ({}, [])
+
+
+async def test_a_failed_save_of_files_raises_leaving_the_store_snapshot_and_frontends() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO)
+    before = scenarios.stored
+    store.scenario_failure = "disk full"
+    with pytest.raises(StorageFailed, match="disk full"):
+        await scenarios.save_files(1, WRITTEN)
+    assert (scenarios.stored, published) == (before, [])
+    assert store.scenario_files == {}
+
+
+async def test_the_open_sessions_scenario_loads_with_its_saved_files_from_the_store() -> None:
+    store = FakeStore()
+    scenarios, _ = await opened_with(store, SCENARIO)
+    saved = await scenarios.save_files(1, WRITTEN)
+    assert isinstance(saved, StoredScenario)
+    assert await scenarios.load(1) == LoadedScenario(saved, WRITTEN)
+
+
+async def test_another_sessions_scenario_doesnt_load() -> None:
+    store = FakeStore()
+    scenarios, _ = await opened_with(store, SCENARIO)
+    await store.add_scenario(replace(SECOND, session_id="other"))
+    assert await scenarios.load(2) is None
+    assert await scenarios.load(9) is None
+
+
+async def test_a_scenario_that_cant_be_loaded_raises_the_read_failure() -> None:
+    store = FakeStore()
+    scenarios, _ = await opened_with(store, SCENARIO)
+    store.scenario_read_failure = "database locked"
+    with pytest.raises(ReadFailed, match="database locked"):
+        await scenarios.load(1)
+
+
+async def opened_at_cap(store: FakeStore, retired: int = 0) -> tuple[Scenarios, list[Event]]:
+    for _ in range(MAX_LIVE_SCENARIOS - 1):
+        await store.add_scenario(SCENARIO)
+    for _ in range(retired):
+        await store.add_scenario(replace(SCENARIO, status="retired"))
+    return await opened_with(store, SCENARIO)
+
+
+async def test_a_scenario_past_the_live_cap_is_refused_storing_and_publishing_nothing() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_at_cap(store)
+    assert await scenarios.add(SECOND) == ScenarioRefused(TOO_MANY_LIVE)
+    assert len(store.scenarios) == MAX_LIVE_SCENARIOS
+    assert (len(scenarios.stored), published) == (MAX_LIVE_SCENARIOS, [])
+
+
+async def test_retired_scenarios_dont_count_toward_the_live_cap() -> None:
+    store = FakeStore()
+    scenarios, _ = await opened_at_cap(store, retired=3)
+    await scenarios.change(1, retire_scenario)
+    added = await scenarios.add(SECOND)
+    assert isinstance(added, StoredScenario)
+
+
+async def test_two_adds_at_once_one_below_the_cap_take_on_only_one() -> None:
+    store = FakeStore()
+    scenarios, _ = await opened_with(store)
+    for _ in range(MAX_LIVE_SCENARIOS - 1):
+        await scenarios.add(SCENARIO)
+    both = await asyncio.gather(scenarios.add(SECOND), scenarios.add(SECOND))
+    assert [isinstance(added, ScenarioRefused) for added in both] == [False, True]
+    assert len(store.scenarios) == MAX_LIVE_SCENARIOS
+
+
+async def test_a_saved_scenarios_files_reach_no_snapshot_or_event() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO)
+    await add_written_scenario(scenarios, SECOND, WRITTEN)
+    shown = [event.model_dump_json() for event in (*published, *scenarios.snapshot)]
+    assert not any("hidden-marker-91d4" in text or "pytest" in text for text in shown)

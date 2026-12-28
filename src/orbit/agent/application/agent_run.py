@@ -919,7 +919,7 @@ class AgentRun:
         wanted = read_scenario_id(arguments)
         if isinstance(wanted, ArgumentsRefused):
             return refuse_scenario_call(wanted.text)
-        return tools.read(wanted)
+        return await tools.read(wanted)
 
     async def _give_up(self, arguments: dict[str, Any]) -> Reply:
         reason = read_give_up_reason(arguments)

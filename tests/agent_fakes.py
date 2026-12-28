@@ -154,7 +154,13 @@ from orbit.agent.domain.runtimes import (
     RuntimeRules,
     starting_with,
 )
-from orbit.agent.domain.scenarios import Scenario, StoredScenario
+from orbit.agent.domain.scenarios import (
+    LoadedScenario,
+    Scenario,
+    ScenarioFiles,
+    ScenarioWriting,
+    StoredScenario,
+)
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.storage import StorageSettings
@@ -820,8 +826,10 @@ class FakeStore:
     happens, and ``measure`` gives the size each event is logged with; ``proof_task_store_failure``
     is raised by listing a task's proofs as a :class:`StoreFailed`, and ``proof_state_failures``
     maps the proof ids whose state can't be set to the error each raises; ``scenario_failure``
-    is raised by adding or updating a scenario as a :class:`StorageFailed`, as the database's
-    are. A session in ``broken`` has both its record and its tasks unreadable."""
+    is raised by adding, updating or saving the files of a scenario as a :class:`StorageFailed`,
+    as the database's are, and ``scenario_files`` keeps each scenario's files and command apart
+    from its state, whose ``writing`` is read from them, as the database does. A session in
+    ``broken`` has both its record and its tasks unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
         self.workspace_id = workspace_id
@@ -891,6 +899,7 @@ class FakeStore:
         self.finding_proofs: dict[int, Proof] = {}
         self.last_finding_proof_id = 0
         self.scenarios: dict[int, Scenario] = {}
+        self.scenario_files: dict[int, ScenarioFiles] = {}
         self.last_scenario_id = 0
         self.scenario_failure: str | None = None
         self.scenario_read_failure: str | None = None
@@ -986,6 +995,11 @@ class FakeStore:
             scenario_id: scenario
             for scenario_id, scenario in self.scenarios.items()
             if scenario.session_id != session_id
+        }
+        self.scenario_files = {
+            scenario_id: written
+            for scenario_id, written in self.scenario_files.items()
+            if scenario_id in self.scenarios
         }
 
     async def acquire(self, session_id: str) -> bool:
@@ -1336,24 +1350,45 @@ class FakeStore:
     async def update_scenario(self, stored: StoredScenario) -> bool:
         await take_a_while()
         self._fail_scenario_write()
+        return self._set_scenario(stored)
+
+    async def save_scenario_files(self, stored: StoredScenario, written: ScenarioFiles) -> bool:
+        await take_a_while()
+        self._fail_scenario_write()
+        if not self._set_scenario(stored):
+            return False
+        self.scenario_files[stored.id] = written
+        return True
+
+    def _set_scenario(self, stored: StoredScenario) -> bool:
         kept = self.scenarios.get(stored.id)
         if kept is None or kept.session_id != stored.scenario.session_id:
             return False
         self.scenarios[stored.id] = stored.scenario
         return True
 
-    async def load_scenario(self, scenario_id: int) -> StoredScenario | None:
+    async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
         await self._read(self.scenario_read_failure)
-        kept = self.scenarios.get(scenario_id)
-        return None if kept is None else StoredScenario(scenario_id, kept)
+        if scenario_id not in self.scenarios:
+            return None
+        stored = self._hold_scenario(scenario_id)
+        return LoadedScenario(stored, self._find_scenario_files(scenario_id))
 
     async def list_scenarios(self, session_id: str) -> tuple[StoredScenario, ...]:
         await self._read(self.scenario_read_failure)
         return tuple(
-            StoredScenario(scenario_id, kept)
+            self._hold_scenario(scenario_id)
             for scenario_id, kept in sorted(self.scenarios.items())
             if kept.session_id == session_id
         )
+
+    def _find_scenario_files(self, scenario_id: int) -> ScenarioFiles:
+        return self.scenario_files.get(scenario_id, ScenarioFiles({}, ()))
+
+    def _hold_scenario(self, scenario_id: int) -> StoredScenario:
+        written = self._find_scenario_files(scenario_id)
+        writing: ScenarioWriting = "written" if written.files and written.command else "unwritten"
+        return StoredScenario(scenario_id, replace(self.scenarios[scenario_id], writing=writing))
 
     def _fail_scenario_write(self) -> None:
         if self.scenario_failure is not None:

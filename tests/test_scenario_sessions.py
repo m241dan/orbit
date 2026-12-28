@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.scenarios import Scenario, approve_scenario
+from orbit.agent.domain.scenarios import Scenario, ScenarioFiles, approve_scenario
 from orbit.protocol import (
     INTERNAL,
     PLANNER_SCENARIO_AUTHOR,
@@ -18,6 +18,7 @@ from tests.agent_fakes import WORKSPACE, FakeStore, Ticks, host_for
 from tests.attach_fakes import EARLIER, OPEN, outcome, snapshot_in, stored
 from tests.attach_fakes import workspace as host_over
 from tests.connection_helpers import joined, received, say
+from tests.scenario_helpers import add_scenario, add_written_scenario
 from tests.server_fakes import TASK
 from tests.store_views import open_view
 from tests.waiting import eventually
@@ -30,8 +31,10 @@ SCENARIO = Scenario(
     needs=("3",),
     author=PLANNER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-    files={".orbit-hidden/test_login.py": "assert 'hidden-marker-3b8f'\n"},
-    command=("pytest", ".orbit-hidden/test_login.py"),
+)
+WRITTEN = ScenarioFiles(
+    {"test_login.py": "assert 'hidden-marker-3b8f'\n"},
+    ("pytest", ".orbit-hidden/test_login.py"),
 )
 SECOND = replace(SCENARIO, title="A fresh login is let in")
 EARLIER_SCENARIO = replace(SCENARIO, session_id=EARLIER, title="An earlier login is kept")
@@ -48,19 +51,20 @@ async def attached_snapshot(host: WorkspaceHost) -> Snapshot:
 
 async def test_a_connection_after_two_scenarios_are_added_gets_both_in_order() -> None:
     host = host_over(FakeStore())
-    await host.scenarios.add(SCENARIO)
-    await host.scenarios.add(SECOND)
+    await add_written_scenario(host.scenarios, SCENARIO, WRITTEN)
+    await add_written_scenario(host.scenarios, SECOND, WRITTEN)
     snapshot = await attached_snapshot(host)
     await host.close()
 
     assert titles(snapshot) == [SCENARIO.title, SECOND.title]
     assert "hidden-marker-3b8f" not in snapshot.model_dump_json()
+    assert "pytest" not in snapshot.model_dump_json()
 
 
 async def test_a_scenario_added_reaches_the_workspaces_connections() -> None:
     host = host_over(FakeStore())
     connection = await joined(host, "viewer", read=True)
-    added = await host.scenarios.add(SCENARIO)
+    added = await add_scenario(host.scenarios, SCENARIO)
     events = await received(connection)
     await host.close()
 
@@ -135,7 +139,7 @@ async def test_a_restarted_host_shows_the_scenarios_and_states_it_kept(
     store = await open_view(state, workspace)
     first = host_for(store=store, clock=Ticks(), new_id=lambda: "session-1")
     first.saved_session.use()
-    added = await first.scenarios.add(replace(SCENARIO, session_id="session-1"))
+    added = await add_scenario(first.scenarios, replace(SCENARIO, session_id="session-1"))
     await first.scenarios.change(added.id, approve_scenario)
     await first.close()
     await store.close()
@@ -149,3 +153,29 @@ async def test_a_restarted_host_shows_the_scenarios_and_states_it_kept(
 
     assert second.saved_session.id == "session-1"
     assert [(s.title, s.approval) for s in snapshot.scenarios] == [(SCENARIO.title, "approved")]
+
+
+async def test_a_restarted_hosts_read_scenario_gives_the_saved_files_and_command(
+    tmp_path: Path, workspace: Path
+) -> None:
+    state = tmp_path / "state"
+    store = await open_view(state, workspace)
+    first = host_for(store=store, clock=Ticks(), new_id=lambda: "session-1")
+    first.saved_session.use()
+    scenario = replace(SCENARIO, session_id="session-1")
+    added = await add_written_scenario(first.scenarios, scenario, WRITTEN)
+    await first.close()
+    await store.close()
+
+    reopened = await open_view(state, workspace)
+    second = host_for(store=reopened, clock=Ticks(), new_id=lambda: "session-2")
+    await second.open_latest()
+    tools = second._desk.scenario_tools
+    assert tools is not None
+    reply = await tools.read(added.id)
+    await second.close()
+    await reopened.close()
+
+    assert not reply.is_error
+    assert "Command: pytest .orbit-hidden/test_login.py" in reply.text
+    assert reply.text.endswith("## .orbit-hidden/test_login.py\n\nassert 'hidden-marker-3b8f'\n")

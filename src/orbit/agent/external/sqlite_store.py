@@ -31,7 +31,13 @@ from orbit.agent.domain.proofs import (
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
-from orbit.agent.domain.scenarios import Scenario, StoredScenario, name_scenario
+from orbit.agent.domain.scenarios import (
+    LoadedScenario,
+    Scenario,
+    ScenarioFiles,
+    StoredScenario,
+    name_scenario,
+)
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record, parse_tasks
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
@@ -651,7 +657,12 @@ class WorkspaceStore:
         function = self._bind(sqlite_scenarios.update)
         return await self._run(message, function, stored, write=True)
 
-    async def load_scenario(self, scenario_id: int) -> StoredScenario | None:
+    async def save_scenario_files(self, stored: StoredScenario, written: ScenarioFiles) -> bool:
+        message = f"Couldn't save the files of the scenario {name_scenario(stored.id)} in"
+        function = self._bind(sqlite_scenarios.save_files)
+        return await self._run(message, function, stored, written, write=True)
+
+    async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
         message = f"Couldn't read the scenario {name_scenario(scenario_id)} from"
         return await self._run(message, self._bind(sqlite_scenarios.load), scenario_id)
 

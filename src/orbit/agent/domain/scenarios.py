@@ -1,7 +1,7 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Literal
+from typing import Final, Literal
 
 from orbit.protocol import (
     APPROVED_SCENARIO,
@@ -18,6 +18,7 @@ from orbit.protocol import (
 ScenarioApproval = Literal["draft", "approved"]
 ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
 ScenarioRunResult = Literal["passed", "failed"]
+ScenarioWriting = Literal["unwritten", "written"]
 
 PLANNER_AUTHOR = PLANNER_SCENARIO_AUTHOR
 NO_FILES = "Give the scenario at least one file."
@@ -28,14 +29,16 @@ RUN_STATUSES: Mapping[ScenarioRunResult, ScenarioStatus] = {
 }
 SCENARIO_PREFIX = "S"
 SETTLED_STATUSES: frozenset[ScenarioStatus] = frozenset({DISPUTED_SCENARIO, RETIRED_SCENARIO})
+UNWRITTEN_SCENARIO: Final = "unwritten"
+WRITTEN_SCENARIO: Final = "written"
 
 
 @dataclass(frozen=True)
 class Scenario:
-    """A hidden scenario of the session ``session_id``: its one-line ``title``, its
-    Given/When/Then ``sentence``, the ``interface`` it drives and the tasks it ``needs``, written
-    by ``author`` at ``at``; its ``files``, by path, and ``command`` never leave the store but to
-    run, so the files stay out of its ``repr``."""
+    """The state of a hidden scenario of the session ``session_id``: its one-line ``title``,
+    its Given/When/Then ``sentence``, the ``interface`` it drives and the tasks it ``needs``,
+    written by ``author`` at ``at``; ``writing`` says whether its files and command are saved,
+    which are kept apart, in :class:`ScenarioFiles`."""
 
     session_id: str
     title: str
@@ -46,16 +49,33 @@ class Scenario:
     at: datetime
     approval: ScenarioApproval = DRAFT_SCENARIO
     status: ScenarioStatus = WAITING_SCENARIO
-    files: Mapping[str, str] = field(default_factory=dict, repr=False)
-    command: tuple[str, ...] = ()
     fix_attempts: int = 0
     write_attempts: int = 0
+    writing: ScenarioWriting = UNWRITTEN_SCENARIO
+
+
+@dataclass(frozen=True)
+class ScenarioFiles:
+    """A scenario's ``files``, by their paths inside the hidden folder, and the ``command`` that
+    runs them; they never leave the store but to run, so both stay out of its ``repr``."""
+
+    files: Mapping[str, str] = field(repr=False)
+    command: tuple[str, ...] = field(repr=False)
 
 
 @dataclass(frozen=True)
 class StoredScenario:
     id: int
     scenario: Scenario
+
+
+@dataclass(frozen=True)
+class LoadedScenario:
+    """The scenario ``stored`` with the files and command ``written`` for it, none if it has
+    none yet."""
+
+    stored: StoredScenario
+    written: ScenarioFiles
 
 
 @dataclass(frozen=True)
@@ -130,17 +150,17 @@ def refuse_scenario_save(files: Collection[str], command: Sequence[str]) -> str 
 
 
 def save_scenario_files(
-    stored: StoredScenario, files: Mapping[str, str], command: tuple[str, ...]
+    stored: StoredScenario, written: ScenarioFiles
 ) -> StoredScenario | ScenarioRefused:
+    """The state of ``stored`` once ``written`` is saved for it, or why saving it is refused."""
     if is_retired(stored):
         return _refuse_retired(stored)
-    refusal = refuse_scenario_save(files, command)
+    refusal = refuse_scenario_save(written.files, written.command)
     if refusal is not None:
         return ScenarioRefused(refusal)
     saved = replace(
         stored.scenario,
-        files=dict(files),
-        command=command,
+        writing=WRITTEN_SCENARIO,
         status=WAITING_SCENARIO,
         write_attempts=stored.scenario.write_attempts + 1,
     )

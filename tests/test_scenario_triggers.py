@@ -13,7 +13,7 @@ from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.scenario_tools import ScenarioSave
-from orbit.agent.domain.scenarios import Scenario
+from orbit.agent.domain.scenarios import Scenario, ScenarioFiles
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
 from orbit.protocol import (
@@ -46,6 +46,7 @@ from tests.agent_fakes import (
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
+from tests.scenario_helpers import add_scenario, add_written_scenario
 from tests.waiting import eventually
 
 COPY = "/state/checkouts/ws/copy-1"
@@ -60,7 +61,7 @@ SCENARIO = Scenario(
     author=WRITER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 28, 9, 30, tzinfo=UTC),
 )
-WRITTEN = replace(SCENARIO, files={"test_x.py": "def test_x(): assert 1\n"}, command=COMMAND)
+FILES = ScenarioFiles({"test_x.py": "def test_x(): assert 1\n"}, COMMAND)
 BENCH = VerificationStep("Bench", ("pytest", "benchmarks"), "bench")
 SCENARIO_TRIGGERS = {"scenarios": SHIPPED_TRIGGERS["scenarios"]}
 
@@ -106,7 +107,7 @@ class Engine:
 
 async def test_a_landing_with_one_of_two_needs_landed_runs_no_scenario_and_says_nothing() -> None:
     engine = Engine(SCENARIO_TRIGGERS)
-    await engine.scenarios.add(replace(WRITTEN, needs=("1", "2")))
+    await add_written_scenario(engine.scenarios, replace(SCENARIO, needs=("1", "2")), FILES)
     engine.board.restore([task("1", "c1"), task("2")])
 
     await engine.engine.landed(engine.board.get("1"), "c1")
@@ -117,7 +118,7 @@ async def test_a_landing_with_one_of_two_needs_landed_runs_no_scenario_and_says_
 
 async def test_the_landing_of_a_scenarios_last_need_runs_the_scenarios() -> None:
     engine = Engine(SCENARIO_TRIGGERS)
-    await engine.scenarios.add(replace(WRITTEN, needs=("1", "2")))
+    await add_written_scenario(engine.scenarios, replace(SCENARIO, needs=("1", "2")), FILES)
     engine.board.restore([task("1", "c1"), task("2", "c2")])
 
     await engine.engine.landed(engine.board.get("2"), "c2")
@@ -127,7 +128,7 @@ async def test_the_landing_of_a_scenarios_last_need_runs_the_scenarios() -> None
 
 async def test_a_scenario_without_files_holds_the_scenarios_back_on_its_landing() -> None:
     engine = Engine(SCENARIO_TRIGGERS)
-    await engine.scenarios.add(SCENARIO)
+    await add_scenario(engine.scenarios, SCENARIO)
     engine.board.restore([task("1", "c1")])
 
     await engine.engine.landed(engine.board.get("1"), "c1")
@@ -137,7 +138,7 @@ async def test_a_scenario_without_files_holds_the_scenarios_back_on_its_landing(
 
 async def test_a_saved_scenario_whose_need_is_running_holds_the_scenarios_back() -> None:
     engine = Engine({"scenario-saved": SHIPPED_TRIGGERS["scenario-saved"]})
-    await engine.scenarios.add(WRITTEN)
+    await add_written_scenario(engine.scenarios, SCENARIO, FILES)
     engine.board.restore([task("1")])
 
     await engine.engine.fire_scenario_saved()
@@ -147,7 +148,7 @@ async def test_a_saved_scenario_whose_need_is_running_holds_the_scenarios_back()
 
 async def test_a_saved_scenario_whose_needs_landed_runs_the_scenarios() -> None:
     engine = Engine({"scenario-saved": SHIPPED_TRIGGERS["scenario-saved"]})
-    await engine.scenarios.add(WRITTEN)
+    await add_written_scenario(engine.scenarios, SCENARIO, FILES)
     engine.board.restore([task("1", "c1")])
 
     await engine.engine.fire_scenario_saved()
@@ -205,7 +206,7 @@ def scenario_runs_started(events: list[Event]) -> int:
 async def test_a_scenario_saved_while_its_task_runs_waits_then_runs_once_the_task_lands() -> None:
     steps = Steps(True, True)
     session = host(steps, hold_test_file())
-    stored = await session._scenarios.add(SCENARIO)
+    stored = await add_scenario(session._scenarios, SCENARIO)
     steps.gate = asyncio.Event()
     await start(session)
     await eventually(lambda: steps.runs == [LINT.name])
@@ -224,7 +225,7 @@ async def test_a_scenario_saved_while_its_task_runs_waits_then_runs_once_the_tas
 async def test_a_scenario_saved_after_its_task_landed_runs_on_its_save() -> None:
     steps = Steps(True, True)
     session = host(steps, hold_test_file())
-    stored = await session._scenarios.add(SCENARIO)
+    stored = await add_scenario(session._scenarios, SCENARIO)
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     [landed] = board(events)
@@ -249,7 +250,7 @@ async def test_a_landing_runs_orbits_scenarios_through_their_runs_and_a_projects
         sets=(CheckSet("bench", (BENCH,)),),
         triggers={**TRIGGERS, "bench": bench},
     )
-    stored = await session._scenarios.add(WRITTEN)
+    stored = await add_written_scenario(session._scenarios, SCENARIO, FILES)
     await start(session)
 
     await events_until(
@@ -264,8 +265,8 @@ async def test_a_landing_runs_orbits_scenarios_through_their_runs_and_a_projects
 async def test_a_task_lands_while_the_scenarios_run_and_they_run_again_with_its_scenario() -> None:
     runner = GatedScenarios()
     session = host(runner, FakeCheckouts(), scripts=2)
-    first = await session._scenarios.add(WRITTEN)
-    second = await session._scenarios.add(replace(WRITTEN, needs=("2",)))
+    first = await add_written_scenario(session._scenarios, SCENARIO, FILES)
+    second = await add_written_scenario(session._scenarios, replace(SCENARIO, needs=("2",)), FILES)
     runner.gate = asyncio.Event()
     await start(session, "First.", "Second.")
 

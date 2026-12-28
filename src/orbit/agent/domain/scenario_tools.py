@@ -14,8 +14,10 @@ from orbit.agent.domain.proving import (
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.scenarios import (
+    LoadedScenario,
     ScenarioRefused,
     StoredScenario,
+    is_retired,
     name_scenario,
     refuse_scenario_save,
 )
@@ -23,6 +25,7 @@ from orbit.agent.domain.tool_arguments import read_integer, read_strings, read_t
 from orbit.wording import counted
 
 MAX_SCENARIO_PROPOSALS: Final = 30
+MAX_LIVE_SCENARIOS: Final = 300
 MAX_TITLE_CHARACTERS: Final = 120
 MAX_SENTENCE_CHARACTERS: Final = 500
 MAX_INTERFACE_CHARACTERS: Final = 2000
@@ -42,6 +45,10 @@ NO_INTERFACE = (
 NO_SCENARIO_ID = "Name the scenario by its id, such as 1."
 TOO_MANY_FILES = f"A scenario has at most {MAX_PROOF_FILES} files."
 TOO_MANY_PROPOSALS = f"A task proposes at most {MAX_SCENARIO_PROPOSALS} scenarios."
+TOO_MANY_LIVE = (
+    f"A session keeps at most {MAX_LIVE_SCENARIOS} scenarios that aren't retired;"
+    " retire one before proposing another."
+)
 NO_COPY = "Only an agent working in a copy can save a scenario's files."
 NO_SCENARIO_TOOLS = "Orbit isn't keeping scenarios in this workspace."
 NO_SCENARIOS_YET = "No scenarios yet."
@@ -157,6 +164,13 @@ def refuse_scenario_proposal(proposed: int) -> str | None:
     return TOO_MANY_PROPOSALS if proposed >= MAX_SCENARIO_PROPOSALS else None
 
 
+def refuse_live_scenario(scenarios: Sequence[StoredScenario]) -> ScenarioRefused | None:
+    """Why a session holding ``scenarios`` can't take on another, or none: it keeps at most
+    :data:`MAX_LIVE_SCENARIOS` that aren't retired."""
+    live = sum(1 for stored in scenarios if not is_retired(stored))
+    return ScenarioRefused(TOO_MANY_LIVE) if live >= MAX_LIVE_SCENARIOS else None
+
+
 def refuse_copyless(workspace: Workspace) -> str | None:
     """Why an agent working in ``workspace`` can't save a scenario's files, or none: only a copy,
     which is never committed, may hold them."""
@@ -197,6 +211,10 @@ def word_scenario_saved(scenario_id: int, files: int) -> str:
     )
 
 
+def word_scenario_unloaded(scenario_id: int, error: str) -> str:
+    return f"Orbit couldn't read {name_scenario(scenario_id)}: {error}"
+
+
 def word_scenario_unsaved(scenario_id: int, error: str) -> str:
     return f"Orbit couldn't save {name_scenario(scenario_id)}: {error}"
 
@@ -214,9 +232,10 @@ def _word_scenario_line(stored: StoredScenario) -> str:
     return f"{name_scenario(stored.id)} {state} {scenario.title} (needs {needs})"
 
 
-def word_scenario(stored: StoredScenario) -> str:
+def word_scenario(loaded: LoadedScenario) -> str:
+    stored, written = loaded.stored, loaded.written
     scenario = stored.scenario
-    command = shlex.join(scenario.command) if scenario.command else "none yet"
+    command = shlex.join(written.command) if written.command else "none yet"
     head = (
         f"{name_scenario(stored.id)}: {scenario.title}",
         f"Sentence: {scenario.sentence}",
@@ -228,7 +247,7 @@ def word_scenario(stored: StoredScenario) -> str:
         f"Fix attempts: {scenario.fix_attempts}",
         f"Command: {command}",
     )
-    return "\n".join((*head, *_word_files(scenario.files)))
+    return "\n".join((*head, *_word_files(written.files)))
 
 
 def _word_files(files: Mapping[str, str]) -> tuple[str, ...]:

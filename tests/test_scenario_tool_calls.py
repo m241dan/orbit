@@ -12,15 +12,20 @@ from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import CopyChanges, TreeFailed
 from orbit.agent.application.run_mounts import RunPlace
-from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
+from orbit.agent.application.scenario_tools import (
+    ScenarioCopies,
+    ScenarioProposals,
+    ScenarioTools,
+)
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.proving import MAX_PROOF_BYTES
 from orbit.agent.domain.roles import Role, Workspace
-from orbit.agent.domain.scenario_tools import ScenarioProposal, ScenarioSave
+from orbit.agent.domain.scenario_tools import MAX_LIVE_SCENARIOS, ScenarioProposal, ScenarioSave
 from orbit.agent.domain.scenarios import (
     Scenario,
+    ScenarioFiles,
     StoredScenario,
     retire_scenario,
 )
@@ -233,9 +238,10 @@ async def test_saving_reads_the_files_from_the_copy_keyed_inside_the_hidden_fold
         "Saved S1: 1 file. It runs once it's written and the tasks it needs have landed."
     ]
     saved = store.scenarios[1]
-    assert saved.files == {"test_x.py": TEST_TEXT}
-    assert saved.command == ("uv", "run", "pytest", ".orbit-hidden/test_x.py")
-    assert (saved.write_attempts, saved.status) == (1, "waiting")
+    assert store.scenario_files[1] == ScenarioFiles(
+        {"test_x.py": TEST_TEXT}, ("uv", "run", "pytest", ".orbit-hidden/test_x.py")
+    )
+    assert (saved.write_attempts, saved.status, saved.writing) == (1, "waiting", "written")
     assert checkouts.asked == [(COPY, (".orbit-hidden/test_x.py",))]
     assert len(find_changes(written.published)) == 1
     assert written.saves == 1
@@ -329,12 +335,57 @@ async def test_listing_shows_each_scenario_with_its_state() -> None:
     ]
 
 
-async def test_reading_a_scenario_gives_its_command_and_files() -> None:
-    saved = replace(SCENARIO, files={"test_x.py": TEST_TEXT}, command=tuple(SAVE["command"]))
-    written = await write(Writing([("read_scenario", {"id": 1})], held=(saved,)))
+async def hold_saved(store: FakeStore) -> None:
+    await store.add_scenario(SCENARIO)
+    files = ScenarioFiles({"test_x.py": TEST_TEXT}, tuple(SAVE["command"]))
+    await store.save_scenario_files(StoredScenario(1, SCENARIO), files)
+
+
+async def test_reading_a_scenario_gives_its_command_and_files_from_the_store() -> None:
+    store = FakeStore()
+    await hold_saved(store)
+    written = await write(Writing([("read_scenario", {"id": 1})], store))
     [text] = written.replies
     assert "Command: uv run pytest .orbit-hidden/test_x.py" in text
     assert text.endswith(f"## .orbit-hidden/test_x.py\n\n{TEST_TEXT}")
+
+
+async def test_reading_a_scenario_the_store_cant_read_is_refused_naming_it() -> None:
+    store = FakeStore()
+    await hold_saved(store)
+    scenarios = Scenarios(store, ignore_awaited)
+    await scenarios.open(SESSION)
+    store.scenario_read_failure = "database locked"
+    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, ignore_awaited)
+    reply = await tools.read(1)
+    assert (reply.text, reply.is_error) == ("Orbit couldn't read S1: database locked", True)
+
+
+async def test_a_proposal_past_the_sessions_live_cap_is_refused_with_its_wording() -> None:
+    store = FakeStore()
+    for _ in range(MAX_LIVE_SCENARIOS):
+        await store.add_scenario(SCENARIO)
+    written = await write(Writing([("propose_scenario", PROPOSAL)], store))
+    assert written.replies == [
+        f"A session keeps at most {MAX_LIVE_SCENARIOS} scenarios that aren't retired;"
+        " retire one before proposing another."
+    ]
+    assert (written.errors, len(store.scenarios)) == ([True], MAX_LIVE_SCENARIOS)
+    assert find_changes(written.published) == []
+
+
+async def test_a_proposal_refused_at_the_live_cap_isnt_counted_against_the_runs_limit() -> None:
+    store = FakeStore()
+    for _ in range(MAX_LIVE_SCENARIOS):
+        await store.add_scenario(SCENARIO)
+    scenarios = Scenarios(store, ignore_awaited)
+    await scenarios.open(SESSION)
+    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, ignore_awaited)
+    proposals = ScenarioProposals()
+    refused = await proposals.propose(tools, PROPOSAL, ["1"], WRITER)
+    await scenarios.change(1, retire_scenario)
+    accepted = await proposals.propose(tools, PROPOSAL, ["1"], WRITER)
+    assert (refused.is_error, accepted.is_error) == (True, False)
 
 
 async def test_badly_named_saves_and_reads_are_refused_before_the_tools() -> None:
@@ -451,6 +502,13 @@ def save_into_failing_store() -> Writing:
     return Writing([("save_scenario", SAVE)], store, hold_test_file())
 
 
+def propose_past_the_live_cap() -> Writing:
+    store = FakeStore()
+    store.scenarios = dict.fromkeys(range(1, MAX_LIVE_SCENARIOS + 1), SCENARIO)
+    store.last_scenario_id = MAX_LIVE_SCENARIOS
+    return Writing([("propose_scenario", PROPOSAL)], store)
+
+
 def save_with(checkouts: FakeCheckouts) -> Writing:
     return Writing([("save_scenario", SAVE)], FakeStore(), checkouts, (SCENARIO,))
 
@@ -469,6 +527,7 @@ def save_with(checkouts: FakeCheckouts) -> Writing:
         (save_into_failing_store, (1, "unsaved")),
         (lambda: Writing([("propose_scenario", PROPOSAL)], fail_store()), (None, "unsaved")),
         (save_retired, (1, "refused")),
+        (propose_past_the_live_cap, (None, "refused")),
     ],
     ids=[
         "badly-argued-proposal",
@@ -479,6 +538,7 @@ def save_with(checkouts: FakeCheckouts) -> Writing:
         "save-store-fails",
         "proposal-store-fails",
         "save-retired",
+        "proposal-past-the-live-cap",
     ],
 )
 async def test_each_failing_calls_span_records_the_scenario_and_failure(
@@ -517,7 +577,7 @@ async def test_a_host_built_desks_tools_reach_the_sessions_scenarios() -> None:
 
     assert not proposed.is_error and not saved.is_error
     assert titles == [SCENARIO.title]
-    assert store.scenarios[1].files == {"test_x.py": TEST_TEXT}
+    assert store.scenario_files[1].files == {"test_x.py": TEST_TEXT}
     assert store.scenarios[1].session_id == SESSION
     assert store.scenarios[1].at == AT
 

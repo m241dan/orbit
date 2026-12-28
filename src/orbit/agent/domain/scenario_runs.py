@@ -2,6 +2,8 @@ from collections.abc import Collection, Sequence
 
 from orbit.agent.domain.scenarios import (
     SETTLED_STATUSES,
+    WRITTEN_SCENARIO,
+    LoadedScenario,
     Scenario,
     ScenarioRunResult,
     StoredScenario,
@@ -22,7 +24,7 @@ Verdicts = Sequence[tuple[str, StepVerdict]]
 def find_ready_scenarios(
     scenarios: Sequence[StoredScenario], landed: Collection[str], removed: Collection[str]
 ) -> tuple[StoredScenario, ...]:
-    """The ``scenarios`` that can run: unsettled, with files and a command, and every need not
+    """The ``scenarios`` that can run: unsettled, their files and command saved, and every need not
     ``removed`` ``landed``, at least one need being left."""
     return tuple(
         stored
@@ -32,7 +34,7 @@ def find_ready_scenarios(
 
 
 def _is_runnable(scenario: Scenario) -> bool:
-    return scenario.status not in SETTLED_STATUSES and bool(scenario.files and scenario.command)
+    return scenario.status not in SETTLED_STATUSES and scenario.writing == WRITTEN_SCENARIO
 
 
 def _has_landed(scenario: Scenario, landed: Collection[str], removed: Collection[str]) -> bool:
@@ -57,10 +59,10 @@ def list_removed_needs(
     )
 
 
-def build_scenario_set(ready: Sequence[StoredScenario]) -> CheckSet:
+def build_scenario_set(ready: Sequence[LoadedScenario]) -> CheckSet:
     steps = tuple(
-        VerificationStep(name_scenario(stored.id), stored.scenario.command, SCENARIO_SET)
-        for stored in ready
+        VerificationStep(name_scenario(loaded.stored.id), loaded.written.command, SCENARIO_SET)
+        for loaded in ready
     )
     return CheckSet(SCENARIO_SET, steps, "reports", "hidden")
 

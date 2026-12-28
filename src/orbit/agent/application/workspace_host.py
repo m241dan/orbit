@@ -1693,6 +1693,7 @@ class WorkspaceHost:
             self._schedules.close,
             self._copy_dropping.close,
             self._detecting.close,
+            self._scenario_runs.close,
         ]
         if self._proposals is not None:
             stops.append(self._proposals.close)

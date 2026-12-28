@@ -12,7 +12,9 @@ from orbit.agent.domain.scenario_runs import (
     read_scenario_verdicts,
 )
 from orbit.agent.domain.scenarios import (
+    LoadedScenario,
     Scenario,
+    ScenarioFiles,
     ScenarioStatus,
     StoredScenario,
     parse_scenario_name,
@@ -33,8 +35,10 @@ SCENARIO = Scenario(
     needs=("3", "4"),
     author=WRITER_SCENARIO_AUTHOR,
     at=datetime(2026, 12, 27, 9, 30, tzinfo=UTC),
-    files={"test_login.py": "def test_login(): ...\n"},
-    command=("pytest", ".orbit-hidden/test_login.py"),
+    writing="written",
+)
+WRITTEN = ScenarioFiles(
+    {"test_login.py": "def test_login(): ...\n"}, ("pytest", ".orbit-hidden/test_login.py")
 )
 
 
@@ -47,8 +51,7 @@ def ready(scenario: Scenario, landed: tuple[str, ...], removed: tuple[str, ...] 
     [
         (SCENARIO, ("3",), (), False),
         (SCENARIO, ("3", "4"), (), True),
-        (replace(SCENARIO, files={}), ("3", "4"), (), False),
-        (replace(SCENARIO, command=()), ("3", "4"), (), False),
+        (replace(SCENARIO, writing="unwritten"), ("3", "4"), (), False),
         (replace(SCENARIO, status="disputed"), ("3", "4"), (), False),
         (replace(SCENARIO, status="retired"), ("3", "4"), (), False),
         (replace(SCENARIO, status="failing"), ("3", "4"), (), True),
@@ -60,8 +63,7 @@ def ready(scenario: Scenario, landed: tuple[str, ...], removed: tuple[str, ...] 
     ids=[
         "one need landed of two",
         "both landed",
-        "no files",
-        "no command",
+        "unwritten",
         "disputed",
         "retired",
         "failing",
@@ -79,7 +81,7 @@ def test_a_scenario_is_ready_once_it_is_written_and_its_needs_left_have_landed(
 
 def test_ready_scenarios_keep_their_order() -> None:
     held = tuple(StoredScenario(n, SCENARIO) for n in (2, 1, 5))
-    unready = StoredScenario(4, replace(SCENARIO, files={}))
+    unready = StoredScenario(4, replace(SCENARIO, writing="unwritten"))
 
     found = find_ready_scenarios((*held, unready), ("3", "4"), ())
 
@@ -107,14 +109,19 @@ def test_the_needs_naming_no_task_on_the_board_were_removed() -> None:
 
 
 def test_the_scenario_set_is_hidden_and_reports_with_a_step_per_scenario() -> None:
-    other = replace(SCENARIO, command=("pytest", ".orbit-hidden/test_other.py"))
+    other = replace(WRITTEN, command=("pytest", ".orbit-hidden/test_other.py"))
 
-    built = build_scenario_set((StoredScenario(1, SCENARIO), StoredScenario(12, other)))
+    built = build_scenario_set(
+        (
+            LoadedScenario(StoredScenario(1, SCENARIO), WRITTEN),
+            LoadedScenario(StoredScenario(12, SCENARIO), other),
+        )
+    )
 
     assert built == CheckSet(
         "scenarios",
         (
-            VerificationStep("S1", SCENARIO.command, SCENARIO_SET),
+            VerificationStep("S1", WRITTEN.command, SCENARIO_SET),
             VerificationStep("S12", other.command, SCENARIO_SET),
         ),
         "reports",

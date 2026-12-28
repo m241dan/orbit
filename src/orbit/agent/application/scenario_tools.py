@@ -8,6 +8,7 @@ from orbit.agent.application.ports import (
     CoderTree,
     CopyChanges,
     FilesTooLarge,
+    ReadFailed,
     Reply,
     StoreFailed,
     TreeFailed,
@@ -27,15 +28,15 @@ from orbit.agent.domain.scenario_tools import (
     word_scenario_list,
     word_scenario_proposed,
     word_scenario_saved,
+    word_scenario_unloaded,
     word_scenario_unproposed,
     word_scenario_unread,
     word_scenario_unsaved,
 )
 from orbit.agent.domain.scenarios import (
     Scenario,
+    ScenarioFiles,
     ScenarioRefused,
-    StoredScenario,
-    save_scenario_files,
     word_unknown_scenario,
 )
 from orbit.tracing import AttributeKey, current_span
@@ -107,6 +108,8 @@ class ScenarioTools:
         except StoreFailed as error:
             record_scenario_call("unsaved")
             return Reply(word_scenario_unproposed(str(error)), is_error=True)
+        if isinstance(stored, ScenarioRefused):
+            return refuse_scenario_call(stored.reason)
         record_scenario_call("proposed", stored.id)
         return Reply(word_scenario_proposed(stored))
 
@@ -121,7 +124,7 @@ class ScenarioTools:
         files = await self._read_files(save, copy_root)
         if isinstance(files, ScenarioRefused):
             return Reply(files.reason, is_error=True)
-        return await self._change(scenario_id, files, save.command)
+        return await self._save_files(scenario_id, ScenarioFiles(files, save.command))
 
     async def _read_files(
         self, save: ScenarioSave, copy_root: str
@@ -143,14 +146,9 @@ class ScenarioTools:
             record_scenario_call("refused", save.scenario)
         return keyed
 
-    async def _change(
-        self, scenario_id: int, files: dict[str, str], command: tuple[str, ...]
-    ) -> Reply:
-        def save_files(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
-            return save_scenario_files(stored, files, command)
-
+    async def _save_files(self, scenario_id: int, written: ScenarioFiles) -> Reply:
         try:
-            changed = await self._scenarios.change(scenario_id, save_files)
+            changed = await self._scenarios.save_files(scenario_id, written)
         except StoreFailed as error:
             record_scenario_call("unsaved", scenario_id)
             return Reply(word_scenario_unsaved(scenario_id, str(error)), is_error=True)
@@ -159,19 +157,25 @@ class ScenarioTools:
             return Reply(changed.reason, is_error=True)
         record_scenario_call("saved", scenario_id)
         await self._saved()
-        return Reply(word_scenario_saved(scenario_id, len(files)))
+        return Reply(word_scenario_saved(scenario_id, len(written.files)))
 
     def list(self) -> Reply:
         record_scenario_call("listed")
         return Reply(word_scenario_list(self._scenarios.stored))
 
-    def read(self, scenario_id: int) -> Reply:
-        stored = self._scenarios.find(scenario_id)
-        if stored is None:
+    async def read(self, scenario_id: int) -> Reply:
+        """The scenario ``scenario_id`` with its files and command as saved, read from the
+        store."""
+        try:
+            loaded = await self._scenarios.load(scenario_id)
+        except ReadFailed as error:
+            record_scenario_call("unread", scenario_id)
+            return Reply(word_scenario_unloaded(scenario_id, str(error)), is_error=True)
+        if loaded is None:
             record_scenario_call("unknown", scenario_id)
             return Reply(word_unknown_scenario(scenario_id), is_error=True)
         record_scenario_call("read", scenario_id)
-        return Reply(word_scenario(stored))
+        return Reply(word_scenario(loaded))
 
 
 class ScenarioProposals:
