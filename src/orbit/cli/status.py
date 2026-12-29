@@ -50,7 +50,8 @@ def status(
     key: ClientKeyOption = None,
 ) -> None:
     """Show what the control plane orbit serve runs is doing: its workspaces and their
-    sessions, the agents running and what turns have cost, today and over its lifetime.
+    sessions, the agents running, its background tests (how many may run at once and each
+    workspace's background sets) and what turns have cost, today and over its lifetime.
 
     It asks the orbit serve running here, or the one --connect or --remote names, showing it
     the token or client certificate orbit-tui chat would, and prints the answer, as text or with

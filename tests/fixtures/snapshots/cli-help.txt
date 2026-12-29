@@ -16,7 +16,8 @@
 │           --proxy-listen, proxy the runs' HTTPS CONNECTs to the hosts their run network may reach.                                                                                                   │
 │ serve     Run the control plane on its own, for frontends to connect to over a WebSocket.                                                                                                            │
 │ status    Show what the control plane orbit serve runs is doing: its workspaces and their                                                                                                            │
-│           sessions, the agents running and what turns have cost, today and over its lifetime.                                                                                                        │
+│           sessions, the agents running, its background tests (how many may run at once and each                                                                                                      │
+│           workspace's background sets) and what turns have cost, today and over its lifetime.                                                                                                        │
 │ init      Write orbit's reference config to the workspace's .orbit/config.toml: every setting a                                                                                                      │
 │           project can change, commented out at its default under what it does.                                                                                                                       │
 │ overview  Write or update the project's overview, docs/overview.html, and wait until it's done.                                                                                                      │
@@ -677,7 +678,8 @@
                                                                                                                                                                                                         
  Usage: root status [OPTIONS]                                                                                                                                                                           
                                                                                                                                                                                                         
- Show what the control plane orbit serve runs is doing: its workspaces and their sessions, the agents running and what turns have cost, today and over its lifetime.                                    
+ Show what the control plane orbit serve runs is doing: its workspaces and their sessions, the agents running, its background tests (how many may run at once and each workspace's background sets) and 
+ what turns have cost, today and over its lifetime.                                                                                                                                                     
                                                                                                                                                                                                         
  It asks the orbit serve running here, or the one --connect or --remote names, showing it                                                                                                               
  the token or client certificate orbit-tui chat would, and prints the answer, as text or with                                                                                                           
