@@ -42,7 +42,7 @@ each whose confirming run passed (see
 | Event | Attributes | When |
 | --- | --- | --- |
 | `orbit.scenario.unrun` | `orbit.scenario.id`, `orbit.scenario.verdict` (`killed`, `unstarted` or `unprepared`) | The scenario's step was killed every time it ran, or couldn't start, or orbit couldn't prepare its files or workroom, so its status is left as it was. |
-| `orbit.scenario.unsaved` | `orbit.scenario.id`, `error` | Saving the scenario's result or its step's output failed, so it's skipped. |
+| `orbit.scenario.unsaved` | `orbit.scenario.id`, `error` | Saving the run's results, or its steps' outputs, failed, so none of that save is kept; noted for each scenario it held. |
 | `orbit.scenario.flaky` | `orbit.scenario.id` | The run confirming the scenario's first failure passed, so it's recorded `passing` and nothing is queued. |
 | `orbit.scenario.unrecorded` | `orbit.scenario.id`, `orbit.scenario.reason` (`changed`, `unfired`, or `unknown` for a scenario gone from the store; always a code, never a sentence) | The scenario was rewritten or edited since its run fired, no fire holds the run, or the scenario has left the store, so its verdict is left unrecorded. |
 | `orbit.scenario.unread` | `orbit.scenario.count`, `error` | Reading the ready scenarios' commands for a run failed, so no run starts, noted with their count on the span current where the set was fired. |

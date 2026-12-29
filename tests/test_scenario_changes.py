@@ -451,3 +451,68 @@ async def test_a_change_refused_unchanged_or_unsaved_is_never_told() -> None:
     with pytest.raises(StorageFailed, match="disk full"):
         await scenarios.change(1, approve_scenario)
     assert told == []
+
+
+async def test_changing_many_saves_only_the_changed_in_one_write_and_publishes_each_once() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO, SECOND, SCENARIO)
+    told: list[StoredScenario] = []
+    alone: list[StoredScenario] = []
+    scenarios.changed_together = told.append
+    scenarios.changed = alone.append
+
+    outcomes = await scenarios.change_many(
+        {3: approve_scenario, 1: wait_scenario, 2: retire_scenario}
+    )
+
+    retired, approved = scenarios.find(2), scenarios.find(3)
+    assert retired is not None and retired.scenario.status == "retired"
+    assert approved is not None and approved.scenario.approval == "approved"
+    assert outcomes == {3: approved, 1: StoredScenario(1, SCENARIO), 2: retired}
+    assert store.scenario_state_writes == [frozenset({2, 3})]
+    assert published == [describe_scenario(approved), describe_scenario(retired)]
+    assert (told, alone) == ([approved, retired], [])
+    assert [shown.scenario_id for shown in scenarios.snapshot] == [1, 2, 3]
+    assert scenarios.stored == (StoredScenario(1, SCENARIO), retired, approved)
+
+
+async def test_changing_many_with_nothing_changed_calls_no_store() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO)
+    store.scenario_failure = "a save was tried"
+
+    outcomes = await scenarios.change_many({1: wait_scenario, 9: approve_scenario})
+
+    assert outcomes == {1: StoredScenario(1, SCENARIO), 9: ScenarioRefused("No scenario S9.")}
+    assert (store.scenario_state_writes, published) == ([], [])
+
+
+async def test_changing_many_the_store_no_longer_has_one_of_refuses_it_and_keeps_the_rest() -> None:
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO, SECOND)
+    del store.scenarios[1]
+
+    outcomes = await scenarios.change_many({1: approve_scenario, 2: approve_scenario})
+
+    approved = scenarios.find(2)
+    assert approved is not None and approved.scenario.approval == "approved"
+    assert outcomes == {1: ScenarioRefused("No scenario S1."), 2: approved}
+    assert scenarios.find(1) == StoredScenario(1, SCENARIO)
+    assert published == [describe_scenario(approved)]
+
+
+async def test_a_failed_save_of_many_raises_leaving_every_one_and_the_frontends_as_they_were() -> (
+    None
+):
+    store = FakeStore()
+    scenarios, published = await opened_with(store, SCENARIO, SECOND)
+    told: list[StoredScenario] = []
+    scenarios.changed_together = told.append
+    store.scenario_failure = "disk full"
+
+    with pytest.raises(StorageFailed, match="disk full"):
+        await scenarios.change_many({1: approve_scenario, 2: retire_scenario})
+
+    assert scenarios.stored == (StoredScenario(1, SCENARIO), StoredScenario(2, SECOND))
+    assert [scenarios.find(1), scenarios.find(2)] == list(scenarios.stored)
+    assert (published, told) == ([], [])

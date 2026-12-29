@@ -1403,6 +1403,13 @@ class SessionStore(EventLog, Protocol):
         when it can't."""
         ...
 
+    async def update_scenarios(self, changed: Collection[StoredScenario]) -> frozenset[int]:
+        """Set the state of each of the workspace's scenarios ``changed`` holds, of its session,
+        to its state, in one write that touches only those, leaving their files and command as
+        they are; returns the ids of those the workspace had. Raises :class:`StoreFailed`, a
+        :class:`StorageFailed` when the database failed, when it can't, saving none of them."""
+        ...
+
     async def save_scenario_files(self, stored: StoredScenario, written: ScenarioFiles) -> bool:
         """Set the state of the workspace's scenario ``stored.id`` of ``stored``'s session to
         ``stored``'s and its files and command to ``written``, in one write; returns whether the

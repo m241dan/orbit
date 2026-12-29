@@ -485,6 +485,7 @@ class WorkspaceHost:
         )
         self._desk.judge_scenario = judging.judge
         self._scenarios.changed = self._hear_scenario_changed
+        self._scenarios.changed_together = judging.hear_changed
         return judging
 
     def _hear_scenario_changed(self, stored: StoredScenario) -> None:

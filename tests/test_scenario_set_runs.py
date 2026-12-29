@@ -34,6 +34,7 @@ from orbit.agent.domain.verification import (
 )
 from orbit.protocol import (
     SCENARIO_WRITER,
+    ScenarioChanged,
     TaskState,
 )
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
@@ -67,7 +68,8 @@ from tests.waiting import eventually
 
 
 class SavingFails(FakeStore):
-    """A store whose saves of the scenarios named in :attr:`refused` fail, whose reads of those
+    """A store whose saves of the scenarios named in :attr:`refused` fail, with every other
+    scenario saved with them, whose reads of those
     in :attr:`unreadable` fail, whose reads wait for :attr:`load_gate` while it's set, noting
     one began in :attr:`loading` and one ended in :attr:`loaded`, and noting the ids each read
     of commands asked for in :attr:`command_reads` and each scenario loaded in :attr:`loads`."""
@@ -86,6 +88,11 @@ class SavingFails(FakeStore):
         if stored.id in self.refused:
             raise StorageFailed("disk full", "orbit.db", "disk full", StorageErrorKind.UNKNOWN)
         return await super().update_scenario(stored)
+
+    async def update_scenarios(self, changed: Collection[StoredScenario]) -> frozenset[int]:
+        if any(stored.id in self.refused for stored in changed):
+            raise StorageFailed("disk full", "orbit.db", "disk full", StorageErrorKind.UNKNOWN)
+        return await super().update_scenarios(changed)
 
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
         self.loads.append(scenario_id)
@@ -257,19 +264,23 @@ async def test_a_run_whose_workroom_cant_be_made_gives_every_step_unstarted() ->
     ]
 
 
-async def test_a_failed_save_skips_its_scenario_and_records_the_others() -> None:
+async def test_a_failed_save_of_a_runs_results_records_none_and_notes_each_unsaved() -> None:
     run = start_run()
     first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
     run.store.refused = {first}
+    before, held = len(run.changes()), run.scenarios.stored
 
     run.runs.fire("scenarios")
     await run.ended()
 
     unsaved = [e for e in run.set_span().events if e.name == SpanEventName.SCENARIO_UNSAVED]
-    assert (run.status(first), run.status(second)) == ("waiting", "passing")
+    assert (run.status(first), run.status(second)) == ("waiting", "waiting")
+    assert run.scenarios.stored == held
+    assert run.changes()[before:] == []
     error = StorageFailed("disk full", "orbit.db", "disk full", StorageErrorKind.UNKNOWN)
     assert [dict(e.attributes or {}) for e in unsaved] == [
-        {AttributeKey.SCENARIO_ID: first, AttributeKey.ERROR_MESSAGE: str(error)}
+        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)}
+        for scenario_id in (first, second)
     ]
 
 
@@ -658,9 +669,10 @@ async def test_a_verdict_whose_scenario_left_the_store_as_the_run_ends_is_not_re
     assert unrecorded_events(run.set_span()) == [unrecorded(scenario_id, "unknown")]
 
 
-def hosted(steps: Steps, copies: FakeSpecCopies) -> WorkspaceHost:
+def hosted(steps: Steps, copies: FakeSpecCopies, store: FakeStore | None = None) -> WorkspaceHost:
     session, _, _ = session_for(
         claims_done,
+        store=store or FakeStore(),
         verification=checking((LINT,), steps),
         tree=FakeTree(),
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR, copies),
@@ -679,6 +691,33 @@ async def landed_task(session: WorkspaceHost) -> TaskState:
 async def seed(session: WorkspaceHost, state: TaskState) -> StoredScenario:
     scenario = replace(SCENARIO, session_id=session._keeper.id, needs=(state.id,))
     return await add_written_scenario(session._scenarios, scenario, FILES)
+
+
+async def test_a_hosts_run_of_many_scenarios_saves_once_publishes_each_and_notes_auto_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = FakeStore()
+    steps = Steps(True, True, True, True)
+    session = hosted(steps, FakeSpecCopies(), store)
+    state = await landed_task(session)
+    seeded = [await seed(session, state) for _ in range(3)]
+    noted: list[None] = []
+    monkeypatch.setattr(session._autopilot, "note_scenarios", lambda: noted.append(None))
+    writes = len(store.scenario_state_writes)
+
+    assert session._scenario_runs.fire("scenarios") is True
+    events = await events_until(session, agent_exited("set-scenarios"))
+    await session.close()
+
+    ids = [stored.id for stored in seeded]
+    passed = [
+        event.scenario_id
+        for event in events
+        if isinstance(event, ScenarioChanged) and event.status == "passing"
+    ]
+    assert store.scenario_state_writes[writes:] == [frozenset(ids)]
+    assert passed == ids
+    assert noted == [None]
 
 
 async def test_a_hosts_scenario_run_mounts_a_seeded_scenarios_files_in_its_step() -> None:

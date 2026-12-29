@@ -146,6 +146,7 @@ class ScenarioSetRun[S: FakeStore]:
             )
         )
         self.scenarios.changed = self.judging.hear_changed
+        self.scenarios.changed_together = self.judging.hear_changed
         self.draw_seed: DrawSeed = count_seeds()
         self.runs = ScenarioRuns(
             ScenarioRunParts(

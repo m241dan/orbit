@@ -59,7 +59,7 @@ it was kept read none. A `LoadedScenario` is a scenario's state with them and it
 and seed, its `repr` leaving out the output.
 
 Since states and attempts are in the store, they survive a restart. The store's
-`add_scenario`, `update_scenario`, `save_scenario_files`, `save_scenario_outputs`, `load_scenario`,
+`add_scenario`, `update_scenario`, `update_scenarios`, `save_scenario_files`, `save_scenario_outputs`, `load_scenario`,
 `read_scenario_commands` and `list_scenarios` (oldest first) are the only way in or out. The last output is written only by
 id, a run's outputs with their seeds in one call with `save_scenario_outputs`, which updates only
 the rows whose output or seed changes, and read only by id, with `load_scenario`;
@@ -67,7 +67,10 @@ the rows whose output or seed changes, and read only by id, with `load_scenario`
 `status`: the store keeps the value Domain decided (`save_scenario_files` sets it to `written`)
 and reads it back as written, never working it out from the files. `list_scenarios` selects only
 the state's columns, so listing never reads or decodes a file; only `load_scenario` reads them,
-by id, as a `LoadedScenario`. `update_scenario` writes only the state's columns, so a status-only
+by id, as a `LoadedScenario`. `update_scenarios` sets several scenarios' states in one
+transaction, writing only the rows whose state changes and returning the ids of those the
+workspace had, so one of another session or none is refused while the rest are saved.
+`update_scenario` writes only the state's columns, so a status-only
 transition never rewrites the files; `save_scenario_files` writes the state with the files and
 command, in one write. Both keep the `question` the state holds, as its own column, nullable;
 rows written before it was kept read none. Rows written before `writing` was kept were given it once, by the schema
@@ -136,7 +139,13 @@ before proposing another.`, saving nothing. `change` applies a transition to the
 returns a refusal without saving, and otherwise saves its state with `update_scenario`, holds it,
 then publishes it and tells its `changed` hook, which ignores it until set and which the host
 sets to its own `_hear_scenario_changed`, which calls `ScenarioJudging.hear_changed` and then
-`Autopilot.note_scenarios`, so the goal is decided afresh at each change, one change at a time; `save_files` does the same with `save_scenario_files`,
+`Autopilot.note_scenarios`, so the goal is decided afresh at each change, one change at a time.
+`change_many` applies several transitions at once, to the scenarios as held, saves those changed
+in one `update_scenarios` call, holds and publishes each saved one, and tells it to its
+`changed_together` hook, which the host sets to `ScenarioJudging.hear_changed` alone; one the
+store no longer has is refused, and a failed save raises, holding none of them. The scenarios are
+held in the order they were added and keyed by id beside it, both replaced whole on each change,
+so `find` is a lookup. `save_files` does the same as `change` with `save_scenario_files`,
 saving the files and command with the state. `save_outputs` saves the last outputs and seeds of
 the held scenarios it's given, or clears them, in one store call, none when it holds none of them,
 and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
@@ -437,12 +446,16 @@ is recorded and only shown. `Repair()` sends the
 scenario to its writer (see [The scenario writer](#the-scenario-writer)); a scenario is
 confirmed or repaired only while it's still the version its run fired.
 
-`Record` goes through `Scenarios.change` with `record_scenario_version`, which records with
+A run's `Record`s go through one `Scenarios.change_many` call, once every step is heard, each
+with `record_scenario_version`, which records with
 `record_scenario_run` only while the scenario is still the version that run fired, judged from
 its state alone without loading its files or command (`is_same_state`: its writes, title and
 sentence, since only a save changes the command and every save adds to its `write_attempts`), so
 the scenario becomes `passing` or `failing`, a draft staying a draft, and each change is
-published as `ScenarioChanged`. A verdict on a scenario rewritten or edited since its run fired
+published as `ScenarioChanged`. The changed states are saved in one store call,
+`update_scenarios`, and each is told to `ScenarioJudging.hear_changed` without deciding the goal
+per scenario: the host's `_hear_set_ended` calls `Autopilot.note_scenarios` once, after the run
+is heard, so a first run of 300 scenarios makes one write and one pass over the goal. A verdict on a scenario rewritten or edited since its run fired
 changes nothing, leaving the `waiting` the rewrite set for the triggers to run again:
 `record_scenario_version` returns a `ScenarioUnrecorded` with the code `changed` rather than a
 `ScenarioRefused`, whose reason is always a sentence for people, and it is noted on the span as
@@ -459,8 +472,10 @@ the scenario's status as it was, and the run's span gets an `orbit.scenario.unru
 `orbit.scenario.id` and `orbit.scenario.verdict` (`killed`, `unstarted`, or `unprepared` when
 orbit couldn't prepare it), never its output; `is_run_result` splits a pass or a failure from
 these unrun verdicts. A
-save that fails, of a result or an output, is noted on the span as `orbit.scenario.unsaved`, with
-the scenario's id and the store's error, and skips that save while the rest go on. A run cut
+save that fails, of a run's results or its outputs, is noted on the span as
+`orbit.scenario.unsaved` for each scenario that save held, with its id and the store's error, and
+records none of them, the scenarios held staying as the store keeps them; repairs, confirmations
+and the confirmed hook follow for what was saved. A run cut
 short, by cancelling it or closing the host, records nothing, so each scenario keeps the status
 it had.
 

@@ -353,6 +353,8 @@ async def test_the_fakes_failing_scenario_writes_fail_as_storage() -> None:
     with pytest.raises(StorageFailed, match="disk I/O error"):
         await store.update_scenario(StoredScenario(1, SCENARIO))
     with pytest.raises(StorageFailed, match="disk I/O error"):
+        await store.update_scenarios([StoredScenario(1, SCENARIO)])
+    with pytest.raises(StorageFailed, match="disk I/O error"):
         await store.save_scenario_files(StoredScenario(1, SCENARIO), FILES)
     with pytest.raises(StorageFailed, match="disk I/O error"):
         await store.save_scenario_outputs({1: LastRun(MARKER, SEED)})
@@ -393,6 +395,8 @@ async def test_scenario_writes_once_the_store_is_closed_fail_as_storage(
         await view.add_scenario(SCENARIO)
     with pytest.raises(StorageFailed, match="Couldn't update the scenario S1 in"):
         await view.update_scenario(StoredScenario(1, SCENARIO))
+    with pytest.raises(StorageFailed, match="Couldn't update the scenarios in"):
+        await view.update_scenarios([StoredScenario(1, SCENARIO)])
     with pytest.raises(StorageFailed, match="Couldn't save the files of the scenario S1 in"):
         await view.save_scenario_files(StoredScenario(1, SCENARIO), FILES)
     with pytest.raises(StorageFailed, match="Couldn't save the scenarios' last outputs in"):
@@ -626,3 +630,95 @@ async def test_the_output_of_a_scenario_the_workspace_hasnt_isnt_saved(stores: S
     assert await stores.store.save_scenario_outputs({scenario_id: LastRun(MARKER, SEED)}) == 0
     loaded = await stores.other.load_scenario(scenario_id)
     assert loaded is not None and loaded.last_output is None
+
+
+async def test_scenarios_updated_at_once_load_with_their_new_states_leaving_the_rest(
+    stores: Stores,
+) -> None:
+    store = stores.store
+    first, second, third = (
+        await add_written(store),
+        await add_written(store),
+        await add_written(store),
+    )
+    failing = StoredScenario(first, replace(WRITTEN, status="failing"))
+    passing = StoredScenario(third, replace(WRITTEN, status="passing", fix_attempts=1))
+
+    assert await store.update_scenarios([failing, passing]) == {first, third}
+
+    assert await store.load_scenario(first) == LoadedScenario(failing, FILES)
+    assert await store.load_scenario(second) == written(second)
+    assert await store.load_scenario(third) == LoadedScenario(passing, FILES)
+
+
+async def test_updating_many_refuses_a_scenario_unknown_or_another_sessions_and_saves_the_rest(
+    stores: Stores,
+) -> None:
+    store = stores.store
+    kept, other = await add_written(store), await add_written(stores.other)
+    moved = StoredScenario(kept, replace(WRITTEN, session_id="s2", status="passing"))
+    unknown = StoredScenario(other + 5, WRITTEN)
+    failing = StoredScenario(kept, replace(WRITTEN, status="failing"))
+
+    assert await store.update_scenarios([moved, unknown]) == frozenset()
+    assert await store.load_scenario(kept) == written(kept)
+    assert await store.load_scenario(other + 5) is None
+    assert await store.update_scenarios([unknown, failing]) == {kept}
+    assert await store.load_scenario(kept) == LoadedScenario(failing, FILES)
+
+
+async def test_updating_many_with_unchanged_states_still_finds_them(stores: Stores) -> None:
+    store = stores.store
+    scenario_id = await add_written(store)
+
+    assert await store.update_scenarios([StoredScenario(scenario_id, WRITTEN)]) == {scenario_id}
+    assert await store.update_scenarios([]) == frozenset()
+    assert await store.load_scenario(scenario_id) == written(scenario_id)
+
+
+async def test_updating_many_writes_no_row_whose_state_is_unchanged(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    unchanged, changing = await add_written(store), await add_written(store)
+    with database(state) as connection:
+        connection.execute(
+            f"""CREATE TRIGGER no_unchanged_writes BEFORE UPDATE ON scenarios
+            WHEN OLD.id = {unchanged} BEGIN SELECT RAISE(ABORT, 'unchanged row written'); END"""
+        )
+    failing = StoredScenario(changing, replace(WRITTEN, status="failing"))
+
+    written_ids = await store.update_scenarios([StoredScenario(unchanged, WRITTEN), failing])
+
+    assert written_ids == {unchanged, changing}
+    assert await store.load_scenario(changing) == LoadedScenario(failing, FILES)
+
+
+async def test_the_fakes_update_of_many_writes_only_the_changed_rows() -> None:
+    store = FakeStore()
+    unchanged, changing = await add_written(store), await add_written(store)
+    failing = StoredScenario(changing, replace(WRITTEN, status="failing"))
+
+    await store.update_scenarios([StoredScenario(unchanged, WRITTEN), failing])
+
+    assert store.scenario_state_writes == [frozenset({changing})]
+
+
+async def test_a_failed_update_of_many_saves_none_of_them(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    first, second = await add_written(store), await add_written(store)
+    with database(state) as connection:
+        connection.execute(
+            f"""CREATE TRIGGER no_second_write BEFORE UPDATE ON scenarios
+            WHEN OLD.id = {second} BEGIN SELECT RAISE(ABORT, 'disk full'); END"""
+        )
+    changed = [
+        StoredScenario(scenario_id, replace(WRITTEN, status="passing"))
+        for scenario_id in (first, second)
+    ]
+
+    with pytest.raises(StorageFailed, match="disk full"):
+        await store.update_scenarios(changed)
+    assert await store.load_scenario(first) == written(first)

@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import assert_never
 
@@ -265,8 +265,8 @@ class ScenarioRuns:
         return find_ready_scenarios(scenarios, landed, list_removed_needs(scenarios, tasks))
 
     async def hear(self, result: SetResult) -> None:
-        """Act on a ``scenarios`` run's verdicts for the versions it fired; a scenario whose save
-        fails is skipped."""
+        """Act on a ``scenarios`` run's verdicts for the versions it fired, recording their results
+        in one save; when that save fails, none of them is recorded."""
         if result.check_set.name != SCENARIO_SET:
             return
         heard = take_heard_fire(self._fired, result.check_set.steps)
@@ -275,11 +275,11 @@ class ScenarioRuns:
         confirming = self._let_go_confirmations(steps, heard.held)
         _note_unrun(result)
         outputs = read_scenario_outputs(result.failures)
-        acted = [
-            found
+        decided = [
+            self._hear_step(step, outputs.get(step.scenario_id))
             for step in _list_heard_steps(steps, heard.versions, confirming)
-            if (found := await self._hear_step(step, outputs.get(step.scenario_id))) is not None
         ]
+        acted = _list_acted(decided, await self._record(decided))
         await self._save_outputs({found.scenario_id: found.last_run for found in acted})
         await self._follow_up([found.followed for found in acted], result.trigger)
 
@@ -292,7 +292,7 @@ class ScenarioRuns:
         )
         return confirming
 
-    async def _hear_step(self, step: _HeardStep, output: str | None) -> _Acted | None:
+    def _hear_step(self, step: _HeardStep, output: str | None) -> _Acted | _ToRecord | None:
         stored = self._scenarios.find(step.scenario_id)
         if stored is None:
             _note_gone(step)
@@ -302,7 +302,7 @@ class ScenarioRuns:
         )
         next_step = decide_run(stored, step.verdict, step.confirming)
         if isinstance(next_step, Record):
-            return await self._record_run(step, next_step.result, output)
+            return _ToRecord(step, next_step.result, output)
         if isinstance(next_step, Ignore):
             return None
         if not is_same_state(step.snapshot, stored):
@@ -310,19 +310,6 @@ class ScenarioRuns:
             return None
         last_run = _keep_last_run(output, step.snapshot)
         return _Acted(step.scenario_id, last_run, _follow(next_step, stored, step.snapshot))
-
-    async def _record_run(
-        self, step: _HeardStep, result: ScenarioRunResult, output: str | None
-    ) -> _Acted | None:
-        recorded = await self._record(step.scenario_id, step.snapshot, result)
-        if recorded is None:
-            return None
-        kept = read_recorded_run(result, output, step.confirming)
-        if kept.steadiness == "flaky":
-            note_flaky(step.scenario_id)
-        confirmed = is_confirmed_failure(recorded, result)
-        followed = _Confirmed(step.scenario_id) if confirmed else None
-        return _Acted(step.scenario_id, _keep_last_run(kept.output, step.snapshot), followed)
 
     async def _follow_up(self, followed: Sequence[_Followed], trigger: str) -> None:
         for found in _list_to_repair(followed):
@@ -337,25 +324,23 @@ class ScenarioRuns:
             await self._confirmed(confirmed)
 
     async def _record(
-        self, scenario_id: int, snapshot: ScenarioVersion, result: ScenarioRunResult
-    ) -> StoredScenario | None:
+        self, decided: Sequence[_Acted | _ToRecord | None]
+    ) -> Mapping[int, StoredScenario]:
+        transitions = _list_transitions(decided)
+        if not transitions:
+            return {}
         try:
-            changed = await self._scenarios.change(scenario_id, _record_as(snapshot, result))
+            changed = await self._scenarios.change_many(transitions)
         except StoreFailed as error:
-            note_unsaved(scenario_id, error)
-            return None
-        if isinstance(changed, StoredScenario):
-            return changed
-        reason = UNKNOWN_SCENARIO if isinstance(changed, ScenarioRefused) else changed.reason
-        note_unrecorded(scenario_id, reason)
-        return None
+            _note_all_unsaved(transitions, error)
+            return {}
+        return _keep_all_recorded(changed)
 
     async def _save_outputs(self, outputs: Mapping[int, LastRun | None]) -> None:
         try:
             await self._scenarios.save_outputs(outputs)
         except StoreFailed as error:
-            for scenario_id in outputs:
-                note_unsaved(scenario_id, error)
+            _note_all_unsaved(outputs, error)
 
 
 @dataclass(frozen=True)
@@ -378,6 +363,15 @@ type _Followed = _ToConfirm | _ToRepair | _Confirmed | None
 
 
 @dataclass(frozen=True)
+class _ToRecord:
+    """A scenario's step whose run's ``result`` is to be recorded, with its ``output``."""
+
+    step: _HeardStep
+    result: ScenarioRunResult
+    output: str | None
+
+
+@dataclass(frozen=True)
 class _Acted:
     """A scenario a run's step was acted on for: its id, the ``last_run`` to save for it, and
     what ``followed`` once the run's outputs are saved."""
@@ -385,6 +379,68 @@ class _Acted:
     scenario_id: int
     last_run: LastRun | None
     followed: _Followed
+
+
+def _keep_recorded(
+    scenario_id: int, outcome: StoredScenario | ScenarioRefused | ScenarioUnrecorded
+) -> StoredScenario | None:
+    if isinstance(outcome, StoredScenario):
+        return outcome
+    reason = UNKNOWN_SCENARIO if isinstance(outcome, ScenarioRefused) else outcome.reason
+    note_unrecorded(scenario_id, reason)
+    return None
+
+
+def _list_transitions(
+    decided: Sequence[_Acted | _ToRecord | None],
+) -> dict[int, ScenarioTransition[ScenarioUnrecorded]]:
+    return {
+        found.step.scenario_id: _record_as(found.step.snapshot, found.result)
+        for found in decided
+        if isinstance(found, _ToRecord)
+    }
+
+
+def _note_all_unsaved(scenario_ids: Iterable[int], error: StoreFailed) -> None:
+    for scenario_id in scenario_ids:
+        note_unsaved(scenario_id, error)
+
+
+def _keep_all_recorded(
+    changed: Mapping[int, StoredScenario | ScenarioRefused | ScenarioUnrecorded],
+) -> dict[int, StoredScenario]:
+    return {
+        scenario_id: stored
+        for scenario_id, outcome in changed.items()
+        if (stored := _keep_recorded(scenario_id, outcome)) is not None
+    }
+
+
+def _list_acted(
+    decided: Sequence[_Acted | _ToRecord | None], recorded: Mapping[int, StoredScenario]
+) -> list[_Acted]:
+    acted = (_act_on(found, recorded) for found in decided)
+    return [found for found in acted if found is not None]
+
+
+def _act_on(
+    found: _Acted | _ToRecord | None, recorded: Mapping[int, StoredScenario]
+) -> _Acted | None:
+    if isinstance(found, _ToRecord):
+        return _act_on_recorded(found, recorded.get(found.step.scenario_id))
+    return found
+
+
+def _act_on_recorded(found: _ToRecord, recorded: StoredScenario | None) -> _Acted | None:
+    if recorded is None:
+        return None
+    step = found.step
+    kept = read_recorded_run(found.result, found.output, step.confirming)
+    if kept.steadiness == "flaky":
+        note_flaky(step.scenario_id)
+    confirmed = is_confirmed_failure(recorded, found.result)
+    followed = _Confirmed(step.scenario_id) if confirmed else None
+    return _Acted(step.scenario_id, _keep_last_run(kept.output, step.snapshot), followed)
 
 
 def _keep_last_run(output: str | None, snapshot: ScenarioVersion) -> LastRun | None:

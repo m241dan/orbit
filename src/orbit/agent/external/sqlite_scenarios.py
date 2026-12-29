@@ -35,6 +35,7 @@ _STATE_COLUMNS = (
 )
 _FILE_COLUMNS = ("files", "command")
 _CHANGEABLE = tuple(column for column in _STATE_COLUMNS if column != "session_id")
+_SCENARIO_KEY = "workspace_id = ? AND id = ? AND session_id = ?"
 _STATE_SELECT = f"id, {', '.join(_STATE_COLUMNS)}"
 _SCENARIO = TypeAdapter(Scenario)
 _FILES = TypeAdapter(dict[str, str])
@@ -82,6 +83,35 @@ def update(connection: sqlite3.Connection, workspace: str, stored: StoredScenari
     return _set(connection, workspace, stored, {})
 
 
+def update_many(
+    connection: sqlite3.Connection, workspace: str, changed: Collection[StoredScenario]
+) -> frozenset[int]:
+    """Set the state of each of the workspace ``workspace``'s scenarios ``changed`` holds, of
+    its session, to its state, in one transaction that updates only those rows whose state
+    changes, leaving their files and command as they are; returns the ids of those it had."""
+    with transaction(connection):
+        return frozenset(
+            stored.id for stored in changed if _write_changed_state(connection, workspace, stored)
+        )
+
+
+def _write_changed_state(
+    connection: sqlite3.Connection, workspace: str, stored: StoredScenario
+) -> bool:
+    state = dict(zip(_STATE_COLUMNS, _encode(stored.scenario), strict=True))
+    values = [state[column] for column in _CHANGEABLE]
+    key = (workspace, stored.id, stored.scenario.session_id)
+    cursor = connection.execute(
+        f"UPDATE scenarios SET {', '.join(f'{column} = ?' for column in _CHANGEABLE)}"
+        f" WHERE {_SCENARIO_KEY} AND ({' OR '.join(f'{c} IS NOT ?' for c in _CHANGEABLE)})",
+        (*values, *key, *values),
+    )
+    if cursor.rowcount > 0:
+        return True
+    found = connection.execute(f"SELECT 1 FROM scenarios WHERE {_SCENARIO_KEY}", key).fetchone()
+    return found is not None
+
+
 def save_files(
     connection: sqlite3.Connection, workspace: str, stored: StoredScenario, written: ScenarioFiles
 ) -> bool:
@@ -98,14 +128,23 @@ def _set(
     stored: StoredScenario,
     file_values: dict[str, str],
 ) -> bool:
+    with transaction(connection):
+        return _write_state(connection, workspace, stored, file_values)
+
+
+def _write_state(
+    connection: sqlite3.Connection,
+    workspace: str,
+    stored: StoredScenario,
+    file_values: dict[str, str],
+) -> bool:
     state = dict(zip(_STATE_COLUMNS, _encode(stored.scenario), strict=True))
     values = {**{column: state[column] for column in _CHANGEABLE}, **file_values}
-    with transaction(connection):
-        cursor = connection.execute(
-            f"UPDATE scenarios SET {', '.join(f'{column} = ?' for column in values)}"
-            " WHERE workspace_id = ? AND id = ? AND session_id = ?",
-            (*values.values(), workspace, stored.id, stored.scenario.session_id),
-        )
+    cursor = connection.execute(
+        f"UPDATE scenarios SET {', '.join(f'{column} = ?' for column in values)}"
+        f" WHERE {_SCENARIO_KEY}",
+        (*values.values(), workspace, stored.id, stored.scenario.session_id),
+    )
     return cursor.rowcount > 0
 
 

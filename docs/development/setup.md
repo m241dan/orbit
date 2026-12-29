@@ -197,6 +197,9 @@ that ask for brief tasks, so a task list change that grew with the board would s
 `benchmarks/test_finding_list_page.py` times a `list_findings` page since a recent landing in a
 SQLite store of 300 saved sessions, so a page that read every saved session's tasks again would
 show.
+`benchmarks/test_scenario_results.py` times hearing a first `scenarios` run of 300 scenarios,
+each passing, against a store held in memory, so a run whose results were saved or decided one
+scenario at a time would show.
 
 `.orbit/config.toml` runs them as the `bench` set every 10 landings, through `tools/benchmarks.sh`:
 its first run saves the baseline and passes, and each later run fails when a mean is more than 10%

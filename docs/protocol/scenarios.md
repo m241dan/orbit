@@ -69,7 +69,8 @@ scenario added, and each change a Domain transition makes to one, is saved first
 then published once, to the connections of the workspace, and logged in the session; a change refused, or one that leaves
 the scenario as it was, publishes nothing, and a failed save raises, leaving the scenarios held
 and the frontends as they were. Changes are made one at a time, each to the scenario as the last
-left it. A scenario proposed while the session keeps 300 that aren't retired is refused, adding
+left it; a scenarios run's results are saved together, then each changed scenario is published
+once. A scenario proposed while the session keeps 300 that aren't retired is refused, adding
 and publishing nothing. When the scenarios can't be read, it holds none, with an
 `ErrorOccurred` coded `internal`: `The scenarios couldn't be read, so none are shown: <why>`.
 

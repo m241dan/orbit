@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Collection, Mapping
+from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore
 from orbit.agent.domain.scenario_tools import refuse_live_scenario
@@ -29,16 +29,19 @@ type HearChanged = Callable[[StoredScenario], None]
 class Scenarios:
     """The state of the open session's hidden scenarios, kept in ``store`` with their files and
     command, which are read from it only when wanted, and each change published with
-    ``publish`` and told to :attr:`changed`, which ignores it until set. Adds and changes are
-    made one at a time; a failed save raises :class:`StoreFailed`, leaving the scenarios and
-    frontends as they were."""
+    ``publish`` and told to :attr:`changed`, or to :attr:`changed_together` when changed with
+    others by :meth:`change_many`, each ignoring it until set. Adds and changes are made one at
+    a time; a failed save raises :class:`StoreFailed`, leaving the scenarios and frontends as
+    they were."""
 
     def __init__(self, store: SessionStore, publish: Publish) -> None:
         self._store = store
         self._publish = publish
         self.changed: HearChanged = ignore_change
+        self.changed_together: HearChanged = ignore_change
         self._session_id: str | None = None
         self._scenarios: tuple[StoredScenario, ...] = ()
+        self._by_id: Mapping[int, StoredScenario] = {}
         self._changing = asyncio.Lock()
 
     @property
@@ -51,7 +54,7 @@ class Scenarios:
 
     def find(self, scenario_id: int) -> StoredScenario | None:
         """The state of the open session's scenario ``scenario_id`` as held, if it has one."""
-        return next((stored for stored in self._scenarios if stored.id == scenario_id), None)
+        return self._by_id.get(scenario_id)
 
     async def load(self, scenario_id: int) -> LoadedScenario | None:
         """The open session's scenario ``scenario_id`` with its files and command, read from the
@@ -84,7 +87,7 @@ class Scenarios:
     async def _take_on(self, session_id: str) -> None:
         listed = await self._list(session_id)
         self._session_id = session_id
-        self._scenarios = () if isinstance(listed, ReadFailed) else listed
+        self._hold(() if isinstance(listed, ReadFailed) else listed)
         if isinstance(listed, ReadFailed):
             message = word_unread_scenarios(str(listed))
             await self._publish(ErrorOccurred(code=INTERNAL, message=message))
@@ -107,7 +110,7 @@ class Scenarios:
                 return refusal
             scenario_id = await self._store.add_scenario(scenario)
             stored = StoredScenario(scenario_id, scenario)
-            self._scenarios = (*self._scenarios, stored)
+            self._hold((*self._scenarios, stored))
             await self._publish(describe_scenario(stored))
             return stored
 
@@ -117,6 +120,40 @@ class Scenarios:
         """Change the state of the scenario ``scenario_id`` by ``transition``, leaving its files
         and command as they are."""
         return await self._change(scenario_id, transition, self._store.update_scenario)
+
+    async def change_many[R](
+        self, transitions: Mapping[int, ScenarioTransition[R]]
+    ) -> dict[int, StoredScenario | ScenarioRefused | R]:
+        """Change the state of each scenario ``transitions`` names by its transition, leaving
+        their files and command as they are, saving those changed in one store call and telling
+        each to :attr:`changed_together`. Raises :class:`StoreFailed` when they can't be saved,
+        leaving every one of them as it was."""
+        async with self._changing:
+            outcomes = self._apply_all(transitions)
+            changed = _list_changed(outcomes.values(), self._by_id)
+            written = await self._store.update_scenarios(changed) if changed else frozenset()
+            await self._hold_saved(_list_saved(changed, written))
+            return _refuse_unwritten(outcomes, changed, written)
+
+    def _apply_all[R](
+        self, transitions: Mapping[int, ScenarioTransition[R]]
+    ) -> dict[int, StoredScenario | ScenarioRefused | R]:
+        return {
+            scenario_id: self._apply(scenario_id, transition)
+            for scenario_id, transition in transitions.items()
+        }
+
+    async def _hold_saved(self, saved: Sequence[StoredScenario]) -> None:
+        self._hold(_replace_held(self._scenarios, saved))
+        for stored in saved:
+            await self._publish(describe_scenario(stored))
+            self.changed_together(stored)
+
+    def _apply[R](
+        self, scenario_id: int, transition: ScenarioTransition[R]
+    ) -> StoredScenario | ScenarioRefused | R:
+        current = self.find(scenario_id)
+        return _refuse_unknown(scenario_id) if current is None else transition(current)
 
     async def save_files(
         self, scenario_id: int, written: ScenarioFiles
@@ -149,11 +186,8 @@ class Scenarios:
         self, scenario_id: int, transition: ScenarioTransition[R], write: ScenarioWrite
     ) -> StoredScenario | ScenarioRefused | R:
         async with self._changing:
-            current = self.find(scenario_id)
-            if current is None:
-                return ScenarioRefused(word_unknown_scenario(scenario_id))
-            changed = transition(current)
-            if not isinstance(changed, StoredScenario) or changed == current:
+            changed = self._apply(scenario_id, transition)
+            if not isinstance(changed, StoredScenario) or changed == self.find(scenario_id):
                 return changed
             return await self._save(changed, write)
 
@@ -161,13 +195,15 @@ class Scenarios:
         self, changed: StoredScenario, write: ScenarioWrite
     ) -> StoredScenario | ScenarioRefused:
         if not await write(changed):
-            return ScenarioRefused(word_unknown_scenario(changed.id))
-        self._scenarios = tuple(
-            changed if stored.id == changed.id else stored for stored in self._scenarios
-        )
+            return _refuse_unknown(changed.id)
+        self._hold(_replace_held(self._scenarios, (changed,)))
         await self._publish(describe_scenario(changed))
         self.changed(changed)
         return changed
+
+    def _hold(self, scenarios: tuple[StoredScenario, ...]) -> None:
+        self._scenarios = scenarios
+        self._by_id = {stored.id: stored for stored in scenarios}
 
     async def _list(self, session_id: str) -> tuple[StoredScenario, ...] | ReadFailed:
         try:
@@ -175,3 +211,40 @@ class Scenarios:
         except ReadFailed as error:
             current_span().error(word_unread_scenarios(str(error)), error)
             return error
+
+
+def _list_changed(
+    outcomes: Iterable[object], held: Mapping[int, StoredScenario]
+) -> list[StoredScenario]:
+    return [
+        outcome
+        for outcome in outcomes
+        if isinstance(outcome, StoredScenario) and outcome != held.get(outcome.id)
+    ]
+
+
+def _list_saved(changed: Sequence[StoredScenario], written: frozenset[int]) -> list[StoredScenario]:
+    return [stored for stored in changed if stored.id in written]
+
+
+def _refuse_unwritten[R](
+    outcomes: Mapping[int, StoredScenario | ScenarioRefused | R],
+    changed: Sequence[StoredScenario],
+    written: frozenset[int],
+) -> dict[int, StoredScenario | ScenarioRefused | R]:
+    refused = {stored.id for stored in changed} - written
+    return {
+        scenario_id: _refuse_unknown(scenario_id) if scenario_id in refused else outcome
+        for scenario_id, outcome in outcomes.items()
+    }
+
+
+def _replace_held(
+    held: tuple[StoredScenario, ...], changed: Iterable[StoredScenario]
+) -> tuple[StoredScenario, ...]:
+    by_id = {stored.id: stored for stored in changed}
+    return tuple(by_id.get(stored.id, stored) for stored in held)
+
+
+def _refuse_unknown(scenario_id: int) -> ScenarioRefused:
+    return ScenarioRefused(word_unknown_scenario(scenario_id))

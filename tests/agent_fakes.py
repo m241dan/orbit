@@ -833,7 +833,8 @@ class FakeStore:
     outputs; ``scenario_files`` keeps each scenario's files and command apart from its state,
     whose ``writing`` is read from them, as the database does, ``scenario_outputs`` each one's
     last output and seed, and ``scenario_output_writes`` the outputs each save of outputs
-    changed, one entry per call. A session in ``broken`` has both its record and its tasks
+    changed, one entry per call, as ``scenario_state_writes`` keeps the ids each update of
+    several scenarios' states changed. A session in ``broken`` has both its record and its tasks
     unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
@@ -910,6 +911,7 @@ class FakeStore:
         self.scenario_failure: str | None = None
         self.scenario_output_failure: str | None = None
         self.scenario_output_writes: list[dict[int, LastRun | None]] = []
+        self.scenario_state_writes: list[frozenset[int]] = []
         self.scenario_read_failure: str | None = None
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []
@@ -1368,6 +1370,17 @@ class FakeStore:
         self._fail_scenario_write()
         return self._set_scenario(stored)
 
+    async def update_scenarios(self, changed: Collection[StoredScenario]) -> frozenset[int]:
+        await take_a_while()
+        self._fail_scenario_write()
+        had = {stored.id: stored.scenario for stored in changed if self._has_scenario(stored)}
+        written = {
+            key: scenario for key, scenario in had.items() if self.scenarios[key] != scenario
+        }
+        self.scenarios.update(written)
+        self.scenario_state_writes.append(frozenset(written))
+        return frozenset(had)
+
     async def save_scenario_files(self, stored: StoredScenario, written: ScenarioFiles) -> bool:
         await take_a_while()
         self._fail_scenario_write()
@@ -1377,11 +1390,14 @@ class FakeStore:
         return True
 
     def _set_scenario(self, stored: StoredScenario) -> bool:
-        kept = self.scenarios.get(stored.id)
-        if kept is None or kept.session_id != stored.scenario.session_id:
+        if not self._has_scenario(stored):
             return False
         self.scenarios[stored.id] = stored.scenario
         return True
+
+    def _has_scenario(self, stored: StoredScenario) -> bool:
+        kept = self.scenarios.get(stored.id)
+        return kept is not None and kept.session_id == stored.scenario.session_id
 
     async def save_scenario_outputs(self, outputs: Mapping[int, LastRun | None]) -> int:
         await take_a_while()

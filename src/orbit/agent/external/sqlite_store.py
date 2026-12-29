@@ -659,6 +659,11 @@ class WorkspaceStore:
         function = self._bind(sqlite_scenarios.update)
         return await self._run(message, function, stored, write=True)
 
+    async def update_scenarios(self, changed: Collection[StoredScenario]) -> frozenset[int]:
+        message = "Couldn't update the scenarios in"
+        function = self._bind(sqlite_scenarios.update_many)
+        return await self._run(message, function, changed, write=True)
+
     async def save_scenario_files(self, stored: StoredScenario, written: ScenarioFiles) -> bool:
         message = f"Couldn't save the files of the scenario {name_scenario(stored.id)} in"
         function = self._bind(sqlite_scenarios.save_files)
