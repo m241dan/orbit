@@ -13,10 +13,10 @@ from orbit.agent.domain.background_tests import (
     AskBroken,
     AskCancelled,
     AskDecision,
+    AskedLength,
     AskedRun,
     AskEnd,
     AskFinished,
-    AskLength,
     AskRefused,
     AskStopped,
     AskTimeUp,
@@ -62,10 +62,10 @@ BACKGROUND = (background_set("fuzz", "off"), background_set("mutation", "on"))
     [
         (("fuzz",), BACKGROUND, timedelta(hours=8), "off", BACKGROUND_TESTS_OFF),
         ((), BACKGROUND, timedelta(hours=8), "on", "Name at least one background set."),
-        (("fuzz",), BACKGROUND, timedelta(hours=-1), "on", HOURS),
-        (("fuzz",), BACKGROUND, timedelta(hours=169), "on", HOURS),
         (("fuzz",), BACKGROUND, HoursOutOfRange(), "on", HOURS),
-        (("fuzz",), BACKGROUND, timedelta.max, "on", HOURS),
+        ((), BACKGROUND, HoursOutOfRange(), "on", "Name at least one background set."),
+        (("fuzz",), BACKGROUND, HoursOutOfRange(), "off", BACKGROUND_TESTS_OFF),
+        (("bench",), BACKGROUND, HoursOutOfRange(), "on", HOURS),
         (("fuzz",), BACKGROUND, timedelta(hours=0), "on", None),
         (("fuzz",), BACKGROUND, timedelta(hours=168), "on", None),
         (("bench",), BACKGROUND, timedelta(hours=8), "on", NOT_BACKGROUND),
@@ -84,7 +84,7 @@ BACKGROUND = (background_set("fuzz", "off"), background_set("mutation", "on"))
 def test_an_ask_is_refused_with_its_reason_or_taken(
     names: tuple[str, ...],
     sets: tuple[CheckSet, ...],
-    length: AskLength,
+    length: AskedLength,
     enabled: BackgroundEnabled,
     expected: str | None,
 ) -> None:
@@ -98,10 +98,12 @@ def test_an_ask_is_refused_with_its_reason_or_taken(
         (timedelta(hours=0), "on", "removed", WORKSPACE_REMOVED),
         (timedelta(hours=8), "on", "closing", ORBIT_CLOSING),
         (timedelta(hours=8), "off", "removed", BACKGROUND_TESTS_OFF),
+        (HoursOutOfRange(), "on", "removed", WORKSPACE_REMOVED),
+        (HoursOutOfRange(), "on", "closing", ORBIT_CLOSING),
     ],
 )
 def test_an_ask_for_a_workspace_no_longer_served_is_refused(
-    length: AskLength, enabled: BackgroundEnabled, serving: Serving, expected: str
+    length: AskedLength, enabled: BackgroundEnabled, serving: Serving, expected: str
 ) -> None:
     assert check_background_ask(("fuzz",), BACKGROUND, length, enabled, serving) == expected
 
@@ -130,15 +132,17 @@ def test_an_ask_for_a_workspace_no_longer_served_is_refused(
         (("fuzz",), timedelta(hours=0), "on", "removed", AskRefused(WORKSPACE_REMOVED)),
         (("fuzz",), timedelta(hours=2), "on", "closing", AskRefused(ORBIT_CLOSING)),
         ((), timedelta(hours=0), "on", "served", AskRefused("Name at least one background set.")),
-        (("fuzz",), timedelta(hours=169), "on", "served", AskRefused(HOURS)),
-        (("fuzz",), timedelta(hours=-0.5), "on", "served", AskRefused(HOURS)),
         (("fuzz",), HoursOutOfRange(), "on", "served", AskRefused(HOURS)),
+        (("fuzz",), HoursOutOfRange(), "off", "served", AskRefused(BACKGROUND_TESTS_OFF)),
+        (("fuzz",), HoursOutOfRange(), "on", "removed", AskRefused(WORKSPACE_REMOVED)),
+        ((), HoursOutOfRange(), "on", "served", AskRefused("Name at least one background set.")),
+        (("bench",), HoursOutOfRange(), "on", "served", AskRefused(HOURS)),
         (("bench",), timedelta(hours=0), "on", "served", AskRefused(NOT_BACKGROUND)),
     ],
 )
 def test_an_ask_of_no_hours_stops_its_sets_and_one_of_some_hours_starts_them(
     names: tuple[str, ...],
-    length: AskLength,
+    length: AskedLength,
     enabled: BackgroundEnabled,
     serving: Serving,
     expected: AskDecision,
@@ -182,11 +186,23 @@ def test_hours_that_arent_a_number_between_none_and_a_week_read_as_out_of_range(
     assert ask.length == HoursOutOfRange()
 
 
-@pytest.mark.parametrize("hours", [math.nan, math.inf, -1, 168.5])
+@pytest.mark.parametrize("hours", [math.nan, math.inf, -math.inf, -1, -0.5, 168.5, 169])
 def test_an_ask_for_hours_out_of_range_is_refused_with_the_hours_wording(hours: float) -> None:
     ask = read_background_ask({"sets": ["fuzz"], "hours": hours})
     decision = decide_background_ask(ask.names, BACKGROUND, ask.length, "on", "served")
     assert decision == AskRefused("Give between 0 and 168 hours.")
+
+
+@pytest.mark.parametrize(
+    ("hours", "expected"),
+    [
+        (0, StopAsk(("fuzz",))),
+        (168, StartAsk(("fuzz",), timedelta(weeks=1))),
+    ],
+)
+def test_an_ask_for_none_or_a_weeks_hours_is_taken(hours: float, expected: AskDecision) -> None:
+    ask = read_background_ask({"sets": ["fuzz"], "hours": hours})
+    assert decide_background_ask(ask.names, BACKGROUND, ask.length, "on", "served") == expected
 
 
 ASKED = ask_run(timedelta(hours=1), NOW)

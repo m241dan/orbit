@@ -257,7 +257,8 @@ The planner's tool `run_background_tests(sets, hours)`, granted to the planner a
 description is `Run background check sets now, by name, for a number of hours (8 unless given, at
 most 168; 0 stops them), even when the project is idle or a set is switched off; it changes no
 switch.` The handler reads its arguments as untrusted (`read_background_ask`: each set once, and the
-hours as a `timedelta`, or `HoursOutOfRange` when they aren't a finite number between 0 and 168;
+hours as an `AskedLength`: a `timedelta`, or `HoursOutOfRange` when they aren't a finite number
+between 0 and 168, the one place that range is checked;
 past this boundary the ask's length is a `timedelta` throughout, and only the `word_*` functions
 and the tool's description turn it back into hours) and asks `BackgroundRuns.ask`, which the plane hands each host it
 serves, as it does `cancel`; a host no plane serves refuses as when turned off.
@@ -266,7 +267,7 @@ serves, as it does `cancel`; a host no plane serves refuses as when turned off.
 it out: `AskRefused` with its reason, which the tool replies with as an error; `StopAsk`, for 0
 hours, stopping the named sets' runs; or `StartAsk`, for hours above 0, starting them. The
 accepted reply, `word_ask_accepted`, is worded from that same `StartAsk` or `StopAsk`. The reason
-for a refusal comes from `check_background_ask`, in this order:
+for a refusal comes in this order, which `check_background_ask` reads off the same decision:
 
 - `background_tests = false`, through `turn_off`, refuses every ask, whatever it names, with
   `Background tests are turned off for this Orbit: background_tests = false in its config.toml.`;
@@ -277,7 +278,8 @@ for a refusal comes from `check_background_ask`, in this order:
   `Orbit is closing, so it runs no background tests.` (`Serving`, which `BackgroundRuns` passes
   in).
 - No sets: `Name at least one background set.`
-- Hours below 0, above 168 or not a number: `Give between 0 and 168 hours.`
+- Hours below 0, above 168 or not a number, read as `HoursOutOfRange`: `Give between 0 and 168
+  hours.`
 - A set that never says `background`, checked against the workspace's background sets as
   `find_background_sets` found them: `bench isn't a background set; the background sets are
   fuzz, mutation.`, or, with none, `This project has no background sets; a set becomes one with

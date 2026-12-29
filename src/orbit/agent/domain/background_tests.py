@@ -483,54 +483,46 @@ class HoursOutOfRange:
     pass
 
 
-AskLength = timedelta | HoursOutOfRange
+AskedLength = timedelta | HoursOutOfRange
 
 
 @dataclass(frozen=True)
 class BackgroundAsk:
     names: tuple[str, ...]
-    length: AskLength
+    length: AskedLength
 
 
 def read_background_ask(arguments: Mapping[str, Any]) -> BackgroundAsk:
     """The sets and length a ``run_background_tests`` call's ``arguments`` ask for, each set
     once; hours that aren't a number, or a finite one between 0 and a week, read as
-    :class:`HoursOutOfRange`, which :func:`check_background_ask` refuses."""
+    :class:`HoursOutOfRange`, which :func:`decide_background_ask` refuses."""
     return BackgroundAsk(
         tuple(dict.fromkeys(read_strings(arguments, "sets"))),
         read_ask_length(read_number(arguments, "hours", ASKED_LENGTH / HOUR)),
     )
 
 
-def read_ask_length(hours: float) -> AskLength:
+def read_ask_length(hours: float) -> AskedLength:
     if not (math.isfinite(hours) and 0 <= hours <= MAX_ASKED_LENGTH / HOUR):
         return HoursOutOfRange()
     return timedelta(hours=hours)
 
 
-def is_allowed_length(length: AskLength) -> bool:
-    return isinstance(length, timedelta) and timedelta(0) <= length <= MAX_ASKED_LENGTH
-
-
 def check_background_ask(
     names: Sequence[str],
     sets: Sequence[CheckSet],
-    length: AskLength,
+    length: AskedLength,
     enabled: BackgroundEnabled,
     serving: Serving,
 ) -> str | None:
     """Why asking for the background sets ``names`` of a project whose background sets are
     ``sets``, as :func:`find_background_sets` finds them, to run for ``length``, in a workspace
     ``serving`` says is still served or not, is refused, or none when it isn't."""
-    if enabled == "off":
-        return BACKGROUND_TESTS_OFF
-    if serving != "served":
-        return _SERVING_REFUSALS[serving]
-    if not names:
-        return NO_SETS_NAMED
-    if not is_allowed_length(length):
-        return HOURS_REFUSAL
-    return check_background_names(names, sets)
+    match decide_background_ask(names, sets, length, enabled, serving):
+        case AskRefused(reason):
+            return reason
+        case _:
+            return None
 
 
 @dataclass(frozen=True)
@@ -555,15 +547,42 @@ AskDecision = AskRefused | StartAsk | StopAsk
 def decide_background_ask(
     names: Sequence[str],
     sets: Sequence[CheckSet],
-    length: AskLength,
+    length: AskedLength,
     enabled: BackgroundEnabled,
     serving: Serving,
 ) -> AskDecision:
-    """What asking for the background sets ``names`` for ``length`` does: refused for the reason
-    :func:`check_background_ask` gives, stopping their runs for no time, or starting them."""
-    refusal = check_background_ask(names, sets, length, enabled, serving)
-    if refusal is not None or not isinstance(length, timedelta):
-        return AskRefused(refusal or HOURS_REFUSAL)
+    """What asking for the background sets ``names`` for ``length`` does: refused when background
+    tests are off, the workspace isn't served, no set is named, the hours are out of range or a
+    name isn't a background set, in that order; stopping their runs for no time, or starting
+    them."""
+    refusal = check_ask_served(names, enabled, serving)
+    if refusal is not None:
+        return AskRefused(refusal)
+    match length:
+        case HoursOutOfRange():
+            return AskRefused(HOURS_REFUSAL)
+        case _:
+            return decide_named_ask(names, sets, length)
+
+
+def check_ask_served(
+    names: Sequence[str], enabled: BackgroundEnabled, serving: Serving
+) -> str | None:
+    if enabled == "off":
+        return BACKGROUND_TESTS_OFF
+    if serving != "served":
+        return _SERVING_REFUSALS[serving]
+    if not names:
+        return NO_SETS_NAMED
+    return None
+
+
+def decide_named_ask(
+    names: Sequence[str], sets: Sequence[CheckSet], length: timedelta
+) -> AskDecision:
+    refusal = check_background_names(names, sets)
+    if refusal is not None:
+        return AskRefused(refusal)
     if length == timedelta(0):
         return StopAsk(tuple(names))
     return StartAsk(tuple(names), length)

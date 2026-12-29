@@ -152,7 +152,7 @@ from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.background_tests import (
     BACKGROUND_OFF_ANSWER,
     AskAnswer,
-    AskLength,
+    AskedLength,
     NotInUse,
     Readiness,
     UseState,
@@ -338,7 +338,7 @@ def _cancel_no_background_test(_workspace_id: str, _agent_id: str) -> bool:
 
 
 def _ask_no_background_tests(
-    _workspace: BackgroundWorkspace, _names: Sequence[str], _length: AskLength
+    _workspace: BackgroundWorkspace, _names: Sequence[str], _length: AskedLength
 ) -> AskAnswer:
     return BACKGROUND_OFF_ANSWER
 
@@ -410,7 +410,7 @@ class WorkspaceHost:
         _find_no_background_test_agents
     )
     cancel_background_test: Callable[[str, str], bool] = staticmethod(_cancel_no_background_test)
-    ask_background_tests: Callable[[BackgroundWorkspace, Sequence[str], AskLength], AskAnswer] = (
+    ask_background_tests: Callable[[BackgroundWorkspace, Sequence[str], AskedLength], AskAnswer] = (
         staticmethod(_ask_no_background_tests)
     )
 

@@ -11,9 +11,9 @@ from orbit.agent.domain.background_tests import (
     ROUND_LENGTH,
     AskAnswer,
     Asked,
+    AskedLength,
     AskedRun,
     AskEnd,
-    AskLength,
     AskRefused,
     AskStopped,
     BackgroundEnabled,
@@ -242,7 +242,7 @@ class BackgroundRuns:
         self.kick()
 
     def ask(
-        self, workspace: BackgroundWorkspace, names: Sequence[str], length: AskLength
+        self, workspace: BackgroundWorkspace, names: Sequence[str], length: AskedLength
     ) -> AskAnswer:
         """Run the background sets ``names`` of ``workspace`` for ``length``, whether or not it's
         in use or they're switched on, replacing the time of a run already asked for; no time
