@@ -1,3 +1,4 @@
+import functools
 import json
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
@@ -34,9 +35,20 @@ def find_commands_file(version: int) -> Path:
     return SCHEMA_FOLDER / f"protocol-{version}.commands.json"
 
 
+@functools.cache
 def load_frozen_schema(version: int) -> dict[str, Any]:
     schema: dict[str, Any] = json.loads(find_schema_file(version).read_text())
     return schema
+
+
+@functools.cache
+def build_frozen_validator(version: int) -> Draft202012Validator:
+    return Draft202012Validator(load_frozen_schema(version))
+
+
+@functools.cache
+def build_live_schema() -> dict[str, Any]:
+    return protocol_schema()
 
 
 def load_frozen_commands(version: int) -> list[dict[str, Any]]:
@@ -157,9 +169,11 @@ def list_required_fields(schema: dict[str, Any], message_type: str) -> list[str]
     ]
 
 
-def check_event_example(schema: dict[str, Any], example: dict[str, Any]) -> None:
-    if example["payload"]["type"] in list_payload_types(schema, "EventEnvelope"):
-        Draft202012Validator(schema).validate(example)
+def check_event_example(version: int, example: dict[str, Any]) -> None:
+    if example["payload"]["type"] in list_payload_types(
+        load_frozen_schema(version), "EventEnvelope"
+    ):
+        build_frozen_validator(version).validate(example)
 
 
 @pytest.mark.parametrize("version", SUPPORTED_PROTOCOL_VERSIONS)
@@ -203,28 +217,25 @@ def test_frozen_commands_cover_every_command_of_their_version(version: int) -> N
 
 @pytest.mark.parametrize("version", SUPPORTED_PROTOCOL_VERSIONS)
 def test_every_event_example_validates_under_the_frozen_schema(version: int) -> None:
-    schema = load_frozen_schema(version)
-
     for example in list_event_examples(version):
-        check_event_example(schema, example)
+        check_event_example(version, example)
 
 
 def test_frozen_schema_skips_an_event_type_it_does_not_have() -> None:
-    schema = load_frozen_schema(PROTOCOL_VERSION)
     example: dict[str, Any] = json.loads(encode(EVENTS[0]))
     example["payload"] = {"type": "from_a_newer_version", "anything": 1}
 
-    check_event_example(schema, example)
+    check_event_example(PROTOCOL_VERSION, example)
 
 
 def test_every_definition_of_the_current_version_is_still_in_the_schema() -> None:
-    today = protocol_schema()["$defs"]
+    today = build_live_schema()["$defs"]
 
     assert sorted(set(list_current_definitions()) - set(today)) == []
 
 
 def test_no_field_of_the_current_version_is_removed_or_widened() -> None:
-    today = protocol_schema()["$defs"]
+    today = build_live_schema()["$defs"]
     kept = {name: node for name, node in list_current_definitions().items() if name in today}
 
     changed = [
@@ -240,7 +251,7 @@ def test_every_message_of_the_previous_version_is_still_in_the_schema() -> None:
     if PREVIOUS_PROTOCOL_VERSION not in SUPPORTED_PROTOCOL_VERSIONS:
         pytest.skip(f"version {PREVIOUS_PROTOCOL_VERSION} is older than any supported version")
     frozen = load_frozen_schema(PREVIOUS_PROTOCOL_VERSION)
-    today = protocol_schema()["$defs"]
+    today = build_live_schema()["$defs"]
 
     missing = list_message_names(frozen, PREVIOUS_PROTOCOL_VERSION) - set(today)
 
@@ -345,7 +356,7 @@ def test_an_event_example_breaking_its_frozen_schema_fails_validation() -> None:
     }
 
     with pytest.raises(ValidationError):
-        check_event_example(schema, broken)
+        check_event_example(PROTOCOL_VERSION, broken)
 
 
 @pytest.mark.parametrize(

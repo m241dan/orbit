@@ -1,3 +1,4 @@
+import functools
 import re
 import tomllib
 from collections.abc import Collection
@@ -9,6 +10,7 @@ import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.habitat_settings import PUBLIC_REGISTRIES
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.tools import (
     LIST_SCENARIOS,
     PROPOSE_SCENARIO,
@@ -335,6 +337,11 @@ BUILT_IN_FIELDS["prover"] = BUILT_IN_FIELDS["reviewer"] | {
 }
 
 
+@functools.cache
+def read_shipped_roles() -> dict[str, Role]:
+    return read_built_in_roles()
+
+
 def role_directory(tmp_path: Path, roles_toml: str, leave_out: Collection[str] = ()) -> Path:
     (tmp_path / "roles.toml").write_text(roles_toml, encoding="utf-8")
     for file in set(INSTRUCTION_FILES.values()) - set(leave_out):
@@ -372,7 +379,7 @@ def test_there_is_one_markdown_file_per_role_but_the_lenses_and_one_each_kind_of
 
 
 def test_each_built_in_role_is_told_its_file() -> None:
-    roles = read_built_in_roles()
+    roles = read_shipped_roles()
     assert tuple(roles) == BUILT_IN_ROLE_NAMES
     for name, role in roles.items():
         text = (FOLDER / INSTRUCTION_FILES[name]).read_text(encoding="utf-8")
@@ -393,12 +400,12 @@ def test_roles_toml_sets_each_roles_lane_workspace_conversation_merging_and_enab
 
 @pytest.mark.parametrize("name", BUILT_IN_ROLE_NAMES)
 def test_each_built_in_role_has_its_fields(name: str) -> None:
-    role = read_built_in_roles()[name]
+    role = read_shipped_roles()[name]
     assert role.model_dump(exclude={"instructions"}) == BUILT_IN_FIELDS[name]
 
 
 def test_exactly_the_bugs_logic_security_and_tests_reviewers_are_provable() -> None:
-    provable = {name for name, role in read_built_in_roles().items() if role.provable}
+    provable = {name for name, role in read_shipped_roles().items() if role.provable}
     assert provable == PROVABLE_LENSES
 
 
@@ -406,7 +413,7 @@ def test_the_built_in_roles_are_read_from_the_directory_given(tmp_path: Path) ->
     roles_toml = ROLES_TOML.replace('model = "opus"', 'model = "haiku"')
     roles = read_built_in_roles(role_directory(tmp_path, roles_toml))
     assert roles["drift-reviewer"].model == "haiku"
-    assert roles["coder"] == read_built_in_roles()["coder"]
+    assert roles["coder"] == read_shipped_roles()["coder"]
 
 
 def test_each_built_in_roles_instructions_are_in_the_file_roles_toml_names() -> None:
@@ -497,13 +504,13 @@ def test_each_lens_reviewers_instructions_list_each_kind_of_finding(file: str, k
 
 
 def test_the_coder_leaves_committing_to_orbit() -> None:
-    assert "nothing staged or committed" in read_built_in_roles()["coder"].instructions
+    assert "nothing staged or committed" in read_shipped_roles()["coder"].instructions
 
 
 def test_the_overview_writer_reads_the_skill_first_and_passes_its_checker_before_completing() -> (
     None
 ):
-    text = read_built_in_roles()[OVERVIEW_WRITER].instructions
+    text = read_shipped_roles()[OVERVIEW_WRITER].instructions
     assert "`docs/overview.html`" in text
     assert "nothing staged or committed" in text
     assert text.index("Read the `overview` skill first") < text.index("Pass the skill's checker")
@@ -514,7 +521,7 @@ def test_the_overview_writer_reads_the_skill_first_and_passes_its_checker_before
 def test_the_scenario_writer_starts_a_proofs_scenario_with_other_values_and_no_hidden_variant() -> (
     None
 ):
-    text = " ".join(read_built_in_roles()[SCENARIO_WRITER].instructions.split())
+    text = " ".join(read_shipped_roles()[SCENARIO_WRITER].instructions.split())
     assert "`Start a hidden scenario from finding <finding>`" in text
     assert "uses different values from it, drawn from `ORBIT_SCENARIO_SEED`" in text
     assert "The proof's hidden variant isn't yours to see" in text
@@ -540,35 +547,35 @@ LESSONS_WRITER_RULES = (
 
 @pytest.mark.parametrize("rule", LESSONS_WRITER_RULES)
 def test_the_lessons_writer_is_told_each_of_its_rules(rule: str) -> None:
-    text = " ".join(read_built_in_roles()[LESSONS_WRITER].instructions.split())
+    text = " ".join(read_shipped_roles()[LESSONS_WRITER].instructions.split())
     assert rule in text
 
 
 def test_the_review_roles_and_planner_read_but_leave_changes_to_the_coder() -> None:
-    roles = read_built_in_roles()
+    roles = read_shipped_roles()
     for name in ("reviewer", "style-reviewer", "planner"):
         assert "read and search the code" in roles[name].instructions
 
 
 def test_the_roles_doc_lists_each_built_in_roles_tools() -> None:
-    for name, role in read_built_in_roles().items():
+    for name, role in read_shipped_roles().items():
         assert roles_doc_column(name, 2) == role.tools.orbit, name
 
 
 def test_the_roles_doc_lists_each_built_in_roles_workspace_level() -> None:
-    for name, role in read_built_in_roles().items():
+    for name, role in read_shipped_roles().items():
         assert roles_doc_column(name, 4)[-1] == role.workspace_level, name
         assert role.web == (name not in {LESSONS_WRITER, SCENARIO_WRITER, ARBITER}), name
 
 
 def test_the_roles_doc_lists_each_built_in_roles_skills() -> None:
-    for name, role in read_built_in_roles().items():
+    for name, role in read_shipped_roles().items():
         assert roles_doc_column(name, 5) == role.skills, name
 
 
 def test_each_built_in_roles_skills_are_skills_orbit_ships() -> None:
     shipped = set(skill_names())
-    for name, role in read_built_in_roles().items():
+    for name, role in read_shipped_roles().items():
         assert set(role.skills) <= shipped, name
 
 
@@ -590,7 +597,7 @@ PLANNER_ASKS_BEFORE_PROPOSING = (
 
 
 def planner_text() -> str:
-    return " ".join(read_built_in_roles()["planner"].instructions.split())
+    return " ".join(read_shipped_roles()["planner"].instructions.split())
 
 
 def test_the_planner_asks_every_open_choice_before_proposing() -> None:
@@ -659,7 +666,7 @@ def test_the_planner_consults_rather_than_asking_the_user_to_run_code() -> None:
 
 
 def test_the_experimenter_answers_from_a_throwaway_copy() -> None:
-    text = " ".join(read_built_in_roles()["experimenter"].instructions.split())
+    text = " ".join(read_shipped_roles()["experimenter"].instructions.split())
     for passage in (
         "throwaway copy of the project that is never merged",
         "change nothing beyond what that needs",
@@ -904,7 +911,7 @@ REVIEWER_RETIRED_PHRASES = (
 
 
 def reviewer_text() -> str:
-    return " ".join(read_built_in_roles()["reviewer"].instructions.split())
+    return " ".join(read_shipped_roles()["reviewer"].instructions.split())
 
 
 @pytest.mark.parametrize("name", LENS_REVIEWERS)
@@ -983,7 +990,7 @@ CODER_DEFERS_TEST_ISOLATION = (
 
 
 def role_text(name: str) -> str:
-    return " ".join(read_built_in_roles()[name].instructions.split())
+    return " ".join(read_shipped_roles()[name].instructions.split())
 
 
 @pytest.mark.parametrize("name", SUPER_LENS_REVIEWERS)
@@ -1231,7 +1238,7 @@ def test_the_scenario_writer_keeps_scenarios_hidden_and_bound_to_the_declared_in
 
 @pytest.mark.parametrize("name", ["coder", OVERVIEW_WRITER])
 def test_the_coder_and_overview_writer_end_with_one_no_step_run_check(name: str) -> None:
-    text = " ".join(read_built_in_roles()[name].instructions.split())
+    text = " ".join(read_shipped_roles()[name].instructions.split())
     assert "Run every one of orbit's checks" not in text
     assert "When you have `run_check`" in text
     assert "As the last call before `complete_task`, run `run_check` with no step" in text
@@ -1247,7 +1254,7 @@ def find_step(text: str, opening: str) -> str:
 def test_the_coder_and_overview_writer_learn_a_named_check_may_run_only_what_changes_affect(
     name: str,
 ) -> None:
-    text = " ".join(read_built_in_roles()[name].instructions.split())
+    text = " ".join(read_shipped_roles()[name].instructions.split())
     check_step = find_step(text, "When you have `run_check`")
     assert "may run only what your changes affect, and its output says so" in check_step
     assert "`run_check` with no step and verification run every check in full" in check_step
@@ -1255,14 +1262,14 @@ def test_the_coder_and_overview_writer_learn_a_named_check_may_run_only_what_cha
 
 
 def test_the_coder_runs_a_no_step_run_check_before_claiming_done_again_after_a_fix() -> None:
-    text = " ".join(read_built_in_roles()["coder"].instructions.split())
+    text = " ".join(read_shipped_roles()["coder"].instructions.split())
     fix_step = find_step(text, "When verification fails")
     assert "run that step again" in fix_step
     assert "`run_check` with no step as the last call before claiming done again" in fix_step
 
 
 def test_the_planner_proposes_scenarios_but_never_reads_or_saves_them() -> None:
-    tools = read_built_in_roles()["planner"].tools.orbit
+    tools = read_shipped_roles()["planner"].tools.orbit
 
     assert PROPOSE_SCENARIO in tools
     assert not {SAVE_SCENARIO, LIST_SCENARIOS, READ_SCENARIO} & set(tools)

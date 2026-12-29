@@ -74,6 +74,20 @@ async def test_a_commit_keeps_heading_lines_whatever_commit_cleanup_says(repo: P
     assert has_commit_of_any(messages, ((task, None),))
 
 
+def test_an_initialised_repository_has_an_empty_hooks_directory(tmp_path: Path) -> None:
+    hooks = init_repo(tmp_path / "repo") / ".git" / "hooks"
+
+    assert hooks.is_dir()
+    assert list(hooks.iterdir()) == []
+
+
+def test_a_repository_fixture_has_an_empty_hooks_directory(repo: Path) -> None:
+    hooks = repo / ".git" / "hooks"
+
+    assert hooks.is_dir()
+    assert list(hooks.iterdir()) == []
+
+
 async def test_a_failing_commit_raises_with_gits_message(repo: Path) -> None:
     hook = repo / ".git" / "hooks" / "pre-commit"
     hook.write_text("#!/bin/sh\necho 'hook says no' >&2\nexit 1\n")

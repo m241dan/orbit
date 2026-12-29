@@ -33,6 +33,8 @@ def _templates() -> Path:
     git(root, "init", "-q", "-b", "main")
     git(root, "config", "user.name", "Test")
     git(root, "config", "user.email", "test@example.com")
+    for sample in (root / ".git" / "hooks").glob("*.sample"):
+        sample.unlink()
     shutil.copytree(root / ".git", templates / "empty")
     commit_file(root, "a.txt", "one\n", "start")
     shutil.copytree(root / ".git", templates / "started")
