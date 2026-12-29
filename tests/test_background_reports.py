@@ -1,7 +1,7 @@
 import asyncio
 from dataclasses import dataclass, field
 
-from orbit.agent.application.background_reports import report_findings
+from orbit.agent.application.background_reports import ReportDone, count_report
 from orbit.agent.application.ports import RoundEnd
 from orbit.agent.domain.background_findings import FindingFile, FindingsRead, word_findings_report
 from orbit.agent.domain.background_tests import RESTART_GAP, BackgroundTest
@@ -438,13 +438,13 @@ async def test_an_unmarked_finding_whose_file_is_gone_is_forgotten_once_marked()
     workspace = add_fuzz(runs, A)
     reporter = workspace.findings_reporter
     runs.store.failing_key = "a"
-    await report_findings(reporter, FUZZ_TEST, read_of(A), "A", runs.clock)
+    await count_report(reporter, FUZZ_TEST, read_of(A), "A", runs.clock)
     runs.store.failing_key = None
 
-    gone = await report_findings(reporter, FUZZ_TEST, read_of(), "A", runs.clock)
-    back = await report_findings(reporter, FUZZ_TEST, read_of(A), "A", runs.clock)
+    gone = await count_report(reporter, FUZZ_TEST, read_of(), "A", runs.clock)
+    back = await count_report(reporter, FUZZ_TEST, read_of(A), "A", runs.clock)
 
-    assert (gone, back) == ("quiet", "reported")
+    assert (gone, back) == (ReportDone("quiet"), ReportDone("reported", 1))
     assert workspace.finished == [failed_with(A), failed_with(A)]
 
 
@@ -474,9 +474,9 @@ async def test_a_store_failure_while_reporting_is_recorded_on_the_span() -> None
     span = ErrorSpan("background")
 
     with use_span(span):
-        end = await report_findings(
+        done = await count_report(
             workspace.findings_reporter, FUZZ_TEST, read_of(A), "A", runs.clock
         )
 
-    assert end == "failed"
+    assert done == ReportDone("failed", 1)
     assert span.errors == ["Couldn't report the findings of fuzz: Couldn't write the key a"]

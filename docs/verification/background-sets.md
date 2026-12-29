@@ -324,7 +324,7 @@ its rows, as it does every table keyed by workspace, and its kept folders, which
 ## Reporting findings
 
 After each read, `BackgroundRuns` reports the test's new problems through its workspace's
-`findings_reporter` (`report_findings` in `orbit.agent.application.background_reports`):
+`findings_reporter` (`count_report` in `orbit.agent.application.background_reports`):
 
 1. It lists the set's reported keys and, with `choose_report`, forgets those whose files are
    gone. A `cut` read forgets none, as a key beyond the cut may still be there.

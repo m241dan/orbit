@@ -6,7 +6,6 @@ from orbit.agent.application.background_reports import (
     FindingsReporter,
     ReportDone,
     count_report,
-    report_findings,
 )
 from orbit.agent.domain.background_findings import FindingFile, FindingsRead, word_findings_report
 from orbit.agent.domain.background_tests import BackgroundTest
@@ -96,11 +95,3 @@ async def test_a_report_no_trigger_took_is_held_with_no_new_findings_counted() -
     assert end == ReportDone("held")
     assert lane.finished == [failed_with(A, B)]
     assert lane.reported == frozenset()
-
-
-async def test_report_findings_says_only_how_the_report_ended() -> None:
-    lane = Lane()
-
-    end = await report_findings(lane.reporter, FUZZ_TEST, read_of(A), "A", lambda: START)
-
-    assert end == "reported"

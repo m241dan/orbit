@@ -56,14 +56,6 @@ class FindingsReporter:
     unmarked: UnmarkedFindings = field(default_factory=UnmarkedFindings)
 
 
-async def report_findings(
-    reporter: FindingsReporter, test: BackgroundTest, read: FindingsRead, commit: str, clock: Clock
-) -> ReportEnd:
-    """Report as :func:`count_report` does, saying only how the report ended."""
-    done = await count_report(reporter, test, read, commit, clock)
-    return done.end
-
-
 async def count_report(
     reporter: FindingsReporter, test: BackgroundTest, read: FindingsRead, commit: str, clock: Clock
 ) -> ReportDone:
