@@ -520,8 +520,8 @@ names those still to pass. The goal is decided afresh at each scenario change an
 each `scenarios` run; a scenario whose command is being read to run, or that the run going or due
 holds (`ScenarioRuns.running`, from `find_running_scenarios`), isn't judged until that run is
 heard. One that can't get a result stops auto with the outcome `scenarios_stuck`, naming it and
-why (`find_stuck_scenarios`, in `orbit.agent.domain.autopilot`): its question waits for the
-owner's answer; it's `failing` after `fallback_fixes` fixes with no arbiter or fix going; it isn't
+why (`find_stuck_scenarios`, in `orbit.agent.domain.autopilot`): it covers a task the goal
+delivered that ended without landing; its question waits for the owner's answer; it's `failing` after `fallback_fixes` fixes with no arbiter or fix going; it isn't
 passing after `MAX_WRITE_ATTEMPTS` writes with no repair going; or it has no files with no
 writer's task going. A title approved after the goal ended queues its fix as an ordinary task,
 and the goal isn't opened again.

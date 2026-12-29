@@ -200,6 +200,9 @@ goal ends as soon as the last one passes. A scenario a run is going or due for, 
 is being read to run, isn't judged yet (`ScenarioRuns.running`). One that can't get a result stops
 auto instead of holding the goal without end (`find_stuck_scenarios`):
 
+- it covers a task the goal delivered that ended without landing (`error`, `gave_up`,
+  `unverified` or `cancelled`), as a draft of the done turn accepted after `finish_goal` was
+  answered may: `covers task 5, which didn't land`;
 - an arbiter's question waits for your answer: `waits for your answer`;
 - it fails after as many fixes as `fallback_fixes` allows, with no arbiter or fix going for it:
   `still fails after 3 fixes`;

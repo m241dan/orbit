@@ -182,6 +182,22 @@ async def test_finishing_answers_from_the_tasks_the_goal_delivered() -> None:
     )
 
 
+async def test_a_draft_of_the_done_turn_that_fails_under_a_scenario_stops_auto() -> None:
+    held = Held()
+    autopilot = held.autopilot()
+    draft = held.board.add_draft(TaskSpec(prompt="Task 5\n\nDo it."), PLANNER)
+    held.scenarios = [approved(needs=(draft,))]
+    assert autopilot.answer_finish_goal() == FINISHED_GOAL
+    await autopilot.turn_ended(EndedTurn(PLANNER, "completed", (draft,), done="Built."))
+    held.board.finish(draft, "error", NOW, "")
+    autopilot.note_idle()
+    assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
+    assert held.notices()[-1] == (
+        f"Auto stopped: approved scenarios can't pass: S1 (A late login is refused) covers task"
+        f" {draft}, which didn't land. Send a message to carry on."
+    )
+
+
 def finishes(replies: list[Reply]) -> Script:
     async def script(call: Call) -> TurnEndReason:
         replies.append(await call("finish_goal", summary="Built."))

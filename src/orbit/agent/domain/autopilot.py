@@ -220,8 +220,7 @@ def _refuse_unlanded(held: Sequence[StoredScenario], unlanded: Collection[str]) 
         (
             (stored.id, need)
             for stored in held
-            for need in stored.scenario.needs
-            if need in unlanded
+            if (need := _find_unlanded_need(stored, unlanded)) is not None
         ),
         None,
     )
@@ -229,9 +228,13 @@ def _refuse_unlanded(held: Sequence[StoredScenario], unlanded: Collection[str]) 
         return None
     scenario_id, task_id = found
     return (
-        f"{name_scenario(scenario_id)} covers task {task_id}, which didn't land; deal with that"
-        " task before finishing the goal."
+        f"{name_scenario(scenario_id)} {word_unlanded(task_id)}; deal with that task before"
+        " finishing the goal."
     )
+
+
+def _find_unlanded_need(stored: StoredScenario, unlanded: Collection[str]) -> str | None:
+    return next((need for need in stored.scenario.needs if need in unlanded), None)
 
 
 def _find_unpassed(held: Sequence[StoredScenario]) -> tuple[StoredScenario, ...]:
@@ -249,21 +252,35 @@ NEVER_WRITTEN = "was never written"
 UNWRITABLE = f"couldn't be written in {MAX_WRITE_ATTEMPTS} tries"
 
 
+def word_unlanded(task_id: str) -> str:
+    return f"covers task {task_id}, which didn't land"
+
+
 def find_stuck_scenarios(
-    goal_scenarios: Sequence[StoredScenario], tasks: Sequence[TaskState], fix_cap: int
+    goal_scenarios: Sequence[StoredScenario],
+    tasks: Sequence[TaskState],
+    fix_cap: int,
+    delivered: Collection[str],
 ) -> tuple[tuple[int, str], ...]:
-    """Each of ``goal_scenarios`` that can't get a result, by id, with the reason: one waits for
-    the owner's answer, still fails after ``fix_cap`` fixes, couldn't be written in
-    :data:`MAX_WRITE_ATTEMPTS` tries, or was never written, with none of ``tasks`` going for
-    it."""
-    found = ((stored.id, _find_stuck_reason(stored, tasks, fix_cap)) for stored in goal_scenarios)
+    """Each of ``goal_scenarios`` that can't get a result, by id, with the reason: one covers a
+    task the goal ``delivered`` that ended without landing, waits for the owner's answer, still
+    fails after ``fix_cap`` fixes, couldn't be written in :data:`MAX_WRITE_ATTEMPTS` tries, or
+    was never written, with none of ``tasks`` going for it."""
+    unlanded = _find_unlanded(delivered, tasks)
+    found = (
+        (stored.id, _find_stuck_reason(stored, tasks, fix_cap, unlanded))
+        for stored in goal_scenarios
+    )
     return tuple((scenario_id, reason) for scenario_id, reason in found if reason is not None)
 
 
 def _find_stuck_reason(
-    stored: StoredScenario, tasks: Sequence[TaskState], fix_cap: int
+    stored: StoredScenario, tasks: Sequence[TaskState], fix_cap: int, unlanded: Collection[str]
 ) -> str | None:
     scenario = stored.scenario
+    missing = _find_unlanded_need(stored, unlanded)
+    if missing is not None:
+        return word_unlanded(missing)
     if scenario.question is not None:
         return WAITS_FOR_ANSWER
     if _is_out_of_fixes(stored, tasks, fix_cap):
@@ -510,7 +527,7 @@ def _decide_end(
     if not waiting:
         return end
     unrun = [stored for stored in waiting if stored.id not in held.running]
-    stuck = find_stuck_scenarios(unrun, tasks, held.fix_cap)
+    stuck = find_stuck_scenarios(unrun, tasks, held.fix_cap, goal.delivered)
     if not stuck:
         return None
     return stop_auto("scenarios_stuck", goal, end.phases, word_stuck(unrun, stuck))

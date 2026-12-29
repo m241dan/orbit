@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-29
+
+- A goal marked done whose approved scenario covers a delivered task that ended without landing now stops auto with `scenarios_stuck`, worded `S1 (…) covers task 5, which didn't land` (`word_unlanded`, `find_stuck_scenarios` in `orbit.agent.domain.autopilot`), where idle waited forever before: a draft of the done turn is accepted only after `finish_goal` is answered, so `finish_goal`'s refusal never saw it fail ([The auto depth](planning/auto-depth.md#holding-the-goal-open-on-its-scenarios), [Hidden scenarios](verification/scenarios.md#holding-the-goal-open), [plan](plans/00112-feature-hidden-scenarios.md)).
+
 ## 2026-12-28
 
 - A fire that takes on a confirmation run still due keeps the confirmation: each scenario that run holds to confirm keeps the version and seed it is asked for and stays held to confirm on the merged run (`ask_due_confirmations` in `orbit.agent.domain.scenario_runs`, which `ScenarioRuns._run` asks), so a halted or queued confirmation taken on by a landing's fire reruns the failure at its seed and its result still counts as the confirmation; a scenario rewritten since, and every other scenario of the fire, draws a fresh seed ([Hidden scenarios](verification/scenarios.md#seeds), [plan](plans/00112-feature-hidden-scenarios.md)).

@@ -19,6 +19,7 @@ from orbit.agent.domain.autopilot import (
     hear_message,
     word_stopped,
 )
+from orbit.agent.domain.batches import ENDED_UNDONE_STATUSES
 from orbit.agent.domain.scenario_runs import FiredRun, ScenarioVersion, find_running_scenarios
 from orbit.agent.domain.scenarios import (
     WRITTEN_SCENARIO,
@@ -135,7 +136,7 @@ def test_the_cap_of_fixes_is_the_one_given() -> None:
 )
 def test_a_scenario_at_the_cap_with_an_arbiter_or_fix_going_isnt_stuck(going: TaskState) -> None:
     failing = approved(status="failing", fix_attempts=3)
-    assert find_stuck_scenarios([failing], [going], 3) == ()
+    assert find_stuck_scenarios([failing], [going], 3, ()) == ()
 
 
 def test_a_question_waiting_for_the_owner_stops_auto() -> None:
@@ -155,8 +156,27 @@ def test_a_scenario_written_three_times_that_cant_pass_stops_auto_unless_repaire
     repairing = side_task(
         "Repair hidden scenario S1: Behaviour 1", SCENARIO_WRITER, SCENARIO_ORIGIN, "pending"
     )
-    assert find_stuck_scenarios([capped], [], 3) == ((1, "couldn't be written in 3 tries"),)
-    assert find_stuck_scenarios([capped], [repairing], 3) == ()
+    assert find_stuck_scenarios([capped], [], 3, ()) == ((1, "couldn't be written in 3 tries"),)
+    assert find_stuck_scenarios([capped], [repairing], 3, ()) == ()
+
+
+@pytest.mark.parametrize("status", sorted(ENDED_UNDONE_STATUSES))
+def test_a_done_goal_whose_scenario_covers_a_task_that_didnt_land_stops_auto_naming_both(
+    status: TaskStatus,
+) -> None:
+    goal = Goal(finished=1, summary="Built.", delivered=("5",))
+    decision = decide_idle(goal, [task("5", status)], held=held(approved(needs=("5",))))
+    assert isinstance(decision, StopAuto)
+    assert decision.outcome == "scenarios_stuck"
+    assert decision.stuck == "S1 (Behaviour 1) covers task 5, which didn't land"
+
+
+@pytest.mark.parametrize("status", ["running", "completed"])
+def test_a_done_goal_whose_scenario_covers_a_task_unsettled_or_landed_waits(
+    status: TaskStatus,
+) -> None:
+    goal = Goal(finished=1, summary="Built.", delivered=("5",))
+    assert decide_idle(goal, [task("5", status)], held=held(approved(needs=("5",)))) is None
 
 
 def test_a_scenario_a_run_is_going_for_isnt_stuck_yet() -> None:
