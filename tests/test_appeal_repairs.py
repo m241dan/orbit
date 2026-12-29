@@ -1192,6 +1192,59 @@ async def test_a_change_answer_with_the_prover_disabled_is_refused_and_leaves_th
     await rig.close()
 
 
+ROLES_WITHOUT_PROVER: dict[str, Role] = {
+    name: role for name, role in ROLES.items() if name != PROVER
+}
+
+
+async def test_a_repair_appeal_with_no_prover_role_is_refused() -> None:
+    rig = await start_rig(lambda heard, _: (appeals(heard, "repair"),), roles=ROLES_WITHOUT_PROVER)
+
+    await eventually(lambda: len(rig.heard.appeals) == 1)
+
+    assert rig.heard.appeals == [Reply(NO_PROVER, is_error=True)]
+    assert rig.repair_tasks() == []
+    await rig.close()
+
+
+async def test_a_change_answer_with_no_prover_role_is_refused_and_leaves_the_appeal_open() -> None:
+    rig = await start_rig(lambda heard, _: (appeals(heard),), roles=ROLES_WITHOUT_PROVER)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    rig.answer("change", CHANGE_NOTE)
+    await eventually(lambda: len(rig.heard.answers) == 1)
+
+    assert rig.heard.answers == [Reply(NO_CHANGER, is_error=True)]
+    assert rig.appeal().state == "open"
+    assert rig.repair_tasks() == []
+    await rig.close()
+
+
+async def test_a_repair_appeal_in_a_workspace_without_reviews_is_refused() -> None:
+    rig = await start_rig(lambda heard, _: (appeals(heard, "repair"),), review=False)
+
+    await eventually(lambda: len(rig.heard.appeals) == 1)
+
+    assert rig.heard.appeals == [Reply(NO_PROVER, is_error=True)]
+    assert rig.repair_tasks() == []
+    await rig.close()
+
+
+async def test_a_change_answer_in_a_workspace_without_reviews_is_refused_and_queues_no_repair() -> (
+    None
+):
+    rig = await start_rig(lambda heard, _: (appeals(heard),), review=False)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    rig.answer("change", CHANGE_NOTE)
+    await eventually(lambda: len(rig.heard.answers) == 1)
+
+    assert rig.heard.answers == [Reply(NO_CHANGER, is_error=True)]
+    assert rig.appeal().state == "open"
+    assert rig.repair_tasks() == []
+    await rig.close()
+
+
 async def test_an_appeal_in_a_workspace_without_reviews_keeps_no_lens() -> None:
     rig = await start_rig(lambda heard, _: (appeals(heard),), review=False)
 
