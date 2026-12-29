@@ -22,6 +22,7 @@ from orbit.agent.external.git_checkouts import (
 )
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import read_git
+from orbit.agent.external.pinned_config import PINNED_CONFIG
 from tests.git_repo import commit_file, git
 from tests.loop_quiet import quiet_within
 from tests.os_errors import DENIED, deny
@@ -742,8 +743,6 @@ async def test_collect_refuses_a_checkout_whose_config_sets_an_fsmonitor(
     ("key", "value"),
     [
         ("core.hooksPath", "hooks"),
-        ("core.sshCommand", "ssh"),
-        ("commit.gpgSign", "true"),
         ("include.path", "../elsewhere"),
     ],
 )
@@ -918,6 +917,21 @@ def test_a_checkouts_branch_upstreams_are_trusted_config() -> None:
     names = ["core.bare", "branch.main.remote", "branch.main.merge", "branch.main.rebase", ""]
 
     assert git_checkouts.find_untrusted_config(names) == ["branch.main.rebase"]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["core.fsmonitor", "core.hookspath", "core.sshcommand", "commit.gpgsign", "include.path"],
+)
+def test_config_clone_doesnt_write_is_untrusted(name: str) -> None:
+    assert git_checkouts.find_untrusted_config(["core.bare", name, "remote.origin.url"]) == [name]
+
+
+@pytest.mark.parametrize(
+    ("key", "value"), [("core.fsmonitor", "false"), ("core.hooksPath", "/dev/null")]
+)
+def test_git_in_a_checkout_runs_with_hooks_and_fsmonitor_pinned_off(key: str, value: str) -> None:
+    assert (key, value) in PINNED_CONFIG
 
 
 async def test_find_checkout_path_gives_where_the_checkout_is_made(

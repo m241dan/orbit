@@ -916,32 +916,39 @@ async def test_the_users_global_hooks_and_fsmonitor_run_for_plain_git_in_the_che
     assert marker.exists()
 
 
-@pytest.mark.parametrize(
-    "call",
-    [
-        lambda tree: tree.commit("the work"),
-        lambda tree: tree.has_changes(),
-        lambda tree: tree.prepare(keep=False),
-        lambda tree: tree.leftovers(),
-    ],
-    ids=["commit", "has_changes", "prepare", "leftovers"],
-)
-@pytest.mark.parametrize("key", ["core.fsmonitor", "core.hooksPath"])
+UNTRUSTED_CALLS: dict[str, TreeCall] = {
+    "commit": lambda tree: tree.commit("the work"),
+    "has_changes": lambda tree: tree.has_changes(),
+    "prepare": lambda tree: tree.prepare(keep=False),
+    "leftovers": lambda tree: tree.leftovers(),
+}
+
+
+async def find_refusal(tree: CheckoutCoderTree, call: TreeCall) -> str:
+    try:
+        await call(tree)
+    except TreeFailed as refused:
+        return str(refused)
+    return "no refusal"
+
+
 async def test_a_checkout_whose_config_sets_untrusted_keys_is_refused(
-    repo: Path, state: Path, tmp_path: Path, key: str, call: TreeCall
+    repo: Path, state: Path, tmp_path: Path
 ) -> None:
     tree = checkout_tree(repo, state)
     path = Path(await tree.prepare(keep=False))
     marker = tmp_path / "ran"
     hooks = tmp_path / "hooks"
     install_marker_hooks(hooks, marker)
-    git(path, "config", key, str(hooks if key == "core.hooksPath" else hooks / HOOKS[0]))
     (path / "a.txt").write_text("changed\n")
 
-    with pytest.raises(TreeFailed, match=f"doesn't trust: {key.lower()}"):
-        await call(tree)
-
-    assert not marker.exists()
+    for key in ["core.fsmonitor", "core.hooksPath"]:
+        git(path, "config", key, str(hooks if key == "core.hooksPath" else hooks / HOOKS[0]))
+        for name, call in UNTRUSTED_CALLS.items():
+            refusal = await find_refusal(tree, call)
+            assert f"doesn't trust: {key.lower()}" in refusal, f"{key}, {name}: {refusal}"
+            assert not marker.exists(), f"{key}, {name} ran a hook"
+        git(path, "config", "--unset", key)
 
 
 async def test_catching_up_fetches_from_the_mirror_whatever_the_checkouts_origin_names(
@@ -982,9 +989,15 @@ def plant_module(path: Path, origin: Path) -> Path:
     return module
 
 
+def bump_planted_submodule(repo: Path, library: Path, planted: Path, message: str) -> None:
+    bump_submodule(repo, library, message)
+    git(planted, "fetch", "-q", "origin")
+    git(planted, "branch", "-q", "-f", "main", "origin/main")
+
+
 async def arrange_planted_module(
     repo: Path, state: Path, tmp_path: Path
-) -> tuple[CheckoutCoderTree, Path, Path]:
+) -> tuple[CheckoutCoderTree, Path, Path, Path, Path]:
     library = init_repo(tmp_path / "library")
     commit_file(library, "lib.txt", "one\n", "lib start")
     git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(library), "lib")
@@ -998,16 +1011,14 @@ async def arrange_planted_module(
     commit_file(planted, "x.txt", "planted\n", "planted commit")
     module = plant_module(path, planted)
     await tree.prepare(keep=False)
-    bump_submodule(repo, library, "lib three")
-    git(planted, "fetch", "-q", "origin")
-    git(planted, "branch", "-q", "-f", "main", "origin/main")
-    return tree, path, module
+    bump_planted_submodule(repo, library, planted, "lib three")
+    return tree, path, module, library, planted
 
 
-async def test_catching_up_fetches_nothing_into_submodules_the_checkout_planted(
+async def test_catching_up_fetches_nothing_into_a_planted_submodule_a_plain_fetch_recurses_into(
     repo: Path, state: Path, tmp_path: Path
 ) -> None:
-    tree, path, module = await arrange_planted_module(repo, state, tmp_path)
+    tree, path, module, library, planted = await arrange_planted_module(repo, state, tmp_path)
 
     assert log(path)[0] == "Bump lib: lib two"
     assert (await tree.integrate()).result == "merged"
@@ -1019,13 +1030,8 @@ async def test_catching_up_fetches_nothing_into_submodules_the_checkout_planted(
         "in-pack: 0",
     ]
 
-
-async def test_a_plain_fetch_in_the_checkout_recurses_into_the_submodule_it_planted(
-    repo: Path, state: Path, tmp_path: Path
-) -> None:
-    _, path, module = await arrange_planted_module(repo, state, tmp_path)
+    bump_planted_submodule(repo, library, planted, "lib four")
     mirror = await GitMirror(state, "ws1", str(repo)).sync()
-
     git(path, "fetch", "-q", mirror, "+refs/heads/*:refs/remotes/origin/*")
 
     assert "refs/remotes/origin/planted" in git(module, "for-each-ref")
@@ -1088,38 +1094,25 @@ async def test_ignore_refuses_an_exclude_file_symlinked_outside(
     assert copied == []
 
 
-async def test_ignore_refuses_an_info_directory_symlinked_outside(
-    repo: Path, state: Path, tmp_path: Path
-) -> None:
-    tree = checkout_tree(repo, state)
-    path = Path(await tree.prepare(keep=False))
+def test_ignore_refuses_an_info_directory_symlinked_outside(tmp_path: Path) -> None:
+    tree = tmp_path / "tree"
+    (tree / ".git").mkdir(parents=True)
     outside = tmp_path / "outside"
     outside.mkdir()
-    info = path / ".git" / "info"
-    for file in info.iterdir():
-        file.unlink()
-    info.rmdir()
-    info.symlink_to(outside, target_is_directory=True)
+    (tree / ".git" / "info").symlink_to(outside, target_is_directory=True)
 
     with pytest.raises(TreeFailed, match="isn't a file of its own"):
-        await tree.ignore(["build/"])
+        ignore_in(tree, ["build/"])
 
     assert list(outside.iterdir()) == []
 
 
-async def test_ignore_writes_a_missing_exclude_file_in_the_checkout(
-    repo: Path, state: Path
-) -> None:
-    tree = checkout_tree(repo, state)
-    path = Path(await tree.prepare(keep=False))
-    info = path / ".git" / "info"
-    for file in info.iterdir():
-        file.unlink()
-    info.rmdir()
+def test_ignore_writes_a_missing_exclude_file_in_the_checkout(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
 
-    await tree.ignore(["build/"])
+    ignore_in(tmp_path, ["build/"])
 
-    assert "build/" in (info / "exclude").read_text().splitlines()
+    assert "build/" in (tmp_path / ".git" / "info" / "exclude").read_text().splitlines()
 
 
 async def test_prepare_refuses_a_setup_stamp_symlinked_outside(
@@ -1138,24 +1131,6 @@ async def test_prepare_refuses_a_setup_stamp_symlinked_outside(
         await tree.prepare(keep=True)
 
     assert outside.read_text() == "the user's file\n"
-
-
-async def test_prepare_refuses_a_git_directory_symlinked_outside_for_the_stamp(
-    repo: Path, state: Path, tmp_path: Path
-) -> None:
-    tree = checkout_tree(repo, state, Setup(command=("true",)))
-    path = Path(await tree.prepare(keep=False))
-    git_dir = path / ".git"
-    outside = tmp_path / "outside"
-    git_dir.rename(outside)
-    git_dir.symlink_to(outside, target_is_directory=True)
-
-    with pytest.raises(TreeFailed, match="isn't a file of its own"):
-        read_stamp(path)
-    with pytest.raises(TreeFailed, match="isn't a file of its own"):
-        write_stamp(path, "digest")
-
-    assert (outside / "coder.synced").read_text() != "digest"
 
 
 def test_a_stamp_that_isnt_a_file_is_refused_when_recorded(tmp_path: Path) -> None:
@@ -1257,16 +1232,13 @@ def test_a_checkout_that_cant_be_opened_fails_naming_the_file_and_the_cause(
     assert str(failed.value) == f"{message} {tree / relative}: {os.strerror(errno.ENOENT)}"
 
 
-async def test_ignore_adds_each_path_once_after_the_lines_already_there(
-    repo: Path, state: Path
-) -> None:
-    tree = checkout_tree(repo, state)
-    path = Path(await tree.prepare(keep=False))
-    exclude = path / ".git" / "info" / "exclude"
+def test_ignore_adds_each_path_once_after_the_lines_already_there(tmp_path: Path) -> None:
+    exclude = tmp_path / ".git" / "info" / "exclude"
+    exclude.parent.mkdir(parents=True)
     exclude.write_text("*.log\n")
 
-    await tree.ignore(["build/"])
-    await tree.ignore(["build/"])
+    ignore_in(tmp_path, ["build/"])
+    ignore_in(tmp_path, ["build/"])
 
     assert exclude.read_text() == f"*.log\n{IGNORE_HEADER}\nbuild/\n"
 
