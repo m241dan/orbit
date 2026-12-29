@@ -130,8 +130,9 @@ class FakeRounds:
 
 class FakeWorkspace:
     """A served workspace with background sets :attr:`sets`, :attr:`readiness`, :attr:`use`, its
-    branch at :attr:`commit`, its rounds run by ``rounds``, its notices in :attr:`notes` and the
-    events it publishes in :attr:`events`."""
+    branch at :attr:`commit`, read only once :attr:`commit_gate` is set if there is one, its
+    rounds run by ``rounds``, its notices in :attr:`notes` and the events it publishes in
+    :attr:`events`."""
 
     def __init__(self, workspace_id: str, rounds: FakeRounds, *sets: CheckSet) -> None:
         self._workspace_id = workspace_id
@@ -142,6 +143,7 @@ class FakeWorkspace:
         self.commit = "A"
         self.commit_failure: TreeFailed | None = None
         self.commit_reads = 0
+        self.commit_gate: asyncio.Event | None = None
         self.notes: list[str] = []
         self.events: list[Event] = []
 
@@ -160,6 +162,8 @@ class FakeWorkspace:
 
     async def find_branch_commit(self) -> str:
         self.commit_reads += 1
+        if self.commit_gate is not None:
+            await self.commit_gate.wait()
         if self.commit_failure is not None:
             raise self.commit_failure
         return self.commit

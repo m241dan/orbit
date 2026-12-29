@@ -392,6 +392,71 @@ async def test_a_branch_whose_commit_cant_be_read_starts_no_round() -> None:
     assert runs.rounds.rounds == []
 
 
+async def test_a_workspace_unlisted_while_its_commit_is_read_starts_no_round() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+    workspace.commit_gate = asyncio.Event()
+
+    async with started(runs):
+        await eventually(lambda: workspace.commit_reads == 1)
+        runs.workspaces.remove(workspace)
+        workspace.commit_gate.set()
+        await runs.settle()
+        await runs.runs.drop("a")
+
+    assert runs.rounds.rounds == []
+
+
+@pytest.mark.parametrize("readiness", ["read_only", "halted"])
+async def test_a_workspace_stopped_while_its_commit_is_read_starts_no_round(
+    readiness: Readiness,
+) -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+    workspace.commit_gate = asyncio.Event()
+
+    async with started(runs):
+        await eventually(lambda: workspace.commit_reads == 1)
+        workspace.readiness = readiness
+        workspace.commit_gate.set()
+        await runs.settle()
+
+    assert runs.rounds.rounds == []
+
+
+async def test_a_round_finished_at_the_commit_it_ran_on_waits_for_the_branch_to_move_again() -> (
+    None
+):
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        workspace.commit = "B"
+        runs.rounds.going[0].begin("B", START)
+        runs.clock.move_on(RESTART_GAP)
+        runs.rounds.going[0].end(RoundEnd("finished", "B"))
+        await runs.settle()
+        await runs.kick()
+
+    assert len(runs.rounds.rounds) == 1
+
+
+async def test_a_round_finished_at_a_commit_the_branch_has_left_starts_again() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.rounds.going[0].begin("A", START)
+        workspace.commit = "B"
+        runs.clock.move_on(RESTART_GAP)
+        runs.rounds.going[0].end(RoundEnd("finished", "A"))
+        await runs.going(1)
+
+    assert len(runs.rounds.rounds) == 2
+
+
 async def test_turned_off_no_round_starts_in_any_workspace() -> None:
     runs = Runs()
     runs.add("a", MUTATION)
