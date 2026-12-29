@@ -26,6 +26,7 @@ from orbit.agent.domain.scenario_runs import (
     UnrecordedReason,
     add_fire,
     ask_confirmations,
+    ask_due_confirmations,
     build_scenario_set,
     can_run_scenario,
     capture_versions,
@@ -121,9 +122,10 @@ class ScenarioRuns:
     it replaces. A scenario's first failure is run once more, with any others to confirm and those
     of a run due, before it counts; those to confirm are held by id, with the version asked for and
     the run fired for them, until a run of theirs is heard, and let go when that run never fires or
-    is replaced or cancelled; a confirmation's step is given the seed of the run it confirms. One
-    whose step itself couldn't start goes to ``repair``, if approved and still runnable, and
-    ``confirmed`` hears the approved ones whose failure is confirmed."""
+    is replaced or cancelled, but a fire taking on their run due asks for them again; a
+    confirmation's step is given the seed of the run it confirms. One whose step itself couldn't
+    start goes to ``repair``, if approved and still runnable, and ``confirmed`` hears the approved
+    ones whose failure is confirmed."""
 
     def __init__(self, parts: ScenarioRunParts) -> None:
         self._scenarios = parts.scenarios
@@ -222,17 +224,17 @@ class ScenarioRuns:
         if sets is None or not commands:
             return
         built = build_scenario_set(commands)
-        seeds = choose_seeds(commands, asked, iter(self._draw_seed, None))
         due = sets.find_due_set(SCENARIO_SET)
+        due_steps = None if due is None else due.steps
+        confirms = {**ask_due_confirmations(self._confirming, due_steps, commands), **asked}
+        seeds = choose_seeds(commands, confirms, iter(self._draw_seed, None))
         fired = merge_due_fire(
-            self._fired,
-            FiredRun(built.steps, capture_versions(commands, seeds)),
-            None if due is None else due.steps,
+            self._fired, FiredRun(built.steps, capture_versions(commands, seeds)), due_steps
         )
         going = sets.find_running_set(SCENARIO_SET)
         self._fired = add_fire(self._fired, fired, None if going is None else going.steps)
         self._confirming = hold_confirmations(
-            self._confirming, (), ask_confirmations(asked, fired), self._fired
+            self._confirming, (), ask_confirmations(confirms, fired), self._fired
         )
         sets.use_sets((replace(built, steps=fired.steps),))
         sets.run(SCENARIO_SET, trigger)

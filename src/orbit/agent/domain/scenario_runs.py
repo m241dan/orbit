@@ -292,6 +292,25 @@ def ask_confirmations(asked: Mapping[int, ScenarioVersion], run: FiredRun) -> Co
     }
 
 
+def ask_due_confirmations(
+    held: Confirmations, due: Sequence[VerificationStep] | None, ready: Sequence[ScenarioCommand]
+) -> Mapping[int, ScenarioVersion]:
+    """The versions a fire taking on the run due, whose set's steps are ``due``, asks to confirm:
+    those ``held`` asks of that very run, so each keeps its seed and stays held on the run merged,
+    but not one of ``ready`` rewritten since, which draws afresh."""
+    commands = {command.stored.id: command for command in ready}
+    return {
+        scenario_id: confirmation.version
+        for scenario_id, confirmation in held.items()
+        if confirmation.steps is due
+        and _is_unchanged(commands.get(scenario_id), confirmation.version)
+    }
+
+
+def _is_unchanged(command: ScenarioCommand | None, version: ScenarioVersion) -> bool:
+    return command is None or capture_version(command, version.seed) == version
+
+
 def hold_confirmations(
     held: Confirmations, heard: Collection[int], asked: Confirmations, fired: Sequence[FiredRun]
 ) -> Confirmations:

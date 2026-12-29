@@ -541,7 +541,11 @@ variables. A project's own hidden set gets no seed.
 
 A confirmation must reproduce the failure it confirms, so its run reuses each scenario's seed
 from the run whose failure it confirms (`choose_seeds` takes it from the version asked for)
-rather than drawing a new one. The seed of a failed or unstarted step is saved as the scenario's
+rather than drawing a new one. A fire that takes on a confirmation run still due asks for the
+same confirmations (`ask_due_confirmations`): each scenario that run holds to confirm keeps the
+version and seed it is asked for and stays held to confirm on the merged run, so its result
+still counts as the confirmation, unless it was rewritten since; every other scenario of the
+fire draws a fresh seed. The seed of a failed or unstarted step is saved as the scenario's
 `last_seed` with its last output, and `read_scenario` shows it as `Last seed: <n>`, so the
 writer and the arbiter can run the scenario in their copy with the values that failed. The
 writer's instructions tell it to draw every example value from `ORBIT_SCENARIO_SEED` where the

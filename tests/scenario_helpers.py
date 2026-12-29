@@ -102,7 +102,8 @@ class ScenarioSetRun[S: FakeStore]:
     and each confirmation of failures heard is noted in :attr:`confirmed` and goes to
     :attr:`judging`, which queues the arbiter's and the fixes' tasks there, up to
     :attr:`fallback_fixes`, each in its role of :attr:`roles`. Each step's seed is drawn from
-    :attr:`draw_seed`, and each container started is noted by :attr:`runtime`."""
+    :attr:`draw_seed`, and each container started is noted by :attr:`runtime`. Sets fired while
+    :attr:`halted` is set stay due until :attr:`firing` restarts them."""
 
     def __init__(self, store: S, tasks: tuple[TaskState, ...] = (LANDED,)) -> None:
         self.events: list[Event] = []
@@ -114,6 +115,7 @@ class ScenarioSetRun[S: FakeStore]:
         self.ran: list[str] = []
         self.commands: list[tuple[str, ...]] = []
         self.gate: asyncio.Event | None = None
+        self.halted = False
         self.no_room_for: set[str] = set()
         self.copies = FakeSpecCopies()
         self.runtime = LocalRuntime()
@@ -160,7 +162,7 @@ class ScenarioSetRun[S: FakeStore]:
             FakeTree(),
             self.run_step,
             self.publish,
-            lambda: False,
+            lambda: self.halted,
             self.ignore,
             self.finish,
             CheckSeat(lambda: slots, "ws", lambda: BACKGROUND),

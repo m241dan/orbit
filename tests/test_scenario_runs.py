@@ -19,6 +19,7 @@ from orbit.agent.domain.scenario_runs import (
     ScenarioVersion,
     add_fire,
     ask_confirmations,
+    ask_due_confirmations,
     build_scenario_set,
     can_run_scenario,
     capture_version,
@@ -589,6 +590,41 @@ def test_a_confirmation_is_held_only_while_its_own_run_is_held_and_unheard(
     kept: Confirmations,
 ) -> None:
     assert hold_confirmations(held, heard, asked, fired) == kept
+
+
+FIRED_AT_11 = capture_version(FIRED_COMMAND, 11)
+HELD_FIRED: Confirmations = {7: Confirmation(FIRED_AT_11, FIRST.steps)}
+REWRITTEN_COMMAND = ScenarioCommand(StoredScenario(7, replace(SCENARIO, write_attempts=2)), ())
+
+
+@pytest.mark.parametrize(
+    ("held", "due", "ready", "asked"),
+    [
+        (HELD_FIRED, FIRST.steps, (FIRED_COMMAND,), {7: FIRED_AT_11}),
+        (HELD_FIRED, FIRST.steps, (), {7: FIRED_AT_11}),
+        (HELD_FIRED, FIRST.steps, (REWRITTEN_COMMAND,), {}),
+        (HELD_FIRED, SECOND.steps, (FIRED_COMMAND,), {}),
+        (HELD_FIRED, fire_of("first", "S1").steps, (FIRED_COMMAND,), {}),
+        (HELD_FIRED, None, (FIRED_COMMAND,), {}),
+        ({}, FIRST.steps, (FIRED_COMMAND,), {}),
+    ],
+    ids=[
+        "held of the run due",
+        "carried from the run due",
+        "rewritten since",
+        "held of another run",
+        "held of a like run",
+        "no run due",
+        "none held",
+    ],
+)
+def test_a_fire_taking_on_the_run_due_asks_its_unchanged_confirmations_with_their_seeds(
+    held: Confirmations,
+    due: tuple[VerificationStep, ...] | None,
+    ready: tuple[ScenarioCommand, ...],
+    asked: dict[int, ScenarioVersion],
+) -> None:
+    assert ask_due_confirmations(held, due, ready) == asked
 
 
 @pytest.mark.parametrize(
