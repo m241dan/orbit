@@ -34,19 +34,25 @@ Three parts of the file make up the checks (see [Verification steps](steps.md) a
 
 - `[verification]`: the steps, each one program and its arguments with no shell, in check mode and
   with quiet output, quick ones first, its build and test parallelism set for this machine. Steps
-  in no set are the task checks, run before every task lands; slower ones, such as mutation testing
-  or benchmarks, go in named sets, and `[verification.sets.<name>]` gives a set
+  in no set are the task checks, run before every task lands; slower ones, such as benchmarks,
+  go in named sets, and `[verification.sets.<name>]` gives a set
   `holds_merges = true` when the project can't ship without it, and `hidden = true` when no agent
   may see its output (see [Check sets](check-sets.md#hidden-output)). A task check may take `paths`,
   the globs of the files it checks, such as `docs/**` for a docs linter or the source and test
   files for the tests, so a task that changes none of them skips it; a step that must always run
   takes none.
+- Background sets: mutation testing, fuzzing and, in C++, sanitizers, the kinds the project's
+  language skill lists, each a set of its own added switched off, with
+  `[verification.sets.<name>] background = false` and no trigger running it. The planner sets one
+  to `true` only when the person asks for it to stay on, and asks for a run now or overnight with
+  `run_background_tests` instead (see [Background sets](background-sets.md#adding-a-kind-or-a-language)).
 - `[setup]`: the command that makes a fresh checkout ready, such as `uv sync --frozen`, and the
   files whose changes run it again, usually the lock file (see [Where tasks run](../tasks/worktree.md)).
 - `[triggers]`: what runs each named set, every so many commits (`on = "commits"`, `every = 10`,
   `checks = "<set>"`) or by hand, and the `set_finished` triggers that hand a set's failures to a
-  lens, such as mutation testing to `tests-reviewer` and benchmarks to `scaling-reviewer`, with a
-  prompt of their own (see [Triggers](../triggers/triggers.md)).
+  lens, such as benchmarks to `scaling-reviewer`, and a background set's findings, mutation
+  testing's to `tests-reviewer` and fuzzing's and sanitizers' to `bugs-reviewer`, guarded by
+  `suggestions-pending`, each with a prompt of its own (see [Triggers](../triggers/triggers.md)).
 
 The task that writes them lands unverified, as no checks were configured when it ran, and orbit
 picks the checks up as it lands: from the next task on, tasks are verified with the new task checks

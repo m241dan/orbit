@@ -280,20 +280,36 @@ either way, so its coder can.
   machine (`cmake --build build/asan -j 2`), with headroom for sanitizer builds, to fit the
   machine line orbit gives you with the steps (`This machine: 4 CPUs and 7.6 GiB of memory.`).
 - **Task checks and sets**: steps in no set are the task checks, run before every task lands, so
-  keep them quick: linters, formatters, type checks and the tests. Slower ones, such as mutation
-  testing, benchmarks or long integration suites, go in named sets, each run by a trigger: every
-  so many commits (`on = "commits"`, `every = 10`, `checks = "<set>"`) or by hand
-  (`on = "manual"`, `manual = true`, a `label`). A set no trigger runs never runs. Give a set `holds_merges` only for a check
-  the project can't ship without, since its failure stops work landing until the set passes
-  again.
+  keep them quick: linters, formatters, type checks and the tests. Slower ones, such as
+  benchmarks or long integration suites, go in named sets, each run by a trigger: every so many
+  commits (`on = "commits"`, `every = 10`, `checks = "<set>"`) or by hand (`on = "manual"`,
+  `manual = true`, a `label`). A set no trigger runs never runs, unless it's a background set.
+  Give a set `holds_merges` only for a check the project can't ship without, since its failure
+  stops work landing until the set passes again.
+- **Background sets**: mutation testing, fuzzing and, in C++, sanitizers go in background sets,
+  which run round after round while the project is in use. Suggest the kinds the project's
+  language skill lists in its `checks.md`, each a set of its own with
+  `[verification.sets.<name>] background = false`, no trigger running it, and a `set_finished`
+  trigger reporting its findings to the lens the skill names, mutation testing to
+  `tests-reviewer` and fuzzing and sanitizers to `bugs-reviewer`, with
+  `guards = ["suggestions-pending"]`. Set one to `background = true` only when the person asks
+  for it to stay on; never switch one on otherwise. When the person asks for a run now or
+  overnight ("fuzz this project overnight"), call `run_background_tests` with the set names and
+  the hours, 8 unless they say and 0 to stop, instead of changing the config; when it refuses
+  because background tests are turned off, tell the person the reason it gives. For a language
+  with no skill, look up its own mutation and fuzzing libraries, and write the set's command to
+  follow the tool contract in orbit's `docs/verification/background-sets.md`: it reads its round
+  length from `ORBIT_BACKGROUND_SECONDS`, keeps its progress in `/work/.orbit-kept`, writes one
+  file per problem to `/work/.orbit-kept/findings/<key>.md`, and exits 0 when finished and 75
+  when it has more to do.
 - **Paths**: a task check may take `paths`, globs of the files it checks
   (`paths = ["docs/**"]` for a docs linter, `paths = ["src/**", "tests/**"]` for the tests), so a
   task that changes none of them skips it. Leave `paths` off a step that must always run, such as
   one whose result depends on more than the files it names.
-- **Reports**: a set's failures can go to a lens, such as mutation testing to `tests-reviewer`
-  and benchmarks to `scaling-reviewer`, through a `set_finished` trigger with a prompt of its
-  own. The set's command must exit non-zero on what it finds, as the Suggested checks' wrappers
-  do.
+- **Reports**: a set's failures can go to a lens, such as benchmarks to `scaling-reviewer`,
+  through a `set_finished` trigger with a prompt of its own. The set's command must exit
+  non-zero on what it finds, as the Suggested checks' wrappers do; a background set reports the
+  problems in its findings folder instead.
 - **Docs**: for a project with a docs bundle, an `okflint validate` step (`okflint` pinned as a
   dev dependency) with an `okf-base.yaml` manifest at the root, as orbit's own repository has:
   `okf_version`, `base.roots` naming `docs`, `base.reserved_files` naming `index.md` and

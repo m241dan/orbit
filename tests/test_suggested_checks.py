@@ -151,3 +151,11 @@ def test_cpp_sizes_each_builds_parallelism_without_a_shell() -> None:
     text = " ".join(skill_text("cpp", "checks.md").split())
     assert "`run-clang-tidy` take `-j N`" in text
     assert "`env CMAKE_BUILD_PARALLEL_LEVEL=N cmake --workflow --preset asan`" in text
+
+
+def test_code_style_runs_mutation_testing_and_fuzzing_as_background_sets() -> None:
+    body = " ".join(skill_text("code-style", "testing.md").split())
+    assert "later check set" not in body.split("## Mutation testing")[1]
+    assert body.count("background set, round after round while the project is in use") == 2
+    assert "each surviving mutant reported once" in body
+    assert "each problem reported once" in body

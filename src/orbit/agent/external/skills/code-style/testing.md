@@ -46,11 +46,13 @@
 ## Mutation testing
 
 Mutation testing makes small changes to the code, such as flipping a comparison, and checks that
-some test fails. It covers Domain and Application code and runs in a later check set. A
-surviving mutant names a behaviour no test checks: add the test. A mutant that can't change
-behaviour gets the tool's skip marker, where a reviewer sees it.
+some test fails. It covers Domain and Application code and runs as a background set, round after
+round while the project is in use, each surviving mutant reported once. A surviving mutant names
+a behaviour no test checks: add the test. A mutant that can't change behaviour gets the tool's
+skip marker, where a reviewer sees it.
 
 ## Fuzzing
 
 Code that parses untrusted input gets fuzz targets: libFuzzer in C++, Hypothesis strategies in
-Python. Long runs go in a later check set.
+Python. Long runs go in a background set, round after round while the project is in use, each
+problem reported once.

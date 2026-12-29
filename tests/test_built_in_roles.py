@@ -796,6 +796,31 @@ def test_the_planner_sets_up_verification_from_the_projects_checks_and_checks_md
         assert passage in text, passage
     assert "propose_checks" not in text
     assert "ask the experimenter how many CPUs" not in text
+    assert "such as mutation testing" not in text
+
+
+PLANNER_ADDS_BACKGROUND_SETS = (
+    "**Background sets**",
+    "Suggest the kinds the project's language skill lists in its `checks.md`",
+    "`[verification.sets.<name>] background = false`, no trigger running it",
+    "mutation testing to `tests-reviewer` and fuzzing and sanitizers to `bugs-reviewer`",
+    '`guards = ["suggestions-pending"]`',
+    "Set one to `background = true` only when the person asks for it to stay on",
+    "never switch one on otherwise",
+    "call `run_background_tests` with the set names and the hours, 8 unless they say and 0 to"
+    " stop, instead of changing the config",
+    "tell the person the reason it gives",
+    "A set no trigger runs never runs, unless it's a background set.",
+    "`ORBIT_BACKGROUND_SECONDS`",
+    "`/work/.orbit-kept/findings/<key>.md`",
+    "exits 0 when finished and 75 when it has more to do",
+)
+
+
+def test_the_planner_adds_background_sets_switched_off_and_asks_for_runs_with_its_tool() -> None:
+    text = planner_text()
+    for passage in PLANNER_ADDS_BACKGROUND_SETS:
+        assert passage in text, passage
 
 
 def test_the_planner_sets_up_verification_after_proposing() -> None:

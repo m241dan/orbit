@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Background sets
-description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, how Orbit reads a round's findings folder and reports each new problem once through set_finished, how the planner asks for a run with run_background_tests, and what the Catalog and orbit status show of each set's state.
+description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, how Orbit reads a round's findings folder and reports each new problem once through set_finished, how the planner asks for a run with run_background_tests, how to add a kind or a language, and what the Catalog and orbit status show of each set's state.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
@@ -15,6 +15,7 @@ covers:
   - src/orbit/agent/application/kept_findings.py
   - src/orbit/agent/external/sqlite_background_findings.py
   - src/orbit/agent/application/background_reports.py
+  - src/orbit/agent/external/skills/code-style/testing.md
 ---
 
 # Background sets
@@ -460,6 +461,26 @@ ended: ...`:
 Removing the workspace or closing Orbit ends its asks without a word, and an ask whose workspace
 the next look no longer finds is forgotten the same way, so a workspace served again under the
 same id starts with none.
+
+## Adding a kind or a language
+
+A kind of background test, such as mutation testing, fuzzing or a sanitizer run, is a set with
+`background`, a tool that follows [the tool contract](#the-tool-contract), writing each problem
+to the findings folder [Reading findings](#reading-findings) describes, and a `set_finished`
+trigger reporting its findings to a lens, as [Reporting findings](#reporting-findings) shows. A
+new kind or a new language needs no change to the backend: only the project's
+`.orbit/config.toml` and the tool its set runs. A project mixing languages has a set per
+language, such as `mutation` for its Python and `mutation-web` for its TypeScript, each with its
+own switch and its own report trigger.
+
+The planner adds them (see [Setting up verification](setting-up.md#what-the-planner-writes)):
+the kinds the project's language skill lists in its `checks.md`, each with `background = false`,
+mutation testing reporting to `tests-reviewer` and fuzzing and sanitizers to `bugs-reviewer`,
+guarded by `suggestions-pending`. It sets one to `true` only when the person asks for it to stay
+on, and for a run now or overnight it calls `run_background_tests` rather than changing the
+switch (see [Asking for a run](#asking-for-a-run)). For a language with no skill, it looks up
+that language's own mutation and fuzzing libraries and writes the set's command to follow the
+contract.
 
 ## What's shown
 
