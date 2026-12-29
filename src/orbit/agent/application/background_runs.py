@@ -343,19 +343,12 @@ class BackgroundRuns:
             self._retry_held(workspace_id)
 
     def _retry_held(self, workspace_id: str) -> None:
-        workspace = self._find_served(workspace_id)
+        _, workspace = self._find_serving(workspace_id)
         if workspace is None:
             return
         for test, commit in tuple(self._held.items()):
             if test.workspace_id == workspace_id:
                 self._start_findings_read(test, _Read(workspace, commit, None), "retry")
-
-    def _find_served(self, workspace_id: str) -> BackgroundWorkspace | None:
-        if self._closed or workspace_id in self._dropping:
-            return None
-        return next(
-            (each for each in self._workspaces() if each.workspace_id == workspace_id), None
-        )
 
     def _find_change(self, workspace_id: str, event: Event) -> DueChange:
         marks = self._marks.setdefault(workspace_id, {})
@@ -400,7 +393,7 @@ class BackgroundRuns:
             workspace.find_background_sets(),
             length,
             self._enabled,
-            self._find_serving(workspace.workspace_id),
+            self._find_serving(workspace.workspace_id)[0],
         )
         match decision:
             case AskRefused(reason):
@@ -416,15 +409,15 @@ class BackgroundRuns:
         self._kick_moved(workspace.workspace_id)
         return AskAnswer(word_ask_accepted(decision), "accepted")
 
-    def _find_serving(self, workspace_id: str) -> Serving:
+    def _find_serving(self, workspace_id: str) -> tuple[Serving, BackgroundWorkspace | None]:
         if self._closed:
-            return "closing"
-        if workspace_id in self._dropping or workspace_id not in self._find_served_ids():
-            return "removed"
-        return "served"
-
-    def _find_served_ids(self) -> frozenset[str]:
-        return frozenset(each.workspace_id for each in self._workspaces())
+            return "closing", None
+        served = next(
+            (each for each in self._workspaces() if each.workspace_id == workspace_id), None
+        )
+        if workspace_id in self._dropping or served is None:
+            return "removed", None
+        return "served", served
 
     def _start_asks(
         self, workspace: BackgroundWorkspace, tests: Sequence[BackgroundTest], length: timedelta
