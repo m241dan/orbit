@@ -1,3 +1,4 @@
+import string
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -191,7 +192,8 @@ def is_startable(waiting: Waiting, running: Collection[BackgroundTest], now: dat
 
 
 def word_round_broken(set_name: str, reason: str) -> str:
-    return f"Background test {set_name} is broken: {reason} It waits until the branch moves."
+    sentence = reason.rstrip(string.whitespace + ".")
+    return f"Background test {set_name} is broken: {sentence}. It waits until the branch moves."
 
 
 def word_round_cancelled(set_name: str) -> str:

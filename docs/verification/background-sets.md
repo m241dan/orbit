@@ -81,7 +81,7 @@ first that doesn't exit 0, and `classify_round` makes of those outcomes a `Round
   the test doesn't run again until the branch moves;
 - the last step run exits 75 (`MORE_EXIT`): `more`, so another round follows;
 - anything else, a step the system killed and a setup that didn't pass (75 included): `broken`.
-  Orbit says so once (`word_round_broken`) and leaves the set alone until the branch moves.
+  Orbit says so once (`word_round_broken`, which ends the reason with a single full stop) and leaves the set alone until the branch moves.
 
 A round Orbit ends for a reason of its own, such as shutdown, a closed workspace, a halt or the
 set switched off, is `stopped`; one cancelled stays off until the branch moves
