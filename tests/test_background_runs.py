@@ -15,6 +15,8 @@ from orbit.agent.domain.background_tests import (
     Readiness,
     RecentlyUsed,
     RoundEnding,
+    UseState,
+    Working,
     word_round_broken,
     word_round_cancelled,
 )
@@ -820,6 +822,36 @@ async def test_a_settled_test_is_due_again_once_a_kick_names_its_moved_workspace
         await runs.going(1)
 
     assert unnamed == 1
+    assert len(runs.rounds.rounds) == 2
+
+
+@pytest.mark.parametrize(
+    ("readiness", "use"),
+    [("read_only", Working()), ("halted", Working()), ("ready", NotInUse())],
+)
+async def test_a_workspace_that_couldnt_be_due_has_its_commit_read_again_once_it_can(
+    readiness: Readiness, use: UseState
+) -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.rounds.going[0].begin("A", START)
+        runs.rounds.going[0].end(RoundEnd("finished", "A"))
+        await runs.settle()
+        before = workspace.commit_reads
+        workspace.readiness = readiness
+        workspace.use = use
+        await runs.kick()
+        workspace.commit = "B"
+        workspace.readiness = "ready"
+        workspace.use = Working()
+        runs.clock.move_on(RESTART_GAP)
+        await runs.kick()
+        await runs.going(1)
+
+    assert workspace.commit_reads == before + 1
     assert len(runs.rounds.rounds) == 2
 
 
