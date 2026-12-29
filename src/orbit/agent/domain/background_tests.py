@@ -114,6 +114,8 @@ Running = Literal["running", "not_running"]
 
 Due = Literal["due", "not_due"]
 
+RoundProgress = Literal["waiting", "started"]
+
 
 @dataclass(frozen=True)
 class Settled:
@@ -171,18 +173,42 @@ class DueInputs:
 
 
 def is_due(inputs: DueInputs) -> bool:
-    return can_run(inputs) and is_wanted(inputs.switch, inputs.asked, inputs.use)
+    return can_be_due(
+        inputs.switch, inputs.asked, inputs.readiness, inputs.use, inputs.enabled
+    ) and not is_settled_at(inputs.settled, inputs.commit)
 
 
-def can_run(inputs: DueInputs) -> bool:
-    is_settled = inputs.settled is not None and inputs.settled.commit == inputs.commit
-    return inputs.enabled == "on" and inputs.readiness == "ready" and not is_settled
+def can_be_due(
+    switch: BackgroundSwitch,
+    asked: Asked,
+    readiness: Readiness,
+    use: UseState,
+    enabled: BackgroundEnabled,
+) -> bool:
+    """Whether a test could be due at some commit: :func:`is_due` without its settlement."""
+    return enabled == "on" and readiness == "ready" and is_wanted(switch, asked, use)
+
+
+def is_settled_at(settled: Settled | None, commit: str) -> bool:
+    return settled is not None and settled.commit == commit
 
 
 def is_wanted(switch: BackgroundSwitch, asked: Asked, use: UseState) -> bool:
     if asked == "asked":
         return switch != "none"
     return switch == "on" and not isinstance(use, NotInUse)
+
+
+STOPPING_READINESSES: frozenset[Readiness] = frozenset({"halted", "read_only"})
+
+
+def is_round_unwanted(progress: RoundProgress, due: Due, readiness: Readiness | None) -> bool:
+    """Whether a round at ``progress`` is to be cancelled: one still waiting once its test isn't
+    due, one started only once its workspace, if still served at ``readiness``, is halted or
+    read-only."""
+    if progress == "waiting":
+        return due == "not_due"
+    return readiness in STOPPING_READINESSES
 
 
 @dataclass(frozen=True)

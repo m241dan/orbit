@@ -17,6 +17,7 @@ from orbit.agent.domain.background_tests import (
     Standing,
     UseState,
     Waiting,
+    can_be_due,
     choose_starts,
     end_round,
     find_exit_reason,
@@ -24,6 +25,7 @@ from orbit.agent.domain.background_tests import (
     find_waiting,
     find_wake_at,
     is_due,
+    is_round_unwanted,
     name_background_agent,
     note_due,
     settle_cancelled,
@@ -44,8 +46,6 @@ from orbit.protocol import (
     RunningAgent,
 )
 from orbit.tracing import no_span
-
-_STOPPING: frozenset[Readiness] = frozenset({"halted", "read_only"})
 
 _Cancel = Literal["kept", "cancelled"]
 
@@ -117,9 +117,11 @@ def _is_unwanted(
     due: Mapping[BackgroundTest, object],
     readiness: Readiness | None,
 ) -> bool:
-    if each.start is None:
-        return test not in due
-    return readiness in _STOPPING
+    return is_round_unwanted(
+        "waiting" if each.start is None else "started",
+        "due" if test in due else "not_due",
+        readiness,
+    )
 
 
 def _drop_workspace[T](
@@ -267,10 +269,8 @@ class BackgroundRuns:
             return None
 
     def _can_be_due(self, look: _Look, check_set: CheckSet) -> bool:
-        return is_due(
-            DueInputs(
-                check_set.background, "not_asked", look.readiness, look.use, None, "", self._enabled
-            )
+        return can_be_due(
+            check_set.background, "not_asked", look.readiness, look.use, self._enabled
         )
 
     def _find_due(

@@ -14,6 +14,7 @@ from orbit.agent.domain.background_tests import (
     RecentlyUsed,
     RoundEnding,
     RoundJudgement,
+    RoundProgress,
     RoundSetup,
     Running,
     Settled,
@@ -22,6 +23,7 @@ from orbit.agent.domain.background_tests import (
     UseState,
     Waiting,
     Working,
+    can_be_due,
     can_change_due,
     choose_starts,
     end_round,
@@ -31,6 +33,7 @@ from orbit.agent.domain.background_tests import (
     find_waiting,
     find_wake_at,
     is_due,
+    is_round_unwanted,
     judge_round,
     name_background_agent,
     note_due,
@@ -38,7 +41,12 @@ from orbit.agent.domain.background_tests import (
     word_round_broken,
     word_round_cancelled,
 )
-from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome, StepPassed
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+)
 from orbit.protocol import (
     INTERNAL,
     STORAGE_FAILED,
@@ -100,6 +108,8 @@ def test_a_rounds_length_reaches_its_steps_in_whole_seconds(
     assert find_round_variables(length) == {"ORBIT_BACKGROUND_SECONDS": expected}
 
 
+READINESSES: tuple[Readiness | None, ...] = ("ready", "read_only", "halted", "no_habitat", None)
+
 DUE = DueInputs(
     switch="on",
     asked="not_asked",
@@ -141,6 +151,59 @@ def test_a_workspace_that_is_not_ready_has_nothing_due_even_when_asked(
     readiness: Readiness,
 ) -> None:
     assert not is_due(replace(DUE, asked="asked", readiness=readiness))
+
+
+def can_be_due_at_all(inputs: DueInputs) -> bool:
+    return can_be_due(inputs.switch, inputs.asked, inputs.readiness, inputs.use, inputs.enabled)
+
+
+@pytest.mark.parametrize(
+    ("inputs", "expected"),
+    [
+        (DUE, True),
+        (replace(DUE, use=RecentlyUsed(NOW)), True),
+        (replace(DUE, use=NotInUse()), False),
+        (replace(DUE, switch="off"), False),
+        (replace(DUE, switch="none"), False),
+        (replace(DUE, switch="off", asked="asked", use=NotInUse()), True),
+        (replace(DUE, switch="none", asked="asked"), False),
+        (replace(DUE, readiness="read_only"), False),
+        (replace(DUE, readiness="halted"), False),
+        (replace(DUE, asked="asked", readiness="no_habitat"), False),
+        (replace(DUE, asked="asked", enabled="off"), False),
+    ],
+)
+def test_a_test_can_be_due_by_its_switch_ask_readiness_use_and_the_servers_setting(
+    inputs: DueInputs, expected: bool
+) -> None:
+    assert can_be_due_at_all(inputs) is expected
+
+
+@pytest.mark.parametrize("why", ["finished", "broken", "cancelled"])
+def test_a_test_settled_at_the_current_commit_can_still_be_due_at_another(
+    why: SettledWhy,
+) -> None:
+    settled = replace(DUE, settled=Settled("new", why))
+    assert not is_due(settled)
+    assert can_be_due_at_all(settled)
+
+
+@pytest.mark.parametrize(
+    ("progress", "due", "readiness", "expected"),
+    [
+        *(("waiting", "due", readiness, False) for readiness in READINESSES),
+        *(("waiting", "not_due", readiness, True) for readiness in READINESSES),
+        *(
+            ("started", due, readiness, readiness in ("halted", "read_only"))
+            for due in ("due", "not_due")
+            for readiness in READINESSES
+        ),
+    ],
+)
+def test_a_waiting_round_is_cancelled_once_not_due_and_a_started_one_once_halted_or_read_only(
+    progress: RoundProgress, due: Due, readiness: Readiness | None, expected: bool
+) -> None:
+    assert is_round_unwanted(progress, due, readiness) is expected
 
 
 FUZZ = BackgroundTest("one", "fuzz")

@@ -149,7 +149,8 @@ those that waited while it ran.
 
 One owner task, started with the plane and with no current span, looks at every workspace and
 background set, asks `is_due` (no run is asked for yet), reading a branch's commit only where a
-test could otherwise be due, and starts what `choose_starts` picks, each round a task of its own
+test could otherwise be due (`can_be_due`, which is `is_due` without the settlement, so the two
+can't drift), and starts what `choose_starts` picks, each round a task of its own
 asking for `ROUND_LENGTH`. It looks again only when kicked or when its timer, the earliest moment
 a test may start again (`find_restart_at`) or a workspace stops being in use
 (`RecentlyUsed.until`), comes round (`find_wake_at`); it never polls. A round ending kicks it, as
@@ -164,11 +165,14 @@ round holds no check slot, and waits for container memory behind everything else
 workspace that's read-only, halted for storage or has no proven habitat, a set switched off or
 ordinary, and a test settled at the branch's current commit.
 
+Which rounds are cancelled is `is_round_unwanted`'s rule, in `orbit.agent.domain.background_tests`
+like `can_be_due`; `BackgroundRuns` only asks it:
+
 - A round still waiting for memory whose test is no longer due, its set switched off or gone, its
   workspace no longer in use or not ready, is cancelled.
 - A round already started finishes, whatever its set or its workspace's use does, so a landed
   change to `background` counts from the next round; but a storage halt or a read-only takeover
-  of its workspace cancels it, counting as `stopped`, and it may start again once the workspace
+  of its workspace (`STOPPING_READINESSES`) cancels it, counting as `stopped`, and it may start again once the workspace
   is ready.
 
 How a round ends (`end_round`):
