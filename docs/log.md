@@ -2,6 +2,7 @@
 
 ## 2026-12-29
 
+- `quiet_within` (`tests/loop_quiet.py`) gets tests of its own, `tests/test_loop_quiet.py`: an idle loop goes quiet before its window ends, a due timer runs first, and a thread the test started, a second watched fd or a busy executor job waits the whole window. Under xdist a worker runs tests with no thread but the main one, as under `-n 0`, so its thread rule is unchanged ([plan](plans/00113-refactor-faster-unit-tests.md)). Tests only.
 - Planned faster unit tests: the slowest tests' real waits, process starts and source scans replaced with cheaper tests of the same behaviour, then overlapping cases merged ([plan](plans/00113-refactor-faster-unit-tests.md)).
 - The arbiter's `scenario` verdict no longer strands a scenario disputed when no scenario writer
   can repair it: with the `scenario-writer` role missing or disabled, the scenario stays
