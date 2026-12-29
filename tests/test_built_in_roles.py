@@ -8,8 +8,15 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.domain.background_findings import FINDINGS_FOLDER
+from orbit.agent.domain.background_tests import (
+    BACKGROUND_SECONDS_VARIABLE,
+    FINISHED_EXIT,
+    MORE_EXIT,
+)
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.habitat_settings import PUBLIC_REGISTRIES
+from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.tools import (
     LIST_SCENARIOS,
@@ -821,15 +828,25 @@ PLANNER_ADDS_BACKGROUND_SETS = (
     " stop, instead of changing the config",
     "tell the person the reason it gives",
     "A set no trigger runs never runs, unless it's a background set.",
-    "`ORBIT_BACKGROUND_SECONDS`",
-    "`/work/.orbit-kept/findings/<key>.md`",
-    "exits 0 when finished and 75 when it has more to do",
+)
+
+PLANNER_TEACHES_THE_BACKGROUND_CONTRACT = (
+    f"`{BACKGROUND_SECONDS_VARIABLE}`",
+    f"`{KEPT_TARGET}`",
+    f"`{KEPT_TARGET}/{FINDINGS_FOLDER}/<key>.md`",
+    f"exits {FINISHED_EXIT} when finished and {MORE_EXIT} when it has more to do",
 )
 
 
 def test_the_planner_adds_background_sets_switched_off_and_asks_for_runs_with_its_tool() -> None:
     text = planner_text()
     for passage in PLANNER_ADDS_BACKGROUND_SETS:
+        assert passage in text, passage
+
+
+def test_the_planner_teaches_the_background_contract_the_runtime_holds() -> None:
+    text = planner_text()
+    for passage in PLANNER_TEACHES_THE_BACKGROUND_CONTRACT:
         assert passage in text, passage
 
 
