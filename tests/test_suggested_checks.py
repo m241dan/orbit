@@ -3,6 +3,13 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.domain.background_findings import FINDINGS_FOLDER
+from orbit.agent.domain.background_tests import (
+    BACKGROUND_SECONDS_VARIABLE,
+    FINISHED_EXIT,
+    MORE_EXIT,
+)
+from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.triggers import EVENTS, SET_FINISHED, find_template_variables
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, read_skill_library
 from orbit.protocol import BUILT_IN_ROLE_NAMES
@@ -20,6 +27,7 @@ FITS = re.compile(
 LENSES = {"tests-reviewer", "scaling-reviewer", "bugs-reviewer"}
 RUNS = re.compile(r"\b(lizard|pytest|mutmut|hypothesis|mypy|gcovr|mull)\b\s+(runs|holds)", re.I)
 LANGUAGES = ("python", "cpp")
+LED_PROMPT = re.compile(r"to `([a-z-]+)`:\n\n```text\n.*?^```$", re.M | re.S)
 
 
 def skill_text(skill: str, path: str) -> str:
@@ -118,6 +126,9 @@ def test_each_lens_report_has_a_sample_prompt_using_only_set_finisheds_variables
     text = skill_text(skill, "checks.md")
     prompts = re.findall(r"^```text\n(.*?)^```$", text, re.M | re.S)
     assert len(prompts) == len(reporting_lenses(skill))
+    led = LED_PROMPT.findall(text)
+    assert len(led) == len(prompts)
+    assert set(led) == set(reporting_lenses(skill))
     for prompt in prompts:
         assert set(find_template_variables(prompt)) <= set(EVENTS[SET_FINISHED].variables)
         assert "{output}" in prompt
@@ -150,6 +161,17 @@ def test_python_offers_mutation_and_fuzz_as_background_sets_switched_off() -> No
     assert body.count("`[verification.sets.<name>]` table with `background = false`") == 1
     assert 'test -z "$survivors"' not in body
     assert "--benchmark-compare-fail=mean:10%" in rows["Benchmarks"][3]
+
+
+def test_python_teaches_the_background_contract_the_runtime_holds() -> None:
+    body = " ".join(skill_text("python", "checks.md").split())
+    assert f"`{KEPT_TARGET}`" in body
+    assert f"`{KEPT_TARGET}/{FINDINGS_FOLDER}/<key>.md`" in body
+    assert f"`{BACKGROUND_SECONDS_VARIABLE}`" in body
+    assert (
+        f"exits {FINISHED_EXIT} when it has finished for this commit, {MORE_EXIT} when there's"
+        " more to do" in body
+    )
 
 
 def test_python_points_mutation_and_fuzzing_at_their_lenses() -> None:
