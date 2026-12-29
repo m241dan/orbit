@@ -208,6 +208,72 @@ async def test_a_held_back_report_goes_out_once_when_the_next_round_ends_first()
     assert reported(runs) == {"a"}
 
 
+async def test_a_held_back_report_that_goes_out_with_the_next_round_leaves_no_retry() -> None:
+    runs = Runs()
+    workspace = add_fuzz(runs, A)
+    workspace.queues = False
+
+    async with started(runs):
+        await run_round(runs)
+        workspace.queues = True
+        await run_next_round(runs, "C2")
+        runs.runs.hear("a", review_task("completed"))
+        await runs.settle()
+
+    assert workspace.findings_reads == ["fuzz", "fuzz"]
+
+
+async def hold_a_retry_going(runs: Runs, workspace: FakeWorkspace) -> asyncio.Event:
+    workspace.queues = False
+    await run_round(runs, "C1")
+    gate = workspace.finish_gate = asyncio.Event()
+    runs.runs.hear("a", review_task("completed"))
+    await eventually(lambda: len(workspace.finished) == 2)
+    return gate
+
+
+def settle_another_review(runs: Runs) -> None:
+    runs.runs.hear("a", review_task("running"))
+    runs.runs.hear("a", review_task("completed"))
+
+
+async def release_with_a_new_finding(
+    runs: Runs, workspace: FakeWorkspace, gate: asyncio.Event
+) -> None:
+    workspace.findings = read_of(A, B)
+    workspace.queues = True
+    gate.set()
+    await runs.settle()
+
+
+async def test_a_retry_queued_after_a_rounds_read_leaves_the_rounds_commit() -> None:
+    runs = Runs()
+    workspace = add_fuzz(runs, A)
+
+    async with started(runs):
+        gate = await hold_a_retry_going(runs, workspace)
+        await run_next_round(runs, "C2")
+        settle_another_review(runs)
+        await runs.settle()
+        await release_with_a_new_finding(runs, workspace, gate)
+
+    assert workspace.finished[2:] == [failed_with(B, commit="C2")]
+
+
+async def test_a_rounds_read_queued_after_a_retry_takes_the_rounds_commit() -> None:
+    runs = Runs()
+    workspace = add_fuzz(runs, A)
+
+    async with started(runs):
+        gate = await hold_a_retry_going(runs, workspace)
+        settle_another_review(runs)
+        await runs.settle()
+        await run_next_round(runs, "C2")
+        await release_with_a_new_finding(runs, workspace, gate)
+
+    assert workspace.finished[2:] == [failed_with(B, commit="C2")]
+
+
 async def test_a_review_settling_while_a_rounds_report_waits_reports_it_once() -> None:
     runs = Runs()
     workspace = add_fuzz(runs, A)
