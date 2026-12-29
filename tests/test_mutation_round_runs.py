@@ -90,6 +90,15 @@ def test_a_mutant_surviving_three_runs_becomes_a_finding_and_the_round_finishes(
     )
 
 
+def test_a_mutant_no_test_reaches_becomes_a_finding_as_a_surviving_one_does(
+    project: Path, tmp_path: Path
+) -> None:
+    mutmut = plan(33)
+    assert run_round(project, mutmut, tmp_path / "kept") == 0
+    assert mutmut.commands == [list(MUTMUT_RUN), SHOW, RERUN, RERUN]
+    assert list_findings(tmp_path / "kept") == [f"{ADULT_KEY}.md"]
+
+
 def test_mutmut_runs_in_the_kept_folder_with_the_file_s_config_and_one_worker(
     project: Path, tmp_path: Path
 ) -> None:
@@ -262,6 +271,20 @@ def test_the_last_change_of_each_file_comes_from_git_s_history(tmp_path: Path) -
     write_files(project, {"a.py": "A = 1\n"})
     commit_at(project, 2000)
     assert read_last_changes(project, ["a.py", "b.py"]) == {"a.py": 2000, "b.py": 1000}
+
+
+def test_files_are_mutated_most_recently_changed_first(tmp_path: Path) -> None:
+    zones = "src/orbit/agent/domain/zones.py"
+    project = make_project(tmp_path / "project", {RULES_PATH: RULES})
+    commit_at(project, 1000, "--amend")
+    write_files(project, {zones: "LIMIT = 3\n"})
+    commit_at(project, 2000)
+    run_round(project, plan(1), tmp_path / "kept")
+    assert load_progress(tmp_path / "kept" / "mutation").done == (
+        zones,
+        "src/orbit/agent/domain/__init__.py",
+        RULES_PATH,
+    )
 
 
 def test_saved_progress_that_can_t_be_read_starts_afresh(tmp_path: Path) -> None:

@@ -44,6 +44,7 @@ from tools.mutation_round import (
     finish_progress,
     has_functions,
     is_domain_path,
+    is_surviving,
     is_unreached,
     judge_mutmut,
     list_change_lines,
@@ -252,6 +253,16 @@ def test_mutmut_s_results_give_each_mutant_its_exit_code_and_line() -> None:
 )
 def test_a_mutant_names_its_function_in_full(mutant: str, function: str) -> None:
     assert name_function(mutant) == function
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "surviving"),
+    [(0, True), (33, True), (1, False), (3, False), (36, False), (None, False)],
+)
+def test_a_mutant_survives_when_its_tests_pass_or_no_test_reaches_it(
+    exit_code: int | None, surviving: bool
+) -> None:
+    assert is_surviving(exit_code) == surviving
 
 
 @pytest.mark.parametrize(("name", "number"), [(ADULT_MUTANT, 1), ("m__mutmut_x", 0)])
