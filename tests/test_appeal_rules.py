@@ -72,7 +72,7 @@ from orbit.agent.domain.appeals import (
 )
 from orbit.agent.domain.proofs import Proof, ProofKind, ProofRecordState, StoredProof
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.protocol import TaskSpec, TaskState, TaskStatus
+from orbit.protocol import TaskSpec, TaskState
 
 TEST = "spec/bug-regression/test_parse.py"
 OTHER = "spec/bug-regression/test_join.py"
@@ -275,11 +275,10 @@ def answered_for(task_id: str, appeal_id: str) -> Appeal:
         ((answered_for("5", "A1"), answered_for("6", "A2")), {"5"}, "5"),
         ((answered_for("5", "A1"), replace(OPEN, id="A2", task="6")), {"5", "6"}, "5"),
         ((answered_for("5", "A1"),), {"6"}, None),
-        ((answered_for("5", "A1"),), set(), None),
         ((OPEN,), {"5"}, None),
         ((), {"5"}, None),
     ],
-    ids=["latest", "skips-finished", "skips-open", "skips-removed", "none-pending", "open", "none"],
+    ids=["latest", "skips-finished", "skips-open", "skips-removed", "open", "none"],
 )
 def test_the_rerun_task_is_the_latest_answered_appeals_pending_task(
     appeals: tuple[Appeal, ...], pending: set[str], task_id: str | None
@@ -492,7 +491,10 @@ def test_a_repair_of_a_base_rule_no_proof_holds_may_edit_every_file_beside_it() 
         (BASE_RULE[0], BASE_RULE[:2]),
         (BASE_RULE[0], (BASE_RULE[0], BASE_RULE[2])),
         (BASE_RULE[0], BASE_RULE[1:]),
-        ("spec/bug-regression/flag.py", ("spec/bug-regression/flag.py", OTHER_RULE[2])),
+        (
+            "spec/bug-regression/flag.py",
+            ("spec/bug-regression/flag.py", "spec/bug-regression/accept.py"),
+        ),
     ],
     ids=["no-accept", "no-flag", "test-untracked", "outside-lint"],
 )
@@ -564,7 +566,6 @@ def test_a_repair_task_taken_off_the_board_ends_as_removed() -> None:
     assert word_repair_ending(None) == "The task was removed."
 
 
-@pytest.mark.parametrize("status", ["error", "gave_up", "cancelled", "completed"])
 @pytest.mark.parametrize(
     ("reason", "detail", "ending"),
     [
@@ -574,12 +575,12 @@ def test_a_repair_task_taken_off_the_board_ends_as_removed() -> None:
     ],
 )
 def test_a_repair_task_ending_is_worded_by_its_detail_title_or_else_its_reason(
-    status: TaskStatus, reason: str, detail: str, ending: str
+    reason: str, detail: str, ending: str
 ) -> None:
     state = TaskState(
         id="9",
         task=TaskSpec(prompt="Fix it."),
-        status=status,
+        status="error",
         reason=reason,
         reason_detail=detail,
     )

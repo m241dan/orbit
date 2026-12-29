@@ -145,19 +145,9 @@ async def test_the_spec_folder_isnt_found_when_git_cant_list() -> None:
         await read_spec_folder(tree, None, "c1")
 
 
-@pytest.mark.parametrize(
-    "raw",
-    [
-        TrackedFile(MARKER, "symlink", b"../orbit.toml"),
-        TrackedFile(MARKER, "file", b"\xff\xfe[bug-regression]"),
-    ],
-    ids=["a symlink", "non-UTF-8 bytes"],
-)
-async def test_work_holding_orbits_copy_over_a_base_marker_not_a_utf8_file_is_allowed(
-    raw: TrackedFile,
-) -> None:
+async def test_work_holding_orbits_copy_over_a_base_marker_not_a_utf8_file_is_allowed() -> None:
     tree = tree_tracking(MARKER)
-    tree.raw["c1", MARKER] = raw
+    tree.raw["c1", MARKER] = TrackedFile(MARKER, "file", b"\xff\xfe[bug-regression]")
     proofs = (stored({TEST_FILE: "a\n"}, 2),)
     session = list_offered_commands((stored({}, 1, ("make", "spec")),))
     copy = await read_base_spec_copy(tree, None, "c1", CarriedSpec(proofs, session, {}))

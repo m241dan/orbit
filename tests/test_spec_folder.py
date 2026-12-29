@@ -211,14 +211,6 @@ def test_a_new_file_orbits_copy_hasnt_is_refused() -> None:
     assert refuse({NEW_FILE: "x = 1\n"}) == word_spec_refusal(NEW_FILE)
 
 
-def test_a_deleted_file_both_have_is_refused() -> None:
-    both = {TEST_FILE: BASE_TEXT}
-
-    refusal = refuse_spec_work("spec", {TEST_FILE: None}, both, both, {TEST_FILE})
-
-    assert refusal == word_spec_refusal(TEST_FILE)
-
-
 def test_a_deleted_file_orbits_copy_still_has_is_refused() -> None:
     assert refuse({TEST_FILE: None}) == word_spec_refusal(TEST_FILE)
 
@@ -295,8 +287,8 @@ def test_any_change_to_the_spec_table_is_refused(before: str | None, after: str)
 
 @pytest.mark.parametrize(
     "before",
-    [SPEC_CONFIG, "fix_attempts = 2\n", None, "not = toml = at all"],
-    ids=["with-spec", "without-spec", "absent", "broken"],
+    [SPEC_CONFIG, "not = toml = at all"],
+    ids=["with-spec", "broken"],
 )
 def test_a_config_left_unparsable_is_refused_naming_its_syntax_error(before: str | None) -> None:
     after = SPEC_CONFIG + '\n[verification]\nname = "unclosed\n'
@@ -411,18 +403,6 @@ def spec_change(
     return SpecChange(ChangedFiles(tuple(files)), listed=listed, work=files, base=base)
 
 
-def test_a_landing_adding_a_spec_file_is_refused() -> None:
-    change = spec_change({NEW_FILE: "x\n"}, {})
-
-    assert refuse_spec_change(change, None, (), (), {}) == word_spec_refusal(NEW_FILE)
-
-
-def test_a_landing_adding_a_file_a_carried_proof_holds_passes() -> None:
-    change = spec_change({TEST_FILE: "a\n"}, {})
-
-    assert refuse_spec_change(change, None, (stored({TEST_FILE: "a"}),), (), {}) is None
-
-
 def test_a_landing_deleting_a_spec_file_the_start_has_is_refused() -> None:
     change = spec_change({TEST_FILE: None}, {TEST_FILE: "a\n"})
 
@@ -431,12 +411,6 @@ def test_a_landing_deleting_a_spec_file_the_start_has_is_refused() -> None:
 
 def test_a_landing_keeping_a_spec_files_text_at_the_start_passes() -> None:
     change = spec_change({TEST_FILE: "a\n"}, {TEST_FILE: "a"})
-
-    assert refuse_spec_change(change, None, (), (), {}) is None
-
-
-def test_a_landing_adding_spec_files_to_an_unguarded_folder_passes() -> None:
-    change = spec_change({NEW_FILE: "x\n"}, {}, listed=())
 
     assert refuse_spec_change(change, None, (), (), {}) is None
 

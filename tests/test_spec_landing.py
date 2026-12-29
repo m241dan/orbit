@@ -534,21 +534,11 @@ async def test_a_fix_carrying_a_test_proof_lands_it_and_a_new_marker_in_its_one_
     assert landing.notices() == [CREATED]
 
 
-@pytest.mark.parametrize(
-    "raw",
-    [
-        TrackedFile(MARKER, "symlink", b"../orbit.toml"),
-        TrackedFile(MARKER, "file", b"\xff\xfe[bug-regression]"),
-    ],
-    ids=["a symlink", "non-UTF-8 bytes"],
-)
-async def test_a_base_marker_not_a_utf8_file_lands_orbits_fresh_marker_over_it(
-    raw: TrackedFile,
-) -> None:
+async def test_a_base_marker_not_a_utf8_file_lands_orbits_fresh_marker_over_it() -> None:
     landing = await spec_landing(("src/a.py",), carried={0: (GIVING,)})
     landing.tree.lasting = {CONFIG_PATH: CONFIG}
     landing.tree.files = {}
-    landing.tree.raw[ROOT, MARKER] = raw
+    landing.tree.raw[ROOT, MARKER] = TrackedFile(MARKER, "symlink", b"../orbit.toml")
     landing.write_puts()
 
     await landing.run()

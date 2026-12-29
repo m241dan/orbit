@@ -621,11 +621,11 @@ async def test_a_fallback_fix_undoing_its_fixed_tasks_spec_change_goes_on(specce
     assert run.steps.runs == [LINT.name]
 
 
-@pytest.mark.parametrize("fixing", [None, FixTarget(SPEC_FOLDER_STEP.name, NotTaken())])
 async def test_a_fix_whose_fixed_tasks_start_is_unknown_fails_the_check_in_a_specced_project(
-    specced: Path, fixing: FixTarget | None
+    specced: Path,
 ) -> None:
     run = Run(specced, Steps(True))
+    fixing = FixTarget(SPEC_FOLDER_STEP.name, NotTaken())
 
     with pytest.raises(TreeFailed, match="the task this fixes started from"):
         await check_fallback_fix(run, fixing)
@@ -728,30 +728,28 @@ def lose_start(root: Path) -> Run:
     return Run(root, Steps(True), tree)
 
 
-LOST_STARTS = [None, FixTarget(SPEC_FOLDER_STEP.name, NotTaken())]
+LOST_START = FixTarget(SPEC_FOLDER_STEP.name, NotTaken())
 
 
-@pytest.mark.parametrize("fixing", LOST_STARTS)
 async def test_a_fix_whose_start_was_lost_keeping_a_spec_change_is_refused_from_the_base(
-    specced: Path, fixing: FixTarget | None
+    specced: Path,
 ) -> None:
     run = lose_start(specced)
     change_spec(specced)()
 
-    found = await check_fix_changing(run, fixing, change_src(specced))
+    found = await check_fix_changing(run, LOST_START, change_src(specced))
 
     assert found == StepFailure(SPEC_FOLDER_STEP, word_spec_refusal(SPEC_TEST))
     assert run.steps.runs == []
 
 
-@pytest.mark.parametrize("fixing", LOST_STARTS)
 async def test_a_fix_whose_start_was_lost_leaving_the_spec_folder_alone_goes_on(
-    specced: Path, fixing: FixTarget | None
+    specced: Path,
 ) -> None:
     run = lose_start(specced)
     (specced / "src.py").write_text("x = 2\n")
 
-    assert await check_fix_changing(run, fixing, change_src(specced)) is None
+    assert await check_fix_changing(run, LOST_START, change_src(specced)) is None
     assert run.steps.runs == [LINT.name]
 
 

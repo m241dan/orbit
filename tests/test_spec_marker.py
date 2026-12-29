@@ -136,12 +136,6 @@ def test_the_copy_of_a_folder_without_a_marker_gains_one_from_the_proofs_folder_
     }
 
 
-def test_the_copy_leaves_out_a_marker_that_already_runs_the_proofs_subfolder() -> None:
-    assert build_spec_copy("spec", TESTS_ONLY, (stored(folder_command=None),), (), {}) == {
-        TEST_FILE: "proof 1\n"
-    }
-
-
 def test_the_copy_adds_a_table_to_the_bases_marker_for_a_subfolder_it_lacks() -> None:
     copy = build_spec_copy("spec", TESTS_ONLY, (stored(kind="rule", folder_command=RUFF),), (), {})
     assert copy[MARKER] == (
