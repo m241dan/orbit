@@ -4,7 +4,7 @@ from typing import Any, Final, Literal
 
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.scenario_tools import read_scenario_id
-from orbit.agent.domain.scenario_writing import find_plan_records, word_plan_paths
+from orbit.agent.domain.scenario_writing import WriterRole, find_plan_records, word_plan_paths
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioRefused,
@@ -128,26 +128,39 @@ def decide_arbiter(
     tasks: Sequence[TaskState],
     policy: FixPolicy,
     unacted: ScenarioVerdict | None,
+    writer: WriterRole,
 ) -> ArbiterNext:
     """Whether ``stored`` gets an arbiter: only once it's approved and failing, not while one of
     ``tasks`` judges it or fixes it, not once ``tasks`` hold :func:`find_arbiter_limit` of
     ``policy``'s limit arbiters' tasks for it, settled or not, and not while its last verdict,
-    ``unacted``, is a ``code`` one ``policy`` still gives no fix."""
+    ``unacted``, is a ``code`` one ``policy`` still gives no fix, or a ``scenario`` one while the
+    ``writer`` role is unavailable to repair it."""
     if not _is_approved_failing(stored):
         return "unneeded"
     if _is_going(stored.id, tasks):
         return "going"
     if count_arbiters(stored.id, tasks) >= find_arbiter_limit(policy.limit):
         return "capped"
-    return "held" if _is_held(stored, policy, unacted) else "queue"
+    return "held" if _is_held(stored, policy, unacted, writer) else "queue"
 
 
 def _is_going(scenario_id: int, tasks: Sequence[TaskState]) -> bool:
     return any(is_judging(state, scenario_id) or is_fixing(state, scenario_id) for state in tasks)
 
 
-def _is_held(stored: StoredScenario, policy: FixPolicy, unacted: ScenarioVerdict | None) -> bool:
-    return unacted == "code" and decide_fix(stored, policy) != "queue"
+def _is_held(
+    stored: StoredScenario,
+    policy: FixPolicy,
+    unacted: ScenarioVerdict | None,
+    writer: WriterRole,
+) -> bool:
+    match unacted:
+        case "code":
+            return decide_fix(stored, policy) != "queue"
+        case "scenario":
+            return writer == "unavailable"
+        case _:
+            return False
 
 
 def find_arbiter_limit(fixes: int) -> int:
@@ -367,4 +380,11 @@ def word_fix_unstaffed(stored: StoredScenario) -> str:
     return (
         f"{name_scenario(stored.id)} still fails, and no coder is enabled to fix it:"
         f" {stored.scenario.sentence}"
+    )
+
+
+def word_dispute_unstaffed(stored: StoredScenario, words: str) -> str:
+    return (
+        f"The arbiter found {name_scenario(stored.id)} wrong, and no scenario writer is enabled"
+        f" to repair it: {words}"
     )

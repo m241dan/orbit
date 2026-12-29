@@ -28,6 +28,7 @@ from orbit.agent.domain.scenario_judging import (
     word_answered_arbiter_prompt,
     word_arbiter_prompt,
     word_arbiters_capped,
+    word_dispute_unstaffed,
     word_fix_capped,
     word_fix_unstaffed,
     word_judged,
@@ -36,6 +37,7 @@ from orbit.agent.domain.scenario_judging import (
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import word_scenario_unloaded, word_scenario_unsaved
+from orbit.agent.domain.scenario_writing import WriterRole
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioRefused,
@@ -53,6 +55,7 @@ from orbit.protocol import (
     CODER,
     SCENARIO_FIX_ORIGIN,
     SCENARIO_ORIGIN,
+    SCENARIO_WRITER,
     Notice,
     TaskOrigin,
     TaskSpec,
@@ -60,9 +63,9 @@ from orbit.protocol import (
 )
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
-type _CapKind = Literal["arbiters", "fixes", "unstaffed"]
+type _CapKind = Literal["arbiters", "fixes", "unstaffed", "unwritten"]
 
-_FAILURE_NOTICES: Final[tuple[_CapKind, ...]] = ("fixes", "unstaffed")
+_FAILURE_NOTICES: Final[tuple[_CapKind, ...]] = ("fixes", "unstaffed", "unwritten")
 
 
 @dataclass(frozen=True)
@@ -88,16 +91,17 @@ class ScenarioJudging:
     is missing or disabled, and acts on the arbiter's judgement: a coder's fix task worded by
     behaviour, until the scenario's fixes reach the cap, which the owner is told of once, or the
     scenario disputed and sent back to its writer, or disputed while its question waits for the
-    owner, who is told, and judged again once answered; with no coder enabled, the owner is told
-    once. A ``code`` verdict left unacted holds back the next arbiter until a fix could be queued,
-    or until the failure it judged is over, which forgets it and the owner's notices of that
-    failure's fixes. A fix that lands leaves its scenario waiting, so its next failure is
-    confirmed and judged afresh."""
+    owner, who is told, and judged again once answered; with no coder enabled, or no writer
+    enabled to repair a disputed scenario, which is then left failing, the owner is told once. A
+    ``code`` verdict left unacted holds back the next arbiter until a fix could be queued, and a
+    ``scenario`` one until a writer is enabled, or until the failure it judged is over, which
+    forgets it and the owner's notices of that failure. A fix that lands leaves its scenario
+    waiting, so its next failure is confirmed and judged afresh."""
 
     def __init__(self, parts: JudgingParts) -> None:
         self._parts = parts
         self._capped: frozenset[tuple[_CapKind, int]] = frozenset()
-        self._unacted: frozenset[int] = frozenset()
+        self._unacted: Mapping[int, ScenarioVerdict] = {}
 
     async def hear_confirmed(self, scenario_ids: Sequence[int]) -> None:
         held = (self._parts.scenarios.find(scenario_id) for scenario_id in scenario_ids)
@@ -108,7 +112,7 @@ class ScenarioJudging:
     def hear_changed(self, stored: StoredScenario) -> None:
         if not is_failure_over(stored):
             return
-        self._unacted = self._unacted - {stored.id}
+        self._forget_unacted(stored.id)
         self._capped = self._capped - {(kind, stored.id) for kind in _FAILURE_NOTICES}
 
     async def queue_arbiter(self, stored: StoredScenario) -> None:
@@ -117,9 +121,10 @@ class ScenarioJudging:
             return
         tasks = self._parts.tasks.board.tasks
         policy = self._read_fix_policy(self._find_role(CODER))
-        match decide_arbiter(stored, tasks, policy, self._find_unacted(stored.id)):
+        unacted = self._unacted.get(stored.id)
+        match decide_arbiter(stored, tasks, policy, unacted, self._read_writer()):
             case "queue":
-                self._unacted = self._unacted - {stored.id}
+                self._forget_unacted(stored.id)
                 prompt = word_arbiter_prompt(stored, find_scenario_plans(stored, tasks))
                 await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN)
             case "capped":
@@ -198,12 +203,12 @@ class ScenarioJudging:
         coder = self._find_role(CODER)
         match decide_fix(stored, self._read_fix_policy(coder)):
             case "capped":
-                await self._hold("fixes", stored.id, word_fix_capped(stored))
+                await self._hold("code", "fixes", stored.id, word_fix_capped(stored))
                 return None
             case "queue" if coder is not None:
                 return await self._queue_fix(stored, words, coder)
             case _:
-                await self._hold("unstaffed", stored.id, word_fix_unstaffed(stored))
+                await self._hold("code", "unstaffed", stored.id, word_fix_unstaffed(stored))
                 return None
 
     async def _queue_fix(self, stored: StoredScenario, words: str, coder: Role) -> Reply | None:
@@ -215,8 +220,10 @@ class ScenarioJudging:
         await self._queue(role_task(CODER, coder, prompt), SCENARIO_FIX_ORIGIN)
         return None
 
-    async def _hold(self, kind: _CapKind, scenario_id: int, message: str) -> None:
-        self._unacted = self._unacted | {scenario_id}
+    async def _hold(
+        self, verdict: ScenarioVerdict, kind: _CapKind, scenario_id: int, message: str
+    ) -> None:
+        self._unacted = {**self._unacted, scenario_id: verdict}
         await self._tell_capped(kind, scenario_id, message)
 
     async def _tell_capped(self, kind: _CapKind, scenario_id: int, message: str) -> None:
@@ -225,7 +232,19 @@ class ScenarioJudging:
         self._capped = self._capped | {(kind, scenario_id)}
         await self._parts.publish(Notice(message=message))
 
+    def _forget_unacted(self, scenario_id: int) -> None:
+        self._unacted = {
+            held: verdict for held, verdict in self._unacted.items() if held != scenario_id
+        }
+
     async def _dispute(self, stored: StoredScenario, words: str) -> Reply | None:
+        if self._parts.repairs.decide_repair(stored) == "no_writer":
+            current_span().event(
+                SpanEventName.SCENARIO_UNREPAIRED, {AttributeKey.SCENARIO_ID: stored.id}
+            )
+            message = word_dispute_unstaffed(stored, words)
+            await self._hold("scenario", "unwritten", stored.id, message)
+            return None
         disputed = await self._change_judged(stored.id, dispute_scenario)
         if not isinstance(disputed, StoredScenario):
             return disputed
@@ -283,8 +302,8 @@ class ScenarioJudging:
             case unexpected:
                 assert_never(unexpected)
 
-    def _find_unacted(self, scenario_id: int) -> ScenarioVerdict | None:
-        return "code" if scenario_id in self._unacted else None
+    def _read_writer(self) -> WriterRole:
+        return "unavailable" if self._find_role(SCENARIO_WRITER) is None else "available"
 
     def _read_fix_policy(self, coder: Role | None) -> FixPolicy:
         staffing: Staffing = "unstaffed" if coder is None else "staffed"

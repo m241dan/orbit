@@ -2,6 +2,11 @@
 
 ## 2026-12-29
 
+- The arbiter's `scenario` verdict no longer strands a scenario disputed when no scenario writer
+  can repair it: with the `scenario-writer` role missing or disabled, the scenario stays
+  `failing`, the skip is noted on the span, the verdict holds back the next arbiter until the
+  writer is enabled, and the owner is told once per failure, `The arbiter found S<id> wrong, and
+  no scenario writer is enabled to repair it: <words>` ([Hidden scenarios](verification/scenarios.md)).
 - Concepts corrected to match the code: an unknown `[habitat]` key such as `habitat.foo` is skipped with the usual warning, not refused ([.orbit/config.toml](configuration/project-config.md)); a `drive answer` naming a scenario below 1 fails through `check_number` with `There is no scenario <n>: they count from 1.`, and only an answer of the wrong length gets the limit line from `check_scenario_answer` ([Driving orbit from an assistant](serving/driving-skill.md)).
 - Concepts corrected to match the code: the `scenario-writer` and `arbiter` have no web, and at `none` web access gives `--tools "WebSearch"` with `fetch_page` in place of `WebFetch` ([Workspace levels and web access](runtimes/workspace-levels.md), [What a role's agents may use](runtimes/role-tools.md)); an arbiter's turn waits behind coders too ([How a turn runs in a container](habitats/runs.md), [Paired tasks](habitats/pairs.md)); the arbiter is granted `read_scenario`, the store's way in or out includes `read_scenario_commands`, and the host's `changed` hook also has autopilot decide the goal afresh ([Hidden scenarios](verification/scenarios.md)); a hidden set's files go into one workroom per step ([A run's mounts](habitats/mounts.md)).
 - Work waiting behind a merge hold or parked for its pair keeps its task's `Interface changed:` lines across a restart or a switch: `SavedWaiting` and `SavedParked` save them as `interface_changes` (session format 56; a version 55 record opens with none), and the work lane takes them back as a session opens, so that work still disputes its scenarios and queues their writer when it lands ([Hidden scenarios](verification/scenarios.md#when-a-task-changes-a-declared-interface), [What a session holds](sessions/what-a-session-holds.md#format-versions)).

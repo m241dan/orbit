@@ -32,6 +32,7 @@ from orbit.agent.domain.scenario_judging import (
     reopen_fixed,
     word_arbiter_prompt,
     word_arbiters_capped,
+    word_dispute_unstaffed,
     word_fix_capped,
     word_fix_unstaffed,
     word_judged,
@@ -39,7 +40,7 @@ from orbit.agent.domain.scenario_judging import (
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import NO_SCENARIO_ID
-from orbit.agent.domain.scenario_writing import NO_PLAN_RECORD
+from orbit.agent.domain.scenario_writing import NO_PLAN_RECORD, WriterRole
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioApproval,
@@ -196,7 +197,7 @@ FIX_HEAD = "Make S1's behaviour hold: A late login is refused"
 def test_an_arbiter_is_queued_only_for_an_approved_failure_none_judges_or_fixes(
     scenario: StoredScenario, tasks: tuple[TaskState, ...], decided: str
 ) -> None:
-    assert decide_arbiter(scenario, tasks, STAFFED, None) == decided
+    assert decide_arbiter(scenario, tasks, STAFFED, None, "available") == decided
 
 
 def ended_arbiters(count: int, status: TaskStatus = "gave_up") -> tuple[TaskState, ...]:
@@ -213,17 +214,20 @@ def test_arbiters_of_a_scenario_stop_at_its_fixes_and_two_spare(
     fixes: int, ended: int, decided: str
 ) -> None:
     policy = FixPolicy(fixes, "staffed")
-    assert decide_arbiter(stored(), ended_arbiters(ended), policy, None) == decided
+    decided_now = decide_arbiter(stored(), ended_arbiters(ended), policy, None, "available")
+    assert decided_now == decided
 
 
 def test_a_capped_scenario_needing_no_arbiter_stays_unneeded() -> None:
-    decided = decide_arbiter(stored(status="passing"), ended_arbiters(5), STAFFED, "code")
+    decided = decide_arbiter(
+        stored(status="passing"), ended_arbiters(5), STAFFED, "code", "available"
+    )
     assert decided == "unneeded"
 
 
 def test_an_arbiter_going_holds_back_the_cap() -> None:
     tasks = (*ended_arbiters(5), task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, task_id="x"))
-    assert decide_arbiter(stored(), tasks, STAFFED, None) == "going"
+    assert decide_arbiter(stored(), tasks, STAFFED, None, "available") == "going"
 
 
 @pytest.mark.parametrize(
@@ -235,6 +239,7 @@ def test_an_arbiter_going_holds_back_the_cap() -> None:
         (2, FixPolicy(3, "staffed"), "code", "queue"),
         (3, FixPolicy(4, "staffed"), "code", "queue"),
         (0, FixPolicy(3, "unstaffed"), "scenario", "queue"),
+        (0, FixPolicy(3, "staffed"), "scenario", "queue"),
         (0, FixPolicy(3, "unstaffed"), None, "queue"),
         (3, FixPolicy(3, "staffed"), None, "queue"),
     ],
@@ -244,7 +249,8 @@ def test_an_arbiter_going_holds_back_the_cap() -> None:
         "code with a coder enabled again",
         "code below the fixes",
         "code with the fixes raised",
-        "a scenario verdict",
+        "a scenario verdict with no coder",
+        "a scenario verdict with a writer",
         "no verdict with no coder",
         "no verdict past the fixes",
     ],
@@ -253,11 +259,30 @@ def test_an_unacted_code_verdict_holds_back_the_next_arbiter_until_a_fix_could_b
     fix_attempts: int, policy: FixPolicy, unacted: ScenarioVerdict | None, decided: str
 ) -> None:
     scenario = stored(fix_attempts=fix_attempts)
-    assert decide_arbiter(scenario, ended_arbiters(1, "completed"), policy, unacted) == decided
+    tasks = ended_arbiters(1, "completed")
+    assert decide_arbiter(scenario, tasks, policy, unacted, "available") == decided
+
+
+@pytest.mark.parametrize(
+    ("unacted", "writer", "decided"),
+    [
+        ("scenario", "unavailable", "held"),
+        ("scenario", "available", "queue"),
+        ("unclear", "unavailable", "queue"),
+        (None, "unavailable", "queue"),
+    ],
+)
+def test_an_unacted_scenario_verdict_holds_back_the_next_arbiter_while_no_writer_can_repair(
+    unacted: ScenarioVerdict | None, writer: WriterRole, decided: str
+) -> None:
+    tasks = ended_arbiters(1, "completed")
+    assert decide_arbiter(stored(), tasks, STAFFED, unacted, writer) == decided
 
 
 def test_the_arbiter_cap_comes_before_a_held_verdict() -> None:
-    held = decide_arbiter(stored(), ended_arbiters(5), FixPolicy(3, "unstaffed"), "code")
+    held = decide_arbiter(
+        stored(), ended_arbiters(5), FixPolicy(3, "unstaffed"), "code", "available"
+    )
     assert held == "capped"
 
 
@@ -285,6 +310,13 @@ def test_the_arbiters_cap_notice_names_the_scenario_its_arbiters_and_sentence() 
 def test_the_unstaffed_fix_notice_names_the_scenario_and_sentence() -> None:
     assert word_fix_unstaffed(stored()) == (
         f"S1 still fails, and no coder is enabled to fix it: {SCENARIO.sentence}"
+    )
+
+
+def test_the_unstaffed_dispute_notice_names_the_scenario_and_the_arbiters_words() -> None:
+    assert word_dispute_unstaffed(stored(), "It binds to a private helper.") == (
+        "The arbiter found S1 wrong, and no scenario writer is enabled to repair it:"
+        " It binds to a private helper."
     )
 
 

@@ -487,12 +487,15 @@ asked for still can't be queued (`decide_fix`, over a `FixPolicy` of `fallback_f
 the coder is enabled), `decide_arbiter` says `held` and nothing is queued, so the same verdict and
 notice don't repeat on every failing run; the arbiters' cap still comes first. Once a fix could
 be queued, the coder enabled again or `fallback_fixes` raised, the next run that finds it failing
-queues an arbiter, which judges it afresh. `ScenarioJudging` remembers the unacted verdict while
+queues an arbiter, which judges it afresh. A `scenario` verdict left undisputed because no writer
+can repair it holds back the next arbiter the same way, while the `scenario-writer` role is still
+missing or disabled; once it is enabled again, the next run that finds the scenario failing queues
+an arbiter. `ScenarioJudging` remembers the unacted verdict while
 orbit runs, and forgets it when it queues the scenario's next arbiter, or once the failure it
 judged is over: `Scenarios` tells it of each change it saves (`hear_changed`), and a scenario no
 longer approved and `failing` (`is_failure_over`), as one that passes, is disputed, edited or
-retired, loses its held verdict and the memory of its `stopped fixing it` and `no coder is
-enabled` notices, so its next confirmed failure is judged, and the owner told, afresh. Its prompt, `word_arbiter_prompt`, is titled `Judge hidden scenario S<id>: <title>`,
+retired, loses its held verdict and the memory of its `stopped fixing it`, `no coder is
+enabled` and `no scenario writer is enabled` notices, so its next confirmed failure is judged, and the owner told, afresh. Its prompt, `word_arbiter_prompt`, is titled `Judge hidden scenario S<id>: <title>`,
 tells it to call `read_scenario` for the files, command and last output and `judge_scenario`
 with its verdict, and gives the sentence, the interface and the plan records the prompts of the
 tasks it needs name (`find_scenario_plans`, over `find_plan_records`), never its files or
@@ -539,7 +542,12 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
   `ScenarioRepairs.dispute`, as a run that couldn't start does: one `Repair hidden scenario
   S<id>: <title>` task at a time, its prompt (`word_disputed_repair`) saying `The arbiter found
   the scenario wrong: <words>` in place of the harness error, with the same three-write cap and
-  notice. Saving its files again leaves it waiting.
+  notice. Saving its files again leaves it waiting. When the `scenario-writer` role is missing
+  or disabled (`decide_repair` says `no_writer`), the scenario isn't disputed: it stays
+  `failing`, no writer is queued, the skip is noted on the span current
+  (`orbit.scenario.unrepaired`, with the scenario's id), its verdict is held as above, and the
+  owner is told, once per failure while orbit runs, `The arbiter found S<id> wrong, and no
+  scenario writer is enabled to repair it: <words>` (`word_dispute_unstaffed`).
 - `unclear`: the plan's requirement allows both readings, so the words are a question for the
   owner, saying what the code and the scenario each assume, in behaviour terms. `ask_owner`
   leaves the scenario `disputed` with the question, so it isn't run and `decide_arbiter` queues
