@@ -210,7 +210,13 @@ def test_cpp_fuzz_round_keeps_each_targets_corpus_minimised_and_bounded() -> Non
 def test_python_fuzz_round_keeps_hypothesiss_saved_inputs_bounded() -> None:
     section = fuzz_round("python")
     assert "a size the round script states" in section
-    assert "keeps each current test's failing inputs" in section
+    assert (
+        "each current test, its failing inputs and its fuzz corpus alike, into a fresh" in section
+    )
+    assert (
+        "dropping only the keys of tests that are gone and the progress saved for older versions"
+        " of the tests" in section
+    )
     assert "a fresh database inside the kept folder" in section
 
 
