@@ -251,6 +251,8 @@ NEVER_WRITTEN = "was never written"
 
 UNWRITABLE = f"couldn't be written in {MAX_WRITE_ATTEMPTS} tries"
 
+UNRUN = "has no run going or due, and no task left that would start one"
+
 
 def word_unlanded(task_id: str) -> str:
     return f"covers task {task_id}, which didn't land"
@@ -262,10 +264,12 @@ def find_stuck_scenarios(
     fix_cap: int,
     delivered: Collection[str],
 ) -> tuple[tuple[int, str], ...]:
-    """Each of ``goal_scenarios`` that can't get a result, by id, with the reason: one covers a
-    task the goal ``delivered`` that ended without landing, waits for the owner's answer, still
-    fails after ``fix_cap`` fixes, couldn't be written in :data:`MAX_WRITE_ATTEMPTS` tries, or
-    was never written, with none of ``tasks`` going for it."""
+    """Each of ``goal_scenarios``, none of which a run is going or due for, that can't get a
+    result, by id, with the reason: one covers a task the goal ``delivered`` that ended without
+    landing, waits for the owner's answer, still fails after ``fix_cap`` fixes, couldn't be
+    written in :data:`MAX_WRITE_ATTEMPTS` tries, or was never written, with none of ``tasks``
+    going for it, or none of ``tasks`` is left unsettled to land or save it and so start its
+    run, as after a run killed or unprepared."""
     unlanded = _find_unlanded(delivered, tasks)
     found = (
         (stored.id, _find_stuck_reason(stored, tasks, fix_cap, unlanded))
@@ -287,7 +291,17 @@ def _find_stuck_reason(
         return f"still fails after {counted(scenario.fix_attempts, 'fix', 'fixes')}"
     if _is_out_of_writes(stored, tasks):
         return UNWRITABLE
-    return NEVER_WRITTEN if _is_never_written(stored, tasks) else None
+    return _find_unstarted_reason(stored, tasks)
+
+
+def _find_unstarted_reason(stored: StoredScenario, tasks: Sequence[TaskState]) -> str | None:
+    if _is_never_written(stored, tasks):
+        return NEVER_WRITTEN
+    return UNRUN if _is_left_unrun(tasks) else None
+
+
+def _is_left_unrun(tasks: Sequence[TaskState]) -> bool:
+    return not any(task.status in UNSETTLED_STATUSES for task in tasks)
 
 
 def _is_out_of_fixes(stored: StoredScenario, tasks: Sequence[TaskState], fix_cap: int) -> bool:

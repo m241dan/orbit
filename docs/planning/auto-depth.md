@@ -207,7 +207,10 @@ auto instead of holding the goal without end (`find_stuck_scenarios`):
 - it fails after as many fixes as `fallback_fixes` allows, with no arbiter or fix going for it:
   `still fails after 3 fixes`;
 - it doesn't pass after three writes, with no repair going: `couldn't be written in 3 tries`;
-- it has no files, with no `scenario-writer` task going: `was never written`.
+- it has no files, with no `scenario-writer` task going: `was never written`;
+- no task is left unsettled whose landing or saved scenario would start its run, as after its
+  only run was killed or orbit couldn't prepare it, which records nothing and starts no fix:
+  `has no run going or due, and no task left that would start one`.
 
 Orbit then says `Auto stopped: approved scenarios can't pass: S1 (A late login is refused) still
 fails after 3 fixes. Send a message to carry on.` and publishes `AutoEnded` with the outcome
