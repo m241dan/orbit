@@ -52,6 +52,7 @@ from orbit.protocol.names import (
     PLANNER,
     WORK_LANE,
     AutoOutcome,
+    BackgroundSetState,
     BusyLane,
     Disposition,
     PauseReason,
@@ -920,13 +921,24 @@ class AgentEntry(_Message):
         return TOOL_ACCESS_OF_LEVEL[self.workspace_level]
 
 
+class BackgroundSetEntry(_Message):
+    """A background set ``name`` of a workspace, switched ``on`` or ``off`` in its config, in
+    ``state`` now, one of the ``BACKGROUND_*`` states, and running until ``asked_until`` when a
+    run was asked for it."""
+
+    name: str
+    switch: Literal["on", "off"]
+    state: BackgroundSetState
+    asked_until: AwareDatetime | None = None
+
+
 class WorkspaceEntry(_Message):
     """Workspace ``id``, shown as ``label``, at ``path`` on the backend's host, if it has one,
     whether it's ``read_only``, as another orbit owns its repository, whether it's ``managed``,
     a clone orbit made at ``path``, which purging it deletes, its ``sessions`` as the list of
     sessions shows them, the ``agents`` of its enabled roles, with their lanes and defaults,
     and its ``mapped_skills``, those its project's ``[[skills]]`` entries use, in order, each
-    once."""
+    once, and its ``background_sets``, in the order its config lists them."""
 
     id: str
     label: str
@@ -936,6 +948,7 @@ class WorkspaceEntry(_Message):
     sessions: tuple[SessionSummary, ...]
     agents: tuple[AgentEntry, ...] = ()
     mapped_skills: tuple[str, ...] = ()
+    background_sets: tuple[BackgroundSetEntry, ...] = ()
 
 
 def find_workspace(
@@ -959,10 +972,19 @@ class TriggerEntry(_Message):
     roles: tuple[str, ...] = ()
 
 
+class BackgroundSettings(_Message):
+    """The server's background tests: whether they're ``enabled``, and how many run at once,
+    ``max_at_once``, 0 for any number."""
+
+    enabled: bool
+    max_at_once: int = Field(ge=0)
+
+
 class Catalog(_Message):
     """What exists: the ``workspaces`` served and their sessions, the ``agents``' roles, the
-    ``triggers``, the ``lanes`` and the ``batches`` the server keeps; sent after ``Welcome``
-    and, to the connections attached, whenever the sessions change."""
+    ``triggers``, the ``lanes``, the ``batches`` the server keeps and its ``background`` tests'
+    settings, none from a server that runs none; sent after ``Welcome`` and, to the connections
+    attached, whenever the sessions change or a workspace's background sets do."""
 
     type: Literal["catalog"] = "catalog"
     workspaces: tuple[WorkspaceEntry, ...]
@@ -970,6 +992,7 @@ class Catalog(_Message):
     triggers: tuple[TriggerEntry, ...]
     lanes: tuple[str, ...]
     batches: tuple[BatchSummary, ...] = ()
+    background: BackgroundSettings | None = None
 
 
 class BatchChanged(_Message):

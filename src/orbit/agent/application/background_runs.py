@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
@@ -38,7 +38,9 @@ from orbit.agent.domain.background_tests import (
     RoundEnded,
     RoundOutcome,
     RoundRaised,
+    RoundShown,
     Serving,
+    SetStateInputs,
     Standing,
     StartAsk,
     StopAsk,
@@ -64,6 +66,7 @@ from orbit.agent.domain.background_tests import (
     mark_task,
     name_background_agent,
     note_due,
+    show_background_set,
     start_round,
     word_ask_accepted,
     word_asked_ended,
@@ -71,6 +74,7 @@ from orbit.agent.domain.background_tests import (
 )
 from orbit.agent.domain.checker_agents import CHECKER_ROLE
 from orbit.agent.domain.verification import CheckSet
+from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import stop_all
 from orbit.execution.keyed_jobs import KeyedJobs
 from orbit.execution.racing import run_unless
@@ -79,6 +83,8 @@ from orbit.protocol import (
     STARTUP_TASK,
     AgentExited,
     AgentStarted,
+    BackgroundSetEntry,
+    BackgroundSettings,
     Event,
     RunningAgent,
     TaskChanged,
@@ -250,7 +256,9 @@ class BackgroundRuns:
     :meth:`kick_for` or :meth:`hear` names it, or its time came. After every started round it reads
     the set's findings and reports the new ones, one read at a time per test, each in a span of its
     own on ``telemetry``; a report no trigger took is tried again after the next round or once
-    :meth:`hear` hears a review's task settle."""
+    :meth:`hear` hears a review's task settle. After every look, and once a round starts, it
+    awaits ``changed``, whose errors end the owner task, so the sets' entries can be shown
+    afresh."""
 
     def __init__(
         self,
@@ -258,8 +266,11 @@ class BackgroundRuns:
         clock: Clock,
         sleep: Sleep,
         telemetry: Telemetry = _NO_TELEMETRY,
+        *,
+        changed: Callable[[], Awaitable[None]] = ignore_awaited,
     ) -> None:
         self._workspaces = workspaces
+        self._changed = changed
         self._clock = clock
         self._sleep = sleep
         self._telemetry = telemetry
@@ -425,6 +436,34 @@ class BackgroundRuns:
         if self._asks.pop(test, None) is not None:
             workspace.note(word_asked_ended(test.set_name, why))
 
+    def find_settings(self) -> BackgroundSettings:
+        return BackgroundSettings(enabled=self._enabled == "on", max_at_once=self._limit)
+
+    def find_set_entries(self, workspace_id: str) -> tuple[BackgroundSetEntry, ...]:
+        """The entries of the background sets of the workspace ``workspace_id`` as its last look
+        found them, none before its first."""
+        look = self._looks.get(workspace_id)
+        if look is None:
+            return ()
+        now = self._clock()
+        return tuple(self._show_set(look, each, now) for each in look.sets)
+
+    def _show_set(self, look: _Look, check_set: CheckSet, now: datetime) -> BackgroundSetEntry:
+        test = BackgroundTest(look.workspace.workspace_id, check_set.name)
+        inputs = SetStateInputs(
+            self._find_due_inputs(test, look, check_set, self._commits.get(test.workspace_id)),
+            self._find_round_shown(test),
+            find_restart_at(self._find_standing(test).last_started_at),
+            now,
+        )
+        return show_background_set(check_set, inputs, self._asks.get(test))
+
+    def _find_round_shown(self, test: BackgroundTest) -> RoundShown:
+        each = self._rounds.get(test)
+        if each is None or each.task.done():
+            return "none"
+        return "waiting" if each.start is None else "started"
+
     def find_agents(self, workspace_id: str) -> tuple[RunningAgent, ...]:
         """The agents the started rounds of the workspace ``workspace_id`` show as."""
         return tuple(
@@ -494,6 +533,7 @@ class BackgroundRuns:
         while True:
             self._kicked.clear()
             wake_at = await self._fill()
+            await self._changed()
             await self._wait_until(wake_at)
 
     async def _wait_until(self, wake_at: datetime | None) -> None:
@@ -620,16 +660,20 @@ class BackgroundRuns:
     def _is_due(
         self, test: BackgroundTest, look: _Look, check_set: CheckSet, commits: Mapping[str, str]
     ) -> bool:
-        inputs = DueInputs(
+        return is_due(self._find_due_inputs(test, look, check_set, commits[test.workspace_id]))
+
+    def _find_due_inputs(
+        self, test: BackgroundTest, look: _Look, check_set: CheckSet, commit: str | None
+    ) -> DueInputs:
+        return DueInputs(
             check_set.background,
             self._find_asked(test.workspace_id, test.set_name),
             look.readiness,
             look.use,
             self._find_standing(test).settled,
-            commits[test.workspace_id],
+            commit,
             self._enabled,
         )
-        return is_due(inputs)
 
     def _cancel_unwanted(
         self, looks: Iterable[_Look], due: Mapping[BackgroundTest, object]
@@ -762,6 +806,7 @@ class BackgroundRuns:
     ) -> None:
         self._rounds[test] = replace(self._rounds[test], start=start)
         self._standings[test] = start_round(self._find_standing(test), start.at)
+        self._kicked.set()
         agent = _show_agent(test)
         workspace.publish(
             AgentStarted(agent_id=agent.agent_id, role=agent.role, task_id=agent.task_id)

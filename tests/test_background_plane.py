@@ -13,11 +13,16 @@ from orbit.agent.domain.background_tests import RESTART_GAP, NotInUse, Working, 
 from orbit.agent.domain.memory import Memory, MemoryRank, convert_megabytes
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.protocol import (
+    BACKGROUND_OFF,
+    BACKGROUND_RUNNING,
+    BACKGROUND_WAITING,
     STARTUP_TASK,
     AddTask,
     AgentExited,
     AgentStarted,
+    BackgroundSettings,
     CancelAgent,
+    Catalog,
     HabitatChanged,
     Notice,
     RemoveWorkspace,
@@ -32,6 +37,7 @@ from orbit.protocol import (
     Usage,
     VerificationChanged,
 )
+from orbit.protocol.events import Event
 from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROOMY_HABITAT,
@@ -43,7 +49,7 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.background_fakes import FakeClock, GatedSleep, HeldBackground, background_set
-from tests.connection_helpers import joined, say, until
+from tests.connection_helpers import joined, say, taken, until
 from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource, idle, welcomed
 from tests.telemetry_helpers import Traced
@@ -54,6 +60,7 @@ FUZZ = background_set("fuzz")
 HELD = ("Mutation", "Fuzz")
 LIMIT = convert_megabytes(4096)
 RUNNING = TaskState(id="t1", task=TaskSpec(prompt="Do it."), status="running")
+RUNNING_SET = {"mutation": BACKGROUND_RUNNING}
 
 
 def background_host(
@@ -263,8 +270,9 @@ async def test_a_round_shows_as_an_agent_from_start_to_end_and_never_in_the_step
     events = await until(connection, of_type(AgentExited))
     await plane.close()
 
+    shown = [event for event in events if not isinstance(event, Catalog)]
     started = AgentStarted(agent_id="background-mutation", role="checker", task_id=STARTUP_TASK)
-    assert events[0] == started
+    assert shown[0] == started
     assert events[-1] == AgentExited(agent_id="background-mutation", reason="finished")
     assert not any(isinstance(event, VerificationChanged) for event in events)
 
@@ -375,3 +383,67 @@ async def test_an_event_of_one_workspace_reads_only_its_branch_commit_again(
     await plane.close()
 
     assert len(other_reads) == before[1]
+
+
+def find_catalogs(events: list[Event]) -> list[Catalog]:
+    return [event for event in events if isinstance(event, Catalog)]
+
+
+def find_states(listed: Catalog, workspace_id: str = "a") -> dict[str, str]:
+    [entry] = [each for each in listed.workspaces if each.id == workspace_id]
+    return {each.name: each.state for each in entry.background_sets}
+
+
+async def test_the_catalog_carries_the_background_sets_and_settings_until_turned_off(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground(*HELD)
+    plane = plane_of(background_host(steps, monkeypatch))
+    plane.cap_background_tests(2)
+    await plane.start()
+    await eventually(lambda: len(steps.started) == 2)
+    greeting = await until(await joined(plane, host=plane.hosts[0]), of_type(Snapshot))
+    connection = await joined(plane, "after", host=plane.hosts[0], read=True)
+
+    plane.turn_off_background_tests()
+    events = await until(connection, of_type(Catalog))
+    await plane.close()
+
+    [listed] = find_catalogs(greeting)
+    [turned_off] = find_catalogs(events)
+    assert listed.background == BackgroundSettings(enabled=True, max_at_once=2)
+    assert find_states(listed) == {"mutation": BACKGROUND_RUNNING, "fuzz": BACKGROUND_RUNNING}
+    assert [each.switch for each in listed.workspaces[0].background_sets] == ["on", "on"]
+    assert turned_off.background == BackgroundSettings(enabled=False, max_at_once=2)
+    assert find_states(turned_off) == {"mutation": BACKGROUND_OFF, "fuzz": BACKGROUND_OFF}
+
+
+async def test_a_round_starting_resends_the_catalog_and_an_event_changing_no_set_sends_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground("Mutation")
+    host = background_host(steps, monkeypatch)
+    monkeypatch.setattr(host, "find_background_sets", lambda: (MUTATION,))
+    monkeypatch.setattr(host, "find_use_state", NotInUse)
+    plane = plane_of(host)
+    await plane.start()
+    assert await quiet_within(1)
+    connection = await joined(plane, host=host, read=True)
+
+    monkeypatch.setattr(host, "find_use_state", Working)
+    host.kick_background_tests()
+    events = await until(
+        connection, lambda event: isinstance(event, Catalog) and find_states(event) == RUNNING_SET
+    )
+    assert await quiet_within(1)
+    taken(connection)
+    host.publish(TaskChanged(task=RUNNING.model_copy(update={"usage": Usage(input_tokens=5)})))
+    await until(connection, of_type(TaskChanged))
+    assert await quiet_within(1)
+    later = [envelope.payload for envelope in taken(connection)]
+    await plane.close()
+
+    shown = [find_states(each) for each in find_catalogs(events)]
+    assert shown[0] == {"mutation": BACKGROUND_WAITING}
+    assert shown[-1] == RUNNING_SET
+    assert find_catalogs(later) == []

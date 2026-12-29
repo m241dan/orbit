@@ -119,6 +119,19 @@ SCENARIO_ORIGIN = "scenarios"
 SCENARIO_FIX_ORIGIN = "scenario-fix"
 
 
+BackgroundSetState = str
+
+BACKGROUND_RUNNING = "running"
+BACKGROUND_WAITING = "waiting"
+BACKGROUND_NOT_IN_USE = "not_in_use"
+BACKGROUND_OFF = "off"
+BACKGROUND_FINISHED = "finished"
+BACKGROUND_BROKEN = "broken"
+BACKGROUND_CANCELLED = "cancelled"
+BACKGROUND_NOT_READY = "not_ready"
+BACKGROUND_RESTING = "resting"
+
+
 FindingOutcome = str
 
 UNDECIDED_OUTCOME = "undecided"

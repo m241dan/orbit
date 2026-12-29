@@ -57,7 +57,12 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
 from orbit.agent.domain.background_tests import BackgroundEnabled
 from orbit.agent.domain.batches import LOCAL_BATCHES
-from orbit.agent.domain.catalog import catalog
+from orbit.agent.domain.catalog import (
+    BackgroundView,
+    catalog,
+    find_shown_background,
+    has_background_changed,
+)
 from orbit.agent.domain.command_targets import find_named_task
 from orbit.agent.domain.containers import UNNAMED_ORBIT, label_run
 from orbit.agent.domain.listings import LOCAL_BROWSING
@@ -261,8 +266,13 @@ class ControlPlane:
         self._checks = CheckSlots(changed=self._check_states)
         self._containers = ContainerMemory(parts.habitat.container_capacity, self._check_states)
         self._background_tests = BackgroundRuns(
-            lambda: self._hosts.values(), parts.clock, parts.sleep, parts.telemetry
+            lambda: self._hosts.values(),
+            parts.clock,
+            parts.sleep,
+            parts.telemetry,
+            changed=self._tell_background,
         )
+        self._background_shown = self._find_background_view()
         self._pairs = self._make_pairs(parts)
         self._habitat = parts.habitat
         self._orbit_id = parts.orbit_id
@@ -413,14 +423,36 @@ class ControlPlane:
 
     async def _catalog(self, changed: WorkspaceEntry | None = None) -> Catalog:
         hosts = tuple(self._hosts.values())
-        entries = [await self._entry(host, changed) for host in hosts]
+        entries = [self._add_background_sets(await self._entry(host, changed)) for host in hosts]
         roles = _across(hosts, lambda host: host.listed_roles)
         triggers = _across(hosts, lambda host: host.triggers)
         lanes = _across(hosts, lambda host: host.lanes)
         conversational = _across(hosts, lambda host: host.conversational)
         batches = await self._list_batches()
         listed = catalog(entries, roles, triggers, lanes, conversational)
-        return listed.model_copy(update={"batches": batches})
+        background = self._background_tests.find_settings()
+        return listed.model_copy(update={"batches": batches, "background": background})
+
+    async def _build_shown_catalog(self, changed: WorkspaceEntry | None = None) -> Catalog:
+        listed = await self._catalog(changed)
+        self._background_shown = find_shown_background(listed)
+        return listed
+
+    def _add_background_sets(self, entry: WorkspaceEntry) -> WorkspaceEntry:
+        background_sets = self._background_tests.find_set_entries(entry.id)
+        return entry.model_copy(update={"background_sets": background_sets})
+
+    def _find_background_view(self) -> BackgroundView:
+        entries = {
+            workspace_id: self._background_tests.find_set_entries(workspace_id)
+            for workspace_id in self._hosts
+        }
+        return BackgroundView(self._background_tests.find_settings(), entries)
+
+    async def _tell_background(self) -> None:
+        if not has_background_changed(self._background_shown, self._find_background_view()):
+            return
+        await self._events.put(await self._build_shown_catalog())
 
     async def _list_batches(self) -> tuple[BatchSummary, ...]:
         if self._batches is None:
@@ -437,7 +469,7 @@ class ControlPlane:
         if self._batch_base == "listed":
             return
         self._batch_base = "listed"
-        self._events.announce(await self._catalog())
+        self._events.announce(await self._build_shown_catalog())
 
     @staticmethod
     async def _entry(host: WorkspaceHost, changed: WorkspaceEntry | None) -> WorkspaceEntry:
@@ -446,7 +478,7 @@ class ControlPlane:
         return await host.entry()
 
     async def _publish_catalog(self, changed: WorkspaceEntry) -> None:
-        await self._events.put(await self._catalog(changed))
+        await self._events.put(await self._build_shown_catalog(changed))
 
     async def _answer(
         self, envelope: CommandEnvelope, connection: SessionConnection, publish: Publish
@@ -626,7 +658,7 @@ class ControlPlane:
     async def _changed(self, connection: SessionConnection | None) -> None:
         if self._runner is not None:
             self._runner.check()
-        catalog = await self._catalog()
+        catalog = await self._build_shown_catalog()
         if connection is None:
             self._events.announce(catalog)
             return

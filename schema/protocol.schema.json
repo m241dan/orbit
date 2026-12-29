@@ -797,6 +797,67 @@
       "title": "AutoEnded",
       "type": "object"
     },
+    "BackgroundSetEntry": {
+      "description": "A background set ``name`` of a workspace, switched ``on`` or ``off`` in its config, in\n``state`` now, one of the ``BACKGROUND_*`` states, and running until ``asked_until`` when a\nrun was asked for it.",
+      "properties": {
+        "asked_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asked Until"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "switch": {
+          "enum": [
+            "on",
+            "off"
+          ],
+          "title": "Switch",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "switch",
+        "state"
+      ],
+      "title": "BackgroundSetEntry",
+      "type": "object"
+    },
+    "BackgroundSettings": {
+      "description": "The server's background tests: whether they're ``enabled``, and how many run at once,\n``max_at_once``, 0 for any number.",
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "max_at_once": {
+          "minimum": 0,
+          "title": "Max At Once",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enabled",
+        "max_at_once"
+      ],
+      "title": "BackgroundSettings",
+      "type": "object"
+    },
     "BatchChanged": {
       "description": "The batch ``batch``, as the server now keeps it, started anew or changed; one in place\nof the batch of its name, where that one is listed, or after them all if there's none. A\ncontrol-plane event, sent to every connection welcomed and never logged.",
       "properties": {
@@ -1104,7 +1165,7 @@
       "type": "object"
     },
     "Catalog": {
-      "description": "What exists: the ``workspaces`` served and their sessions, the ``agents``' roles, the\n``triggers``, the ``lanes`` and the ``batches`` the server keeps; sent after ``Welcome``\nand, to the connections attached, whenever the sessions change.",
+      "description": "What exists: the ``workspaces`` served and their sessions, the ``agents``' roles, the\n``triggers``, the ``lanes``, the ``batches`` the server keeps and its ``background`` tests'\nsettings, none from a server that runs none; sent after ``Welcome`` and, to the connections\nattached, whenever the sessions change or a workspace's background sets do.",
       "properties": {
         "agents": {
           "items": {
@@ -1112,6 +1173,17 @@
           },
           "title": "Agents",
           "type": "array"
+        },
+        "background": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BackgroundSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "batches": {
           "default": [],
@@ -6157,7 +6229,7 @@
       "type": "object"
     },
     "WorkspaceEntry": {
-      "description": "Workspace ``id``, shown as ``label``, at ``path`` on the backend's host, if it has one,\nwhether it's ``read_only``, as another orbit owns its repository, whether it's ``managed``,\na clone orbit made at ``path``, which purging it deletes, its ``sessions`` as the list of\nsessions shows them, the ``agents`` of its enabled roles, with their lanes and defaults,\nand its ``mapped_skills``, those its project's ``[[skills]]`` entries use, in order, each\nonce.",
+      "description": "Workspace ``id``, shown as ``label``, at ``path`` on the backend's host, if it has one,\nwhether it's ``read_only``, as another orbit owns its repository, whether it's ``managed``,\na clone orbit made at ``path``, which purging it deletes, its ``sessions`` as the list of\nsessions shows them, the ``agents`` of its enabled roles, with their lanes and defaults,\nand its ``mapped_skills``, those its project's ``[[skills]]`` entries use, in order, each\nonce, and its ``background_sets``, in the order its config lists them.",
       "properties": {
         "agents": {
           "default": [],
@@ -6165,6 +6237,14 @@
             "$ref": "#/$defs/AgentEntry"
           },
           "title": "Agents",
+          "type": "array"
+        },
+        "background_sets": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/BackgroundSetEntry"
+          },
+          "title": "Background Sets",
           "type": "array"
         },
         "id": {

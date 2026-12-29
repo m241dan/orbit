@@ -16,11 +16,22 @@ from orbit.agent.domain.verification import (
 )
 from orbit.protocol import (
     ACTIVE_STATUSES,
+    BACKGROUND_BROKEN,
+    BACKGROUND_CANCELLED,
+    BACKGROUND_FINISHED,
+    BACKGROUND_NOT_IN_USE,
+    BACKGROUND_NOT_READY,
+    BACKGROUND_OFF,
+    BACKGROUND_RESTING,
+    BACKGROUND_RUNNING,
+    BACKGROUND_WAITING,
     FINAL_STATUSES,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
     STORAGE_FAILED,
     AgentExitReason,
+    BackgroundSetEntry,
+    BackgroundSetState,
     ErrorOccurred,
     Event,
     HabitatChanged,
@@ -205,14 +216,17 @@ class DueInputs:
     readiness: Readiness
     use: UseState
     settled: Settled | None
-    commit: str
+    commit: str | None
     enabled: BackgroundEnabled
 
 
 def is_due(inputs: DueInputs) -> bool:
-    return can_be_due(
-        inputs.switch, inputs.asked, inputs.readiness, inputs.use, inputs.enabled
-    ) and not is_settled_at(inputs.settled, inputs.commit)
+    """Whether a test wants a round at its branch's ``commit``, never while that isn't known."""
+    return (
+        inputs.commit is not None
+        and can_be_due(inputs.switch, inputs.asked, inputs.readiness, inputs.use, inputs.enabled)
+        and not is_settled_at(inputs.settled, inputs.commit)
+    )
 
 
 def can_be_due(
@@ -226,7 +240,7 @@ def can_be_due(
     return enabled == "on" and readiness == "ready" and is_wanted(switch, asked, use)
 
 
-def is_settled_at(settled: Settled | None, commit: str) -> bool:
+def is_settled_at(settled: Settled | None, commit: str | None) -> bool:
     return settled is not None and settled.commit == commit
 
 
@@ -234,6 +248,71 @@ def is_wanted(switch: BackgroundSwitch, asked: Asked, use: UseState) -> bool:
     if asked == "asked":
         return switch != "none"
     return switch == "on" and not isinstance(use, NotInUse)
+
+
+RoundShown = Literal["started", "waiting", "none"]
+
+
+@dataclass(frozen=True)
+class SetStateInputs:
+    """What :func:`find_set_state` reads of a test: what :func:`is_due` reads, its ``commit``
+    none while the branch's isn't known, whether a round is ``started``, ``waiting`` for memory
+    or the checkout or ``none``, when it may start again, ``restart_at``, and ``now``."""
+
+    due: DueInputs
+    round: RoundShown
+    restart_at: datetime | None
+    now: datetime
+
+
+_SETTLED_STATES: Mapping[SettledWhy, BackgroundSetState] = {
+    "finished": BACKGROUND_FINISHED,
+    "broken": BACKGROUND_BROKEN,
+    "cancelled": BACKGROUND_CANCELLED,
+}
+
+
+def find_set_state(inputs: SetStateInputs) -> BackgroundSetState:
+    """How a background set stands, as :func:`is_due` and the rounds see it: ``off`` while
+    background tests are turned off, ``running`` with a round started, why it isn't wanted or
+    ready, how it settled at the branch's commit, and otherwise ``waiting`` for a place, or
+    ``resting`` within :data:`RESTART_GAP` of its last start."""
+    due = inputs.due
+    if due.enabled == "off":
+        return BACKGROUND_OFF
+    if inputs.round == "started":
+        return BACKGROUND_RUNNING
+    if not can_be_due(due.switch, due.asked, due.readiness, due.use, due.enabled):
+        return find_unwanted_state(due)
+    if due.settled is not None and is_settled_at(due.settled, due.commit):
+        return _SETTLED_STATES[due.settled.why]
+    return find_due_state(inputs)
+
+
+def show_background_set(
+    check_set: CheckSet, inputs: SetStateInputs, asked: AskedRun | None
+) -> BackgroundSetEntry:
+    """The catalog's entry for the background set ``check_set``, standing as ``inputs`` say,
+    with the end of the run ``asked`` for it, if any."""
+    return BackgroundSetEntry(
+        name=check_set.name,
+        switch="on" if check_set.background == "on" else "off",
+        state=find_set_state(inputs),
+        asked_until=None if asked is None else asked.until,
+    )
+
+
+def find_unwanted_state(due: DueInputs) -> BackgroundSetState:
+    if is_wanted(due.switch, due.asked, due.use):
+        return BACKGROUND_NOT_READY
+    return BACKGROUND_OFF if due.switch == "off" else BACKGROUND_NOT_IN_USE
+
+
+def find_due_state(inputs: SetStateInputs) -> BackgroundSetState:
+    resting = inputs.restart_at is not None and inputs.now < inputs.restart_at
+    if inputs.round == "none" and resting:
+        return BACKGROUND_RESTING
+    return BACKGROUND_WAITING
 
 
 STOPPING_READINESSES: frozenset[Readiness] = frozenset({"halted", "read_only"})

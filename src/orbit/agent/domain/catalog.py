@@ -32,6 +32,8 @@ from orbit.protocol import (
     SUPER_REVIEW,
     TESTS_REVIEWER,
     AgentEntry,
+    BackgroundSetEntry,
+    BackgroundSettings,
     Catalog,
     SessionStateChanged,
     SessionSummary,
@@ -264,4 +266,28 @@ def catalog(
         agents=tuple(agent_entry(listed, talking) for listed in first.values()),
         triggers=tuple(named.values()),
         lanes=tuple(dict.fromkeys(lanes)),
+    )
+
+
+@dataclass(frozen=True)
+class BackgroundView:
+    """The background ``settings`` and each workspace's background set ``entries``, by id, as a
+    catalog carries them."""
+
+    settings: BackgroundSettings | None
+    entries: Mapping[str, tuple[BackgroundSetEntry, ...]]
+
+
+def find_shown_background(listed: Catalog) -> BackgroundView:
+    entries = {entry.id: entry.background_sets for entry in listed.workspaces}
+    return BackgroundView(listed.background, entries)
+
+
+def has_background_changed(shown: BackgroundView, view: BackgroundView) -> bool:
+    """Whether ``view`` differs from the ``shown`` one in its settings or in the entries of a
+    workspace both list; a workspace served or no longer served has its own catalog."""
+    return view.settings != shown.settings or any(
+        shown.entries[workspace_id] != entries
+        for workspace_id, entries in view.entries.items()
+        if workspace_id in shown.entries
     )

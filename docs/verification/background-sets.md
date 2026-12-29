@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Background sets
-description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, how Orbit reads a round's findings folder and reports each new problem once through set_finished, and how the planner asks for a run with run_background_tests.
+description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, how Orbit reads a round's findings folder and reports each new problem once through set_finished, how the planner asks for a run with run_background_tests, and what the Catalog shows of each set's state.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
@@ -457,3 +457,41 @@ ended: ...`:
 Removing the workspace or closing Orbit ends its asks without a word, and an ask whose workspace
 the next look no longer finds is forgotten the same way, so a workspace served again under the
 same id starts with none.
+
+## What's shown
+
+The control plane's `Catalog` carries each served workspace's background sets and the server's
+settings (see [The handshake](../protocol/handshake.md#welcome-and-the-catalog)), so `orbit
+status` can say how they stand: `BackgroundRuns.find_set_entries` gives a workspace's
+`BackgroundSetEntry`s, one per background set in config order (an ordinary set isn't listed),
+as its last look found them, none before its first; `find_settings` gives the
+`BackgroundSettings`, whether background tests are `enabled` and `max_at_once`, the
+`max_background_tests` in force (0 for any number).
+
+Each entry's `state` comes from Domain's `find_set_state`, from a `SetStateInputs`: the same
+`DueInputs` `is_due` takes (the branch's commit none while it isn't known), whether a round is
+`started`, `waiting` for memory or the checkout, or `none`, and when the test may start again.
+It's built on `can_be_due` and `is_settled_at`, the rules `is_due` is, so the state never
+disagrees with what the rounds do. In order:
+
+- `off` while `background_tests` is false, every set alike, a round still finishing included;
+- `running` while a round has started;
+- a set that isn't wanted: `off` when it's switched off and not asked for, `not_in_use` when
+  it's switched on but its workspace isn't in use;
+- `not_ready` while its workspace is read-only, halted or has no proven habitat;
+- `finished`, `broken` or `cancelled` when it settled so at the branch's current commit; settled
+  at an older commit counts as not settled;
+- `resting` within `RESTART_GAP` of its last start, with no round waiting;
+- otherwise `waiting` for a place: within `max_background_tests`, or for memory or the checkout.
+
+An entry asked for carries `asked_until`, when its run ends. `show_background_set` builds the
+entry, its `switch` the set's `on` or `off`.
+
+`BackgroundRuns` awaits its `changed` callback after every look and once a round starts, so a
+round starting or ending, a test settling, an ask starting or ending, a workspace's use crossing
+its hour, a reload changing the sets and the settings changing all reach it. The control plane
+sends every connection a new `Catalog` then, only when the settings or a workspace's entries
+differ from those the last Catalog it sent to them all carried (`has_background_changed` in
+`orbit.agent.domain.catalog`, comparing `BackgroundView`s); a workspace served or no longer
+served has its own Catalog. A Catalog sent to one connection alone, as on joining, changes
+nothing of that comparison. The web app doesn't show these yet.

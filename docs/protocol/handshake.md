@@ -10,6 +10,7 @@ covers:
   - src/orbit/agent/application/views.py
   - src/orbit/agent/application/host_views.py
   - src/orbit/agent/domain/catalog.py
+  - src/orbit/agent/application/control_plane.py
 ---
 
 # The handshake
@@ -86,7 +87,15 @@ was added to version 2, defaulting to none. Each workspace also carries its `map
 skills its project's `[[skills]]` entries `use`, in entry order, each once; this was added to version 2 too, defaulting to none. Each session carries its
 state (see [Session state](session-state.md)). Last, `batches` lists the batches the server
 keeps, none on a local orbit (see [Batches on the wire](batches.md)); this was added to version 3,
-defaulting to none.
+defaulting to none. Each workspace also carries its `background_sets`, each a `BackgroundSetEntry`
+of its `name`, its `switch` (`on` or `off`), its `state` (a `BackgroundSetState`, an open set whose
+known values are the `BACKGROUND_*` constants of `orbit.protocol`) and, for a run asked for, the
+time it runs until, `asked_until`; and the Catalog carries the server's `background` settings, a
+`BackgroundSettings` of whether background tests are `enabled` and how many run at once,
+`max_at_once`, 0 for any number (see
+[Background sets](../verification/background-sets.md#whats-shown)). Both were added to version 7,
+defaulting to none, so an older frontend ignores them and a newer one joined to an older backend
+shows no background sets.
 
 ## The first Attach
 
@@ -170,7 +179,9 @@ rename or delete sends a `Catalog`, as does taking over a read-only workspace (s
 [Read-only orbits](read-only-orbits.md)). Each of these Catalogs, after a new session, an
 activation, a rename or a delete, reaches every listening connection, not just the one whose
 command made the change, so every frontend's picker follows new, renamed and deleted sessions;
-the connection that asked gets it once, before its `Snapshot`. Orbit sends no Catalog when only a
+the connection that asked gets it once, before its `Snapshot`. Every listening connection also
+gets a Catalog when a workspace's background sets or the background settings differ from those
+the last Catalog sent to them all carried. Orbit sends no Catalog when only a
 session's state changes.
 A frontend replaces the conversation it shows with every Snapshot's transcript, so joining
 shows where the session left off and a switch shows the session switched to.

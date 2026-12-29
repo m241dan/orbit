@@ -29,6 +29,8 @@ export interface ProtocolMessages {
   AttachedFile?: AttachedFile;
   Attachment?: Attachment;
   AutoEnded?: AutoEnded;
+  BackgroundSetEntry?: BackgroundSetEntry;
+  BackgroundSettings?: BackgroundSettings;
   BatchChanged?: BatchChanged;
   BatchDeleted?: BatchDeleted;
   BatchFinished?: BatchFinished;
@@ -440,6 +442,25 @@ export interface AutoEnded {
   type: "auto_ended";
 }
 /**
+ * A background set ``name`` of a workspace, switched ``on`` or ``off`` in its config, in
+ * ``state`` now, one of the ``BACKGROUND_*`` states, and running until ``asked_until`` when a
+ * run was asked for it.
+ */
+export interface BackgroundSetEntry {
+  asked_until?: string | null;
+  name: string;
+  state: string;
+  switch: "on" | "off";
+}
+/**
+ * The server's background tests: whether they're ``enabled``, and how many run at once,
+ * ``max_at_once``, 0 for any number.
+ */
+export interface BackgroundSettings {
+  enabled: boolean;
+  max_at_once: number;
+}
+/**
  * The batch ``batch``, as the server now keeps it, started anew or changed; one in place
  * of the batch of its name, where that one is listed, or after them all if there's none. A
  * control-plane event, sent to every connection welcomed and never logged.
@@ -581,11 +602,13 @@ export interface CancelTurn {
 }
 /**
  * What exists: the ``workspaces`` served and their sessions, the ``agents``' roles, the
- * ``triggers``, the ``lanes`` and the ``batches`` the server keeps; sent after ``Welcome``
- * and, to the connections attached, whenever the sessions change.
+ * ``triggers``, the ``lanes``, the ``batches`` the server keeps and its ``background`` tests'
+ * settings, none from a server that runs none; sent after ``Welcome`` and, to the connections
+ * attached, whenever the sessions change or a workspace's background sets do.
  */
 export interface Catalog {
   agents: AgentEntry[];
+  background?: BackgroundSettings | null;
   batches?: BatchSummary[];
   lanes: string[];
   triggers: TriggerEntry[];
@@ -609,10 +632,11 @@ export interface TriggerEntry {
  * a clone orbit made at ``path``, which purging it deletes, its ``sessions`` as the list of
  * sessions shows them, the ``agents`` of its enabled roles, with their lanes and defaults,
  * and its ``mapped_skills``, those its project's ``[[skills]]`` entries use, in order, each
- * once.
+ * once, and its ``background_sets``, in the order its config lists them.
  */
 export interface WorkspaceEntry {
   agents?: AgentEntry[];
+  background_sets?: BackgroundSetEntry[];
   id: string;
   label: string;
   managed?: boolean;

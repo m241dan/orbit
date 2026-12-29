@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -30,6 +30,7 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
+from orbit.execution import ignore_awaited
 from orbit.protocol import Event
 from orbit.tracing import NoTelemetry, Telemetry
 from tests.agent_fakes import FakeBackgroundFindings
@@ -281,16 +282,24 @@ class HeldBackground:
 class Runs:
     """Background runs over :attr:`workspaces`, their rounds held in :attr:`rounds`, on
     :attr:`clock`, sleeping through :attr:`sleep`, the findings reported kept in :attr:`store`,
-    recording on ``telemetry``."""
+    recording on ``telemetry``, awaiting ``changed`` after each look."""
 
-    def __init__(self, telemetry: Telemetry | None = None) -> None:
+    def __init__(
+        self,
+        telemetry: Telemetry | None = None,
+        changed: Callable[[], Awaitable[None]] = ignore_awaited,
+    ) -> None:
         self.rounds = FakeRounds()
         self.clock = FakeClock()
         self.sleep = GatedSleep()
         self.workspaces: list[FakeWorkspace] = []
         self.store = FakeBackgroundFindings()
         self.runs = BackgroundRuns(
-            lambda: self.workspaces, self.clock, self.sleep, telemetry or NoTelemetry()
+            lambda: self.workspaces,
+            self.clock,
+            self.sleep,
+            telemetry or NoTelemetry(),
+            changed=changed,
         )
 
     def add(self, workspace_id: str, *sets: CheckSet) -> FakeWorkspace:
