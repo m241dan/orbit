@@ -11,10 +11,10 @@ from orbit.agent.domain.scenario_judging import (
     NO_WORDS,
     NOT_ARBITER,
     QUOTED,
+    ArbiterVerdict,
     FixPolicy,
     JudgementStale,
     ScenarioJudgement,
-    ScenarioVerdict,
     act_on_judged,
     count_arbiters,
     count_fix,
@@ -257,7 +257,7 @@ def test_an_arbiter_going_holds_back_the_cap() -> None:
     ],
 )
 def test_an_unacted_code_verdict_holds_back_the_next_arbiter_until_a_fix_could_be_queued(
-    fix_attempts: int, policy: FixPolicy, unacted: ScenarioVerdict | None, decided: str
+    fix_attempts: int, policy: FixPolicy, unacted: ArbiterVerdict | None, decided: str
 ) -> None:
     scenario = stored(fix_attempts=fix_attempts)
     tasks = ended_arbiters(1, "completed")
@@ -274,7 +274,7 @@ def test_an_unacted_code_verdict_holds_back_the_next_arbiter_until_a_fix_could_b
     ],
 )
 def test_an_unacted_scenario_verdict_holds_back_the_next_arbiter_while_no_writer_can_repair(
-    unacted: ScenarioVerdict | None, writer: RoleAvailability, decided: str
+    unacted: ArbiterVerdict | None, writer: RoleAvailability, decided: str
 ) -> None:
     tasks = ended_arbiters(1, "completed")
     assert decide_arbiter(stored(), tasks, STAFFED, unacted, writer) == decided

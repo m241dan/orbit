@@ -7,8 +7,8 @@ from orbit.agent.application.ports import ReadFailed, StoreFailed
 from orbit.agent.domain.scenario_judging import (
     QUOTED,
     VERDICTS,
+    ArbiterVerdict,
     ScenarioJudgement,
-    ScenarioVerdict,
     word_fix_capped,
     word_scenario_fix,
 )
@@ -73,7 +73,7 @@ def finish[S: FakeStore](run: ScenarioSetRun[S], state: TaskState) -> TaskState:
 
 
 async def judge[S: FakeStore](
-    run: ScenarioSetRun[S], verdict: ScenarioVerdict, words: str = WORDS
+    run: ScenarioSetRun[S], verdict: ArbiterVerdict, words: str = WORDS
 ) -> str:
     with run.traced.telemetry.span(JUDGING):
         reply = await run.judging.judge(ScenarioJudgement(1, verdict, words))
@@ -399,7 +399,7 @@ class RetiringStore(FakeStore):
 
 @pytest.mark.parametrize("verdict", VERDICTS)
 async def test_a_scenario_retired_as_its_judgement_is_read_is_refused_acting_on_nothing(
-    verdict: ScenarioVerdict,
+    verdict: ArbiterVerdict,
 ) -> None:
     store = RetiringStore()
     run = ScenarioSetRun(store)
@@ -431,7 +431,7 @@ async def test_a_confirmed_failure_of_a_scenario_no_longer_held_queues_nothing()
 
 @pytest.mark.parametrize("verdict", VERDICTS)
 async def test_a_verdict_on_a_scenario_passing_since_its_arbiter_acts_on_nothing(
-    verdict: ScenarioVerdict,
+    verdict: ArbiterVerdict,
 ) -> None:
     run = ScenarioSetRun(FakeStore())
     await add_approved(run)
@@ -452,7 +452,7 @@ async def test_a_verdict_on_a_scenario_passing_since_its_arbiter_acts_on_nothing
 
 @pytest.mark.parametrize("verdict", VERDICTS)
 async def test_a_verdict_while_a_fix_is_going_queues_no_second_fix_nor_dispute(
-    verdict: ScenarioVerdict,
+    verdict: ArbiterVerdict,
 ) -> None:
     run = ScenarioSetRun(FakeStore())
     await add_approved(run)
@@ -485,7 +485,7 @@ class GatedOutputsStore(FakeStore):
 
 @pytest.mark.parametrize("verdict", VERDICTS)
 async def test_a_fix_queued_as_a_verdict_waits_to_change_its_scenario_leaves_it_stale(
-    verdict: ScenarioVerdict,
+    verdict: ArbiterVerdict,
 ) -> None:
     store = GatedOutputsStore()
     run = ScenarioSetRun(store)
@@ -520,7 +520,7 @@ def record_passed(stored: StoredScenario) -> StoredScenario:
 
 @pytest.mark.parametrize("verdict", VERDICTS)
 async def test_a_scenario_passing_as_its_judgement_is_read_is_left_as_it_is(
-    verdict: ScenarioVerdict,
+    verdict: ArbiterVerdict,
 ) -> None:
     store = RetiringStore()
     run = ScenarioSetRun(store)

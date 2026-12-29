@@ -14,8 +14,8 @@ from orbit.agent.domain.scenario_runs import (
     RecordedRun,
     Repair,
     RunNext,
+    RunVerdict,
     ScenarioUnrecorded,
-    ScenarioVerdict,
     ScenarioVersion,
     add_fire,
     ask_confirmations,
@@ -435,7 +435,7 @@ APPROVED = replace(SCENARIO, approval="approved")
     ],
 )
 def test_a_failure_counts_once_confirmed_and_an_unstarted_approved_step_is_repaired(
-    scenario: Scenario, verdict: ScenarioVerdict, confirming: bool, decided: RunNext
+    scenario: Scenario, verdict: RunVerdict, confirming: bool, decided: RunNext
 ) -> None:
     assert decide_run(StoredScenario(7, scenario), verdict, confirming) == decided
 

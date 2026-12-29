@@ -28,11 +28,11 @@ from orbit.protocol import (
 )
 from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
-type ScenarioVerdict = Literal["code", "scenario", "unclear"]
+type ArbiterVerdict = Literal["code", "scenario", "unclear"]
 type ArbiterNext = Literal["queue", "going", "capped", "held", "unneeded"]
 type FixNext = Literal["queue", "capped", "no_coder"]
 
-VERDICTS: Final[tuple[ScenarioVerdict, ...]] = ("code", "scenario", "unclear")
+VERDICTS: Final[tuple[ArbiterVerdict, ...]] = ("code", "scenario", "unclear")
 MAX_JUDGEMENT_CHARACTERS: Final = 2000
 MIN_QUOTED_CHARACTERS: Final = 16
 SPARE_ARBITERS: Final = 2
@@ -74,7 +74,7 @@ class ScenarioJudgement:
     question for the owner."""
 
     scenario: int
-    verdict: ScenarioVerdict
+    verdict: ArbiterVerdict
     words: str
 
 
@@ -91,7 +91,7 @@ def read_judgement(arguments: Mapping[str, Any]) -> ScenarioJudgement | Argument
     return ScenarioJudgement(scenario, verdict, words)
 
 
-def _read_verdict(arguments: Mapping[str, Any]) -> ScenarioVerdict | None:
+def _read_verdict(arguments: Mapping[str, Any]) -> ArbiterVerdict | None:
     given = read_text(arguments, "verdict")
     return next((known for known in VERDICTS if known == given), None)
 
@@ -127,7 +127,7 @@ def decide_arbiter(
     stored: StoredScenario,
     tasks: Sequence[TaskState],
     policy: FixPolicy,
-    unacted: ScenarioVerdict | None,
+    unacted: ArbiterVerdict | None,
     writer: RoleAvailability,
 ) -> ArbiterNext:
     """What ``stored`` gets next; ``unacted`` is its last verdict left unacted, held until
@@ -148,7 +148,7 @@ def _is_going(scenario_id: int, tasks: Sequence[TaskState]) -> bool:
 def _is_held(
     stored: StoredScenario,
     policy: FixPolicy,
-    unacted: ScenarioVerdict | None,
+    unacted: ArbiterVerdict | None,
     writer: RoleAvailability,
 ) -> bool:
     match unacted:

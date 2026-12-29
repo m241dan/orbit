@@ -15,10 +15,10 @@ from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.roles import Role, find_enabled_role, read_availability, role_task
 from orbit.agent.domain.scenario_judging import (
+    ArbiterVerdict,
     FixPolicy,
     JudgementStale,
     ScenarioJudgement,
-    ScenarioVerdict,
     act_on_judged,
     count_arbiters,
     count_fix,
@@ -94,7 +94,7 @@ class ScenarioJudging:
     def __init__(self, parts: JudgingParts) -> None:
         self._parts = parts
         self._told: frozenset[tuple[_NoticeKind, int]] = frozenset()
-        self._unacted: Mapping[int, ScenarioVerdict] = {}
+        self._unacted: Mapping[int, ArbiterVerdict] = {}
 
     async def hear_confirmed(self, scenario_ids: Sequence[int]) -> None:
         held = (self._parts.scenarios.find(scenario_id) for scenario_id in scenario_ids)
@@ -203,7 +203,7 @@ class ScenarioJudging:
         return None
 
     async def _hold(
-        self, verdict: ScenarioVerdict, kind: _NoticeKind, scenario_id: int, message: str
+        self, verdict: ArbiterVerdict, kind: _NoticeKind, scenario_id: int, message: str
     ) -> None:
         self._unacted = {**self._unacted, scenario_id: verdict}
         await self._tell_once(kind, scenario_id, message)

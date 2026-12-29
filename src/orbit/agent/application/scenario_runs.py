@@ -21,8 +21,8 @@ from orbit.agent.domain.scenario_runs import (
     Ignore,
     Record,
     Repair,
+    RunVerdict,
     ScenarioUnrecorded,
-    ScenarioVerdict,
     ScenarioVersion,
     UnfinishedRuns,
     UnfinishedVerdict,
@@ -98,7 +98,7 @@ class _HeardStep:
     failure."""
 
     scenario_id: int
-    verdict: ScenarioVerdict
+    verdict: RunVerdict
     snapshot: ScenarioVersion
     confirming: bool
 
@@ -284,7 +284,7 @@ class ScenarioRuns:
         await self._follow_up([found.followed for found in acted], result.trigger)
 
     def _let_go_confirmations(
-        self, steps: Sequence[tuple[int, ScenarioVerdict]], held: tuple[FiredRun, ...]
+        self, steps: Sequence[tuple[int, RunVerdict]], held: tuple[FiredRun, ...]
     ) -> Confirmations:
         confirming = self._confirming
         self._confirming = hold_confirmations(
@@ -472,7 +472,7 @@ def _list_confirmed(followed: Sequence[_Followed]) -> list[int]:
 
 
 def _find_snapshot(
-    versions: Mapping[str, ScenarioVersion], scenario_id: int, verdict: ScenarioVerdict
+    versions: Mapping[str, ScenarioVersion], scenario_id: int, verdict: RunVerdict
 ) -> ScenarioVersion | None:
     snapshot = versions.get(name_scenario(scenario_id))
     if snapshot is None and is_run_result(verdict):
@@ -481,7 +481,7 @@ def _find_snapshot(
 
 
 def _list_heard_steps(
-    steps: Sequence[tuple[int, ScenarioVerdict]],
+    steps: Sequence[tuple[int, RunVerdict]],
     versions: Mapping[str, ScenarioVersion],
     confirming: Confirmations,
 ) -> list[_HeardStep]:

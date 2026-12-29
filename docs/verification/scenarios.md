@@ -411,7 +411,7 @@ behind another, or fired again after a rewrite, judges each step by its own fire
 
 As the run ends, `ScenarioRuns.hear` reads its `SetResult.verdicts` with the names of the steps
 orbit couldn't prepare, `SetResult.unprepared` (`read_scenario_steps`, which reads an `unstarted`
-step named there as `unprepared`, a `ScenarioVerdict`), and decides what follows each scenario's
+step named there as `unprepared`, a `RunVerdict`), and decides what follows each scenario's
 step with `decide_run(stored, verdict, confirming)`, in `orbit.agent.domain.scenario_runs`,
 which returns one of a closed union, `RunNext`:
 

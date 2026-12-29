@@ -28,7 +28,7 @@ from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
 type UnrecordedReason = Literal["changed", "unfired", "unknown"]
 
-type ScenarioVerdict = StepVerdict | Literal["unprepared"]
+type RunVerdict = StepVerdict | Literal["unprepared"]
 """How a scenario's step came out, ``unprepared`` when it didn't start because orbit couldn't
 prepare its files or its workroom."""
 
@@ -257,7 +257,7 @@ def build_scenario_set(ready: Sequence[ScenarioCommand]) -> CheckSet:
 
 def list_unrun_scenarios(
     verdicts: Verdicts, unprepared: Collection[str]
-) -> tuple[tuple[int, ScenarioVerdict], ...]:
+) -> tuple[tuple[int, RunVerdict], ...]:
     return tuple(
         (scenario_id, verdict)
         for scenario_id, verdict in read_scenario_steps(verdicts, unprepared)
@@ -265,7 +265,7 @@ def list_unrun_scenarios(
     )
 
 
-def is_run_result(verdict: ScenarioVerdict) -> bool:
+def is_run_result(verdict: RunVerdict) -> bool:
     """Whether ``verdict`` is a run's result, a pass or a failure, rather than a step unrun:
     killed, unstarted or unprepared."""
     return verdict in ("passed", "failed")
@@ -359,7 +359,7 @@ class Ignore:
 type RunNext = Record | Confirm | Repair | Ignore
 
 
-def decide_run(stored: StoredScenario, verdict: ScenarioVerdict, confirming: bool) -> RunNext:
+def decide_run(stored: StoredScenario, verdict: RunVerdict, confirming: bool) -> RunNext:
     """What follows ``stored``'s step coming out as ``verdict``: nothing for a scenario no step
     may run now, as one settled since its run fired; a failure counts only once a second run
     confirms it, the ``confirming`` one or an earlier, which left it failing; a step that
@@ -368,7 +368,7 @@ def decide_run(stored: StoredScenario, verdict: ScenarioVerdict, confirming: boo
     return _decide_verdict(stored, verdict, confirming) if can_run_scenario(stored) else Ignore()
 
 
-def _decide_verdict(stored: StoredScenario, verdict: ScenarioVerdict, confirming: bool) -> RunNext:
+def _decide_verdict(stored: StoredScenario, verdict: RunVerdict, confirming: bool) -> RunNext:
     match verdict:
         case "passed":
             return Record("passed")
@@ -413,7 +413,7 @@ type UnfinishedRuns = Mapping[int, UnfinishedRun]
 def note_unfinished_run(
     runs: UnfinishedRuns,
     stored: StoredScenario,
-    verdict: ScenarioVerdict,
+    verdict: RunVerdict,
     snapshot: ScenarioVersion,
 ) -> UnfinishedRuns:
     """The ``runs`` once ``stored``'s step, of a run of ``snapshot``, came out ``verdict``: noted
@@ -493,7 +493,7 @@ def read_scenario_outputs(failures: Sequence[StepFailure | Killed]) -> Mapping[i
 
 def read_scenario_steps(
     verdicts: Verdicts, unprepared: Collection[str]
-) -> tuple[tuple[int, ScenarioVerdict], ...]:
+) -> tuple[tuple[int, RunVerdict], ...]:
     """How each scenario step of ``verdicts`` came out, by its scenario's id, in order; one
     unstarted and named in ``unprepared`` came out unprepared."""
     return tuple(
@@ -503,7 +503,7 @@ def read_scenario_steps(
     )
 
 
-def _read_verdict(name: str, verdict: StepVerdict, unprepared: Collection[str]) -> ScenarioVerdict:
+def _read_verdict(name: str, verdict: StepVerdict, unprepared: Collection[str]) -> RunVerdict:
     return "unprepared" if verdict == "unstarted" and name in unprepared else verdict
 
 

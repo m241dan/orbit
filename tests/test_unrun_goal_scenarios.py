@@ -10,7 +10,7 @@ from orbit.agent.domain.autopilot import (
     find_stuck_scenarios,
 )
 from orbit.agent.domain.scenario_runs import (
-    ScenarioVerdict,
+    RunVerdict,
     ScenarioVersion,
     UnfinishedRun,
     UnfinishedVerdict,
@@ -131,7 +131,7 @@ def test_a_killed_or_unprepared_step_notes_its_run_unfinished(verdict: Unfinishe
 
 
 @pytest.mark.parametrize("verdict", ["passed", "failed", "unstarted"])
-def test_any_other_verdict_drops_the_note(verdict: ScenarioVerdict) -> None:
+def test_any_other_verdict_drops_the_note(verdict: RunVerdict) -> None:
     stored = approved()
     runs = note_unfinished_run({}, stored, "killed", version(stored))
     assert note_unfinished_run(runs, stored, verdict, version(stored)) == {}
