@@ -1,16 +1,37 @@
 import asyncio
 from datetime import timedelta
 
+import pytest
+
 from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart
+from orbit.agent.application.ports import (
+    RoundEnd,
+    RoundRequest,
+    RoundStart,
+    StoreFailed,
+    TreeFailed,
+)
 from orbit.agent.application.verifier import Verification
 from orbit.agent.domain.background_tests import ROUND_OVERTIME
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.ownership import WorkspaceOwner
+from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import VerificationStep
+from orbit.protocol import Notice
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
-from tests.agent_fakes import NO_TREE, START, FakeTree, Steps, session_for
+from tests.agent_fakes import (
+    NO_TREE,
+    START,
+    FakeTree,
+    Steps,
+    greeted,
+    halt_of,
+    queued,
+    session_for,
+)
+from tests.background_fakes import background_set
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_hosts import detection_of
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
@@ -71,3 +92,75 @@ async def test_a_round_holds_the_configured_limit_last_on_the_hosts_shared_memor
     await session.close()
 
     assert memory.holds == [("ws", "background-fast", convert_megabytes(memory_mb), "last")]
+
+
+async def test_a_hosts_background_sets_are_those_that_say_background() -> None:
+    on, off = background_set("mutation"), background_set("fuzz", "off")
+    session, _, _ = session_for(sets=(on, off, background_set("bench", "none")))
+
+    found = session.find_background_sets()
+    await session.close()
+
+    assert found == (on, off)
+
+
+async def test_a_host_is_ready_for_background_rounds_once_its_habitat_is_proven() -> None:
+    session, _, _ = session_for()
+    unproven = session.find_background_readiness()
+    session.start_background()
+    await detection_of(session).wait_detected()
+
+    ready = session.find_background_readiness()
+    await session.close()
+
+    assert (unproven, ready) == ("no_habitat", "ready")
+
+
+async def test_a_read_only_host_isnt_ready_for_background_rounds() -> None:
+    session, _, _ = session_for(owner=WorkspaceOwner(pid=42))
+
+    readiness = session.find_background_readiness()
+    await session.close()
+
+    assert readiness == "read_only"
+
+
+async def test_a_halted_host_isnt_ready_for_background_rounds() -> None:
+    session, _, _ = session_for()
+    halt_of(session).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
+
+    readiness = session.find_background_readiness()
+    await session.close()
+
+    assert readiness == "halted"
+
+
+async def test_a_hosts_branch_commit_is_its_trees_base() -> None:
+    session, _, _ = session_for(tree=FakeTree())
+
+    commit = await session.find_branch_commit()
+    await session.close()
+
+    assert commit == "base"
+
+
+async def test_a_host_that_isnt_a_repository_has_no_branch_commit() -> None:
+    session, _, _ = session_for(tree=NO_TREE)
+
+    with pytest.raises(TreeFailed) as failed:
+        await session.find_branch_commit()
+    await session.close()
+
+    assert str(failed.value) == word_work_refusal(NOT_A_REPOSITORY)
+
+
+async def test_a_hosts_note_is_published_as_a_notice() -> None:
+    session, _, _ = session_for()
+    await greeted(session)
+    queued(session)
+
+    session.note("Background test mutation is broken.")
+    heard = queued(session)
+    await session.close()
+
+    assert heard == [Notice(message="Background test mutation is broken.")]

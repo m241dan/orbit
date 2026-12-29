@@ -113,7 +113,8 @@ never run two at once.
 `SessionConnection` (in `connection`) from its `connect()` implements `Session`. It owns
 what's shared: the connections, the `Outbox` (in `outbox`), which stamps each event with its
 `seq`, the session it belongs to and the trace context of the span current, every stream's
-`Handshake` and the `UsageMonitor`; it routes every command to the `WorkspaceHost` of the
+`Handshake`, the `UsageMonitor` and `BackgroundRuns` (in `background_runs`), which runs the
+background test rounds of every workspace; it routes every command to the `WorkspaceHost` of the
 workspace it's for, handling each in an `orbit.command` span (`command_span`, in
 `command_trace`) and recording a connection's `Hello`, attaching and detaching on its
 `orbit.connection` span (in `connection_trace`), and passes each host's events to the

@@ -46,7 +46,9 @@ The keys about TLS are described in [TLS](tls.md), [Client certificates](client-
 `run_check` calls and check-set runs together, in [Taking turns](../tasks/taking-turns.md).
 `max_background_tests`, 0 unless set and meaning no cap, and `background_tests`, true unless set,
 are the settings of [Background sets](../verification/background-sets.md); a negative
-`max_background_tests` is refused naming `server.max_background_tests`.
+`max_background_tests` is refused naming `server.max_background_tests`. Both take effect under
+`orbit serve` only, the only one that runs background tests: `orbit overview`'s in-process backend
+runs none.
 
 `min_free_memory_gb`, which once gated runs on the machine's free memory, is accepted and
 ignored, so older config files still load: a number never negative, it starts no warning and

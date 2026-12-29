@@ -1,0 +1,322 @@
+import asyncio
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, replace
+from datetime import datetime
+from functools import partial
+from typing import Protocol
+
+from orbit.agent.application.keeper import Clock
+from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart, TreeFailed
+from orbit.agent.domain.background_tests import (
+    ROUND_LENGTH,
+    BackgroundEnabled,
+    BackgroundTest,
+    DueInputs,
+    Readiness,
+    Standing,
+    UseState,
+    Waiting,
+    choose_starts,
+    end_round,
+    find_restart_at,
+    find_wake_at,
+    is_due,
+    word_round_broken,
+)
+from orbit.agent.domain.verification import CheckSet
+from orbit.execution.cancelling import stop_all
+from orbit.execution.racing import run_unless
+from orbit.execution.sleeping import Sleep
+from orbit.tracing import no_span
+
+_STOPPING: frozenset[Readiness] = frozenset({"halted", "read_only"})
+
+
+class BackgroundWorkspace(Protocol):
+    """A served workspace as background rounds see it."""
+
+    @property
+    def workspace_id(self) -> str: ...
+
+    def find_background_sets(self) -> tuple[CheckSet, ...]: ...
+
+    def find_background_readiness(self) -> Readiness: ...
+
+    def find_use_state(self) -> UseState: ...
+
+    async def find_branch_commit(self) -> str:
+        """The latest commit of the workspace's branch. Raises :class:`TreeFailed` when it can't
+        be read."""
+        ...
+
+    async def run_background_round(
+        self, request: RoundRequest, started: Callable[[RoundStart], None]
+    ) -> RoundEnd: ...
+
+    def note(self, message: str) -> None: ...
+
+
+@dataclass(frozen=True)
+class _Round:
+    task: asyncio.Task[None]
+    commit: str
+    start: RoundStart | None = None
+
+
+@dataclass(frozen=True)
+class _Look:
+    workspace: BackgroundWorkspace
+    sets: tuple[CheckSet, ...]
+    readiness: Readiness
+    use: UseState
+
+
+def _look_at(workspace: BackgroundWorkspace) -> _Look:
+    return _Look(
+        workspace,
+        workspace.find_background_sets(),
+        workspace.find_background_readiness(),
+        workspace.find_use_state(),
+    )
+
+
+def _is_unwanted(
+    test: BackgroundTest,
+    each: _Round,
+    due: Mapping[BackgroundTest, object],
+    readiness: Readiness | None,
+) -> bool:
+    if each.start is None:
+        return test not in due
+    return readiness in _STOPPING
+
+
+def _drop_workspace[T](
+    items: Mapping[BackgroundTest, T], workspace_id: str
+) -> dict[BackgroundTest, T]:
+    return {test: item for test, item in items.items() if test.workspace_id != workspace_id}
+
+
+class BackgroundRuns:
+    """Keeps the due background tests of every workspace ``workspaces`` lists running, up to the
+    number :meth:`cap` allows, one round per test at a time. One owner task, started by
+    :meth:`start`, looks again whenever :meth:`kick` is called and when a test may start again or
+    a workspace stops being in use, which ``sleep`` waits for; what it knows of each test is kept
+    in memory."""
+
+    def __init__(
+        self,
+        workspaces: Callable[[], Iterable[BackgroundWorkspace]],
+        clock: Clock,
+        sleep: Sleep,
+    ) -> None:
+        self._workspaces = workspaces
+        self._clock = clock
+        self._sleep = sleep
+        self._limit = 0
+        self._enabled: BackgroundEnabled = "on"
+        self._standings: dict[BackgroundTest, Standing] = {}
+        self._rounds: dict[BackgroundTest, _Round] = {}
+        self._kicked = asyncio.Event()
+        self._owner: asyncio.Task[None] | None = None
+        self._closed = False
+
+    @property
+    def enabled(self) -> BackgroundEnabled:
+        return self._enabled
+
+    def start(self) -> None:
+        """Start looking for due tests; once closed, nothing starts."""
+        if self._closed or self._owner is not None:
+            return
+        with no_span():
+            self._owner = asyncio.create_task(self._run())
+        self.kick()
+
+    def kick(self) -> None:
+        self._kicked.set()
+
+    def cap(self, limit: int) -> None:
+        """Run at most ``limit`` tests at once, or any number if it's 0."""
+        self._limit = limit
+        self.kick()
+
+    def turn_off(self) -> None:
+        """Start no more rounds, dropping those still waiting; rounds going finish."""
+        self._enabled = "off"
+        self.kick()
+
+    async def drop(self, workspace_id: str) -> None:
+        """Stop the rounds of the workspace ``workspace_id`` and forget its tests."""
+        dropped = [
+            each.task for test, each in self._rounds.items() if test.workspace_id == workspace_id
+        ]
+        self._rounds = _drop_workspace(self._rounds, workspace_id)
+        self._standings = _drop_workspace(self._standings, workspace_id)
+        await stop_all(dropped)
+        self.kick()
+
+    async def close(self) -> None:
+        """Stop the owner task and every round, each round's place stopping what it runs."""
+        self._closed = True
+        owner = () if self._owner is None else (self._owner,)
+        await stop_all((*owner, *(each.task for each in self._rounds.values())))
+
+    async def _run(self) -> None:
+        while True:
+            self._kicked.clear()
+            wake_at = await self._fill()
+            await self._wait_until(wake_at)
+
+    async def _wait_until(self, wake_at: datetime | None) -> None:
+        if wake_at is None:
+            await self._kicked.wait()
+            return
+        await run_unless(self._kicked.wait(), self._sleep_until(wake_at))
+
+    async def _sleep_until(self, wake_at: datetime) -> None:
+        await self._sleep(wake_at - self._clock())
+
+    async def _fill(self) -> datetime | None:
+        commits = await self._read_commits(tuple(_look_at(each) for each in self._workspaces()))
+        looks = tuple(_look_at(each) for each in self._workspaces())
+        now = self._clock()
+        due = self._find_due(looks, commits)
+        self._cancel_unwanted(looks, due)
+        self._note_waiting(due, now)
+        self._start_chosen(due, now)
+        return self._find_wake_at(due, looks, now)
+
+    def _find_wake_at(
+        self, due: Iterable[BackgroundTest], looks: Iterable[_Look], now: datetime
+    ) -> datetime | None:
+        waiting = (test for test in due if test not in self._rounds)
+        restarts = (find_restart_at(self._find_standing(test).last_started_at) for test in waiting)
+        return find_wake_at(now, restarts, (look.use for look in looks))
+
+    async def _read_commits(self, looks: Iterable[_Look]) -> dict[str, str]:
+        read = [(look.workspace, await self._read_commit(look)) for look in looks]
+        return {workspace.workspace_id: commit for workspace, commit in read if commit is not None}
+
+    async def _read_commit(self, look: _Look) -> str | None:
+        if not any(self._can_be_due(look, each) for each in look.sets):
+            return None
+        try:
+            return await look.workspace.find_branch_commit()
+        except TreeFailed:
+            return None
+
+    def _can_be_due(self, look: _Look, check_set: CheckSet) -> bool:
+        return is_due(
+            DueInputs(
+                check_set.background, "not_asked", look.readiness, look.use, None, "", self._enabled
+            )
+        )
+
+    def _find_due(
+        self, looks: Iterable[_Look], commits: Mapping[str, str]
+    ) -> dict[BackgroundTest, tuple[_Look, CheckSet, str]]:
+        found = (
+            (BackgroundTest(look.workspace.workspace_id, each.name), look, each)
+            for look in looks
+            for each in look.sets
+        )
+        return {
+            test: (look, each, commits[test.workspace_id])
+            for test, look, each in found
+            if test.workspace_id in commits and self._is_due(test, look, each, commits)
+        }
+
+    def _is_due(
+        self, test: BackgroundTest, look: _Look, check_set: CheckSet, commits: Mapping[str, str]
+    ) -> bool:
+        inputs = DueInputs(
+            check_set.background,
+            "not_asked",
+            look.readiness,
+            look.use,
+            self._find_standing(test).settled,
+            commits[test.workspace_id],
+            self._enabled,
+        )
+        return is_due(inputs)
+
+    def _cancel_unwanted(
+        self, looks: Iterable[_Look], due: Mapping[BackgroundTest, object]
+    ) -> None:
+        readiness = {look.workspace.workspace_id: look.readiness for look in looks}
+        for test, each in self._rounds.items():
+            if _is_unwanted(test, each, due, readiness.get(test.workspace_id)):
+                each.task.cancel()
+
+    def _note_waiting(self, due: Mapping[BackgroundTest, object], now: datetime) -> None:
+        self._standings = {
+            test: self._find_waiting(test, self._find_standing(test), due, now)
+            for test in (*self._standings, *due)
+        }
+
+    def _find_waiting(
+        self,
+        test: BackgroundTest,
+        standing: Standing,
+        due: Mapping[BackgroundTest, object],
+        now: datetime,
+    ) -> Standing:
+        if test in self._rounds:
+            return standing
+        if test not in due:
+            return replace(standing, since=None)
+        return standing if standing.since is not None else replace(standing, since=now)
+
+    def _start_chosen(
+        self, due: Mapping[BackgroundTest, tuple[_Look, CheckSet, str]], now: datetime
+    ) -> None:
+        waiting = [
+            Waiting(test, standing.since or now, standing.last_started_at)
+            for test in due
+            for standing in (self._find_standing(test),)
+            if test not in self._rounds
+        ]
+        for test in choose_starts(waiting, tuple(self._rounds), self._limit, now):
+            look, check_set, commit = due[test]
+            self._start_round(test, look.workspace, check_set, commit)
+
+    def _start_round(
+        self, test: BackgroundTest, workspace: BackgroundWorkspace, check_set: CheckSet, commit: str
+    ) -> None:
+        request = RoundRequest(test.workspace_id, test.set_name, check_set.steps, ROUND_LENGTH)
+        with no_span():
+            task = asyncio.create_task(self._run_round(test, workspace, request, commit))
+        self._rounds[test] = _Round(task, commit)
+        task.add_done_callback(partial(self._forget_round, test))
+
+    async def _run_round(
+        self,
+        test: BackgroundTest,
+        workspace: BackgroundWorkspace,
+        request: RoundRequest,
+        commit: str,
+    ) -> None:
+        end = await workspace.run_background_round(request, partial(self._hear_start, test))
+        ended_on = end.commit or commit
+        standing = end_round(self._find_standing(test), end.ending, ended_on, self._clock())
+        self._standings[test] = standing
+        if end.ending == "broken":
+            workspace.note(word_round_broken(test.set_name, end.reason))
+
+    def _hear_start(self, test: BackgroundTest, start: RoundStart) -> None:
+        self._rounds[test] = replace(self._rounds[test], start=start)
+        self._standings[test] = replace(self._find_standing(test), last_started_at=start.at)
+
+    def _forget_round(self, test: BackgroundTest, task: asyncio.Task[None]) -> None:
+        each = self._rounds.get(test)
+        if each is not None and each.task is task:
+            del self._rounds[test]
+        error = None if task.cancelled() else task.exception()
+        if error is not None:
+            context = {"message": "A background round failed", "exception": error, "task": task}
+            task.get_loop().call_exception_handler(context)
+        self.kick()
+
+    def _find_standing(self, test: BackgroundTest) -> Standing:
+        return self._standings.get(test, Standing())

@@ -83,6 +83,7 @@ from orbit.agent.application.ports import (
     RoundStart,
     RuntimeFailed,
     SessionStore,
+    TreeFailed,
     UsageLedger,
     WriteContract,
 )
@@ -147,7 +148,7 @@ from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.activity import Activity
-from orbit.agent.domain.background_tests import NotInUse, UseState, find_use_state
+from orbit.agent.domain.background_tests import NotInUse, Readiness, UseState, find_use_state
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import ListedRole, list_roles, trigger_entries
 from orbit.agent.domain.containers import UNNAMED_ORBIT
@@ -163,6 +164,7 @@ from orbit.agent.domain.habitats import (
     BuildBlocked,
     HabitatRecord,
     check_build,
+    find_proven_slice,
     refuse_build,
     refuse_confirmation,
 )
@@ -377,6 +379,7 @@ class WorkspaceHost:
     started."""
 
     task_pairs: TaskPairs | None = None
+    background_changed: Callable[[], None] = staticmethod(ignore_change)
 
     def __init__(self, parts: HostParts) -> None:
         self.telemetry = parts.telemetry
@@ -1299,6 +1302,29 @@ class WorkspaceHost:
             return RoundEnd("broken", None, word_work_refusal(NOT_A_REPOSITORY))
         return await place.run(request, started)
 
+    def find_background_sets(self) -> tuple[CheckSet, ...]:
+        return tuple(each for each in self.agents.checks.sets if each.background != "none")
+
+    def find_background_readiness(self) -> Readiness:
+        if self.read_only:
+            return "read_only"
+        if self.storage_halted:
+            return "halted"
+        if find_proven_slice(self._habitat.record) is None:
+            return "no_habitat"
+        return "ready"
+
+    async def find_branch_commit(self) -> str:
+        """The latest commit of the workspace's branch. Raises :class:`TreeFailed` when git can't
+        read it, and in a workspace that isn't a git repository."""
+        tree = self.agents.tree
+        if tree is None:
+            raise TreeFailed(word_work_refusal(NOT_A_REPOSITORY))
+        return await tree.base_commit()
+
+    def note(self, message: str) -> None:
+        self._events.put_nowait(Notice(message=message))
+
     def _make_session_seat(self) -> CheckSeat:
         return CheckSeat(
             lambda: self.check_slots,
@@ -1578,6 +1604,7 @@ class WorkspaceHost:
         self._check_modes(command)
         if isinstance(command, ResumeStorage):
             await self._resume.resume()
+            self.background_changed()
             return HANDLED
         if isinstance(command, Attach):
             await self._views.attach(connection, command.session)
@@ -1902,9 +1929,13 @@ class WorkspaceHost:
     def _start_detection(self, detection: HabitatDetection) -> None:
         if not detection.start():
             return
-        self._detecting.ended = detection.stop_waiting
+        self._detecting.ended = partial(self._end_detection, detection)
         if not self._detecting.start(self._open_habitat(detection)):
-            detection.stop_waiting()
+            self._end_detection(detection)
+
+    def _end_detection(self, detection: HabitatDetection) -> None:
+        detection.stop_waiting()
+        self.background_changed()
 
     async def _open_habitat(self, detection: HabitatDetection) -> None:
         proposals = self._proposals

@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from orbit.agent.application.background_runs import BackgroundRuns
 from orbit.agent.application.batches import Batches, BatchRunner, RunnerParts
 from orbit.agent.application.browsing import Browsing
 from orbit.agent.application.check_slots import CheckSlots
@@ -54,6 +55,7 @@ from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPair
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
+from orbit.agent.domain.background_tests import BackgroundEnabled, can_change_due
 from orbit.agent.domain.batches import LOCAL_BATCHES
 from orbit.agent.domain.catalog import catalog
 from orbit.agent.domain.command_targets import find_named_task
@@ -258,6 +260,7 @@ class ControlPlane:
         self._coders = CoderSlots(changed=self._check_states)
         self._checks = CheckSlots(changed=self._check_states)
         self._containers = ContainerMemory(parts.habitat.container_capacity, self._check_states)
+        self._background = BackgroundRuns(lambda: self._hosts.values(), parts.clock, parts.sleep)
         self._pairs = self._make_pairs(parts)
         self._habitat = parts.habitat
         self._orbit_id = parts.orbit_id
@@ -307,6 +310,7 @@ class ControlPlane:
             coders=self._coders,
             checks=self._checks,
             containers=self._containers,
+            drop_background=self._background.drop,
             clones=self._clones,
             browsing=self._browsing,
             serve=self._serve,
@@ -328,6 +332,7 @@ class ControlPlane:
         host.check_slots = self._checks
         host.container_memory = self._containers
         host.usage_recorded = self._stream.add_usage
+        host.background_changed = self._background.kick
         host.task_pairs = self._pairs
 
     def _reserve(self, seq: int) -> None:
@@ -354,6 +359,19 @@ class ControlPlane:
         """Run at most ``limit`` check runs at once across the workspaces served, or any number
         if it's 0."""
         self._checks.cap(limit)
+
+    def cap_background_tests(self, limit: int) -> None:
+        """Run at most ``limit`` background tests at once across the workspaces served, or any
+        number if it's 0."""
+        self._background.cap(limit)
+
+    def turn_off_background_tests(self) -> None:
+        """Start no background round in any workspace; rounds going finish."""
+        self._background.turn_off()
+
+    @property
+    def background_tests(self) -> BackgroundEnabled:
+        return self._background.enabled
 
     def _check_states(self) -> None:
         for host in self._hosts.values():
@@ -585,11 +603,13 @@ class ControlPlane:
             await self._pairs.reopen(self._hosts)
         if self._runner is not None:
             self._runner.start()
+        self._background.start()
 
     async def _begin(self, host: WorkspaceHost) -> None:
         await self._open_latest(host)
         self._hosts[host.workspace_id] = host
         self._start_background(host)
+        self._background.kick()
 
     async def _open_latest(self, host: WorkspaceHost) -> None:
         host.catalog_changed = ignore_awaited
@@ -660,6 +680,8 @@ class ControlPlane:
         self._stream.observe(host.workspace_id, envelope)
         if self._runner is not None:
             self._runner.observe(host.workspace_id, envelope)
+        if can_change_due(envelope.payload):
+            self._background.kick()
         host.check_state()
 
     def _start_background(self, host: WorkspaceHost) -> None:
@@ -681,7 +703,9 @@ class ControlPlane:
         """Stop and close everything, in order, each even if stopping one before it fails or the
         close is cancelled."""
         self._closing = True
-        await close_all([self._close_runner, self._clones.close, self._close_served])
+        await close_all(
+            [self._close_runner, self._background.close, self._clones.close, self._close_served]
+        )
 
     async def _close_runner(self) -> None:
         if self._runner is not None:

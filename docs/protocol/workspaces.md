@@ -81,8 +81,8 @@ when the server stops is stopped, and what it cloned removed.
 
 ## Removing and purging a workspace
 
-`RemoveWorkspace(workspace)` stops serving the workspace whose id is `workspace`: its host
-closes, its lock is let go and its sessions are kept, so adding it again finds them. The
+`RemoveWorkspace(workspace)` stops serving the workspace whose id is `workspace`: its
+background test rounds stop, its host closes, its lock is let go and its sessions are kept, so adding it again finds them. The
 connection removing it, if it was attached there, is attached to no workspace again, and its
 next `Attach` is answered as a first one is, with a snapshot, as the `since` its `Hello` gave
 was of the workspace removed. It's refused with `unknown` for a workspace that isn't served, and

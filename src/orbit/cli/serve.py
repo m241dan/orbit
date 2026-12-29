@@ -313,6 +313,9 @@ async def _served(parts: _ServeParts, profile: Path | None) -> None:
         plane = parts.build()
         plane.cap_coders(parts.settings.max_coders)
         plane.cap_checks(parts.settings.max_checks)
+        plane.cap_background_tests(parts.settings.max_background_tests)
+        if not parts.settings.background_tests:
+            plane.turn_off_background_tests()
         server = ControlPlaneServer(plane, parts.token, parts.settings, typer.echo)
         server.revoked = parts.revoked
         try:

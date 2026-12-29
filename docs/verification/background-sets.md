@@ -1,12 +1,13 @@
 ---
 type: concept
 title: Background sets
-description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, and how rounds take turns.
+description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns and how they're scheduled across the workspaces served.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
   - src/orbit/agent/domain/background_tests.py
   - src/orbit/agent/application/background_place.py
+  - src/orbit/agent/application/background_runs.py
 ---
 
 # Background sets
@@ -49,7 +50,8 @@ A background set has no trigger, so it gets no "has no trigger, so it never runs
 Two `[server]` settings of the user config (see [Server settings](../serving/server-settings.md))
 govern background tests across the workspaces served: `max_background_tests`, how many run at
 once, 0 by default for any number; and `background_tests`, true by default, whose `false` starts
-none in any workspace and refuses every run asked for.
+none in any workspace and refuses every run asked for. Both take effect under `orbit serve` only:
+the in-process backend of `orbit overview` runs no background test.
 
 ## When a workspace is in use
 
@@ -128,7 +130,60 @@ first, ties going by workspace then set, so when a round ends and nothing else w
 test starts again. At least a minute (`RESTART_GAP`) passes between two starts of the same test,
 so a tool that ends at once can't spin; `find_restart_at` says when that gap ends.
 
-Nothing starts rounds yet: the rules above and the place are built, the scheduler that uses them
-is still to come. The
+## Scheduling rounds across workspaces
+
+`BackgroundRuns` (in `orbit.agent.application.background_runs`), one per control plane, keeps the
+due tests of every served workspace running. It sees each workspace as a `BackgroundWorkspace`,
+which `WorkspaceHost` is: its background sets (`find_background_sets`, those whose `background`
+isn't `"none"`), its readiness (`find_background_readiness`: `read_only`, then `halted` for a
+storage halt, then `no_habitat` without a proven habitat, else `ready`), its use state, its
+branch's commit (`find_branch_commit`, the tree's base commit), its `RunRound` and `note`, which
+publishes a `Notice` to it. What it knows of each test, when it last became waiting, when its
+last round started and whether it's settled, is kept in memory only, and forgotten when its
+workspace is removed.
+
+One owner task, started with the plane and with no current span, looks at every workspace and
+background set, asks `is_due` (no run is asked for yet), reading a branch's commit only where a
+test could otherwise be due, and starts what `choose_starts` picks, each round a task of its own
+asking for `ROUND_LENGTH`. It looks again only when kicked or when its timer, the earliest moment
+a test may start again (`find_restart_at`) or a workspace stops being in use
+(`RecentlyUsed.until`), comes round (`find_wake_at`); it never polls. A round ending kicks it, as
+do a workspace added or removed, the caps changing, a host's first habitat detection ending and a
+storage halt lifted, and, of a workspace's events, only those that can change the outcome
+(`can_change_due`): a task's or the task list's change (a landing that reloads the checks is
+one), a message, ownership taken or declined, a habitat change and a storage halt's error. A
+branch moved by a commit Orbit didn't land counts from the next of those.
+
+Up to `max_background_tests` tests run at once, never two rounds of the same test together; a
+round holds no check slot, and waits for container memory behind everything else. Skipped: a
+workspace that's read-only, halted for storage or has no proven habitat, a set switched off or
+ordinary, and a test settled at the branch's current commit.
+
+- A round still waiting for memory whose test is no longer due, its set switched off or gone, its
+  workspace no longer in use or not ready, is cancelled.
+- A round already started finishes, whatever its set or its workspace's use does, so a landed
+  change to `background` counts from the next round; but a storage halt or a read-only takeover
+  of its workspace cancels it, counting as `stopped`, and it may start again once the workspace
+  is ready.
+
+How a round ends (`end_round`):
+
+- `finished`: settled at its commit (or, for a round that never started, the commit it was due
+  at); it starts again once the branch moves.
+- `broken`: settled the same way, and the workspace hears once `Background test <set> is broken:
+  <reason>. It waits until the branch moves.`
+- `more` and `overtime`: waiting again from the moment it ended.
+- `stopped`, or cancelled: nothing more.
+
+Every end frees its place and the test that has waited longest starts next; with nothing else
+waiting, the same one again once `RESTART_GAP` has passed. A round that raises is reported to the
+event loop and its place freed too.
+
+Removing a workspace cancels its rounds, each place stopping its containers, and forgets its
+tests; closing the plane stops every round and the owner task. `ControlPlane.cap_background_tests`
+sets the number and `ControlPlane.turn_off_background_tests` starts no more rounds, cancelling those
+waiting while those going finish: `orbit serve` calls the first with `max_background_tests` and the
+second when `background_tests` is false, and the in-process plane of `orbit overview` always turns
+them off. Nothing lowers the number or skips a kind because Orbit is busy. The
 [constant background testing plan](../plans/00114-feature-constant-background-testing.md) records
 the requirements.

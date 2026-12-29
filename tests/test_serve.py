@@ -1754,6 +1754,7 @@ class Capped(ControlPlane):
         super().__init__(hosts, parts=PLANE_PARTS)
         self.caps: list[int] = []
         self.check_caps: list[int] = []
+        self.background_caps: list[int] = []
 
     def cap_coders(self, limit: int) -> None:
         self.caps.append(limit)
@@ -1762,6 +1763,10 @@ class Capped(ControlPlane):
     def cap_checks(self, limit: int) -> None:
         self.check_caps.append(limit)
         super().cap_checks(limit)
+
+    def cap_background_tests(self, limit: int) -> None:
+        self.background_caps.append(limit)
+        super().cap_background_tests(limit)
 
 
 async def test_serve_caps_the_coders_running_at_once_as_its_settings_say(tmp_path: Path) -> None:
@@ -1782,6 +1787,31 @@ async def test_serve_caps_the_check_runs_at_once_as_its_settings_say(tmp_path: P
         await serve._served(parts, None)
 
     assert plane.check_caps == [1]
+
+
+async def test_serve_caps_the_background_tests_at_once_as_its_settings_say(
+    tmp_path: Path,
+) -> None:
+    plane = Capped([StoreGone(parts_for(workspace="/src/a", workspace_id="a"))])
+    settings = ServerSettings(port=0, max_background_tests=1)
+    parts = replace(serve_parts(plane, tmp_path), settings=settings)
+
+    with pytest.raises(typer.Exit):
+        await serve._served(parts, None)
+
+    assert plane.background_caps == [1]
+    assert plane.background_tests == "on"
+
+
+async def test_serve_turns_background_tests_off_when_its_settings_say_so(tmp_path: Path) -> None:
+    plane = Capped([StoreGone(parts_for(workspace="/src/a", workspace_id="a"))])
+    settings = ServerSettings(port=0, background_tests=False)
+    parts = replace(serve_parts(plane, tmp_path), settings=settings)
+
+    with pytest.raises(typer.Exit):
+        await serve._served(parts, None)
+
+    assert plane.background_tests == "off"
 
 
 def test_serve_traces_with_the_telemetry_configured_and_closes_it_before_stopping(

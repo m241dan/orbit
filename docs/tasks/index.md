@@ -21,7 +21,8 @@
 - [API outages](api-outages.md): how a run stops while the API isn't answering, and its backoff.
 - [Pauses](pauses.md): which runtime a pause stops, what each lane does meanwhile, and the paused
   line.
-- [Taking turns](taking-turns.md): the cap on coders across workspaces, and the line tasks wait in.
+- [Taking turns](taking-turns.md): the caps on coders, check runs and background tests across
+  workspaces, and the line tasks wait in.
 - [Where tasks run](worktree.md): the coder's checkout of the mirror, the base and the setup command.
 - [How work lands](landing.md): committing and merging verified work, and keeping work that didn't
   land.

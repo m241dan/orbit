@@ -1,11 +1,25 @@
 import string
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Literal, assert_never
 
 from orbit.agent.domain.verification import BackgroundSwitch, StepFailed, StepOutcome, StepPassed
-from orbit.protocol import ACTIVE_STATUSES, MANUAL_ORIGIN, PLANNER_ORIGIN, TaskState
+from orbit.protocol import (
+    ACTIVE_STATUSES,
+    MANUAL_ORIGIN,
+    PLANNER_ORIGIN,
+    STORAGE_FAILED,
+    ErrorOccurred,
+    Event,
+    HabitatChanged,
+    MessageSent,
+    OwnershipDeclined,
+    OwnershipTaken,
+    TaskChanged,
+    TaskListChanged,
+    TaskState,
+)
 
 IN_USE_WINDOW = timedelta(hours=1)
 
@@ -193,6 +207,57 @@ def choose_starts(
 def is_startable(waiting: Waiting, running: Collection[BackgroundTest], now: datetime) -> bool:
     restart_at = find_restart_at(waiting.last_started_at)
     return waiting.test not in running and (restart_at is None or restart_at <= now)
+
+
+@dataclass(frozen=True)
+class Standing:
+    since: datetime | None = None
+    last_started_at: datetime | None = None
+    settled: Settled | None = None
+
+
+def end_round(standing: Standing, ending: RoundEnding, commit: str, now: datetime) -> Standing:
+    """The test's standing once its round on ``commit`` ended ``ending`` at ``now``: settled at
+    that commit once finished or broken, waiting since ``now`` with more to do, as it was once
+    stopped."""
+    match ending:
+        case "finished" | "broken":
+            return replace(standing, settled=Settled(commit, ending))
+        case "more" | "overtime":
+            return replace(standing, since=now)
+        case "stopped":
+            return standing
+        case unexpected:
+            assert_never(unexpected)
+
+
+def find_wake_at(
+    now: datetime, restarts: Iterable[datetime | None], uses: Iterable[UseState]
+) -> datetime | None:
+    """The earliest time after ``now`` that a test may start again or a workspace stops being
+    in use, if any."""
+    ends = (use.until for use in uses if isinstance(use, RecentlyUsed))
+    later = [at for at in (*restarts, *ends) if at is not None and at > now]
+    return min(later, default=None)
+
+
+_DUE_CHANGES = (
+    TaskChanged,
+    TaskListChanged,
+    MessageSent,
+    OwnershipTaken,
+    OwnershipDeclined,
+    HabitatChanged,
+)
+
+
+def can_change_due(event: Event) -> bool:
+    """Whether ``event`` can change which background tests are due: a task's or the task list's
+    change, a landing's checks reload included, a message, the read-only state, the habitat, or a
+    storage halt."""
+    if isinstance(event, ErrorOccurred):
+        return event.code == STORAGE_FAILED
+    return isinstance(event, _DUE_CHANGES)
 
 
 def word_round_broken(set_name: str, reason: str) -> str:

@@ -219,8 +219,14 @@ def open_backend(flags: Backend, directories: Directories, *, pick_session: bool
     served = opened.served
     habitat = choose_habitat_parts(runtime, user, find_hold(served))
     parts = _build_chat_parts(flags, store, habitat, name(served))
+
+    def build() -> ControlPlane:
+        plane = ControlPlane([opened.make()], usage_source, parts=parts)
+        plane.turn_off_background_tests()
+        return plane
+
     return _InProcess(
-        lambda: ControlPlane([opened.make()], usage_source, parts=parts),
+        build,
         store,
         opened.workspace_id,
         served.lock,

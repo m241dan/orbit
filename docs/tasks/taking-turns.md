@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Taking turns
-description: The caps on coders and on check runs going at once across the workspaces a server serves, the lines they wait in, the gate on containers' memory limits, and how a wait shows.
+description: The caps on coders, on check runs and on background tests going at once across the workspaces a server serves, the lines they wait in, the gate on containers' memory limits, and how a wait shows.
 covers:
   - src/orbit/agent/application/coder_slots.py
   - src/orbit/agent/application/check_slots.py
@@ -95,8 +95,8 @@ pass first come, first served, before any ranked `behind` or `last`, whenever th
 those ranked `behind` pass first come, first served among themselves, and only while no `ahead`
 one waits; those ranked `last` pass first come, first served among themselves, and only while
 no `ahead` or `behind` one waits. `last` is for background test rounds, which hold their memory
-from `ContainerMemory.hold` directly, holding no check slot; a later task wires them in, and no
-caller uses `last` yet. Within a rank a later one never passes one
+from `ContainerMemory.hold` directly, holding no check slot (see
+[Background tests](#background-tests)). Within a rank a later one never passes one
 waiting before it, however small, but for a container borrowing from its asker, as below. A
 scenario writer's or an arbiter's turn (`choose_turn_rank`, from the roles in `BEHIND_ROLES`,
 `scenario-writer` and `arbiter`) and a hidden named
@@ -168,3 +168,13 @@ records the requirements, and the [batches plan](../plans/00059-feature-batches.
 the check cap and the memory gate, and the
 [check slot and memory deadlock plan](../plans/00110-bugfix-check-slot-memory-deadlock.md) why
 memory comes before the slot and proofs borrow from their prover.
+
+## Background tests
+
+Background test rounds have a cap of their own, `max_background_tests` (0 for any number), kept
+by `BackgroundRuns` rather than the check slots: a round never takes a check slot, so task
+checks, `run_check` calls and set runs never wait for one, and `max_checks` doesn't count them.
+A round holds its container memory at the `last` rank, so it waits behind every turn and check
+run when memory is short, and one already running is never stopped for them. How rounds are
+chosen and when they stop is in
+[Background sets](../verification/background-sets.md#scheduling-rounds-across-workspaces).

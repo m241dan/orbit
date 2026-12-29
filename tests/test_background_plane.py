@@ -1,0 +1,179 @@
+import asyncio
+from contextlib import AbstractAsyncContextManager
+from dataclasses import replace
+
+import pytest
+
+from orbit.agent.application.control_plane import ControlPlane, PlaneParts
+from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.verifier import Verification
+from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.background_tests import RESTART_GAP, Working
+from orbit.agent.domain.memory import Memory, MemoryRank, convert_megabytes
+from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.protocol import AddTask, RemoveWorkspace, ResumeStorage, RunTasks, TaskSpec
+from tests.agent_fakes import ROOMY_HABITAT, STEP, board_of, claims_done, halt_of, session_for
+from tests.background_fakes import FakeClock, GatedSleep, HeldBackground, background_set
+from tests.connection_helpers import joined, say
+from tests.loop_quiet import quiet_within
+from tests.plane_fakes import FakeSource, idle, welcomed
+from tests.waiting import eventually
+
+MUTATION = background_set("mutation")
+FUZZ = background_set("fuzz")
+HELD = ("Mutation", "Fuzz")
+LIMIT = convert_megabytes(4096)
+
+
+def background_host(
+    steps: HeldBackground, monkeypatch: pytest.MonkeyPatch, name: str = "a"
+) -> WorkspaceHost:
+    """A workspace ``name`` in use, with the background sets mutation and fuzz switched on, its
+    steps run by ``steps``, its tasks finishing at once."""
+    host, _, _ = session_for(
+        claims_done,
+        verification=Verification(steps),
+        sets=(MUTATION, FUZZ),
+        task_checks=(STEP,),
+        workspace=f"/src/{name}",
+        workspace_id=name,
+    )
+    monkeypatch.setattr(host, "find_use_state", Working)
+    return host
+
+
+async def one_limit() -> Memory:
+    return LIMIT
+
+
+def plane_of(
+    *hosts: WorkspaceHost, parts: PlaneParts | None = None, source: FakeSource | None = None
+) -> ControlPlane:
+    return ControlPlane(hosts, workspaces=source, parts=parts or PlaneParts(habitat=ROOMY_HABITAT))
+
+
+async def test_a_tasks_checks_run_while_two_background_rounds_hold_no_check_slot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground(*HELD)
+    host = background_host(steps, monkeypatch)
+    plane = plane_of(host)
+    plane.cap_checks(1)
+    await plane.start()
+    await eventually(lambda: sorted(steps.started) == sorted(HELD))
+    connection = await joined(plane, host=host)
+
+    await say(connection, "add", AddTask(task=TaskSpec(prompt="Add a flag.")))
+    await say(connection, "run", RunTasks())
+    await asyncio.wait_for(idle(connection), 5)
+    status = board_of(host).tasks[0].status
+    await plane.close()
+
+    assert status == "completed"
+    assert steps.passed == [STEP.name]
+    assert sorted(steps.cancelled) == sorted(HELD)
+
+
+async def enter(held: AbstractAsyncContextManager[None], order: list[str], name: str) -> None:
+    async with held:
+        order.append(name)
+
+
+async def test_memory_passes_a_coder_then_a_scenario_run_then_a_background_round(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground()
+    host = background_host(steps, monkeypatch)
+    monkeypatch.setattr(host, "find_background_sets", lambda: (MUTATION,))
+    habitat = replace(ROOMY_HABITAT, container_capacity=one_limit)
+    plane = plane_of(host, parts=PlaneParts(habitat=habitat))
+    memory = host.container_memory
+    order = steps.passed
+    full = memory.hold("other", "full", None, LIMIT, "ahead")
+    await full.__aenter__()
+    await plane.start()
+    await eventually(lambda: memory.find_waits("a", "background-mutation") != ())
+
+    asking: list[tuple[str, str, MemoryRank]] = [
+        ("a", "coder", "ahead"),
+        ("a", "scenario", "behind"),
+    ]
+    entering = [
+        asyncio.create_task(enter(memory.hold(group, member, None, LIMIT, rank), order, member))
+        for group, member, rank in asking
+    ]
+    await eventually(lambda: memory.find_waits("a", "scenario") != ())
+    await full.__aexit__(None, None, None)
+    await asyncio.wait_for(asyncio.gather(*entering), 5)
+    await eventually(lambda: len(order) == 3)
+    await plane.close()
+
+    assert order == ["coder", "scenario", "Mutation"]
+
+
+async def test_removing_a_workspace_stops_its_background_rounds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps, others = HeldBackground(*HELD), HeldBackground(*HELD)
+    host, other = background_host(steps, monkeypatch), background_host(others, monkeypatch, "b")
+    plane = plane_of(host, other, source=FakeSource())
+    await plane.start()
+    await eventually(lambda: len(steps.started) == 2 and len(others.started) == 2)
+    connection = await welcomed(plane)
+
+    await say(connection, "remove", RemoveWorkspace(workspace="a"))
+    await eventually(lambda: len(steps.cancelled) == 2)
+    left = list(others.cancelled)
+    await plane.close()
+
+    assert left == []
+    assert sorted(others.cancelled) == sorted(HELD)
+
+
+async def test_closing_the_plane_stops_every_background_round(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground(*HELD)
+    plane = plane_of(background_host(steps, monkeypatch))
+    await plane.start()
+    await eventually(lambda: len(steps.started) == 2)
+
+    await plane.close()
+
+    assert sorted(steps.cancelled) == sorted(HELD)
+
+
+async def test_a_storage_halt_stops_the_rounds_and_they_start_again_once_resumed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground(*HELD)
+    host = background_host(steps, monkeypatch)
+    clock, sleep = FakeClock(), GatedSleep()
+    plane = plane_of(host, parts=PlaneParts(habitat=ROOMY_HABITAT, clock=clock, sleep=sleep))
+    await plane.start()
+    await eventually(lambda: len(steps.started) == 2)
+    connection = await joined(plane, host=host)
+
+    halt_of(host).fail(FailedWrite.EVENT_LOG, StoreFailed("disk full"))
+    await eventually(lambda: len(steps.cancelled) == 2)
+    clock.move_on(RESTART_GAP)
+    await say(connection, "resume", ResumeStorage())
+    await eventually(lambda: len(steps.started) == 4)
+    await plane.close()
+
+    assert sorted(steps.started) == sorted(HELD * 2)
+
+
+async def test_a_plane_turned_off_starts_no_background_round(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground(*HELD)
+    plane = plane_of(background_host(steps, monkeypatch))
+    plane.turn_off_background_tests()
+    await plane.start()
+    await joined(plane, host=plane.hosts[0])
+
+    await quiet_within(1)
+    await plane.close()
+
+    assert steps.started == []

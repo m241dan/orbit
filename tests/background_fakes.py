@@ -1,0 +1,197 @@
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+
+from orbit.agent.application.ports import (
+    ContainerPlace,
+    RoundEnd,
+    RoundRequest,
+    RoundStart,
+    TreeFailed,
+)
+from orbit.agent.domain.background_tests import Readiness, UseState, Working
+from orbit.agent.domain.verification import (
+    BackgroundSwitch,
+    CheckSet,
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+)
+
+START = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
+
+
+def background_set(name: str, background: BackgroundSwitch = "on") -> CheckSet:
+    return CheckSet(name, (VerificationStep(name.title(), (name,)),), background=background)
+
+
+class FakeClock:
+    """A clock standing at :attr:`now` until moved on."""
+
+    def __init__(self, now: datetime = START) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def move_on(self, length: timedelta) -> None:
+        self.now += length
+
+
+class GatedSleep:
+    """A sleep noting each length it's asked for in :attr:`lengths`, ending only on :meth:`wake`
+    or when cancelled."""
+
+    def __init__(self) -> None:
+        self.lengths: list[timedelta] = []
+        self._pending: list[asyncio.Future[None]] = []
+
+    async def __call__(self, length: timedelta) -> None:
+        self.lengths.append(length)
+        woken = asyncio.get_running_loop().create_future()
+        self._pending.append(woken)
+        try:
+            await woken
+        finally:
+            self._pending.remove(woken)
+
+    @property
+    def sleeping(self) -> bool:
+        return bool(self._pending)
+
+    def wake(self) -> None:
+        for woken in self._pending:
+            if not woken.done():
+                woken.set_result(None)
+
+
+@dataclass
+class HeldRound:
+    """One round asked for, waiting for memory until :meth:`begin`, then running until
+    :meth:`end`; :attr:`cancelled` says whether it was cancelled."""
+
+    request: RoundRequest
+    started: Callable[[RoundStart], None]
+    ended: asyncio.Future[RoundEnd] = field(
+        default_factory=lambda: asyncio.get_running_loop().create_future()
+    )
+    began: bool = False
+    cancelled: bool = False
+    failure: Exception | None = None
+
+    @property
+    def set_name(self) -> str:
+        return self.request.set_name
+
+    def begin(self, commit: str, at: datetime) -> None:
+        self.began = True
+        self.started(RoundStart(commit, at))
+
+    def end(self, end: RoundEnd) -> None:
+        self.ended.set_result(end)
+
+    def fail(self, error: Exception) -> None:
+        self.ended.set_exception(error)
+
+
+class FakeRounds:
+    """A :data:`~orbit.agent.application.ports.RunRound` for any workspace, holding each round in
+    :attr:`rounds` until the test begins and ends it."""
+
+    def __init__(self) -> None:
+        self.rounds: list[HeldRound] = []
+
+    async def run(self, request: RoundRequest, started: Callable[[RoundStart], None]) -> RoundEnd:
+        held = HeldRound(request, started)
+        self.rounds.append(held)
+        try:
+            return await held.ended
+        except asyncio.CancelledError:
+            held.cancelled = True
+            raise
+
+    @property
+    def going(self) -> list[HeldRound]:
+        return [each for each in self.rounds if not each.ended.done() and not each.cancelled]
+
+    def find_going(self, workspace_id: str, set_name: str) -> HeldRound:
+        [found] = [
+            each
+            for each in self.going
+            if (each.request.workspace_id, each.set_name) == (workspace_id, set_name)
+        ]
+        return found
+
+    def asked(self) -> list[tuple[str, str]]:
+        return [(each.request.workspace_id, each.set_name) for each in self.rounds]
+
+
+class FakeWorkspace:
+    """A served workspace with background sets :attr:`sets`, :attr:`readiness`, :attr:`use`, its
+    branch at :attr:`commit`, its rounds run by ``rounds`` and its notices in :attr:`notes`."""
+
+    def __init__(self, workspace_id: str, rounds: FakeRounds, *sets: CheckSet) -> None:
+        self._workspace_id = workspace_id
+        self._rounds = rounds
+        self.sets = sets
+        self.readiness: Readiness = "ready"
+        self.use: UseState = Working()
+        self.commit = "A"
+        self.commit_failure: TreeFailed | None = None
+        self.commit_reads = 0
+        self.notes: list[str] = []
+
+    @property
+    def workspace_id(self) -> str:
+        return self._workspace_id
+
+    def find_background_sets(self) -> tuple[CheckSet, ...]:
+        return self.sets
+
+    def find_background_readiness(self) -> Readiness:
+        return self.readiness
+
+    def find_use_state(self) -> UseState:
+        return self.use
+
+    async def find_branch_commit(self) -> str:
+        self.commit_reads += 1
+        if self.commit_failure is not None:
+            raise self.commit_failure
+        return self.commit
+
+    async def run_background_round(
+        self, request: RoundRequest, started: Callable[[RoundStart], None]
+    ) -> RoundEnd:
+        return await self._rounds.run(request, started)
+
+    def note(self, message: str) -> None:
+        self.notes.append(message)
+
+
+class HeldBackground:
+    """A step runner holding the steps named ``held`` until :attr:`released` is set, noting each
+    as it starts in :attr:`started` and each cancelled in :attr:`cancelled`; every other step
+    passes at once, noted in :attr:`passed`."""
+
+    def __init__(self, *held: str) -> None:
+        self.held = frozenset(held)
+        self.started: list[str] = []
+        self.cancelled: list[str] = []
+        self.passed: list[str] = []
+        self.released = asyncio.Event()
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        if step.name not in self.held:
+            self.passed.append(step.name)
+            return StepPassed("all good")
+        self.started.append(step.name)
+        try:
+            await self.released.wait()
+        except asyncio.CancelledError:
+            self.cancelled.append(step.name)
+            raise
+        return StepPassed("done")

@@ -9,7 +9,8 @@
 - [Check sets](check-sets.md): named sets of steps that triggers run, and what their runs report.
 - [Background sets](background-sets.md): the switch that makes a set a background set, the
   server's background settings, what's refused, when a workspace is in use, the tool contract
-  (round length and exit codes), where a round runs, and how rounds take turns.
+  (round length and exit codes), where a round runs, how rounds take turns, and how they're
+  scheduled across the workspaces served.
 - [Merge holds](merge-holds.md): how a failing set holds merges until a fix lands, and releasing a
   hold.
 - [Checks reloaded on landing](reloading-checks.md): how a landed change to `.orbit/config.toml`

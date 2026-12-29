@@ -259,6 +259,15 @@ def test_the_in_process_setup_holds_the_workspace_lock_while_its_block_runs(
     assert in_process.workspace_id == found and served == []
 
 
+def test_the_in_process_plane_runs_no_background_test(directories: Directories) -> None:
+    with run_in_process(FLAGS, directories, pick_session=True, make=open_backend) as in_process:
+        plane = in_process.build()
+        enabled = plane.background_tests
+        asyncio.run(plane.close())
+
+    assert enabled == "off"
+
+
 def test_the_in_process_setup_leaves_the_current_directory_alone(
     directories: Directories,
 ) -> None:

@@ -11,15 +11,21 @@ from orbit.agent.domain.background_tests import (
     NotInUse,
     Readiness,
     RecentlyUsed,
+    RoundEnding,
     RoundJudgement,
     RoundSetup,
     Settled,
     SettledWhy,
+    Standing,
+    UseState,
     Waiting,
     Working,
+    can_change_due,
     choose_starts,
+    end_round,
     find_restart_at,
     find_round_variables,
+    find_wake_at,
     is_due,
     judge_round,
     name_background_agent,
@@ -27,6 +33,22 @@ from orbit.agent.domain.background_tests import (
     word_round_cancelled,
 )
 from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome, StepPassed
+from orbit.protocol import (
+    INTERNAL,
+    STORAGE_FAILED,
+    ErrorOccurred,
+    Event,
+    HabitatChanged,
+    MessageSent,
+    Notice,
+    OwnershipDeclined,
+    OwnershipTaken,
+    TaskChanged,
+    TaskListChanged,
+    TaskSpec,
+    TaskState,
+    TurnFinished,
+)
 
 NOW = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
 
@@ -219,3 +241,69 @@ def test_a_cancelled_round_says_it_waits_for_the_branch() -> None:
     assert word_round_cancelled("fuzz") == (
         "Background test fuzz cancelled; it waits until the branch moves."
     )
+
+
+WAITING = Standing(since=NOW - timedelta(hours=1), last_started_at=NOW - timedelta(minutes=5))
+
+LATER = NOW + timedelta(minutes=10)
+
+
+@pytest.mark.parametrize(
+    ("ending", "expected"),
+    [
+        ("finished", replace(WAITING, settled=Settled("A", "finished"))),
+        ("broken", replace(WAITING, settled=Settled("A", "broken"))),
+        ("more", replace(WAITING, since=LATER)),
+        ("overtime", replace(WAITING, since=LATER)),
+        ("stopped", WAITING),
+    ],
+)
+def test_a_rounds_ending_settles_the_test_or_has_it_wait_again(
+    ending: RoundEnding, expected: Standing
+) -> None:
+    assert end_round(WAITING, ending, "A", LATER) == expected
+
+
+@pytest.mark.parametrize(
+    ("restarts", "uses", "expected"),
+    [
+        ((), (), None),
+        ((None,), (Working(), NotInUse()), None),
+        ((NOW + timedelta(seconds=30),), (), NOW + timedelta(seconds=30)),
+        ((NOW - timedelta(seconds=30), NOW), (), None),
+        (
+            (NOW + timedelta(minutes=5),),
+            (RecentlyUsed(NOW + timedelta(minutes=2)),),
+            NOW + timedelta(minutes=2),
+        ),
+        ((), (RecentlyUsed(NOW),), None),
+    ],
+)
+def test_the_wake_up_is_the_earliest_restart_or_end_of_use_still_to_come(
+    restarts: Sequence[datetime | None], uses: Sequence[UseState], expected: datetime | None
+) -> None:
+    assert find_wake_at(NOW, restarts, uses) == expected
+
+
+TASK = TaskState(id="t1", task=TaskSpec(prompt="Do it."))
+
+
+@pytest.mark.parametrize(
+    ("event", "expected"),
+    [
+        (TaskChanged(task=TASK), True),
+        (TaskListChanged(changed=(TASK,), order=("t1",)), True),
+        (MessageSent(command_id="c1", agent="planner", text="Go on."), True),
+        (HabitatChanged(workspace_id="ws", state="none", source="repository"), True),
+        (OwnershipTaken(), True),
+        (OwnershipDeclined(), True),
+        (ErrorOccurred(code=STORAGE_FAILED, message="disk full"), True),
+        (ErrorOccurred(code=INTERNAL, message="oops"), False),
+        (Notice(message="Verification steps updated: Tests."), False),
+        (TurnFinished(turn_id="turn-1", reason="completed"), False),
+    ],
+)
+def test_only_events_that_can_change_which_tests_are_due_wake_the_runs(
+    event: Event, expected: bool
+) -> None:
+    assert can_change_due(event) == expected
