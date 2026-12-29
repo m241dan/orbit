@@ -164,6 +164,18 @@ def test_a_running_test_never_starts_again() -> None:
     assert choose_starts((waiting(FUZZ, 5), waiting(MUTATION, 1)), (FUZZ,), 0, NOW) == (MUTATION,)
 
 
+def test_a_test_inside_its_restart_gap_leaves_its_place_to_the_next_waiting() -> None:
+    tests = (waiting(FUZZ, 20, 30), waiting(MUTATION, 5))
+
+    assert choose_starts(tests, (), 1, NOW) == (MUTATION,)
+
+
+def test_a_running_test_leaves_its_place_to_the_next_waiting() -> None:
+    tests = (waiting(FUZZ, 20), waiting(MUTATION, 5))
+
+    assert choose_starts(tests, (FUZZ,), 2, NOW) == (MUTATION,)
+
+
 @pytest.mark.parametrize(("started", "expected"), [(30, ()), (61, (FUZZ,)), (60, (FUZZ,))])
 def test_a_test_starts_again_only_after_the_restart_gap(
     started: int, expected: tuple[BackgroundTest, ...]
