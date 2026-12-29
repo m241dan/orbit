@@ -50,8 +50,7 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
 - `web`: whether its agents may search and fetch the web, `true` by default, as it is for every
   built-in role but the `lessons-writer`, the `scenario-writer` and the `arbiter`, which have
   none: hidden scenarios run with no network, so the writer writes and the arbiter judges without
-  one too. They fetch pages with orbit's
-  `fetch_page` alone.
+  one too. The roles with web fetch pages with orbit's `fetch_page` alone, never `WebFetch`.
 - `mcp`: the external MCP servers its agents may use, none by default, each declared in an
   `[mcp.<name>]` table (see [MCP servers](mcp-servers.md)): a server's name for all its tools, or
   `{ server = "github", tools = ["get_issue", "list_issues"] }` for the tools it lists.

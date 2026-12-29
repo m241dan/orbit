@@ -59,8 +59,8 @@ it was kept read none. A `LoadedScenario` is a scenario's state with them and it
 and seed, its `repr` leaving out the output.
 
 Since states and attempts are in the store, they survive a restart. The store's
-`add_scenario`, `update_scenario`, `save_scenario_files`, `save_scenario_outputs`, `load_scenario`
-and `list_scenarios` (oldest first) are the only way in or out. The last output is written only by
+`add_scenario`, `update_scenario`, `save_scenario_files`, `save_scenario_outputs`, `load_scenario`,
+`read_scenario_commands` and `list_scenarios` (oldest first) are the only way in or out. The last output is written only by
 id, a run's outputs with their seeds in one call with `save_scenario_outputs`, which updates only
 the rows whose output or seed changes, and read only by id, with `load_scenario`;
 `update_scenario` and `save_scenario_files` leave both as they were, and listing states or reading commands never reads it. `writing` is a state column like `approval` and
@@ -135,7 +135,8 @@ publishes it; a session keeps at most 300 scenarios that aren't retired
 before proposing another.`, saving nothing. `change` applies a transition to the scenario as held,
 returns a refusal without saving, and otherwise saves its state with `update_scenario`, holds it,
 then publishes it and tells its `changed` hook, which ignores it until set and which the host
-sets to `ScenarioJudging.hear_changed`, one change at a time; `save_files` does the same with `save_scenario_files`,
+sets to its own `_hear_scenario_changed`, which calls `ScenarioJudging.hear_changed` and then
+`Autopilot.note_scenarios`, so the goal is decided afresh at each change, one change at a time; `save_files` does the same with `save_scenario_files`,
 saving the files and command with the state. `save_outputs` saves the last outputs and seeds of
 the held scenarios it's given, or clears them, in one store call, none when it holds none of them,
 and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
@@ -234,7 +235,8 @@ proof's hidden variant is never handed to it, so no title, prompt or event can h
 ## The scenario tools
 
 Four of orbit's tools work on the open session's scenarios. Of the built-in roles the
-`scenario-writer` is granted all four and the `planner` only `propose_scenario`; a role that lists them in its `[roles.<name>.tools]` `orbit` gets them, and any other role
+`scenario-writer` is granted all four, the `arbiter` only `read_scenario` and the `planner` only
+`propose_scenario`; a role that lists them in its `[roles.<name>.tools]` `orbit` gets them, and any other role
 calling one is refused as for any tool it hasn't. Each is answered by `ScenarioTools`
 (`orbit.agent.application.scenario_tools`), which each workspace's host gives its desk over its
 `Scenarios`; its arguments are parsed by `orbit.agent.domain.scenario_tools`.

@@ -154,8 +154,8 @@ folder for the workspace, role and runtime, the paths `choose_conversation_binds
   show, the proof's files left out and the variant's put in, and bound read-only over the folder
   in that step's container alone, in place of the run's copy (see
   [Finding proofs](../reviews/proofs.md#hidden-variants)).
-  A hidden set's files are never written into a checkout or the copy either: each run of the set
-  writes them with `SpecCopies.write_hidden` into a workroom of its own, bound read-only at
+  A hidden set's files are never written into a checkout or the copy either: each step of the set's
+  run writes them with `SpecCopies.write_hidden` into a workroom of its own (`StepImages.enter_hidden`), bound read-only at
   `<checkout>/.orbit-hidden` in the set's sealed step containers alone, never its setup's (see
   [Check sets](../verification/check-sets.md#a-hidden-sets-run)).
 - The recheck after a rebase, when a landing's work was rebased onto a moved base, doesn't use

@@ -14,7 +14,8 @@ an agent at any level may have the web or not. The levels, each allowing what th
 does:
 
 - `none`: no built-in tools for the workspace; agents have only orbit's tools (`--tools ""`), or
-  only `WebSearch` and `WebFetch` with web access (`--tools "WebSearch,WebFetch"`, both allowed).
+  only `WebSearch` with web access (`--tools "WebSearch"`, allowed), with orbit's `fetch_page`
+  in place of `WebFetch` (see below).
 - `read` (default): read and search the workspace. Agents start in Claude Code's `--restricted`
   mode, which removes Bash and the other tools that run code and ignores your user, project and
   local settings files; `Read`, `Glob` and `Grep` are allowed, with `WebSearch` with web access,
@@ -39,7 +40,7 @@ Older frontends and saved sessions speak of **tool access** instead, which orbit
 without web, `restricted` is `read` with web and `full` is `shell` with web; `write` reads as
 `full` to them. A role sets its level and web access in its `[roles.<name>.tools]` table (see
 [What a role's agents may use](role-tools.md)); every shipped role but the
-`lessons-writer` has web, and every one has `read` or `shell`. On Kiro, the levels name Kiro's own built-ins (see
+`lessons-writer`, the `scenario-writer` and the `arbiter` has web, and every one has `read` or `shell`. On Kiro, the levels name Kiro's own built-ins (see
 [Kiro's agent configs](kiro-agent-configs.md)).
 
 ## Picking them for a session
