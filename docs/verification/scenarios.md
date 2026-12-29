@@ -316,7 +316,11 @@ The work lane reads the summaries a task completed with as its work is committed
 (`find_interface_changes`, `orbit.agent.domain.scenario_writing`): the text after
 `Interface changed:` on each line starting with it, case-sensitive and after any leading spaces,
 a line saying nothing after it left out. The commit message keeps only the summary's first line,
-so the lines are held in memory, by task, until the work lands or ends unlanded. When the task's
+so the lines are held by task until the work lands or ends unlanded. Work waiting behind a merge
+hold or parked for its pair keeps them in its saved record too (`interface_changes` on
+`SavedWaiting` and `SavedParked`, in `orbit.agent.domain.sessions`), and the work lane takes them
+back from those records as a session opens, so work that lands after a restart or a switch still
+disputes its scenarios. When the task's
 work lands with at least one such line, before its landing is reported to reviews and triggers,
 the work lane hands them to `InterfaceChanges.hear_landed`
 (`orbit.agent.application.scenario_writing`, wired by the host). For each scenario that isn't
@@ -335,8 +339,7 @@ command, and gives the scenario's sentence: only the coder's lines, the scenario
 sentence, never its files or output. A save leaves the scenario waiting, and `scenario-saved` runs
 it again. A dispute the store can't save is noted on the span current as `orbit.scenario.unsaved`, and
 that scenario is left as it is, with no writer queued. A summary without the line changes
-nothing. Work landed after a restart, waiting or parked since before it, has lost its summaries,
-and so its lines.
+nothing.
 
 ## Running them
 

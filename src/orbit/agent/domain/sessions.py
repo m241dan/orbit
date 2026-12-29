@@ -35,7 +35,7 @@ from orbit.protocol import (
 )
 from orbit.wording import counted, noun
 
-FORMAT_VERSION = 55
+FORMAT_VERSION = 56
 
 OLDEST_READABLE_VERSION = 44
 
@@ -85,17 +85,19 @@ class SavedConsultation(BaseModel):
 
 class SavedWaiting(BaseModel):
     """``subjects`` are oldest first, and find the commits after a rebase; none if they aren't
-    known."""
+    known. ``interface_changes`` are the interface-change lines the task's summary gave."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     state: TaskState
     count: int = Field(ge=1)
     subjects: tuple[str, ...] = ()
+    interface_changes: tuple[str, ...] = ()
 
 
 class SavedParked(BaseModel):
-    """``subjects`` are oldest first, and ``ref`` is empty when there are no commits."""
+    """``subjects`` are oldest first, and ``ref`` is empty when there are no commits;
+    ``interface_changes`` are the interface-change lines the task's summary gave."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -107,6 +109,7 @@ class SavedParked(BaseModel):
     base: str
     subjects: tuple[str, ...] = ()
     ref: str = ""
+    interface_changes: tuple[str, ...] = ()
 
 
 class SavedAutopilot(BaseModel):

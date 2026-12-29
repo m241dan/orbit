@@ -253,7 +253,7 @@ class WorkLane:
         self._stopped_at = None
         self._merged_commit_by_task.clear()
         self._fixes_landed.clear()
-        self._interface_changes.clear()
+        self._interface_changes = _collect_interface_changes((*waiting, *parked))
         self._proven.clear()
         self._head_at_start.clear()
         self._waiting_in_tree = list(waiting)
@@ -944,7 +944,12 @@ class WorkLane:
             done = state.model_copy(update={"status": "completed"})
             subjects = tuple(commit.subject for commit in made)
             self._waiting_in_tree.append(
-                SavedWaiting(state=done, count=len(made), subjects=subjects)
+                SavedWaiting(
+                    state=done,
+                    count=len(made),
+                    subjects=subjects,
+                    interface_changes=self._interface_changes.get(state.id, ()),
+                )
             )
             await self._waiting_changed()
 
@@ -1099,6 +1104,7 @@ class WorkLane:
             start=self._head_at_start[state.id],
             tip="",
             base="",
+            interface_changes=self._interface_changes.get(state.id, ()),
         )
         await self._take_off(tree, parked)
         await self._desk.pairs.note_parked(pairing)
@@ -1277,6 +1283,10 @@ def _find_merged(
     return tuple(
         piece.state for piece, commit in zip(pieces, stacked, strict=False) if commit is not None
     )
+
+
+def _collect_interface_changes(pieces: Sequence[_Landable]) -> dict[str, tuple[str, ...]]:
+    return {piece.state.id: piece.interface_changes for piece in pieces if piece.interface_changes}
 
 
 def _describe_stacked(work: _Landable) -> Stacked:

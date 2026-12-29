@@ -79,6 +79,7 @@ SESSION_V52 = FIXTURES / "session-v52.json"
 SESSION_V53 = FIXTURES / "session-v53.json"
 SESSION_V54 = FIXTURES / "session-v54.json"
 SESSION_V55 = FIXTURES / "session-v55.json"
+SESSION_V56 = FIXTURES / "session-v56.json"
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
 
@@ -127,6 +128,8 @@ USAGE = Usage(
 )
 
 DELIVERED = ("2", "3")
+
+INTERFACE_CHANGES = ("login takes a token",)
 
 SPENT = Usage(
     input_tokens=300,
@@ -412,6 +415,7 @@ def parked() -> SavedParked:
         base="b1",
         subjects=("Add the parser", "Test the parser"),
         ref="refs/orbit/set-aside/a3",
+        interface_changes=INTERFACE_CHANGES,
     )
 
 
@@ -451,7 +455,7 @@ def golden(
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=55,
+        version=56,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -464,7 +468,12 @@ def golden(
         ),
         tasks=tasks(proofs),
         waiting=(
-            SavedWaiting(state=WRITTEN, count=2, subjects=("Add the parser", "Test the parser")),
+            SavedWaiting(
+                state=WRITTEN,
+                count=2,
+                subjects=("Add the parser", "Test the parser"),
+                interface_changes=INTERFACE_CHANGES,
+            ),
         ),
         parked=(parked(),),
         habitat_wait=wait,
@@ -477,14 +486,20 @@ def golden(
     )
 
 
+def unchanged(record: SessionRecord) -> SessionRecord:
+    waiting = tuple(each.model_copy(update={"interface_changes": ()}) for each in record.waiting)
+    parked = tuple(each.model_copy(update={"interface_changes": ()}) for each in record.parked)
+    return record.model_copy(update={"waiting": waiting, "parked": parked})
+
+
 def undelivered(record: SessionRecord) -> SessionRecord:
     autopilot = record.autopilot
     assert autopilot is not None
     kept = autopilot.model_copy(update={"delivered": ()})
-    return record.model_copy(update={"autopilot": kept})
+    return unchanged(record.model_copy(update={"autopilot": kept}))
 
 
-def golden_rows(fixture: Path = SESSION_V55) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V56) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -494,14 +509,20 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_55_session_file_reads_as_its_record() -> None:
+def test_a_version_56_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_55_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_56_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V55.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V56.name)
+
+
+def test_a_version_55_session_file_reads_as_its_record_its_work_with_no_interface_lines() -> None:
+    record, rows = golden_rows(SESSION_V55)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == unchanged(golden())
 
 
 def test_a_version_54_session_file_reads_as_its_record_its_goal_having_delivered_nothing() -> None:
@@ -540,7 +561,7 @@ def test_a_version_49_session_file_reads_as_its_record_without_appeals() -> None
     assert read == undelivered(golden(appeals=(), proofs="states"))
 
 
-def test_a_version_55_session_files_task_rows_read_as_its_tasks_alone() -> None:
+def test_a_version_56_session_files_task_rows_read_as_its_tasks_alone() -> None:
     _, rows = golden_rows()
     assert parse_tasks([json.dumps(row) for row in rows]) == golden().tasks
 

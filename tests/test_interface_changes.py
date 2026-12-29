@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import replace
 from functools import partial
 from typing import Any
@@ -5,7 +6,8 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import ContainerPlace
+from orbit.agent.application.merge_holds import HoldParts, MergeHolds
+from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.application.scenario_writing import (
     InterfaceChanges,
     ScenarioRepairs,
@@ -13,8 +15,11 @@ from orbit.agent.application.scenario_writing import (
 )
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Verifier
+from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.scenario_writing import (
     find_interface_changes,
     list_affected_scenarios,
@@ -28,7 +33,7 @@ from orbit.agent.domain.scenarios import (
 )
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
-from orbit.execution import ignore_change
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     DISPUTED_SCENARIO,
     SCENARIO_ORIGIN,
@@ -43,16 +48,32 @@ from tests.agent_fakes import (
     LINT,
     ROLES,
     TRIGGERS,
+    FakeHalt,
     FakeStore,
     FakeTree,
+    beside_for,
     checking,
     claims_done,
+    counted_on,
+    desk_for,
+    greeted,
     session_for,
 )
 from tests.agent_fakes import start as start_tasks
-from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
+from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies, PlacedSteps
 from tests.habitat_path import LOCAL_MIRROR
+from tests.history_tree import HistoryTree
 from tests.loop_quiet import quiet_within
+from tests.merge_hold_helpers import (
+    FAILED,
+    NO_REVIEW,
+    STRESS,
+    LandingTree,
+    list_waiting_to_merge,
+    parts_of,
+    status,
+)
+from tests.pair_pods import PairedMail
 from tests.scenario_helpers import FILES, add_scenario, add_written_scenario
 from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.telemetry_helpers import Traced
@@ -245,9 +266,8 @@ def host(steps: PassingSteps, *summaries: str, **options: Any) -> WorkspaceHost:
     session, _, _ = session_for(
         *(partial(claims_done, summary=summary) for summary in summaries),
         verification=checking((LINT,), steps),
-        tree=FakeTree(),
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR, FakeSpecCopies()),
-        **options,
+        **{"tree": FakeTree(), **options},
     )
     return session
 
@@ -322,3 +342,140 @@ async def test_a_changed_interface_disputes_its_scenario_before_the_landings_tri
     await session.close()
 
     assert steps.runs.count(BENCH.name) == bench_runs
+
+
+KEPT = Hold("stress", "base", "Stress tests", FAILED, 1)
+
+CONFLICT = Merge("conflict", "The work on orbit/coder conflicts with main: a.txt.")
+
+
+def held_host(
+    steps: PassingSteps, store: FakeStore, tree: LandingTree, **options: Any
+) -> WorkspaceHost:
+    return host(
+        steps,
+        SUMMARY,
+        sets=(STRESS,),
+        tree=tree,
+        store=store,
+        triggers=NO_REVIEW,
+        **options,
+    )
+
+
+async def complete_while_held(session: WorkspaceHost) -> StoredScenario:
+    _, holds = parts_of(session)
+    await greeted(session)
+    stored = await add_written_scenario(session._scenarios, replace(SCENARIO, needs=("1",)), FILES)
+    await eventually(lambda: holds.held)
+    await start_tasks(session, "First.")
+    await eventually(lambda: status(session, "1")() == "completed")
+    assert list_waiting_to_merge(session) == ("1",)
+    return stored
+
+
+async def release(session: WorkspaceHost) -> None:
+    sets, holds = parts_of(session)
+    sets.run("stress", "nightly")
+    await eventually(lambda: not holds.held and list_waiting_to_merge(session) == ())
+    await quiet_within(0.5)
+    await session.close()
+
+
+def assert_disputed_with_writer(
+    session: WorkspaceHost, steps: PassingSteps, scenario_id: int
+) -> None:
+    disputed = session._scenarios.find(scenario_id)
+    assert disputed is not None
+    assert disputed.scenario.status == DISPUTED_SCENARIO
+    assert list_writers(session) == [word_interface_repair(disputed, "1", (CHANGE,))]
+    assert f"S{scenario_id}" not in steps.runs
+
+
+async def test_held_work_saying_its_interface_changed_disputes_its_scenario_as_it_lands() -> None:
+    steps, store = PassingSteps(), FakeStore()
+    store.holds = (KEPT,)
+    session = held_host(steps, store, LandingTree())
+    stored = await complete_while_held(session)
+
+    await release(session)
+
+    assert_disputed_with_writer(session, steps, stored.id)
+
+
+async def test_held_work_whose_stacked_merge_fails_leaves_its_scenario_and_queues_no_writer() -> (
+    None
+):
+    steps, store = PassingSteps(), FakeStore()
+    store.holds = (KEPT,)
+    session = held_host(steps, store, LandingTree(CONFLICT))
+    stored = await complete_while_held(session)
+
+    await release(session)
+
+    assert list_writers(session) == []
+    kept = session._scenarios.find(stored.id)
+    assert kept is not None
+    assert kept.scenario.status == "waiting"
+
+
+async def test_held_work_saying_its_interface_changed_still_disputes_after_a_restart() -> None:
+    steps, store, tree = PassingSteps(), FakeStore(), LandingTree()
+    store.holds = (KEPT,)
+    first = held_host(steps, store, tree)
+    stored = await complete_while_held(first)
+    await first.close()
+    assert [each.interface_changes for each in store.saved[-1].waiting] == [(CHANGE,)]
+
+    reopened = held_host(steps, store, tree, new_id=lambda: "session-2")
+    await reopened.open_latest()
+    _, holds = parts_of(reopened)
+    await counted_on(reopened)
+    await eventually(lambda: holds.held and list_waiting_to_merge(reopened) == ("1",))
+    await release(reopened)
+
+    assert_disputed_with_writer(reopened, steps, stored.id)
+
+
+def parking_lane(changing: Changing) -> tuple[WorkLane, str]:
+    tasks = Tasks(TaskBoard(), ignore_awaited)
+    paired = tasks.board.add(TaskSpec(prompt="Task 0."))
+    tree = HistoryTree(("src/api.py",))
+    summary = partial(claims_done, summary=SUMMARY)
+    desk = desk_for(ignore_awaited, summary, tree=tree, triggers=NO_REVIEW)
+    desk.pairs = PairedMail({paired}, lambda task_id: tasks.board.get(task_id).fixes)
+    verifying = checking((), PlacedSteps()).verification
+    verifier = Verifier(verifying, tuple, tasks, ignore_awaited, tree)
+    parts = HoldParts(
+        tasks,
+        lambda: ROLES,
+        tree,
+        ignore_awaited,
+        FakeStore(),
+        FakeHalt(),
+        ignore_change,
+        ignore_change,
+    )
+    beside = beside_for(
+        desk, tasks, holds=MergeHolds((), 3, parts), interfaces=changing.changes.hear_landed
+    )
+    return WorkLane(desk, tasks, verifier, beside), paired
+
+
+async def test_parked_work_saying_its_interface_changed_still_disputes_after_a_restart() -> None:
+    changing = Changing()
+    lane, paired = parking_lane(changing)
+    needing = replace(SCENARIO, needs=(paired,))
+    stored = await add_written_scenario(changing.scenarios, needing, FILES)
+    assert await asyncio.wait_for(lane.run(), 5) == "finished"
+    saved = lane.parked
+    assert [each.interface_changes for each in saved] == [(CHANGE,)]
+
+    lane.reset()
+    lane.reset(parked=saved)
+    assert await lane.land_parked(paired) is None
+
+    disputed = changing.scenarios.find(stored.id)
+    assert disputed is not None
+    assert disputed.scenario.status == DISPUTED_SCENARIO
+    assert changing.writers() == [word_interface_repair(disputed, paired, (CHANGE,))]
