@@ -52,35 +52,31 @@ NO_BACKGROUND_SETS = (
 HOURS = "Give between 0 and 168 hours."
 
 
-PROJECT = (
-    background_set("fuzz", "off"),
-    background_set("mutation", "on"),
-    background_set("bench", "none"),
-)
+BACKGROUND = (background_set("fuzz", "off"), background_set("mutation", "on"))
 
 
 @pytest.mark.parametrize(
     ("names", "sets", "hours", "enabled", "expected"),
     [
-        (("fuzz",), PROJECT, 8.0, "off", BACKGROUND_TESTS_OFF),
-        ((), PROJECT, 8.0, "on", "Name at least one background set."),
-        (("fuzz",), PROJECT, -1.0, "on", HOURS),
-        (("fuzz",), PROJECT, 169.0, "on", HOURS),
-        (("fuzz",), PROJECT, math.nan, "on", HOURS),
-        (("fuzz",), PROJECT, math.inf, "on", HOURS),
-        (("fuzz",), PROJECT, 0.0, "on", None),
-        (("fuzz",), PROJECT, 168.0, "on", None),
-        (("bench",), PROJECT, 8.0, "on", NOT_BACKGROUND),
+        (("fuzz",), BACKGROUND, 8.0, "off", BACKGROUND_TESTS_OFF),
+        ((), BACKGROUND, 8.0, "on", "Name at least one background set."),
+        (("fuzz",), BACKGROUND, -1.0, "on", HOURS),
+        (("fuzz",), BACKGROUND, 169.0, "on", HOURS),
+        (("fuzz",), BACKGROUND, math.nan, "on", HOURS),
+        (("fuzz",), BACKGROUND, math.inf, "on", HOURS),
+        (("fuzz",), BACKGROUND, 0.0, "on", None),
+        (("fuzz",), BACKGROUND, 168.0, "on", None),
+        (("bench",), BACKGROUND, 8.0, "on", NOT_BACKGROUND),
         (
             ("bench", "stack"),
-            PROJECT,
+            BACKGROUND,
             8.0,
             "on",
             "bench, stack aren't background sets; the background sets are fuzz, mutation.",
         ),
-        (("bench",), (background_set("bench", "none"),), 8.0, "on", NO_BACKGROUND_SETS),
-        (("fuzz",), PROJECT, 8.0, "on", None),
-        (("fuzz", "mutation"), PROJECT, 8.0, "on", None),
+        (("bench",), (), 8.0, "on", NO_BACKGROUND_SETS),
+        (("fuzz",), BACKGROUND, 8.0, "on", None),
+        (("fuzz", "mutation"), BACKGROUND, 8.0, "on", None),
     ],
 )
 def test_an_ask_is_refused_with_its_reason_or_taken(
@@ -105,7 +101,7 @@ def test_an_ask_is_refused_with_its_reason_or_taken(
 def test_an_ask_for_a_workspace_no_longer_served_is_refused(
     hours: float, enabled: BackgroundEnabled, serving: Serving, expected: str
 ) -> None:
-    assert check_background_ask(("fuzz",), PROJECT, hours, enabled, serving) == expected
+    assert check_background_ask(("fuzz",), BACKGROUND, hours, enabled, serving) == expected
 
 
 @pytest.mark.parametrize(
@@ -132,7 +128,7 @@ def test_an_ask_of_no_hours_stops_its_sets_and_one_of_some_hours_starts_them(
     serving: Serving,
     expected: AskDecision,
 ) -> None:
-    assert decide_background_ask(names, PROJECT, hours, enabled, serving) == expected
+    assert decide_background_ask(names, BACKGROUND, hours, enabled, serving) == expected
 
 
 def test_the_default_and_most_hours_are_eight_and_a_week() -> None:

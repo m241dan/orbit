@@ -12,7 +12,12 @@ from orbit.agent.application.ports import (
     RoundStart,
     TreeFailed,
 )
-from orbit.agent.domain.background_tests import Readiness, UseState, Working
+from orbit.agent.domain.background_tests import (
+    Readiness,
+    UseState,
+    Working,
+    find_background_sets,
+)
 from orbit.agent.domain.verification import (
     BackgroundSwitch,
     CheckSet,
@@ -134,7 +139,8 @@ class FakeRounds:
 
 
 class FakeWorkspace:
-    """A served workspace with background sets :attr:`sets`, :attr:`readiness`, :attr:`use`, its
+    """A served workspace with check sets :attr:`sets`, of which the background ones are those
+    :func:`find_background_sets` keeps, :attr:`readiness`, :attr:`use`, its
     branch at :attr:`commit`, read only once :attr:`commit_gate` is set if there is one, its
     rounds run by ``rounds``, a cancelled one stopping only once :attr:`stop_gate` is set if
     there is one, its notices in :attr:`notes` and the events it publishes in
@@ -159,7 +165,7 @@ class FakeWorkspace:
         return self._workspace_id
 
     def find_background_sets(self) -> tuple[CheckSet, ...]:
-        return self.sets
+        return find_background_sets(self.sets)
 
     def find_background_readiness(self) -> Readiness:
         return self.readiness

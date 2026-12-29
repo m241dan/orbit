@@ -139,8 +139,10 @@ so a tool that ends at once can't spin; `find_restart_at` says when that gap end
 `BackgroundRuns` (in `orbit.agent.application.background_runs`), one per control plane, keeps the
 due tests of every served workspace running. It sees each workspace as a `BackgroundWorkspace`,
 which `WorkspaceHost` is: its background sets (`find_background_sets`, those whose `background`
-isn't `"none"`), its readiness (`find_background_readiness`: `read_only`, then `halted` for a
-storage halt, then `no_habitat` without a proven habitat, else `ready`), its use state, its
+isn't `"none"`, as Domain's `find_background_sets` finds them), its readiness
+(`find_background_readiness`, from Domain's `find_readiness` of its `Writability`, `StorageState`
+and `HabitatProof`: `read_only`, then `halted` for a storage halt, then `no_habitat` without a
+proven habitat, else `ready`), its use state, its
 branch's commit (`find_branch_commit`, the tree's base commit), its `RunRound`, `note`, which
 publishes a `Notice` to it, and `publish`, which publishes any event to it. What it knows of each test, its `Standing`:
 when it last became waiting, when its last round started and whether it's settled, is kept in
@@ -273,7 +275,8 @@ for a refusal comes from `check_background_ask`, in this order:
   in).
 - No sets: `Name at least one background set.`
 - Hours below 0, above 168 or not a number: `Give between 0 and 168 hours.`
-- A set that never says `background`: `bench isn't a background set; the background sets are
+- A set that never says `background`, checked against the workspace's background sets as
+  `find_background_sets` found them: `bench isn't a background set; the background sets are
   fuzz, mutation.`, or, with none, `This project has no background sets; a set becomes one with
   background = true or false in its [verification.sets.<name>] table.`
 

@@ -155,6 +155,8 @@ from orbit.agent.domain.background_tests import (
     NotInUse,
     Readiness,
     UseState,
+    find_background_sets,
+    find_readiness,
     find_use_state,
 )
 from orbit.agent.domain.board import TaskBoard
@@ -1336,16 +1338,14 @@ class WorkspaceHost:
         return await place.run(request, started)
 
     def find_background_sets(self) -> tuple[CheckSet, ...]:
-        return tuple(each for each in self.agents.checks.sets if each.background != "none")
+        return find_background_sets(self.agents.checks.sets)
 
     def find_background_readiness(self) -> Readiness:
-        if self.read_only:
-            return "read_only"
-        if self.storage_halted:
-            return "halted"
-        if find_proven_slice(self._habitat.record) is None:
-            return "no_habitat"
-        return "ready"
+        return find_readiness(
+            "read_only" if self.read_only else "writable",
+            "halted" if self.storage_halted else "running",
+            "unproven" if find_proven_slice(self._habitat.record) is None else "proven",
+        )
 
     async def find_branch_commit(self) -> str:
         """The latest commit of the workspace's branch. Raises :class:`TreeFailed` when git can't

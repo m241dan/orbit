@@ -116,6 +116,12 @@ Asked = Literal["asked", "not_asked"]
 
 Readiness = Literal["ready", "read_only", "halted", "no_habitat"]
 
+Writability = Literal["writable", "read_only"]
+
+StorageState = Literal["running", "halted"]
+
+HabitatProof = Literal["proven", "unproven"]
+
 BackgroundEnabled = Literal["on", "off"]
 
 Serving = Literal["served", "removed", "closing"]
@@ -127,6 +133,22 @@ Running = Literal["running", "not_running"]
 Due = Literal["due", "not_due"]
 
 RoundProgress = Literal["waiting", "started"]
+
+
+def find_readiness(
+    writability: Writability, storage: StorageState, habitat: HabitatProof
+) -> Readiness:
+    if writability == "read_only":
+        return "read_only"
+    if storage == "halted":
+        return "halted"
+    if habitat == "unproven":
+        return "no_habitat"
+    return "ready"
+
+
+def find_background_sets(sets: Iterable[CheckSet]) -> tuple[CheckSet, ...]:
+    return tuple(each for each in sets if each.background != "none")
 
 
 @dataclass(frozen=True)
@@ -476,9 +498,9 @@ def check_background_ask(
     enabled: BackgroundEnabled,
     serving: Serving,
 ) -> str | None:
-    """Why asking for the background sets ``names`` of a project with ``sets`` to run for
-    ``hours``, in a workspace ``serving`` says is still served or not, is refused, or none when it
-    isn't."""
+    """Why asking for the background sets ``names`` of a project whose background sets are
+    ``sets``, as :func:`find_background_sets` finds them, to run for ``hours``, in a workspace
+    ``serving`` says is still served or not, is refused, or none when it isn't."""
     if enabled == "off":
         return BACKGROUND_TESTS_OFF
     if serving != "served":
@@ -526,12 +548,8 @@ def decide_background_ask(
     return StartAsk(tuple(names), hours)
 
 
-def find_background_names(sets: Sequence[CheckSet]) -> tuple[str, ...]:
-    return tuple(each.name for each in sets if each.background != "none")
-
-
 def check_background_names(names: Sequence[str], sets: Sequence[CheckSet]) -> str | None:
-    background = find_background_names(sets)
+    background = tuple(each.name for each in sets)
     unknown = tuple(name for name in names if name not in background)
     if not unknown:
         return None

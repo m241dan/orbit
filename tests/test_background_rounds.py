@@ -10,6 +10,7 @@ from orbit.agent.domain.background_tests import (
     Due,
     DueChange,
     DueInputs,
+    HabitatProof,
     NotInUse,
     Readiness,
     RecentlyUsed,
@@ -21,14 +22,18 @@ from orbit.agent.domain.background_tests import (
     Settled,
     SettledWhy,
     Standing,
+    StorageState,
     UseState,
     Waiting,
     Working,
+    Writability,
     can_be_due,
     choose_starts,
     end_round,
+    find_background_sets,
     find_due_change,
     find_exit_reason,
+    find_readiness,
     find_restart_at,
     find_round_variables,
     find_waiting,
@@ -43,6 +48,7 @@ from orbit.agent.domain.background_tests import (
     word_round_cancelled,
 )
 from orbit.agent.domain.verification import (
+    BackgroundSwitch,
     StepFailed,
     StepKilled,
     StepOutcome,
@@ -67,6 +73,7 @@ from orbit.protocol import (
     TurnFinished,
     Usage,
 )
+from tests.background_fakes import background_set
 
 NOW = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
 
@@ -207,6 +214,41 @@ def test_a_waiting_round_is_cancelled_once_not_due_and_a_started_one_once_halted
     progress: RoundProgress, due: Due, readiness: Readiness | None, expected: bool
 ) -> None:
     assert is_round_unwanted(progress, due, readiness) is expected
+
+
+@pytest.mark.parametrize(
+    ("writability", "storage", "habitat", "expected"),
+    [
+        ("read_only", "halted", "unproven", "read_only"),
+        ("read_only", "running", "proven", "read_only"),
+        ("writable", "halted", "unproven", "halted"),
+        ("writable", "halted", "proven", "halted"),
+        ("writable", "running", "unproven", "no_habitat"),
+        ("writable", "running", "proven", "ready"),
+    ],
+)
+def test_a_workspace_is_read_only_before_halted_before_without_a_habitat_before_ready(
+    writability: Writability, storage: StorageState, habitat: HabitatProof, expected: Readiness
+) -> None:
+    assert find_readiness(writability, storage, habitat) == expected
+
+
+@pytest.mark.parametrize(
+    ("switches", "expected"),
+    [
+        ((), ()),
+        (("none",), ()),
+        (("on",), ("set-0",)),
+        (("off",), ("set-0",)),
+        (("on", "none", "off"), ("set-0", "set-2")),
+    ],
+)
+def test_the_background_sets_are_those_switched_on_or_off(
+    switches: tuple[BackgroundSwitch, ...], expected: tuple[str, ...]
+) -> None:
+    sets = tuple(background_set(f"set-{index}", each) for index, each in enumerate(switches))
+
+    assert tuple(each.name for each in find_background_sets(sets)) == expected
 
 
 FUZZ = BackgroundTest("one", "fuzz")
