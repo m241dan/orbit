@@ -12,7 +12,9 @@ covers:
 # Check sets
 
 Quick checks verify every task as the task checks (see [Verification steps](steps.md)); slower
-ones, such as mutation testing or benchmarks, go in named sets that triggers run on a cadence.
+ones, such as benchmarks or long integration suites, go in named sets that triggers run on a
+cadence. Mutation testing, fuzzing and sanitizers go in [Background sets](background-sets.md),
+which run without a trigger.
 
 ## Settings
 
@@ -22,11 +24,11 @@ in a `[verification.sets.<name>]` table:
 
 ```toml
 [[verification.steps]]
-name = "Mutation tests"
-command = ["uv", "run", "mutmut", "run"]
-set = "mutation"
+name = "Benchmarks"
+command = ["uv", "run", "pytest", "benchmarks"]
+set = "benchmarks"
 
-[verification.sets.mutation]
+[verification.sets.benchmarks]
 holds_merges = true
 ```
 
@@ -39,8 +41,8 @@ a step's `set = "scenarios"` or a `[verification.sets.scenarios]` table is refus
 (`verification.steps.2.set: scenarios is Orbit's own set of hidden scenarios; a set takes another
 name.`). A `[verification.sets.<name>]` table for a set no step is in, and a trigger whose
 `checks` names no set a step is in but `scenarios` (`triggers.nightly.checks: nightly isn't a set a step is in; the sets are
-mutation.`), are refused at load, naming the setting; a set no enabled trigger runs is allowed, with a notice as
-the workspace opens (`The set mutation has no trigger, so it never runs.`), unless it says
+benchmarks.`), are refused at load, naming the setting; a set no enabled trigger runs is allowed, with a notice as
+the workspace opens (`The set benchmarks has no trigger, so it never runs.`), unless it says
 `background`, on or off.
 
 `background` makes the set a background set, which runs without a trigger: `true` on, `false` a
@@ -165,14 +167,14 @@ output; a report no trigger took adds no notice, and is tried again later.
 
 A passing run of a set that only reports adds nothing to the conversation; a failing one that no
 trigger queues a task for, as none ships, adds a notice quoting the same last 10 lines of the
-output, so you can read them however the panel has moved on since: `mutation reported: Mutation
-tests failed. Its output ended:` followed by them, or `mutation reported: Mutation tests failed,
+output, so you can read them however the panel has moved on since: `benchmarks reported:
+Benchmarks failed. Its output ended:` followed by them, or `benchmarks reported: Benchmarks failed,
 with no output` when there was none. The notice is left out when a trigger queued a task for that
 failure: the task carries the output. A trigger that a guard holds back, or that only runs another
 set, queues none, so the notice is given.
 
-A cancelled run adds the notice `mutation cancelled.`, and a run git couldn't start reports the
-error `mutation couldn't run: ` followed by git's reason. `orbit.agent.domain.verification` words
+A cancelled run adds the notice `benchmarks cancelled.`, and a run git couldn't start reports the
+error `benchmarks couldn't run: ` followed by git's reason. `orbit.agent.domain.verification` words
 all three messages, with `word_set_failed`, `word_set_cancelled` and `word_set_unrunnable`.
 
 ## Hidden output
