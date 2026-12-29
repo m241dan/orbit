@@ -1,7 +1,7 @@
 import tomllib
 
 import pytest
-from hypothesis import given
+from hypothesis import find, given, settings
 from hypothesis import strategies as st
 
 from orbit.agent.domain.config_errors import ConfigError
@@ -11,6 +11,7 @@ from orbit.agent.domain.habitat_settings import (
     is_registry_name,
     load_images,
 )
+from orbit.agent.domain.hosts import HIGHEST_PORT
 from orbit.agent.domain.registries_conf import (
     DROP_IN_HEADER,
     WELL_KNOWN_REGISTRIES,
@@ -122,7 +123,20 @@ def test_a_plan_naming_what_isnt_a_registry_fails_its_check_naming_it(plan: Regi
         check_registry_plan(plan)
 
 
-_NAMES = st.text(st.characters(codec="ascii"), max_size=12).filter(is_registry_name)
+_LABELS = st.from_regex(r"[A-Za-z0-9]([A-Za-z0-9-]{0,4}[A-Za-z0-9])?", fullmatch=True)
+_HOSTS = st.lists(_LABELS, min_size=1, max_size=3).map(".".join)
+_PORTS = st.none() | st.integers(1, HIGHEST_PORT).map(lambda port: f":{port}")
+_PATHS = st.lists(st.from_regex(r"[A-Za-z0-9._-]{1,5}", fullmatch=True), max_size=2).map(
+    lambda segments: "".join(f"/{segment}" for segment in segments)
+)
+_NAMES = st.builds(lambda host, port, path: f"{host}{port or ''}{path}", _HOSTS, _PORTS, _PATHS)
+
+
+@pytest.mark.parametrize("part", [":", "/"])
+def test_the_generated_registry_names_reach_ports_and_paths(part: str) -> None:
+    name = find(_NAMES, lambda name: part in name, settings=settings(database=None))
+
+    assert is_registry_name(name)
 
 
 @given(
@@ -132,6 +146,9 @@ _NAMES = st.text(st.characters(codec="ascii"), max_size=12).filter(is_registry_n
 def test_a_checked_plan_renders_to_locations_mirrors_and_blocked_alone(
     mirrors: dict[str, tuple[str, ...]], blocked: tuple[str, ...]
 ) -> None:
+    for name in [*mirrors, *(name for names in mirrors.values() for name in names), *blocked]:
+        assert is_registry_name(name)
+
     plan = check_registry_plan(RegistryPlan(mirrors, blocked))
 
     rendered = render_registry_plan(plan)

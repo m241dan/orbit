@@ -1,5 +1,6 @@
 import json
 import runpy
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -19,8 +20,13 @@ def committed() -> dict[str, Any]:
     return schema
 
 
+@cache
+def build_validator() -> Draft202012Validator:
+    return Draft202012Validator(committed())
+
+
 def validate(instance: dict[str, Any]) -> None:
-    Draft202012Validator(committed()).validate(instance)
+    build_validator().validate(instance)
 
 
 def encoded(index: int) -> dict[str, Any]:
