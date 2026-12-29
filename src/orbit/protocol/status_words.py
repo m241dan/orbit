@@ -2,11 +2,19 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, tzinfo
 
 from orbit.protocol import (
+    BACKGROUND_BROKEN,
+    BACKGROUND_CANCELLED,
+    BACKGROUND_FINISHED,
+    BACKGROUND_NOT_IN_USE,
+    BACKGROUND_NOT_READY,
+    BACKGROUND_RESTING,
+    BACKGROUND_WAITING,
     DEFAULT_RUNTIME,
     PAUSED_FOR_API_UNAVAILABLE,
     PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
     Activity,
+    BackgroundSetState,
     PauseReason,
     Usage,
 )
@@ -27,6 +35,18 @@ PAUSED_REASONS: Mapping[PauseReason, str] = {
 
 PAUSE_RETRIES: Mapping[PauseReason, str] = {PAUSED_FOR_API_UNAVAILABLE: "trying again at"}
 PAUSE_END = "starts again at"
+
+BACKGROUND_STATE_WORDS: Mapping[BackgroundSetState, str] = {
+    BACKGROUND_WAITING: "waiting for a place",
+    BACKGROUND_NOT_IN_USE: "not in use",
+    BACKGROUND_FINISHED: "finished at this commit",
+    BACKGROUND_BROKEN: "broken at this commit",
+    BACKGROUND_CANCELLED: "cancelled at this commit",
+    BACKGROUND_NOT_READY: "workspace not ready",
+    BACKGROUND_RESTING: "between rounds",
+}
+
+BACKGROUND_TURNED_OFF = "Background tests are turned off for this Orbit."
 
 
 def find_coder_wait(activity: Sequence[Activity]) -> Activity | None:

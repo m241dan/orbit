@@ -324,3 +324,10 @@ def test_a_start_of_two_and_a_half_hours_says_so() -> None:
     assert word_asked_started(["fuzz"], timedelta(hours=2.5)) == (
         "Background tests started: fuzz, for 2.5 hours."
     )
+
+
+def test_the_refusal_when_turned_off_names_the_config_setting() -> None:
+    assert BACKGROUND_TESTS_OFF == (
+        "Background tests are turned off for this Orbit: "
+        "background_tests = false in its config.toml."
+    )

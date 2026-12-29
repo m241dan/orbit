@@ -533,4 +533,6 @@ set with its switch, its state in words (`waiting for a place`, `not in use`, `f
 commit`, `workspace not ready`, `between rounds` and the like) and, for a set asked for, the time
 left (`fuzz · on · running · 5 h 20 min left`). With `background_tests` false it says only
 `Background tests are turned off for this Orbit.`; a server whose Catalog has no `background`
-gets no section.
+gets no section. That sentence and the state words are written once, in
+`orbit.protocol.status_words` (`BACKGROUND_TURNED_OFF` and `BACKGROUND_STATE_WORDS`), and an ask's
+refusal when turned off is that sentence with its config hint.

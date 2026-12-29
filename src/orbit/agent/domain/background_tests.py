@@ -44,6 +44,7 @@ from orbit.protocol import (
     TaskState,
     TaskStatus,
 )
+from orbit.protocol.status_words import BACKGROUND_TURNED_OFF
 from orbit.wording import shorten_commit
 
 IN_USE_WINDOW = timedelta(hours=1)
@@ -598,7 +599,7 @@ MAX_ASKED_LENGTH = timedelta(weeks=1)
 HOUR = timedelta(hours=1)
 
 BACKGROUND_TESTS_OFF = (
-    "Background tests are turned off for this Orbit: background_tests = false in its config.toml."
+    f"{BACKGROUND_TURNED_OFF.removesuffix('.')}: background_tests = false in its config.toml."
 )
 
 NO_SETS_NAMED = "Name at least one background set."

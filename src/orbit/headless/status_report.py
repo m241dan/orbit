@@ -4,13 +4,6 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from orbit.protocol import (
-    BACKGROUND_BROKEN,
-    BACKGROUND_CANCELLED,
-    BACKGROUND_FINISHED,
-    BACKGROUND_NOT_IN_USE,
-    BACKGROUND_NOT_READY,
-    BACKGROUND_RESTING,
-    BACKGROUND_WAITING,
     AgentRef,
     AgentsChanged,
     BackgroundSetEntry,
@@ -27,6 +20,8 @@ from orbit.protocol import (
 )
 from orbit.protocol.status_words import (
     ACTIVE_NOTE,
+    BACKGROUND_STATE_WORDS,
+    BACKGROUND_TURNED_OFF,
     NO_COST,
     find_coder_wait,
     word_coder_wait,
@@ -34,16 +29,6 @@ from orbit.protocol.status_words import (
     word_session_pause,
 )
 
-BACKGROUND_STATE_WORDS: dict[BackgroundSetState, str] = {
-    BACKGROUND_WAITING: "waiting for a place",
-    BACKGROUND_NOT_IN_USE: "not in use",
-    BACKGROUND_FINISHED: "finished at this commit",
-    BACKGROUND_BROKEN: "broken at this commit",
-    BACKGROUND_CANCELLED: "cancelled at this commit",
-    BACKGROUND_NOT_READY: "workspace not ready",
-    BACKGROUND_RESTING: "between rounds",
-}
-BACKGROUND_TURNED_OFF = "Background tests are turned off for this Orbit."
 MINUTE = timedelta(minutes=1)
 
 
