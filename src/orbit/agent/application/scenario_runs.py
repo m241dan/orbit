@@ -15,6 +15,7 @@ from orbit.agent.domain.scenario_runs import (
     CHANGED_VERSION,
     UNFIRED_VERSION,
     UNKNOWN_SCENARIO,
+    AskedVersions,
     Confirm,
     Confirmations,
     FiredRun,
@@ -29,11 +30,13 @@ from orbit.agent.domain.scenario_runs import (
     add_fire,
     ask_confirmations,
     ask_due_confirmations,
+    ask_versions,
     build_scenario_set,
     can_run_scenario,
     capture_versions,
     choose_seeds,
     decide_run,
+    drop_asked_versions,
     drop_unfinished_runs,
     find_ready_scenarios,
     find_running_scenarios,
@@ -132,6 +135,7 @@ class ScenarioRuns:
         self._loading = Crew()
         self._fired: tuple[FiredRun, ...] = ()
         self._confirming: Confirmations = {}
+        self._asked: AskedVersions = {}
         self._reading: tuple[frozenset[int], ...] = ()
         self._unfinished: UnfinishedRuns = {}
 
@@ -277,9 +281,11 @@ class ScenarioRuns:
         outputs = read_scenario_outputs(result.failures)
         decided = [
             self._hear_step(step, outputs.get(step.scenario_id))
-            for step in _list_heard_steps(steps, heard.versions, confirming)
+            for step in _list_heard_steps(steps, heard.versions, confirming, self._asked)
         ]
-        acted = _list_acted(decided, await self._record(decided))
+        recorded = await self._record(decided)
+        self._asked = drop_asked_versions(self._asked, recorded.keys())
+        acted = _list_acted(decided, recorded)
         await self._save_outputs({found.scenario_id: found.last_run for found in acted})
         await self._follow_up([found.followed for found in acted], result.trigger)
 
@@ -317,6 +323,7 @@ class ScenarioRuns:
         to_confirm = _list_to_confirm(followed)
         if to_confirm:
             asked = {found.stored.id: found.snapshot for found in to_confirm}
+            self._asked = ask_versions(self._asked, asked)
             ready = [found.stored for found in to_confirm]
             self._start_run(ready, trigger, asked)
         confirmed = _list_confirmed(followed)
@@ -484,9 +491,12 @@ def _list_heard_steps(
     steps: Sequence[tuple[int, RunVerdict]],
     versions: Mapping[str, ScenarioVersion],
     confirming: Confirmations,
+    asked: AskedVersions,
 ) -> list[_HeardStep]:
     return [
-        _HeardStep(scenario_id, verdict, snapshot, is_confirming(confirming, scenario_id, snapshot))
+        _HeardStep(
+            scenario_id, verdict, snapshot, is_confirming(confirming, asked, scenario_id, snapshot)
+        )
         for scenario_id, verdict in steps
         if (snapshot := _find_snapshot(versions, scenario_id, verdict)) is not None
     ]

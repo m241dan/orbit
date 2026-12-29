@@ -419,8 +419,8 @@ which returns one of a closed union, `RunNext`:
 |---|---|
 | any, of a scenario `can_run_scenario` rejects now: retired, disputed or unwritten | `Ignore()` |
 | passed | `Record("passed")` |
-| failed, while confirming, or of a scenario already `failing` | `Record("failed")` |
-| failed, the first time, of a scenario not `failing` | `Confirm()` |
+| failed, while confirming, of a version already asked to confirm, or of a scenario already `failing` | `Record("failed")` |
+| failed, the first time for that version, of a scenario not `failing` | `Confirm()` |
 | couldn't start itself, of an approved scenario | `Repair()` |
 | couldn't start, of a draft; unprepared by orbit; or killed every time | `Ignore()` |
 
@@ -435,8 +435,17 @@ gives the confirmations held next, from those held, the ids a run heard ran and 
 kept only while its own run is still held and unheard: one whose run never fires (its commands
 unread, nothing runnable, no set runs), is replaced before it runs, or is cancelled is let go, so
 a later single failure is never taken as confirmed. After a restart, the next landing's run fires
-them again anyway. A step of a run heard is `confirming` while a confirmation is held for its
-scenario at the very version that run fired (`is_confirming`): a failure then records `failing`,
+them again anyway. A scenario's same version, the same seed included, is asked to confirm at most
+once: beside the confirmations held, `ScenarioRuns` keeps the versions each scenario was already
+asked to confirm, by id (`AskedVersions`, from `ask_versions`, which keeps a scenario's earlier
+versions only while they're written as its new one is, so a rewrite starts afresh, and at most
+`MAX_ASKED_VERSIONS` of them), and drops a scenario's once a result of it is recorded
+(`drop_asked_versions`). This matters when two runs of a scenario are in flight, a run going and
+one due, each with its own seed: both failing asks two confirmations, one hold replacing the
+other's, and without the versions asked each confirming run would find the other's version held
+and ask again, without end. A step of a run heard is `confirming` while a confirmation is held for
+its scenario at the very version that run fired, or that version was already asked to confirm,
+whether or not its hold survived (`is_confirming`): a failure then records `failing`,
 a pass records `passing` with an `orbit.scenario.flaky` span event naming the scenario, as
 `read_recorded_run` says, along with the output to keep: a failure's, none for a pass. The ids of the approved scenarios whose
 failure a run has just recorded, the confirming run or any later one finding it still `failing`
@@ -475,7 +484,9 @@ these unrun verdicts. A
 save that fails, of a run's results or its outputs, is noted on the span as
 `orbit.scenario.unsaved` for each scenario that save held, with its id and the store's error, and
 records none of them, the scenarios held staying as the store keeps them; repairs, confirmations
-and the confirmed hook follow for what was saved. A run cut
+and the confirmed hook follow for what was saved. A confirmed failure the store refuses to record
+isn't fired again on its own: its version stays asked, so no further confirming run follows, and
+the scenario is tried again on the next ordinary run. A run cut
 short, by cancelling it or closing the host, records nothing, so each scenario keeps the status
 it had.
 

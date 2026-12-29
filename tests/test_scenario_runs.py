@@ -1,9 +1,12 @@
 from dataclasses import replace
+from functools import reduce
 
 import pytest
 
 from orbit.agent.domain.scenario_runs import (
+    MAX_ASKED_VERSIONS,
     MAX_HELD_FIRES,
+    AskedVersions,
     Confirm,
     Confirmation,
     Confirmations,
@@ -20,12 +23,14 @@ from orbit.agent.domain.scenario_runs import (
     add_fire,
     ask_confirmations,
     ask_due_confirmations,
+    ask_versions,
     build_scenario_set,
     can_run_scenario,
     capture_version,
     capture_versions,
     choose_seeds,
     decide_run,
+    drop_asked_versions,
     find_ready_scenarios,
     find_step_version,
     hold_confirmations,
@@ -596,7 +601,77 @@ def test_a_fire_taking_on_the_run_due_asks_its_unchanged_confirmations_with_thei
 def test_only_a_run_of_the_version_asked_for_confirms(
     scenario_id: int, snapshot: ScenarioVersion, confirming: bool
 ) -> None:
-    assert is_confirming(HELD_IN_FIRST, scenario_id, snapshot) is confirming
+    assert is_confirming(HELD_IN_FIRST, {}, scenario_id, snapshot) is confirming
+
+
+S1_FIRST_RESEEDED = replace(S1_FIRST, seed=12)
+S1_REWRITTEN = replace(S1_FIRST, write_attempts=2)
+ASKED_FIRST: AskedVersions = {1: (S1_FIRST,)}
+NONE_ASKED: AskedVersions = {}
+
+
+@pytest.mark.parametrize(
+    ("held", "asked", "snapshot", "verdict", "decided"),
+    [
+        ({}, ASKED_FIRST, S1_FIRST, "failed", Record("failed")),
+        (HELD_IN_FIRST, ASKED_FIRST, S1_FIRST, "failed", Record("failed")),
+        ({}, ASKED_FIRST, S1_FIRST_RESEEDED, "failed", Confirm()),
+        ({}, ASKED_FIRST, S1_REWRITTEN, "failed", Confirm()),
+        ({}, {}, S1_FIRST, "failed", Confirm()),
+        ({}, ASKED_FIRST, S1_FIRST, "passed", Record("passed")),
+    ],
+    ids=[
+        "asked once, failing again with its hold lost",
+        "asked once, failing again with its hold kept",
+        "another seed failing",
+        "a rewrite failing",
+        "a first failure",
+        "a pass after a confirm",
+    ],
+)
+def test_a_version_already_asked_to_confirm_is_recorded_when_it_fails_again(
+    held: Confirmations,
+    asked: AskedVersions,
+    snapshot: ScenarioVersion,
+    verdict: RunVerdict,
+    decided: RunNext,
+) -> None:
+    confirming = is_confirming(held, asked, 1, snapshot)
+    assert decide_run(StoredScenario(1, APPROVED), verdict, confirming) == decided
+
+
+@pytest.mark.parametrize(
+    ("asked", "versions", "kept"),
+    [
+        ({}, {1: S1_FIRST}, {1: (S1_FIRST,)}),
+        (ASKED_FIRST, {1: S1_FIRST_RESEEDED}, {1: (S1_FIRST, S1_FIRST_RESEEDED)}),
+        (ASKED_FIRST, {1: S1_REWRITTEN}, {1: (S1_REWRITTEN,)}),
+        (ASKED_FIRST, {2: S2_SECOND}, {1: (S1_FIRST,), 2: (S2_SECOND,)}),
+    ],
+    ids=["a first ask", "another seed", "a rewrite starts afresh", "another scenario"],
+)
+def test_a_version_asked_to_confirm_is_kept_with_its_scenarios_others_of_the_same_writing(
+    asked: AskedVersions, versions: dict[int, ScenarioVersion], kept: AskedVersions
+) -> None:
+    assert ask_versions(asked, versions) == kept
+
+
+def ask_seed(asked: AskedVersions, seed: int) -> AskedVersions:
+    return ask_versions(asked, {1: replace(S1_FIRST, seed=seed)})
+
+
+def test_only_the_latest_versions_asked_of_a_scenario_are_kept() -> None:
+    seeds = range(MAX_ASKED_VERSIONS + 2)
+
+    asked = reduce(ask_seed, seeds, NONE_ASKED)
+
+    assert [version.seed for version in asked[1]] == list(seeds)[-MAX_ASKED_VERSIONS:]
+
+
+def test_a_scenario_recorded_has_its_asked_versions_cleared() -> None:
+    asked: AskedVersions = {1: (S1_FIRST,), 2: (S2_SECOND,)}
+
+    assert drop_asked_versions(asked, [1]) == {2: (S2_SECOND,)}
 
 
 @pytest.mark.parametrize(

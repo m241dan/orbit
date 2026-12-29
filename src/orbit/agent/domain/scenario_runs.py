@@ -1,5 +1,5 @@
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Final, Literal, assert_never
 
 from orbit.agent.domain.scenarios import (
@@ -36,6 +36,7 @@ CHANGED_VERSION: Final = "changed"
 UNFIRED_VERSION: Final = "unfired"
 UNKNOWN_SCENARIO: Final = "unknown"
 MAX_HELD_FIRES: Final = 8
+MAX_ASKED_VERSIONS: Final = 8
 SCENARIO_SEED_VARIABLE: Final = "ORBIT_SCENARIO_SEED"
 SCENARIO_SEED_BITS: Final = 64
 
@@ -327,11 +328,46 @@ def hold_confirmations(
     }
 
 
-def is_confirming(held: Confirmations, scenario_id: int, snapshot: ScenarioVersion) -> bool:
+type AskedVersions = Mapping[int, tuple[ScenarioVersion, ...]]
+"""The versions of each scenario already asked to confirm a failure, by id, the latest last."""
+
+
+def ask_versions(asked: AskedVersions, versions: Mapping[int, ScenarioVersion]) -> AskedVersions:
+    """The versions ``asked`` once ``versions`` are asked to confirm too: a scenario's earlier
+    versions stay only while they're written as its new one is, so a rewrite starts afresh, and
+    at most :data:`MAX_ASKED_VERSIONS` of them, the latest."""
+    added = {
+        scenario_id: _ask_version(asked.get(scenario_id, ()), version)
+        for scenario_id, version in versions.items()
+    }
+    return {**asked, **added}
+
+
+def _ask_version(
+    held: tuple[ScenarioVersion, ...], version: ScenarioVersion
+) -> tuple[ScenarioVersion, ...]:
+    kept = tuple(found for found in held if replace(found, seed=version.seed) == version)
+    return (*kept, version)[-MAX_ASKED_VERSIONS:]
+
+
+def drop_asked_versions(asked: AskedVersions, scenario_ids: Collection[int]) -> AskedVersions:
+    return {
+        scenario_id: versions
+        for scenario_id, versions in asked.items()
+        if scenario_id not in scenario_ids
+    }
+
+
+def is_confirming(
+    held: Confirmations, asked: AskedVersions, scenario_id: int, snapshot: ScenarioVersion
+) -> bool:
     """Whether a run of ``snapshot`` of the scenario ``scenario_id`` confirms its failure: it is
-    the version ``held`` asks a confirmation for."""
+    the version ``held`` asks a confirmation for, or one ``asked`` already asked to confirm, as
+    each version is asked at most once, even when its confirmation's hold was let go."""
     found = held.get(scenario_id)
-    return found is not None and found.version == snapshot
+    return (found is not None and found.version == snapshot) or snapshot in asked.get(
+        scenario_id, ()
+    )
 
 
 @dataclass(frozen=True)
