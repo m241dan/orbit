@@ -57,7 +57,7 @@ from orbit.protocol import (
 from orbit.protocol.commands import MAX_SCENARIO_ANSWER_CHARACTERS
 from orbit.wording import strip_controls
 from tests.agent_fakes import PLANE_PARTS
-from tests.driving_script import LAUNCHER, SKILL, Driven, main
+from tests.driving_script import LAUNCHER, SCRIPT, SKILL, Driven, main
 from tests.loop_quiet import quiet_within
 from tests.overview_fakes import (
     REPOSITORY,
@@ -497,31 +497,63 @@ def test_no_orbit_running_here_fails(capsys: pytest.CaptureFixture[str]) -> None
     assert "No orbit serve is running here" in capsys.readouterr().err
 
 
-async def run_launcher(
-    url: str, *argv: str, stdin: bytes = b""
-) -> subprocess.CompletedProcess[bytes]:
-    env = {**os.environ, "ORBIT_PYTHON": sys.executable, "ORBIT_EXEC": "env"}
-    command = [str(LAUNCHER), "--connect", url, *argv]
-    return await asyncio.to_thread(
-        lambda: subprocess.run(command, input=stdin, capture_output=True, env=env, timeout=40)
-    )
+ORBIT_COMMANDS = {
+    "script": "#!{python}\nimport orbit\n",
+    "wrapper": '#!/bin/sh\nexec {python} -I -m orbit "$@"\n',
+}
+STAND_IN_PYTHON = "#!/bin/sh\nprintf '%s\\0' \"$@\"\n"
+
+
+def write_executable(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    path.chmod(0o755)
+    return path
+
+
+def put_orbit_on_path(directory: Path, command: str, python: str) -> dict[str, str]:
+    write_executable(directory / "orbit", command.format(python=python))
+    unset = {"ORBIT_PYTHON", "ORBIT_EXEC"}
+    kept = {name: value for name, value in os.environ.items() if name not in unset}
+    return {**kept, "PATH": f"{directory}:/usr/bin:/bin"}
+
+
+def run_stand_in(env: dict[str, str]) -> list[str]:
+    ran = subprocess.run([LAUNCHER, "--help"], env=env, capture_output=True, timeout=40)
+    assert (ran.returncode, ran.stderr) == (0, b"")
+    return ran.stdout.decode().split("\0")[:-1]
+
+
+def read_launched_script() -> str:
+    return SCRIPT.read_text("utf-8").rstrip("\n")
 
 
 @pytest.mark.usefixtures("token_file")
-async def test_the_launcher_drives_a_real_control_plane() -> None:
-    host = workspace("a")
-    plane = ControlPlane([host], parts=PLANE_PARTS)
+async def test_the_launcher_drives_a_real_control_plane_with_the_python_orbit_names(
+    tmp_path: Path,
+) -> None:
+    found = put_orbit_on_path(tmp_path, ORBIT_COMMANDS["wrapper"], sys.executable)
+    env = {**found, "ORBIT_EXEC": "env"}
+    plane = ControlPlane([workspace("a")], parts=PLANE_PARTS)
     async with serving_plane(plane, plane.close) as (url, _):
-        listed = await run_launcher(url, "sessions")
-        renamed = await run_launcher(url, "depth", "a", "auto")
-        refused = await run_launcher(url, "show", "b")
+        command = [str(LAUNCHER), "--connect", url, "sessions"]
+        listed = await asyncio.to_thread(
+            lambda: subprocess.run(command, capture_output=True, env=env, timeout=40)
+        )
     assert (listed.returncode, listed.stdout.splitlines()[0]) == (
         DONE,
         b"a \xc2\xb7 a \xc2\xb7 /src/a",
     )
-    assert (renamed.returncode, renamed.stdout) == (DONE, b"depth: handled, in a.\n")
-    assert refused.returncode == FAILED
-    assert refused.stderr.startswith(b"0 workspaces match b.")
+
+
+@pytest.mark.usefixtures("token_file")
+async def test_main_sets_the_planner_depth_on_a_real_control_plane(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    plane = ControlPlane([workspace("a")], parts=PLANE_PARTS)
+    async with serving_plane(plane, plane.close) as (url, _):
+        renamed = await asyncio.to_thread(main, ("--connect", url, "depth", "a", "auto"))
+    assert (renamed, capsys.readouterr().out) == (DONE, "depth: handled, in a.\n")
 
 
 @pytest.mark.usefixtures("token_file")
@@ -538,24 +570,19 @@ async def test_main_sends_standard_input_and_prints_a_failure(
     assert (said.out, said.err.startswith("0 workspaces match b.")) == ("Nothing runs.\n", True)
 
 
-ORBIT_COMMANDS = {
-    "script": f"#!{sys.executable}\nimport orbit\n",
-    "wrapper": f'#!/bin/sh\nexec {sys.executable} -I -m orbit "$@"\n',
-}
-
-
 @pytest.mark.parametrize("command", ORBIT_COMMANDS.values(), ids=ORBIT_COMMANDS)
-def test_the_launcher_finds_the_python_the_orbit_command_names(
-    tmp_path: Path, command: str
+def test_the_launcher_runs_the_python_the_orbit_command_names(tmp_path: Path, command: str) -> None:
+    python = write_executable(tmp_path / "bin" / "python3.13", STAND_IN_PYTHON)
+    env = put_orbit_on_path(tmp_path, command, str(python))
+    assert run_stand_in(env) == ["-I", "-c", read_launched_script(), "--help"]
+
+
+def test_the_launcher_runs_the_python_orbit_python_names_without_an_orbit_command(
+    tmp_path: Path,
 ) -> None:
-    (tmp_path / "orbit").write_text(command)
-    (tmp_path / "orbit").chmod(0o755)
-    env = {**os.environ, "PATH": f"{tmp_path}:/usr/bin:/bin"}
-    helped = subprocess.run(
-        [LAUNCHER, "--help"], env=env, capture_output=True, text=True, timeout=40
-    )
-    assert (helped.returncode, helped.stderr) == (0, "")
-    assert helped.stdout.startswith("usage: drive")
+    python = write_executable(tmp_path / "bin" / "python3.13", STAND_IN_PYTHON)
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "ORBIT_PYTHON": str(python)}
+    assert run_stand_in(env) == ["-I", "-c", read_launched_script(), "--help"]
 
 
 def test_the_launcher_says_what_to_set_without_an_orbit_command(tmp_path: Path) -> None:
