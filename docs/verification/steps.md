@@ -201,7 +201,14 @@ a step that couldn't run, so a pass from another digest is never reused. The rec
 after a rebase and [named sets](check-sets.md) run the same way from the habitat's current
 proven digest, the recheck in the coder's checkout and a set in a checkout of the base made from
 the mirror for its run, never in a worktree of your repository, the set's setup mounting that
-checkout writable so what it installs stays for the steps. The habitat's proof replaced the
+checkout writable so what it installs stays for the steps. Named sets, proofs and background
+rounds share that sequence through `StepImages.run_set_up`: given a `SetUpCheckout` (the image, the
+commit, the checkout's name, the kept directory, if named, and the setup, if any) and a
+`SetUpWork` (a maker of runners taking the mount mode, the steps, and what wraps the setup and
+steps, such as a check slot's hold), it binds the kept directory in, makes the checkout, runs the
+setup alone in a `writable` container and, only if it passes, the steps with `overlay` runners,
+returning the setup's `SetupUnpassed` outcome or what the steps returned. The habitat's proof
+replaced the
 [startup check](startup-check.md).
 
 The workspace host builds this one `StepImages` as it's wired, from the habitat's detection,

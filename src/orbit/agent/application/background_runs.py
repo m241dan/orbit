@@ -7,7 +7,6 @@ from typing import Protocol, assert_never
 
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart, TreeFailed
-from orbit.agent.application.set_runs import ROLE
 from orbit.agent.domain.background_tests import (
     ROUND_LENGTH,
     AskAnswer,
@@ -51,6 +50,7 @@ from orbit.agent.domain.background_tests import (
     word_asked_ended,
     word_asked_started,
 )
+from orbit.agent.domain.checker_agents import CHECKER_ROLE
 from orbit.agent.domain.verification import CheckSet
 from orbit.execution.cancelling import stop_all
 from orbit.execution.racing import run_unless
@@ -105,7 +105,7 @@ def _name_tests(workspace_id: str, names: Sequence[str]) -> tuple[BackgroundTest
 
 def _show_agent(test: BackgroundTest) -> RunningAgent:
     return RunningAgent(
-        agent_id=name_background_agent(test.set_name), role=ROLE, task_id=STARTUP_TASK
+        agent_id=name_background_agent(test.set_name), role=CHECKER_ROLE, task_id=STARTUP_TASK
     )
 
 

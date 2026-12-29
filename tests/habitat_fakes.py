@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequen
 from dataclasses import dataclass, field
 
 from orbit.agent.application.container_memory import ContainerMemory
+from orbit.agent.application.container_steps import RunEnv
 from orbit.agent.application.ports import (
     MAX_STREAM_BUFFER_BYTES,
     ContainerInfo,
@@ -13,6 +14,7 @@ from orbit.agent.application.ports import (
     IdentityStateFailed,
     MakeUploads,
     RunningProcess,
+    RunStep,
     RuntimeFailed,
     SpecCopyFailed,
     StartedContainer,
@@ -25,6 +27,7 @@ from orbit.agent.domain.containers import (
     WORKSPACE_LABEL,
     BuildSpec,
     ContainerSpec,
+    MountMode,
     RunNetwork,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
@@ -33,6 +36,7 @@ from orbit.agent.domain.proofs import HiddenVariant
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.spec_folder import SpecExclusion
+from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepFailed, StepOutcome, StepPassed, VerificationStep
 from orbit.tracing import Attributes, AttributeValue, NoSpan
@@ -534,6 +538,31 @@ class PlacedSteps:
         if self.gate is not None:
             await self.gate.wait()
         return self.outcomes.get(step.name, StepPassed("ok"))
+
+
+@dataclass(frozen=True)
+class ModeRun:
+    name: str
+    mode: MountMode
+    image: StepImage
+    root: str
+
+
+class ModeRuns:
+    """A maker of step runners recording each run, with the mode and image its runner was made
+    with, in :attr:`runs`; a step passes printing ``ok`` unless ``outcomes`` gives its outcome by
+    name."""
+
+    def __init__(self, outcomes: Mapping[str, StepOutcome] | None = None) -> None:
+        self.outcomes = dict(outcomes or {})
+        self.runs: list[ModeRun] = []
+
+    def __call__(self, image: StepImage, mode: MountMode, env: RunEnv) -> RunStep:
+        async def run(step: VerificationStep, root: str) -> StepOutcome:
+            self.runs.append(ModeRun(step.name, mode, image, root))
+            return self.outcomes.get(step.name, StepPassed("ok"))
+
+        return run
 
 
 class UnprovenAtBase:

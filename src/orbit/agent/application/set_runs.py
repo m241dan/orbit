@@ -1,11 +1,19 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import assert_never
 
 from orbit.agent.application.check_slots import CheckSeat
 from orbit.agent.application.closing import close_all
-from orbit.agent.application.container_steps import RunEnv, StepImages
+from orbit.agent.application.container_steps import (
+    CheckoutSteps,
+    RunEnv,
+    SetUpCheckout,
+    SetupUnpassed,
+    SetUpWork,
+    StepImages,
+)
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
     CoderTree,
@@ -22,14 +30,14 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.verifier import (
     convert_to_failure,
-    first_failure,
+    convert_unpassed,
     list_failures,
     record_result,
     retry_kills,
     run_every_step,
     run_to_first_unpassed,
 )
-from orbit.agent.domain.checks import Setup, setup_step
+from orbit.agent.domain.checker_agents import CHECKER_ROLE, name_kept_directory
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.memory import choose_set_rank
 from orbit.agent.domain.proofs import judge_steps
@@ -70,11 +78,7 @@ from orbit.protocol import (
 )
 from orbit.tracing import current_span
 
-ROLE = "checker"
-
 AGENT_PREFIX = "set-"
-
-KEPT_PREFIX = "kept-"
 
 
 def set_agent(name: str) -> str:
@@ -261,8 +265,8 @@ class SetRun:
 
     async def _announce(self, check_set: CheckSet, trigger: str) -> None:
         publish = self._site.publish
-        await publish(AgentStarted(agent_id=self.agent_id, role=ROLE, task_id=STARTUP_TASK))
-        self._agent = RunningAgent(agent_id=self.agent_id, role=ROLE, task_id=STARTUP_TASK)
+        await publish(AgentStarted(agent_id=self.agent_id, role=CHECKER_ROLE, task_id=STARTUP_TASK))
+        self._agent = RunningAgent(agent_id=self.agent_id, role=CHECKER_ROLE, task_id=STARTUP_TASK)
         await self._show()
         reason: AgentExitReason = "killed"
         try:
@@ -294,41 +298,39 @@ class SetRun:
     async def _verify_base(self, check_set: CheckSet) -> tuple[str, StepsRan]:
         tree = self._site.tree
         commit = await tree.base_commit()
-        images = self._site.images
-        self._image = await images.add_kept_directory(self._image, f"{KEPT_PREFIX}{check_set.name}")
-        checkout = images.make_checkout(self._image, commit, self.agent_id)
-        async with checkout as root:
-            return commit, await self._verify(check_set, root, tree.setup)
+        name = check_set.name
+        checkout = SetUpCheckout(
+            self._image, commit, self.agent_id, name_kept_directory(name), tree.setup
+        )
+        work = SetUpWork(
+            self._make_runner,
+            partial(self._verify_steps, check_set),
+            lambda root: self._site.seat.hold(choose_set_rank(check_set.visibility)),
+        )
+        ran = await self._site.images.run_set_up(checkout, work)
+        if isinstance(ran, SetupUnpassed):
+            return commit, StepsRan((convert_unpassed(ran.step, ran.outcome),))
+        return commit, ran
 
-    async def _verify(self, check_set: CheckSet, root: str, setup: Setup | None) -> StepsRan:
-        env = self._site.images.make_run_env()
-        async with self._site.seat.hold(choose_set_rank(check_set.visibility)):
-            if setup is not None:
-                set_up = self._make_runner(self._image, "writable", env)
-                failure = await first_failure((setup_step(setup),), set_up, root)
-                if failure is not None:
-                    return StepsRan((failure,))
-            return await self._verify_steps(check_set, root, env)
-
-    async def _verify_steps(self, check_set: CheckSet, root: str, env: RunEnv) -> StepsRan:
+    async def _verify_steps(self, check_set: CheckSet, steps: CheckoutSteps) -> StepsRan:
         match check_set.visibility:
             case "hidden":
-                return await self._verify_hidden(check_set, root, env)
+                return await self._verify_hidden(check_set, steps)
             case "shown":
-                runner = self._make_runner(self._image, "overlay", env)
-                steps = check_set.steps
-                outcomes = await run_to_first_unpassed(steps, runner, root, self._set_step)
-                return _judge_steps(steps, outcomes)
+                runner = steps.make_runner(steps.image)
+                outcomes = await run_to_first_unpassed(
+                    check_set.steps, runner, steps.root, self._set_step
+                )
+                return _judge_steps(check_set.steps, outcomes)
             case unexpected:
                 assert_never(unexpected)
 
-    async def _verify_hidden(self, check_set: CheckSet, root: str, env: RunEnv) -> StepsRan:
-        runner = self._make_hidden_runner(check_set.name, env)
-        steps = check_set.steps
-        outcomes = await run_every_step(steps, runner, root, self._set_step)
-        return _judge_steps(steps, outcomes)
+    async def _verify_hidden(self, check_set: CheckSet, steps: CheckoutSteps) -> StepsRan:
+        runner = self._make_hidden_runner(check_set.name, steps)
+        outcomes = await run_every_step(check_set.steps, runner, steps.root, self._set_step)
+        return _judge_steps(check_set.steps, outcomes)
 
-    def _make_hidden_runner(self, name: str, env: RunEnv) -> RunStep:
+    def _make_hidden_runner(self, name: str, steps: CheckoutSteps) -> RunStep:
         """The runner of each step of the hidden set ``name`` in a container of its own, sealed
         with that step's own files and variables alone, whose workroom is dropped when the step
         ends; a step whose files can't be read or written, or whose workroom can't be made, fails
@@ -339,9 +341,9 @@ class SetRun:
             try:
                 files = await site.hidden_files(name, step)
                 variables = site.hidden_variables(name, step)
-                hidden = site.images.enter_hidden(self._image, root, files, variables)
+                hidden = site.images.enter_hidden(steps.image, root, files, variables)
                 async with hidden as sealed:
-                    return await self._make_runner(sealed, "overlay", env)(step, root)
+                    return await steps.make_runner(sealed)(step, root)
             except (HiddenFilesUnread, SpecCopyFailed, TreeFailed) as exc:
                 return _refuse_unprepared(name, exc)
 

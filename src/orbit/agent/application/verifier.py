@@ -261,6 +261,12 @@ def _report(outcome: StepOutcome) -> StepReport:
     return "killed" if isinstance(outcome, StepKilled) else "failed"
 
 
+def convert_unpassed(
+    step: VerificationStep, outcome: StepFailed | StepKilled
+) -> StepFailure | Killed:
+    return convert_missing(_classify_unpassed(step, outcome))
+
+
 def _classify_unpassed(
     step: VerificationStep, outcome: StepFailed | StepKilled
 ) -> StepFailure | Killed | MissingTool:

@@ -8,6 +8,7 @@ covers:
   - src/orbit/agent/domain/background_tests.py
   - src/orbit/agent/application/background_place.py
   - src/orbit/agent/application/background_runs.py
+  - src/orbit/agent/domain/checker_agents.py
 ---
 
 # Background sets
@@ -110,7 +111,7 @@ that isn't a git repository finds every round `broken` before it starts. A round
 slot: it holds its container memory from `ContainerMemory.hold` directly, at the third rank,
 `last`, for the whole round, so check sets and verification go first. Only once it holds that
 memory does it read the branch's commit and start its time. It then runs in containers from the
-proven habitat image, as a set's ordinary runs do: the set's kept folder (`kept-<set>`, shared
+proven habitat image, as a set's ordinary runs do, through the same `StepImages.run_set_up`: the set's kept folder (`kept-<set>`, `name_kept_directory` in `orbit.agent.domain.checker_agents`, shared
 with those runs) bound in, a fresh checkout named `background-<set>` at the commit, the setup
 first in a writable container, then the steps in overlay containers, to the first that doesn't
 exit 0, each given `ORBIT_BACKGROUND_SECONDS`. A killed step isn't run again, so a round never

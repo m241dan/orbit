@@ -25,6 +25,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.run_mounts import NO_SPEC_COPY_FILES
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.domain.checks import Setup, setup_step
 from orbit.agent.domain.containers import BindMount, ContainerSpec, MountMode, TestAccess
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun
 from orbit.agent.domain.habitats import HabitatRecord
@@ -45,7 +46,9 @@ from orbit.agent.domain.step_images import (
 from orbit.agent.domain.verification import (
     CHANGED_SINCE_VARIABLE,
     StepFailed,
+    StepKilled,
     StepOutcome,
+    StepPassed,
     VerificationStep,
 )
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
@@ -130,6 +133,61 @@ async def _try_finding(
         return await find_env()
     except RuntimeFailed as error:
         return error
+
+
+MakeRunner = Callable[[StepImage, MountMode, RunEnv], RunStep]
+
+
+@dataclass(frozen=True)
+class SetUpCheckout:
+    """The fresh checkout ``name`` at ``commit`` a set runs in, from ``image`` with the
+    workspace's directory ``kept`` bound in when it's named, after ``setup`` when there is one."""
+
+    image: StepImage
+    commit: str
+    name: str
+    kept: str | None
+    setup: Setup | None
+
+
+@dataclass(frozen=True)
+class CheckoutSteps:
+    root: str
+    image: StepImage
+    env: RunEnv
+    make: MakeRunner
+
+    def make_runner(self, image: StepImage) -> RunStep:
+        return self.make(image, "overlay", self.env)
+
+
+@dataclass(frozen=True)
+class SetupUnpassed:
+    step: VerificationStep
+    outcome: StepFailed | StepKilled
+
+
+def enter_nothing(root: str) -> AbstractAsyncContextManager[None]:
+    return nullcontext()
+
+
+@dataclass(frozen=True)
+class SetUpWork[R]:
+    """What runs in a set-up checkout: ``make_runner`` builds each runner from an image, a mount
+    mode and the run's variables; ``run_steps`` runs the steps once the setup passed; ``enter``
+    wraps the setup and the steps, given the checkout's root."""
+
+    make_runner: MakeRunner
+    run_steps: Callable[[CheckoutSteps], Awaitable[R]]
+    enter: Callable[[str], AbstractAsyncContextManager[None]] = enter_nothing
+
+
+async def _run_setup(steps: CheckoutSteps, setup: Setup | None) -> SetupUnpassed | None:
+    if setup is None:
+        return None
+    step = setup_step(setup)
+    outcome = await steps.make(steps.image, "writable", steps.env)(step, steps.root)
+    return None if isinstance(outcome, StepPassed) else SetupUnpassed(step, outcome)
 
 
 class StepImages:
@@ -280,6 +338,21 @@ class StepImages:
         assert self._site is not None
         kept = await self._site.checkouts.keep_directory(self._site.workspace_id, name)
         return add_step_binds(image, (BindMount(kept, KEPT_TARGET, "writable"),))
+
+    async def run_set_up[R](self, checkout: SetUpCheckout, work: SetUpWork[R]) -> SetupUnpassed | R:
+        """Run ``checkout``'s setup, if any, alone in a container that writes to the checkout,
+        then, if it passed, ``work``'s steps, whose runners write to an overlay; how the setup
+        failed, or what the steps returned. Raises :class:`TreeFailed` when the checkout or the
+        kept directory can't be made."""
+        image = await self._add_kept(checkout.image, checkout.kept)
+        async with self.make_checkout(image, checkout.commit, checkout.name) as root:
+            steps = CheckoutSteps(root, image, self.make_run_env(), work.make_runner)
+            async with work.enter(root):
+                unpassed = await _run_setup(steps, checkout.setup)
+                return unpassed if unpassed is not None else await work.run_steps(steps)
+
+    async def _add_kept(self, image: StepImage, kept: str | None) -> StepImage:
+        return image if kept is None else await self.add_kept_directory(image, kept)
 
     def make_checkout(
         self, image: StepImage, commit: str, name: str

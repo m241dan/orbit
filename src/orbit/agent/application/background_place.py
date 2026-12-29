@@ -1,9 +1,18 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 
 from orbit.agent.application.container_memory import ContainerMemory
-from orbit.agent.application.container_steps import AddedVariables, RunEnv, StepImages
+from orbit.agent.application.container_steps import (
+    AddedVariables,
+    CheckoutSteps,
+    RunEnv,
+    SetUpCheckout,
+    SetupUnpassed,
+    SetUpWork,
+    StepImages,
+)
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import (
     CoderTree,
@@ -14,30 +23,20 @@ from orbit.agent.application.ports import (
     StepRunner,
     TreeFailed,
 )
-from orbit.agent.application.set_runs import KEPT_PREFIX
 from orbit.agent.application.verifier import run_to_first_unpassed
 from orbit.agent.domain.background_tests import (
     ROUND_OVERTIME,
-    RoundSetup,
     find_round_variables,
     judge_round,
     name_background_agent,
 )
-from orbit.agent.domain.checks import Setup, setup_step
+from orbit.agent.domain.checker_agents import name_kept_directory
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.step_images import StepImage
-from orbit.agent.domain.verification import StepOutcome, StepPassed
+from orbit.agent.domain.verification import StepOutcome
 from orbit.execution.racing import Finished, run_unless
 from orbit.execution.sleeping import Sleep
-
-
-@dataclass(frozen=True)
-class _Round:
-    request: RoundRequest
-    commit: str
-    image: StepImage
-    env: RunEnv
 
 
 @dataclass(frozen=True)
@@ -75,38 +74,30 @@ class MachinePlace:
         image = self.images.choose_image()
         with self.images.hold_image(image):
             try:
-                return await self._run_kept(request, commit, image)
+                return await self._run_round(request, commit, image)
             except TreeFailed as exc:
                 return RoundEnd("broken", commit, str(exc))
 
-    async def _run_kept(self, request: RoundRequest, commit: str, image: StepImage) -> RoundEnd:
-        images = self.images
-        kept = await images.add_kept_directory(image, f"{KEPT_PREFIX}{request.set_name}")
-        each = _Round(request, commit, kept, images.make_run_env())
-        checkout = images.make_checkout(kept, commit, name_background_agent(request.set_name))
-        async with checkout as root:
-            return await self._run_steps(each, root)
+    async def _run_round(self, request: RoundRequest, commit: str, image: StepImage) -> RoundEnd:
+        name = request.set_name
+        checkout = SetUpCheckout(
+            image, commit, name_background_agent(name), name_kept_directory(name), self.tree.setup
+        )
+        work = SetUpWork(partial(self._make_runner, request), partial(_run_steps, request))
+        ran = await self.images.run_set_up(checkout, work)
+        judgement = (
+            judge_round((ran.outcome,), "first_is_setup")
+            if isinstance(ran, SetupUnpassed)
+            else judge_round(ran, "no_setup")
+        )
+        return RoundEnd(judgement.ending, commit, judgement.reason)
 
-    async def _run_steps(self, each: _Round, root: str) -> RoundEnd:
-        setup = self.tree.setup
-        set_up = () if setup is None else await self._run_setup(each, root, setup)
-        outcomes = (*set_up, *await self._run_unless_unset(each, root, set_up))
-        kind: RoundSetup = "no_setup" if setup is None else "first_is_setup"
-        judgement = judge_round(outcomes, kind)
-        return RoundEnd(judgement.ending, each.commit, judgement.reason)
+    def _make_runner(
+        self, request: RoundRequest, image: StepImage, mode: MountMode, env: RunEnv
+    ) -> RunStep:
+        added = AddedVariables(others=find_round_variables(request.length))
+        return self.images.make_runner(self.run_step, image, mode, env, added)
 
-    async def _run_setup(self, each: _Round, root: str, setup: Setup) -> tuple[StepOutcome, ...]:
-        runner = self._make_runner(each, "writable")
-        return await run_to_first_unpassed((setup_step(setup),), runner, root)
 
-    async def _run_unless_unset(
-        self, each: _Round, root: str, set_up: Sequence[StepOutcome]
-    ) -> tuple[StepOutcome, ...]:
-        if not all(isinstance(outcome, StepPassed) for outcome in set_up):
-            return ()
-        runner = self._make_runner(each, "overlay")
-        return await run_to_first_unpassed(each.request.steps, runner, root)
-
-    def _make_runner(self, each: _Round, mode: MountMode) -> RunStep:
-        added = AddedVariables(others=find_round_variables(each.request.length))
-        return self.images.make_runner(self.run_step, each.image, mode, each.env, added)
+async def _run_steps(request: RoundRequest, steps: CheckoutSteps) -> tuple[StepOutcome, ...]:
+    return await run_to_first_unpassed(request.steps, steps.make_runner(steps.image), steps.root)

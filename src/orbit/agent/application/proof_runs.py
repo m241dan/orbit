@@ -11,7 +11,14 @@ from orbit.agent.application.carried_proofs import (
     read_session_proofs,
 )
 from orbit.agent.application.check_slots import CheckSeat
-from orbit.agent.application.container_steps import RunEnv, StepImages
+from orbit.agent.application.container_steps import (
+    CheckoutSteps,
+    RunEnv,
+    SetUpCheckout,
+    SetupUnpassed,
+    SetUpWork,
+    StepImages,
+)
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
@@ -22,8 +29,7 @@ from orbit.agent.application.ports import (
     StepRunner,
 )
 from orbit.agent.application.spec_change import read_folder_marker, read_spec_folder
-from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
-from orbit.agent.domain.checks import setup_step
+from orbit.agent.application.verifier import convert_to_failure, convert_unpassed, retry_kills
 from orbit.agent.domain.containers import MountMode
 from orbit.agent.domain.memory import SeatedWork, choose_work_rank
 from orbit.agent.domain.proofs import (
@@ -427,40 +433,51 @@ class ProofRuns:
     ) -> CheckoutRuns | RunsUnstarted:
         if isinstance(image, StepsRefused):
             return ImagesRefused(image.message)
-        images = self._site.images
-        async with images.make_checkout(image, checkout.commit, checkout.name) as root:
-            await self._site.checkouts.write_files(root, files)
-            ran = await self._run_steps(image, root, steps, holding)
-            return ran if isinstance(ran, SetupFailed) else CheckoutRuns(root, ran)
-
-    async def _run_steps(
-        self, image: StepImage, root: str, steps: tuple[VerificationStep, ...], holding: _Holding
-    ) -> tuple[StepOutcome, ...] | SetupFailed:
-        env = self._site.images.make_run_env()
-        async with holding.hold():
-            setup = self._site.tree.setup
-            if setup is not None:
-                set_up = self._make_runner(image, "writable", env)
-                failure = await first_failure((setup_step(setup),), set_up, root)
-                if failure is not None:
-                    return SetupFailed(convert_to_failure(failure).reason)
-            async with self._enter_runner(image, root, env, holding.variant) as runner:
-                return tuple([await runner(step, root) for step in steps])
+        set_up = SetUpCheckout(image, checkout.commit, checkout.name, None, self._site.tree.setup)
+        work = SetUpWork(
+            self._make_runner,
+            partial(_run_steps, steps, holding.variant, self._site.images),
+            partial(self._enter_holding, files, holding),
+        )
+        ran = await self._site.images.run_set_up(set_up, work)
+        if isinstance(ran, SetupUnpassed):
+            return SetupFailed(convert_to_failure(convert_unpassed(ran.step, ran.outcome)).reason)
+        return ran
 
     @asynccontextmanager
-    async def _enter_runner(
-        self, image: StepImage, root: str, env: RunEnv, variant: HiddenVariant | None
-    ) -> AsyncIterator[RunStep]:
-        if variant is None:
-            yield self._make_runner(image, "overlay", env)
-            return
-        async with self._site.images.enter_variant(image, root, variant) as sealed:
-            yield self._make_runner(sealed, "overlay", env)
+    async def _enter_holding(
+        self, files: Mapping[str, str], holding: _Holding, root: str
+    ) -> AsyncIterator[None]:
+        await self._site.checkouts.write_files(root, files)
+        async with holding.hold():
+            yield
 
     def _make_runner(self, image: StepImage, mode: MountMode, env: RunEnv) -> RunStep:
         site = self._site
         runner = site.images.make_runner(site.run_step, image, mode, env)
         return retry_kills(runner, site.seat.alone, site.publish)
+
+
+async def _run_steps(
+    steps: tuple[VerificationStep, ...],
+    variant: HiddenVariant | None,
+    images: StepImages,
+    checkout: CheckoutSteps,
+) -> CheckoutRuns:
+    root = checkout.root
+    async with _enter_runner(images, checkout, variant) as runner:
+        return CheckoutRuns(root, tuple([await runner(step, root) for step in steps]))
+
+
+@asynccontextmanager
+async def _enter_runner(
+    images: StepImages, checkout: CheckoutSteps, variant: HiddenVariant | None
+) -> AsyncIterator[RunStep]:
+    if variant is None:
+        yield checkout.make_runner(checkout.image)
+        return
+    async with images.enter_variant(checkout.image, checkout.root, variant) as sealed:
+        yield checkout.make_runner(sealed)
 
 
 def _refuse_unstarted(ran: CheckoutRuns | RunsUnstarted) -> CheckoutRuns | ProofRefused:

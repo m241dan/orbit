@@ -1,13 +1,23 @@
 import asyncio
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import replace
 
 import pytest
 
-from orbit.agent.application.container_steps import AddedVariables, ContainerSite, StepImages
+from orbit.agent.application.container_steps import (
+    AddedVariables,
+    CheckoutSteps,
+    ContainerSite,
+    SetUpCheckout,
+    SetupUnpassed,
+    SetUpWork,
+    StepImages,
+)
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import ContainerPlace, RunStep, RuntimeFailed
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import STARTED_BY_LABEL, BindMount, RunNetwork
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.memory import convert_megabytes
@@ -21,6 +31,7 @@ from orbit.agent.domain.step_images import (
 from orbit.agent.domain.verification import (
     CHANGED_SINCE_VARIABLE,
     StepFailed,
+    StepOutcome,
     StepPassed,
     VerificationStep,
 )
@@ -32,6 +43,7 @@ from tests.habitat_fakes import (
     FakeCheckouts,
     FakeSpecCopies,
     GatedStartRuntime,
+    ModeRuns,
     PlacedSteps,
     StepRun,
 )
@@ -456,3 +468,112 @@ async def test_a_site_given_no_spec_copies_fails_a_variants_step_unstarted() -> 
     assert await run(VARIANT_STEP, CHECKOUT) == StepFailed(word_hidden_unprepared("F1"))
     assert runtime.started == []
     assert checkouts.dropped == checkouts.workrooms
+
+
+SETUP = Setup(command=("uv", "sync"))
+KEPT = BindMount("/state/checkouts/w1/kept-slow", KEPT_TARGET, "writable")
+
+
+async def run_steps_through(steps: CheckoutSteps) -> tuple[StepOutcome, ...]:
+    runner = steps.make_runner(steps.image)
+    return (await runner(LINT, steps.root), await runner(TESTS, steps.root))
+
+
+def set_up_in(setup: Setup | None, kept: str | None = None) -> SetUpCheckout:
+    return SetUpCheckout(DigestSteps("sha256:a"), "abc", "set-slow", kept, setup)
+
+
+async def test_a_set_up_run_runs_the_setup_alone_writable_before_the_steps_overlay() -> None:
+    runs = ModeRuns()
+
+    ran = await images_of(FakeBuildRuntime()).run_set_up(
+        set_up_in(SETUP), SetUpWork(runs, run_steps_through)
+    )
+
+    assert ran == (StepPassed("ok"), StepPassed("ok"))
+    root = "/state/checkouts/w1/set-slow"
+    assert [(run.name, run.mode, run.root) for run in runs.runs] == [
+        ("setup", "writable", root),
+        ("Lint", "overlay", root),
+        ("Tests", "overlay", root),
+    ]
+
+
+async def test_a_failing_setup_stops_the_set_up_run_with_its_outcome() -> None:
+    runs = ModeRuns({"setup": StepFailed("no lockfile")})
+
+    ran = await images_of(FakeBuildRuntime()).run_set_up(
+        set_up_in(SETUP), SetUpWork(runs, run_steps_through)
+    )
+
+    assert ran == SetupUnpassed(VerificationStep("setup", SETUP.command), StepFailed("no lockfile"))
+    assert [run.name for run in runs.runs] == ["setup"]
+
+
+async def test_a_set_up_run_without_a_setup_runs_only_the_steps_overlay() -> None:
+    runs = ModeRuns()
+
+    await images_of(FakeBuildRuntime()).run_set_up(
+        set_up_in(None), SetUpWork(runs, run_steps_through)
+    )
+
+    assert [(run.name, run.mode) for run in runs.runs] == [
+        ("Lint", "overlay"),
+        ("Tests", "overlay"),
+    ]
+
+
+async def test_a_set_up_run_binds_the_kept_directory_it_names() -> None:
+    runs = ModeRuns()
+
+    await images_of(FakeBuildRuntime()).run_set_up(
+        set_up_in(SETUP, "kept-slow"), SetUpWork(runs, run_steps_through)
+    )
+
+    assert [run.image for run in runs.runs] == [DigestSteps("sha256:a", (KEPT,))] * 3
+
+
+async def test_a_set_up_run_naming_no_kept_directory_binds_none() -> None:
+    runs = ModeRuns()
+
+    await images_of(FakeBuildRuntime()).run_set_up(
+        set_up_in(SETUP), SetUpWork(runs, run_steps_through)
+    )
+
+    assert [run.image for run in runs.runs] == [DigestSteps("sha256:a")] * 3
+
+
+async def test_a_set_up_run_enters_its_work_around_the_setup_and_steps_in_the_checkout() -> None:
+    runs, entered = ModeRuns(), list[str]()
+
+    @asynccontextmanager
+    async def enter(root: str) -> AsyncIterator[None]:
+        entered.append(f"in {root}")
+        yield
+        entered.append(f"out after {len(runs.runs)} runs")
+
+    await images_of(FakeBuildRuntime()).run_set_up(
+        set_up_in(SETUP), SetUpWork(runs, run_steps_through, enter)
+    )
+
+    assert entered == ["in /state/checkouts/w1/set-slow", "out after 3 runs"]
+
+
+async def test_a_set_up_run_drops_its_checkout_however_it_ends() -> None:
+    checkouts = FakeCheckouts()
+    images = StepImages(
+        ContainerSite(
+            RunSite(FakeBuildRuntime(), addresses=RunAddresses()),
+            "w1",
+            MIRROR,
+            lambda: PROVEN,
+            checkouts,
+        )
+    )
+
+    await images.run_set_up(
+        set_up_in(SETUP), SetUpWork(ModeRuns({"setup": StepFailed("no")}), run_steps_through)
+    )
+
+    assert checkouts.made == [("/state/checkouts/w1/set-slow", "abc")]
+    assert checkouts.dropped == ["/state/checkouts/w1/set-slow"]
