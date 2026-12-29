@@ -6,7 +6,14 @@ from functools import partial
 from typing import Literal, Protocol, assert_never
 
 from orbit.agent.application.keeper import Clock
-from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart, TreeFailed
+from orbit.agent.application.ports import (
+    FindingsUnread,
+    RoundEnd,
+    RoundRequest,
+    RoundStart,
+    TreeFailed,
+)
+from orbit.agent.domain.background_findings import FindingsRead, find_skipped_notice
 from orbit.agent.domain.background_tests import (
     ROUND_LENGTH,
     AskAnswer,
@@ -59,6 +66,7 @@ from orbit.agent.domain.background_tests import (
 from orbit.agent.domain.checker_agents import CHECKER_ROLE
 from orbit.agent.domain.verification import CheckSet
 from orbit.execution.cancelling import stop_all
+from orbit.execution.crew import Crew
 from orbit.execution.racing import run_unless
 from orbit.execution.sleeping import Sleep
 from orbit.protocol import (
@@ -70,7 +78,7 @@ from orbit.protocol import (
     TaskChanged,
     TaskListChanged,
 )
-from orbit.tracing import no_span
+from orbit.tracing import current_span, no_span
 
 
 class BackgroundWorkspace(Protocol):
@@ -93,6 +101,11 @@ class BackgroundWorkspace(Protocol):
     async def run_background_round(
         self, request: RoundRequest, started: Callable[[RoundStart], None]
     ) -> RoundEnd: ...
+
+    async def read_findings(self, set_name: str) -> FindingsRead:
+        """Read the findings folder of the background set ``set_name``. Raises
+        :class:`FindingsUnread` when it can't be listed."""
+        ...
 
     def note(self, message: str) -> None: ...
 
@@ -229,6 +242,9 @@ class BackgroundRuns:
         self._dropping: frozenset[str] = frozenset()
         self._kicked = asyncio.Event()
         self._owner: asyncio.Task[None] | None = None
+        self._reads = Crew()
+        self._findings: dict[BackgroundTest, FindingsRead] = {}
+        self._skipped_noted: dict[BackgroundTest, tuple[str, ...]] = {}
         self._closed = False
 
     @property
@@ -394,14 +410,22 @@ class BackgroundRuns:
             self._dropping = self._dropping - {workspace_id}
             self._rounds = _drop_workspace(self._rounds, workspace_id)
             self._standings = _drop_workspace(self._standings, workspace_id)
+            self._findings = _drop_workspace(self._findings, workspace_id)
+            self._skipped_noted = _drop_workspace(self._skipped_noted, workspace_id)
             self._marks.pop(workspace_id, None)
         self._kick_moved(workspace_id)
 
+    def find_findings(self, test: BackgroundTest) -> FindingsRead | None:
+        """The latest findings read for ``test``, none before its first read."""
+        return self._findings.get(test)
+
     async def close(self) -> None:
-        """Stop the owner task and every round, each round's place stopping what it runs."""
+        """Stop the owner task, every round, each round's place stopping what it runs, and then
+        every findings read still pending."""
         self._closed = True
         owner = () if self._owner is None else (self._owner,)
         await stop_all((*owner, *(each.task for each in self._rounds.values())))
+        await self._reads.close()
 
     async def _run(self) -> None:
         while True:
@@ -618,6 +642,25 @@ class BackgroundRuns:
         ask_end = end_ask_on(outcome, started_on)
         if ask_end is not None:
             self._end_ask(test, workspace, ask_end)
+        if start is not None:
+            self._start_findings_read(test, workspace)
+
+    def _start_findings_read(self, test: BackgroundTest, workspace: BackgroundWorkspace) -> None:
+        if test.workspace_id not in self._dropping:
+            self._reads.start(self._read_findings(test, workspace))
+
+    async def _read_findings(self, test: BackgroundTest, workspace: BackgroundWorkspace) -> None:
+        try:
+            read = await workspace.read_findings(test.set_name)
+        except FindingsUnread as error:
+            current_span().error(f"Couldn't read the findings of {test.set_name}: {error}", error)
+            return
+        self._findings[test] = read
+        last_noted = self._skipped_noted.get(test, ())
+        notice = find_skipped_notice(test.set_name, read.skipped, last_noted)
+        if notice is not None:
+            self._skipped_noted[test] = read.skipped
+            workspace.note(notice)
 
     def _hear_start(
         self, test: BackgroundTest, workspace: BackgroundWorkspace, start: RoundStart

@@ -103,6 +103,7 @@ from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, HostParts, WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.autopilot import NO_AUTO, AutoState
+from orbit.agent.domain.background_findings import NO_FINDINGS, FindingsRead
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
@@ -2135,6 +2136,10 @@ def desk_for(publish: Publish, *scripts: Script, **options: Any) -> AgentDesk:
     return desk
 
 
+def read_no_findings_folder(_path: str) -> FindingsRead:
+    return NO_FINDINGS
+
+
 def count_seeds(first: int = 1) -> DrawSeed:
     """A stand-in seed source drawing ``first`` and each number after it in turn."""
     seeds = itertools.count(first)
@@ -2158,6 +2163,7 @@ HOST_STAND_INS: Mapping[str, Callable[[], Any]] = {
     "schedule_clock": ScheduleClock,
     "run_addresses": RunAddresses,
     "draw_seed": count_seeds,
+    "read_findings_folder": lambda: read_no_findings_folder,
 }
 """What makes each part every host has that a test's options leave out, but its store, by the
 part's name: a stand-in of the test's own, or the value orbit starts with."""

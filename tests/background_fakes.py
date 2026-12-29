@@ -7,11 +7,13 @@ from datetime import UTC, datetime, timedelta
 from orbit.agent.application.background_runs import BackgroundRuns
 from orbit.agent.application.ports import (
     ContainerPlace,
+    FindingsUnread,
     RoundEnd,
     RoundRequest,
     RoundStart,
     TreeFailed,
 )
+from orbit.agent.domain.background_findings import NO_FINDINGS, FindingsRead
 from orbit.agent.domain.background_tests import (
     Readiness,
     UseState,
@@ -144,7 +146,10 @@ class FakeWorkspace:
     in :attr:`use_looks`, its branch at :attr:`commit`, read only once :attr:`commit_gate` is
     set if there is one, its rounds run by ``rounds``, a cancelled one stopping only once
     :attr:`stop_gate` is set if there is one, its notices in :attr:`notes` and the events it
-    publishes in :attr:`events`."""
+    publishes in :attr:`events`. Each findings read is noted by set name in
+    :attr:`findings_reads`, answers :attr:`findings`, or raises :attr:`findings_failure` if set,
+    once :attr:`findings_gate` is set if there is one, a cancelled one noted in
+    :attr:`findings_cancelled`."""
 
     def __init__(self, workspace_id: str, rounds: FakeRounds, *sets: CheckSet) -> None:
         self._workspace_id = workspace_id
@@ -160,6 +165,11 @@ class FakeWorkspace:
         self.stop_gate: asyncio.Event | None = None
         self.notes: list[str] = []
         self.events: list[Event] = []
+        self.findings: FindingsRead = NO_FINDINGS
+        self.findings_failure: FindingsUnread | None = None
+        self.findings_gate: asyncio.Event | None = None
+        self.findings_reads: list[str] = []
+        self.findings_cancelled: list[str] = []
 
     @property
     def workspace_id(self) -> str:
@@ -192,6 +202,18 @@ class FakeWorkspace:
             if self.stop_gate is not None:
                 await self.stop_gate.wait()
             raise
+
+    async def read_findings(self, set_name: str) -> FindingsRead:
+        self.findings_reads.append(set_name)
+        try:
+            if self.findings_gate is not None:
+                await self.findings_gate.wait()
+        except asyncio.CancelledError:
+            self.findings_cancelled.append(set_name)
+            raise
+        if self.findings_failure is not None:
+            raise self.findings_failure
+        return self.findings
 
     def note(self, message: str) -> None:
         self.notes.append(message)

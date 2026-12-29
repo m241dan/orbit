@@ -29,6 +29,7 @@ from orbit.agent.domain.workspaces import PathKind, word_no_work_tree
 from orbit.agent.external import served_workspaces
 from orbit.agent.external.config_file import read_config
 from orbit.agent.external.directory_lister import DirectoryLister
+from orbit.agent.external.findings_folder import read_findings_folder
 from orbit.agent.external.repository import RepositoryUnreadable, orbit_dir
 from orbit.agent.external.served_workspaces import ServedWorkspaces
 from orbit.agent.external.sqlite_schema import StoreError
@@ -771,6 +772,21 @@ def test_serving_draws_its_seeds_with_the_domains_seed_width(
 
     [parts] = host_parts
     assert parts.draw_seed() == 2**SCENARIO_SEED_BITS - 1
+
+
+def test_serving_gives_its_workspaces_the_findings_folder_reader(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_parts: list[HostParts]
+) -> None:
+    root = repository(tmp_path, "first")
+    config_dir = user_config(tmp_path, "")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
+
+    with served.serve_workspaces(FLAGS, [root], tmp_path / "state", config_dir, CLONES) as serving:
+        serving.build(Browsing(DirectoryLister(), str(tmp_path)))
+
+    [parts] = host_parts
+    assert parts.read_findings_folder is read_findings_folder
 
 
 async def start_and_close(plane: ControlPlane) -> None:

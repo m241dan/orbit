@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Background sets
-description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, and how the planner asks for a run with run_background_tests.
+description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, how Orbit reads a round's findings folder, and how the planner asks for a run with run_background_tests.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
@@ -9,6 +9,9 @@ covers:
   - src/orbit/agent/application/background_place.py
   - src/orbit/agent/application/background_runs.py
   - src/orbit/agent/domain/checker_agents.py
+  - src/orbit/agent/domain/background_findings.py
+  - src/orbit/agent/external/findings_folder.py
+  - src/orbit/agent/application/kept_findings.py
 ---
 
 # Background sets
@@ -257,6 +260,42 @@ A round ends when its time is up, the workspace closes, Orbit shuts down, a stor
 or you cancel it in the agents pane. A round you cancel stays off until the branch moves, and the
 next test takes its place. Its place stops its containers either way, and its kept folder keeps
 what the steps wrote.
+
+## Reading findings
+
+A background tool writes each problem it finds to `/work/.orbit-kept/findings/<key>.md`, in its
+set's kept folder (`kept-<set>/findings` on the host, `FINDINGS_FOLDER`). After every round that
+started, however it ended (finished, more, broken, overtime, stopped, or cancelled from the agents
+pane, by a halt or by a close), `BackgroundRuns` reads that folder through its workspace's
+`read_findings(set)`, the `ReadFindings` port: the host finds the kept folder with the
+`Checkouts` port's `keep_directory` (`KeptFindings`) and reads it with `read_findings_folder`
+off the event loop; a workspace that isn't a git repository has no findings. A cancelled round's
+read runs as work the runs own, so the cancel doesn't wait for it, and closing the runs cancels a
+read still pending. A round that never started reads nothing, nor does one stopped by dropping its
+workspace.
+
+Code an agent wrote fills that folder, so Orbit reads it as untrusted
+(`orbit.agent.domain.background_findings`, `orbit.agent.external.findings_folder`):
+
+- only entries directly in the folder, never following a symlink: the folder is opened with
+  `O_NOFOLLOW`, and each file too, so one swapped for a symlink after listing is skipped;
+- only regular files named `<key>.md`, the key 1 to 64 lowercase letters, digits or dashes
+  (`parse_finding_key`);
+- at most 200 candidates (`MAX_FINDING_FILES`), the first by name; with more, the read is `cut`,
+  and a key beyond the cut isn't gone;
+- at most 8 KB each (`MAX_FINDING_BYTES`), UTF-8, its first line, stripped, the title
+  (`parse_finding`).
+
+Names starting with `.` are a tool's write in progress and are ignored without a word. Anything
+else left out is named in the read's `skipped`: a symlink, a directory, a FIFO, another name, a
+file too large, not UTF-8 or untitled, one that vanished or couldn't be read. A findings path
+that is itself a symlink or no directory is read as nothing, with `findings` skipped; a missing
+one is an empty read. Orbit notes the skipped names to the workspace once
+(`word_findings_skipped`, listing at most ten and how many more, with the file contract), and
+again only when they change (`find_skipped_notice`, against the names last noted for that test,
+kept in memory). A folder that exists but can't be listed (`FindingsUnread`) notes nothing and is
+recorded as an error on the current span. `BackgroundRuns` holds the latest read of each test
+(`find_findings`); nothing is reported from it yet.
 
 ## Asking for a run
 

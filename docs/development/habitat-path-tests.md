@@ -47,9 +47,9 @@ the habitat path. `host_for` gives a host that runs no agent, and `parts_for` it
 for a test's own subclass of `WorkspaceHost`; every test builds its hosts through one of these,
 as a host always has agents, a store, a usage ledger, a habitat runtime, settings,
 fallback files, a verification, storage settings, what recovers fallback files, telemetry,
-a schedule clock and a seed source (`keep_records` gives a fresh `FakeStore`, and for the others
-what `HOST_STAND_INS` makes, where the test names none: `count_seeds` draws 1, 2, 3 and so
-on), and its agents always have the parts `agents_for` gives stand-ins for: a `planner_role` and `read_checks` that read what the test
+a schedule clock, a seed source and a findings folder reader (`keep_records` gives a fresh
+`FakeStore`, and for the others what `HOST_STAND_INS` makes, where the test names none:
+`count_seeds` draws 1, 2, 3 and so on, and `read_no_findings_folder` finds none), and its agents always have the parts `agents_for` gives stand-ins for: a `planner_role` and `read_checks` that read what the test
 gave, `file_names` that list no file, a `container_scanner` that can scan no container, as
 the stand-in runtime's are only records, an `mcp` proxying no server and `pages` that refuse
 every page. They build with:

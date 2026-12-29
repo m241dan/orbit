@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import (
+    FindingsUnread,
     RoundEnd,
     RoundRequest,
     RoundStart,
@@ -13,6 +14,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.application.verifier import Verification
+from orbit.agent.domain.background_findings import NO_FINDINGS, FindingsRead
 from orbit.agent.domain.background_tests import ROUND_OVERTIME
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_MB
 from orbit.agent.domain.memory import convert_megabytes
@@ -32,13 +34,14 @@ from tests.agent_fakes import (
     session_for,
 )
 from tests.background_fakes import background_set
-from tests.habitat_fakes import FakeCheckouts
+from tests.habitat_fakes import CHECKOUTS, FakeCheckouts
 from tests.habitat_hosts import detection_of
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.local_runtime import LocalRuntime
 from tests.memory_fakes import RankedMemory
 from tests.round_fakes import FakeSleep, Starts
 
+SKIPPING = FindingsRead((), ("a.txt",), "whole")
 REQUEST = RoundRequest(
     "ws", "fast", (VerificationStep("Smoke", ("smoke",)),), timedelta(minutes=30)
 )
@@ -174,3 +177,42 @@ async def test_a_host_no_plane_serves_has_no_background_agents_to_list_or_cancel
     await session.close()
 
     assert (listed, cancelled) == ((), False)
+
+
+async def test_a_hosts_findings_are_read_from_its_sets_kept_folder_by_the_given_reader() -> None:
+    read_paths: list[str] = []
+
+    def read_folder(path: str) -> FindingsRead:
+        read_paths.append(path)
+        return SKIPPING
+
+    session, _, _ = session_for(
+        habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
+        read_findings_folder=read_folder,
+        workspace_id="ws",
+    )
+
+    read = await session.read_findings("fuzz")
+    await session.close()
+
+    assert read == SKIPPING
+    assert read_paths == [f"{CHECKOUTS}/ws/kept-fuzz/findings"]
+
+
+async def test_a_hosts_findings_are_unread_when_its_kept_folder_cant_be_made() -> None:
+    checkouts = FakeCheckouts()
+    checkouts.keep_failure = "disk full"
+    session, _, _ = session_for(habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR))
+
+    with pytest.raises(FindingsUnread, match="disk full"):
+        await session.read_findings("fuzz")
+    await session.close()
+
+
+async def test_a_host_of_a_plain_directory_has_no_findings() -> None:
+    session, _, _ = session_for(tree=NO_TREE)
+
+    read = await session.read_findings("fuzz")
+    await session.close()
+
+    assert read == NO_FINDINGS

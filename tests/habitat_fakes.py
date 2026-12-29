@@ -386,8 +386,8 @@ class FakeCheckouts:
     """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``, noting each made,
     dropped and written in its lists; those in :attr:`left` are found as left from earlier. A
     ``make_failure``, ``drop_failure`` or ``read_failure`` has making, dropping (once it's noted) or
-    reading changes raise :class:`TreeFailed`; :attr:`asked` notes the names each read of files
-    asked for."""
+    reading changes raise :class:`TreeFailed`, as :attr:`keep_failure` has keeping a directory;
+    :attr:`asked` notes the names each read of files asked for."""
 
     def __init__(self, drop_failure: str | None = None, make_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
@@ -400,6 +400,7 @@ class FakeCheckouts:
         self.workrooms: list[str] = []
         self.copy_changes: dict[str, dict[str, str | None]] = {}
         self.read_failure: str | None = None
+        self.keep_failure: str | None = None
         self.asked: list[tuple[str, tuple[str, ...]]] = []
 
     async def make(self, workspace_id: str, commit: str, name: str) -> str:
@@ -419,6 +420,8 @@ class FakeCheckouts:
         return path
 
     async def keep_directory(self, workspace_id: str, name: str) -> str:
+        if self.keep_failure is not None:
+            raise TreeFailed(self.keep_failure)
         return f"{CHECKOUTS}/{workspace_id}/{name}"
 
     async def collect(self, path: str, message: str) -> str | None:

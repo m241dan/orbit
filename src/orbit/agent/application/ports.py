@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.background_findings import FindingsRead
 from orbit.agent.domain.background_tests import RoundEnding
 from orbit.agent.domain.certificate_list import ListedCertificate
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
@@ -126,6 +127,20 @@ set's kept folder, calls the callback once as the round really starts, and retur
 Cancelling the call stops the round, leaves nothing running and re-raises the cancellation, whether
 it's still waiting for memory or running. Nothing outside an implementation asks about containers
 or the machine."""
+
+
+class FindingsUnread(Exception):
+    """Raised when a background set's findings folder exists but can't be listed."""
+
+
+ReadFindingsFolder = Callable[[str], FindingsRead]
+"""Reads the findings folder at a path as untrusted, blocking: a missing one is an empty, whole
+read, and a file that can't be read is skipped. Raises :class:`FindingsUnread` when the folder
+can't be listed."""
+
+ReadFindings = Callable[[str, str], Awaitable[FindingsRead]]
+"""Reads the findings folder in the kept folder of a workspace's background set, given the
+workspace id and the set's name. Raises :class:`FindingsUnread` when it can't be listed."""
 
 FileNames = Callable[[str], Collection[str]]
 """The names of the files in a directory; none, rather than an error, when it can't be read, such

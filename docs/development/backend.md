@@ -128,8 +128,8 @@ to it, the `HostCommand` union, asks the domain what follows, drives the ports a
 are saved in, the `ledger` its usage is recorded in, the `habitat_runtime` its containers
 start with, its `settings`, the `fallback` its events go to while the store can't take
 them, its `verification`, `storage` and `habitats` settings, what `recover`s the fallback
-files, its `telemetry`, its `schedule_clock` and the `draw_seed` its scenario steps' seeds
-come from, so its desk, work lane, trigger engine,
+files, its `telemetry`, its `schedule_clock`, the `draw_seed` its scenario steps' seeds
+come from and the `read_findings_folder` that reads a background set's findings, so its desk, work lane, trigger engine,
 event log and run site are always there, and the other parts have defaults. The parts its
 lanes, seats, halt, trigger engine, work commands and tracing are built from
 (`LaneParts`, `ReviewHooks`, `Lanes`, `SeatHooks`, `HaltHooks`, `TriggerHooks`,

@@ -62,6 +62,7 @@ from orbit.agent.application.keeper import (
     SessionKeeper,
     local_now,
 )
+from orbit.agent.application.kept_findings import KeptFindings, read_no_findings
 from orbit.agent.application.lane_runner import LaneParts, LaneRunner, Lanes, RuntimePauses
 from orbit.agent.application.lanes import Background, SessionGate
 from orbit.agent.application.left_copies import drop_left_copies
@@ -78,6 +79,8 @@ from orbit.agent.application.ports import (
     Fallback,
     HabitatRuntime,
     MountContract,
+    ReadFindings,
+    ReadFindingsFolder,
     RepositoryLock,
     RoundEnd,
     RoundRequest,
@@ -149,6 +152,7 @@ from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.activity import Activity
+from orbit.agent.domain.background_findings import FindingsRead
 from orbit.agent.domain.background_tests import (
     BACKGROUND_OFF_ANSWER,
     AskAnswer,
@@ -307,6 +311,13 @@ def _choose_step_images(
     return StepImages(site)
 
 
+def _make_findings_reader(parts: HostParts) -> ReadFindings:
+    made = parts.habitat_checkouts
+    if made is None:
+        return read_no_findings
+    return KeptFindings(made.checkouts, parts.read_findings_folder)
+
+
 def _make_owner_notes(parts: HostParts) -> tuple[str, ...]:
     return () if parts.owner is None else (read_only_note(parts.owner),)
 
@@ -379,6 +390,7 @@ class HostParts:
     habitats: HabitatSettings
     run_addresses: RunAddresses
     draw_seed: DrawSeed
+    read_findings_folder: ReadFindingsFolder
     workspace: str | None = None
     opens_session: bool = False
     workspace_id: str = UNREGISTERED_WORKSPACE
@@ -496,7 +508,7 @@ class WorkspaceHost:
         self._judging = self._make_scenario_judging()
         self._scenario_runs = self._make_scenario_runs(parts.draw_seed)
         self._holds, self._sets = self._check_sets(parts.verification)
-        self._background_place = self._make_background_place(parts)
+        self._background_place, self._read_findings = self._make_background_parts(parts)
         self._outages = Outages()
         self._work = self._work_lane()
         self._turns = self._work_turns()
@@ -1316,6 +1328,9 @@ class WorkspaceHost:
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
 
+    def _make_background_parts(self, parts: HostParts) -> tuple[MachinePlace | None, ReadFindings]:
+        return self._make_background_place(parts), _make_findings_reader(parts)
+
     def _make_background_place(self, parts: HostParts) -> MachinePlace | None:
         tree = parts.agents.tree
         if tree is None:
@@ -1357,6 +1372,12 @@ class WorkspaceHost:
         if tree is None:
             raise TreeFailed(word_work_refusal(NOT_A_REPOSITORY))
         return await tree.base_commit()
+
+    async def read_findings(self, set_name: str) -> FindingsRead:
+        """Read the findings folder in the kept folder of the background set ``set_name``; a
+        workspace that isn't a git repository has none. Raises :class:`FindingsUnread` when it
+        can't be listed."""
+        return await self._read_findings(self._workspace_id, set_name)
 
     def note(self, message: str) -> None:
         self._events.put_nowait(Notice(message=message))

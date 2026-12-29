@@ -90,6 +90,7 @@ from orbit.agent.api import (
     open_workspace_files,
     read_checks,
     read_config,
+    read_findings_folder,
     read_habitats,
     read_images,
     read_machine,
@@ -354,6 +355,7 @@ def _host_maker(
                 orbit_id=backend.orbit_id,
                 run_addresses=addresses,
                 draw_seed=functools.partial(secrets.randbits, SCENARIO_SEED_BITS),
+                read_findings_folder=read_findings_folder,
             )
         )
 

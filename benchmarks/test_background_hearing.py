@@ -8,6 +8,7 @@ from pytest_benchmark.fixture import BenchmarkFixture
 
 from orbit.agent.application.background_runs import BackgroundRuns
 from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart
+from orbit.agent.domain.background_findings import NO_FINDINGS, FindingsRead
 from orbit.agent.domain.background_tests import Readiness, UseState, find_use_state
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.agent.external.git_tree import GitCoderTree
@@ -92,6 +93,9 @@ class _Workspace:
     ) -> RoundEnd:
         await asyncio.Event().wait()
         raise AssertionError
+
+    async def read_findings(self, set_name: str) -> FindingsRead:
+        return NO_FINDINGS
 
     def note(self, message: str) -> None: ...
 

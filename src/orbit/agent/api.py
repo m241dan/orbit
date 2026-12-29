@@ -149,6 +149,7 @@ from orbit.agent.external.egress_proxy import open_listener, serve_gateway
 from orbit.agent.external.environment_credentials import EnvironmentCredentials
 from orbit.agent.external.file_names import file_names
 from orbit.agent.external.file_uploads import FileUploads, make_uploads
+from orbit.agent.external.findings_folder import read_findings_folder
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import GitCoderTree
@@ -404,6 +405,7 @@ __all__ = [
     "read_checks",
     "read_config",
     "read_config_sources",
+    "read_findings_folder",
     "read_habitats",
     "read_images",
     "read_machine",
