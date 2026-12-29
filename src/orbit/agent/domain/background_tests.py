@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.tool_arguments import read_number, read_strings
+from orbit.agent.domain.triggers import is_review_task
 from orbit.agent.domain.verification import (
     BackgroundSwitch,
     CheckSet,
@@ -15,6 +16,7 @@ from orbit.agent.domain.verification import (
 )
 from orbit.protocol import (
     ACTIVE_STATUSES,
+    FINAL_STATUSES,
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
     STORAGE_FAILED,
@@ -456,6 +458,12 @@ def find_task_change(previous: TaskMark | None, task: TaskState) -> DueChange:
     if previous == mark_task(task):
         return "none"
     return _find_task_due_change(task)
+
+
+def has_review_settled(previous: TaskMark | None, task: TaskState) -> bool:
+    """Whether ``task`` is a review's task that reached a final status since ``previous``."""
+    was_final = previous is not None and previous.status in FINAL_STATUSES
+    return is_review_task(task) and task.status in FINAL_STATUSES and not was_final
 
 
 def is_look_stale(

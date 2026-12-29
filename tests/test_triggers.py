@@ -249,6 +249,12 @@ def test_set_finished_gives_a_failing_runs_step_and_output_as_its_output() -> No
     )
 
 
+def test_set_finished_gives_a_reported_runs_report_as_its_output_and_fails_it() -> None:
+    outcome = SetOutcome("fuzz", "1a2b3c4d5e", report="fuzz found 1 new problem.\n\n### A")
+    assert set_finished_event(outcome).fields == {"set": "fuzz", "status": "failed"}
+    assert set_finished_values(outcome)["output"] == "fuzz found 1 new problem.\n\n### A"
+
+
 def test_a_failing_runs_output_says_when_there_was_none() -> None:
     outcome = SetOutcome("mutation", "1a2b3c4", ("Mutation tests", " \n"))
     assert set_finished_values(outcome)["output"] == "Mutation tests failed, with no output."

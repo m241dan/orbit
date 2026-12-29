@@ -2,7 +2,8 @@ import asyncio
 from typing import Any
 
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.triggers import Trigger
+from orbit.agent.domain.reviews import ReviewLimits
+from orbit.agent.domain.triggers import SetOutcome, Trigger
 from orbit.agent.domain.verification import CheckSet, StepFailed, VerificationStep
 from orbit.protocol import (
     CODER,
@@ -19,11 +20,13 @@ from tests.agent_fakes import (
     ROLES,
     TRIGGERS,
     Call,
+    FakeBackgroundFindings,
     FakeTree,
     Script,
     Steps,
     agent_exited,
     board,
+    board_of,
     checking,
     claims_done,
     files,
@@ -321,3 +324,43 @@ async def test_without_reviews_a_trigger_on_a_sets_end_still_queues_its_task() -
     events = await run_until(session, "completed", "pending")
 
     assert shown(board(events))[1] == (CODER, "passed", None, 0, "pending")
+
+
+async def test_a_background_sets_report_queues_its_trigger_with_the_report_as_its_output() -> None:
+    session = reporting(
+        Steps(True),
+        triggers=mutation_triggers(**{"mutation-report": MUTATION_REPORT}),
+    )
+    await start(session)
+    outcome = SetOutcome("mutation", "base", report="mutation found 1 new problem.")
+    queued = await session.findings_reporter.finish_set(outcome)
+    tasks = board_of(session).tasks
+    await session.close()
+
+    assert queued is True
+    [task] = [each for each in tasks if each.origin == "mutation-report"]
+    assert (
+        task.task.prompt == "Look into mutation, failed at base.\n\nmutation found 1 new problem."
+    )
+
+
+async def test_a_background_sets_report_no_trigger_hears_queues_nothing() -> None:
+    session = reporting(Steps(True))
+    await start(session)
+    outcome = SetOutcome("mutation", "base", report="mutation found 1 new problem.")
+    queued = await session.findings_reporter.finish_set(outcome)
+    await session.close()
+
+    assert queued is False
+
+
+def test_a_hosts_findings_reporter_keeps_its_keys_in_the_given_store_up_to_lens_findings() -> None:
+    store = FakeBackgroundFindings()
+    session, _, _ = session_for(
+        background_findings=store, review_limits=ReviewLimits(lens_findings=3)
+    )
+
+    reporter = session.findings_reporter
+
+    assert reporter.store is store
+    assert reporter.find_lens_findings() == 3

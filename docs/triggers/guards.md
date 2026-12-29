@@ -45,7 +45,9 @@ A trigger's `guards` name the rules that may hold it back:
   `reviewer` task that isn't booked, such as one from a trigger on `task_finished`, doesn't hold
   it back, nor does a draft suggestion from a role with `suggestions = "draft"` (see
   [Reviews orbit queued](../reviews/booked-reviews.md#draft-suggestions)): a draft isn't yet to
-  settle until you accept it, so the guard lets the trigger fire while only drafts wait.
+  settle until you accept it, so the guard lets the trigger fire while only drafts wait. A
+  [background set's report](../verification/background-sets.md#reporting-findings) it holds back
+  is tried again once one of those tasks settles (`is_review_task` says which they are).
 - `code-changed`: on `task_landed`, holds the trigger back when nothing the commit changed, or any
   of a batch's commits did, is code: a file under one of the `[[skills]]` entries' `paths` (see
   [Mapping paths to skills](../skills/mapping.md); a project without entries uses the other two),

@@ -5,12 +5,15 @@ from orbit.agent.domain.background_findings import (
     MAX_FINDING_FILES,
     FindingFile,
     FindingsRead,
+    PendingReport,
     choose_finding_names,
+    choose_report,
     collect_findings,
     find_skipped_notice,
     is_temporary_name,
     parse_finding,
     parse_finding_key,
+    word_findings_report,
     word_findings_skipped,
 )
 
@@ -126,3 +129,62 @@ def test_skipped_names_are_noticed_only_when_they_differ_from_those_last_noted(
     notice = find_skipped_notice("fuzz", skipped, last_noted)
 
     assert notice == (word_findings_skipped("fuzz", skipped) if noticed else None)
+
+
+def _finding(key: str, length: int = 10) -> FindingFile:
+    return FindingFile(key, key.title(), "x" * length)
+
+
+def _read(*keys: str) -> FindingsRead:
+    return FindingsRead(tuple(_finding(key) for key in keys), (), "whole")
+
+
+@pytest.mark.parametrize(
+    ("read", "reported", "report"),
+    [
+        (_read("c", "a", "b"), set(), PendingReport((_finding("a"), _finding("b")), frozenset())),
+        (_read("a", "b"), {"a"}, PendingReport((_finding("b"),), frozenset())),
+        (_read("b"), {"a", "c"}, PendingReport((_finding("b"),), frozenset({"a", "c"}))),
+        (
+            FindingsRead((_finding("b"),), (), "cut"),
+            {"a", "c"},
+            PendingReport((_finding("b"),), frozenset()),
+        ),
+        (_read("a"), {"a"}, PendingReport((), frozenset())),
+        (_read(), set(), PendingReport((), frozenset())),
+    ],
+)
+def test_a_report_holds_the_first_unreported_findings_by_key_and_the_reported_keys_gone(
+    read: FindingsRead, reported: set[str], report: PendingReport
+) -> None:
+    assert choose_report(read, frozenset(reported), 2, 8000) == report
+
+
+@pytest.mark.parametrize(("max_characters", "count"), [(7000, 2), (3500, 1), (100, 1)])
+def test_a_report_holds_only_the_whole_findings_that_fit_and_at_least_one(
+    max_characters: int, count: int
+) -> None:
+    findings = tuple(_finding(key, 3000) for key in ("a", "b", "c"))
+
+    report = choose_report(FindingsRead(findings, (), "whole"), frozenset(), 10, max_characters)
+
+    assert report.new == findings[:count]
+
+
+def test_a_findings_report_counts_them_and_gives_each_title_key_and_whole_text() -> None:
+    findings = (
+        FindingFile("null-deref", "Null deref\x1b[2J", "Null deref\nin parse\n"),
+        FindingFile("overflow", "Overflow", "Overflow"),
+    )
+
+    assert word_findings_report("fuzz", findings) == (
+        "fuzz found 2 new problems.\n\n"
+        "### Null deref[2J\nFinding null-deref.\n\nNull deref\nin parse\n\n\n"
+        "### Overflow\nFinding overflow.\n\nOverflow"
+    )
+
+
+def test_a_findings_report_of_one_says_one_new_problem() -> None:
+    report = word_findings_report("fuzz", (FindingFile("a", "A", "A"),))
+
+    assert report.startswith("fuzz found 1 new problem.\n\n")

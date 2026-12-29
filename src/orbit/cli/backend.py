@@ -346,6 +346,7 @@ def _host_maker(
                 lock=backend.lock,
                 managed=opened.managed,
                 ledger=opened.store.ledger,
+                background_findings=opened.store.background_findings,
                 telemetry=backend.telemetry,
                 schedule_clock=_LOCAL_SCHEDULES,
                 habitats=user.habitats,

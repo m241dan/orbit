@@ -5,6 +5,11 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Literal, Protocol, assert_never
 
+from orbit.agent.application.background_reports import (
+    FindingsReporter,
+    ReportEnd,
+    report_findings,
+)
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import (
     FindingsUnread,
@@ -52,6 +57,7 @@ from orbit.agent.domain.background_tests import (
     find_task_change,
     find_waiting,
     find_wake_at,
+    has_review_settled,
     is_due,
     is_look_stale,
     is_round_unwanted,
@@ -66,7 +72,7 @@ from orbit.agent.domain.background_tests import (
 from orbit.agent.domain.checker_agents import CHECKER_ROLE
 from orbit.agent.domain.verification import CheckSet
 from orbit.execution.cancelling import stop_all
-from orbit.execution.crew import Crew
+from orbit.execution.keyed_jobs import KeyedJobs
 from orbit.execution.racing import run_unless
 from orbit.execution.sleeping import Sleep
 from orbit.protocol import (
@@ -77,6 +83,7 @@ from orbit.protocol import (
     RunningAgent,
     TaskChanged,
     TaskListChanged,
+    TaskState,
 )
 from orbit.tracing import current_span, no_span
 
@@ -106,6 +113,9 @@ class BackgroundWorkspace(Protocol):
         """Read the findings folder of the background set ``set_name``. Raises
         :class:`FindingsUnread` when it can't be listed."""
         ...
+
+    @property
+    def findings_reporter(self) -> FindingsReporter: ...
 
     def note(self, message: str) -> None: ...
 
@@ -155,6 +165,8 @@ def _look_at(workspace: BackgroundWorkspace, now: datetime) -> _Look:
 
 _LookScope = Literal["all", "named"]
 
+_ReadWhy = Literal["round", "retry"]
+
 
 @dataclass(frozen=True)
 class _LookAgain:
@@ -203,6 +215,19 @@ async def _read_fresh(stale: Iterable[BackgroundWorkspace]) -> dict[str, str]:
     }
 
 
+def _list_changed_tasks(event: Event) -> tuple[TaskState, ...]:
+    match event:
+        case TaskChanged(task=task):
+            return (task,)
+        case TaskListChanged(changed=changed):
+            return tuple(changed)
+    return ()
+
+
+def _find_review_settled(marks: Mapping[str, TaskMark], event: Event) -> bool:
+    return any(has_review_settled(marks.get(task.id), task) for task in _list_changed_tasks(event))
+
+
 def _drop_workspace[T](
     items: Mapping[BackgroundTest, T], workspace_id: str
 ) -> dict[BackgroundTest, T]:
@@ -218,7 +243,9 @@ class BackgroundRuns:
     workspace's branch commit and its last look are kept in memory, a known commit read again
     only once :meth:`kick_for` names its workspace or :meth:`hear` hears an event of it that may
     have moved its branch, and a workspace looked at again only once :meth:`kick` names none,
-    :meth:`kick_for` or :meth:`hear` names it, or its time came."""
+    :meth:`kick_for` or :meth:`hear` names it, or its time came. After every started round it reads
+    the set's findings and reports the new ones, one read at a time per test; a report no trigger
+    took is tried again after the next round or once :meth:`hear` hears a review's task settle."""
 
     def __init__(
         self,
@@ -242,7 +269,9 @@ class BackgroundRuns:
         self._dropping: frozenset[str] = frozenset()
         self._kicked = asyncio.Event()
         self._owner: asyncio.Task[None] | None = None
-        self._reads = Crew()
+        self._reads: KeyedJobs[BackgroundTest, None] = KeyedJobs(self._end_read)
+        self._read_again: dict[BackgroundTest, tuple[BackgroundWorkspace, str]] = {}
+        self._held: dict[BackgroundTest, str] = {}
         self._findings: dict[BackgroundTest, FindingsRead] = {}
         self._skipped_noted: dict[BackgroundTest, tuple[str, ...]] = {}
         self._closed = False
@@ -272,7 +301,8 @@ class BackgroundRuns:
     def hear(self, workspace_id: str, event: Event) -> None:
         """Look again at the workspace ``workspace_id`` after its ``event`` if it can change
         which tests are due, reading its branch commit afresh only if it may have moved the
-        branch."""
+        branch; a review's task settling there retries the findings reports guards held back."""
+        settled = _find_review_settled(self._marks.get(workspace_id, {}), event)
         match self._find_change(workspace_id, event):
             case "branch":
                 self.kick_for(workspace_id)
@@ -282,6 +312,23 @@ class BackgroundRuns:
                 pass
             case unexpected:
                 assert_never(unexpected)
+        if settled:
+            self._retry_held(workspace_id)
+
+    def _retry_held(self, workspace_id: str) -> None:
+        workspace = self._find_served(workspace_id)
+        if workspace is None:
+            return
+        for test, commit in tuple(self._held.items()):
+            if test.workspace_id == workspace_id:
+                self._start_findings_read(test, workspace, commit, "retry")
+
+    def _find_served(self, workspace_id: str) -> BackgroundWorkspace | None:
+        if self._closed or workspace_id in self._dropping:
+            return None
+        return next(
+            (each for each in self._workspaces() if each.workspace_id == workspace_id), None
+        )
 
     def _find_change(self, workspace_id: str, event: Event) -> DueChange:
         marks = self._marks.setdefault(workspace_id, {})
@@ -412,8 +459,16 @@ class BackgroundRuns:
             self._standings = _drop_workspace(self._standings, workspace_id)
             self._findings = _drop_workspace(self._findings, workspace_id)
             self._skipped_noted = _drop_workspace(self._skipped_noted, workspace_id)
+            self._held = _drop_workspace(self._held, workspace_id)
+            self._read_again = _drop_workspace(self._read_again, workspace_id)
+            self._cancel_reads(workspace_id)
             self._marks.pop(workspace_id, None)
         self._kick_moved(workspace_id)
+
+    def _cancel_reads(self, workspace_id: str) -> None:
+        for test in tuple(self._reads.running_keys):
+            if test.workspace_id == workspace_id:
+                self._reads.cancel(test)
 
     def find_findings(self, test: BackgroundTest) -> FindingsRead | None:
         """The latest findings read for ``test``, none before its first read."""
@@ -643,13 +698,27 @@ class BackgroundRuns:
         if ask_end is not None:
             self._end_ask(test, workspace, ask_end)
         if start is not None:
-            self._start_findings_read(test, workspace)
+            self._start_findings_read(test, workspace, start.commit, "round")
 
-    def _start_findings_read(self, test: BackgroundTest, workspace: BackgroundWorkspace) -> None:
-        if test.workspace_id not in self._dropping:
-            self._reads.start(self._read_findings(test, workspace))
+    def _start_findings_read(
+        self, test: BackgroundTest, workspace: BackgroundWorkspace, commit: str, why: _ReadWhy
+    ) -> None:
+        if test.workspace_id in self._dropping:
+            return
+        if self._reads.start(test, partial(self._read_findings, test, workspace, commit)):
+            return
+        if why == "round" or test not in self._read_again:
+            self._read_again[test] = (workspace, commit)
 
-    async def _read_findings(self, test: BackgroundTest, workspace: BackgroundWorkspace) -> None:
+    def _end_read(self, test: BackgroundTest, _result: None) -> None:
+        again = self._read_again.pop(test, None)
+        if again is not None:
+            workspace, commit = again
+            self._start_findings_read(test, workspace, commit, "round")
+
+    async def _read_findings(
+        self, test: BackgroundTest, workspace: BackgroundWorkspace, commit: str
+    ) -> None:
         try:
             read = await workspace.read_findings(test.set_name)
         except FindingsUnread as error:
@@ -661,6 +730,14 @@ class BackgroundRuns:
         if notice is not None:
             self._skipped_noted[test] = read.skipped
             workspace.note(notice)
+        end = await report_findings(workspace.findings_reporter, test, read, commit, self._clock)
+        self._note_report_end(test, commit, end)
+
+    def _note_report_end(self, test: BackgroundTest, commit: str, end: ReportEnd) -> None:
+        if end == "held":
+            self._held[test] = commit
+        else:
+            self._held.pop(test, None)
 
     def _hear_start(
         self, test: BackgroundTest, workspace: BackgroundWorkspace, start: RoundStart

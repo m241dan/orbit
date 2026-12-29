@@ -435,6 +435,10 @@ class WorkspaceStore:
     def ledger(self) -> SqliteStore:
         return self._store
 
+    @property
+    def background_findings(self) -> SqliteStore:
+        return self._store
+
     async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         message = f"Couldn't save the session {record.id} to"
         function = self._bind(sqlite_sessions.save)

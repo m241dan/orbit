@@ -159,6 +159,10 @@ rather than the code's (see [Verification steps](steps.md#steps-the-system-kille
 `<step> was killed, likely out of memory` as its output, a set that holds merges still holds them,
 and a reporting set adds its notice, as no trigger queued a task.
 
+A [background set](background-sets.md#reporting-findings) raises `set_finished` only for a round
+that found new problems, as failed, with those problems as its `{output}` in place of a step's
+output; a report no trigger took adds no notice, and is tried again later.
+
 A passing run of a set that only reports adds nothing to the conversation; a failing one that no
 trigger queues a task for, as none ships, adds a notice quoting the same last 10 lines of the
 output, so you can read them however the panel has moved on since: `mutation reported: Mutation

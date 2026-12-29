@@ -130,7 +130,9 @@ On `set_finished`, `{set}` is the set's name, `{status}` `passed` or
 `failed`, `{commit}` the commit it ran on, and `{output}` the failing step's name and its output,
 trimmed as the verification panel trims it (`Mutation tests failed. Its output:` then the output),
 empty when it passed, so its paragraph drops. For a [hidden set](../verification/check-sets.md#hidden-output)
-it names only the step, `Scenarios failed. Its output is hidden.`, never its output.
+it names only the step, `Scenarios failed. Its output is hidden.`, never its output. For a
+[background set](../verification/background-sets.md#reporting-findings) it's the round's new
+problems, `fuzz found 2 new problems.` then each one's title, key and whole file.
 
 `{checks}` is the verification steps and setup configured now, under
 `Configured now (build on these):`, or `Nothing is configured yet.`; with steps in named sets, the

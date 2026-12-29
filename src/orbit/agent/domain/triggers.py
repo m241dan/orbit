@@ -1047,7 +1047,12 @@ def _queued(roles: Collection[str], waiting: Sequence[TaskState]) -> bool:
 
 
 def _reviews_queued(waiting: Sequence[TaskState]) -> bool:
-    return any(state.batch is not None or is_orbit_review(state) for state in waiting)
+    return any(is_review_task(state) for state in waiting)
+
+
+def is_review_task(state: TaskState) -> bool:
+    """Whether ``state`` is a review's task, one ``suggestions-pending`` waits for."""
+    return state.batch is not None or is_orbit_review(state)
 
 
 def _repeats(prompt: str, waiting: Sequence[TaskState]) -> bool:
@@ -1114,14 +1119,18 @@ def trigger_place(triggers: Mapping[str, Trigger], origin: str) -> Place:
 
 @dataclass(frozen=True)
 class SetOutcome:
+    """``failed`` names the failing step and its output; ``report``, a background set's new
+    findings as worded, fails the run too and is its output as it is."""
+
     name: str
     commit: str
     failed: tuple[str, str] | None = None
     visibility: SetVisibility = "shown"
+    report: str | None = None
 
     @property
     def status(self) -> SetStatus:
-        return "passed" if self.failed is None else "failed"
+        return "passed" if self.failed is None and self.report is None else "failed"
 
 
 def set_finished_event(outcome: SetOutcome) -> TriggerEvent:
@@ -1129,15 +1138,21 @@ def set_finished_event(outcome: SetOutcome) -> TriggerEvent:
 
 
 def set_finished_values(outcome: SetOutcome) -> dict[str, str]:
-    """``{trigger}`` is left to the caller."""
-    failed = outcome.failed
-    output = "" if failed is None else word_run_report(outcome.visibility, *failed)
+    """``{output}`` is ``outcome``'s report as it is when it has one; ``{trigger}`` is left to
+    the caller."""
     return {
         SET: outcome.name,
         STATUS: outcome.status,
         COMMIT: shorten_commit(outcome.commit),
-        OUTPUT: output,
+        OUTPUT: _word_set_output(outcome),
     }
+
+
+def _word_set_output(outcome: SetOutcome) -> str:
+    if outcome.report is not None:
+        return outcome.report
+    failed = outcome.failed
+    return "" if failed is None else word_run_report(outcome.visibility, *failed)
 
 
 def verification_state(steps: Sequence[VerificationStep]) -> VerificationState:

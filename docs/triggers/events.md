@@ -22,7 +22,7 @@ name in braces (see [Template variables](variables.md)):
 | `manual` | you fire it by hand, with `FireTrigger`, raised for it alone | none | `{checks}` |
 | `reviews_finished` | every finding role's task of a review has ended, and every prover queued for its findings (see [Findings](../reviews/findings.md)) | `findings`: `some` or `none`; `review`: `commit`, `batch`, `super` or `set` | `{title}`, `{commit}`, `{findings}`, `{cap}`, `{queued}`, `{landed_since}`, `{messages}` |
 | `findings_reported` | a commit's or a batch's lenses have all ended, raised once for each finding chosen for a prover (see [Provers](../reviews/provers.md)) | `review`: `commit`, `batch`, `super` or `set` | `{finding}`, `{title}`, `{body}`, `{lens}`, `{severity}`, `{kind}`, `{commit}`, `{spec}` |
-| `set_finished` | a run of a named set ends, passed or failed (not one cancelled, nor the task checks) | `set`: any set's name; `status`: `passed` or `failed` | `{set}`, `{status}`, `{commit}`, `{output}` |
+| `set_finished` | a run of a named set ends, passed or failed (not one cancelled, nor the task checks); a background set's round that found new problems raises it as failed, with them as its `{output}` (see [Reporting findings](../verification/background-sets.md#reporting-findings)) | `set`: any set's name; `status`: `passed` or `failed` | `{set}`, `{status}`, `{commit}`, `{output}` |
 | `scenario_saved` | a scenario's files are saved, by a successful `save_scenario` (never a refused or failed one; see [Hidden scenarios](../verification/scenarios.md)) | none | none |
 | `schedule` | its `cron` comes due while the workspace is open, or came due while it was closed | none | none |
 

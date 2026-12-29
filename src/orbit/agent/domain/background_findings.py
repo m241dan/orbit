@@ -3,7 +3,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from orbit.wording import strip_controls
+from orbit.wording import counted, strip_controls
 
 FINDINGS_FOLDER = "findings"
 
@@ -14,6 +14,8 @@ MAX_FINDING_BYTES = 8 * 1024
 MAX_LISTED_SKIPPED = 10
 
 FINDING_SUFFIX = ".md"
+
+_SECTION_BREAK = "\n\n"
 
 _FINDING_KEY = re.compile(r"[a-z0-9-]{1,64}")
 
@@ -101,3 +103,56 @@ def find_skipped_notice(
     if not skipped or skipped == last_noted:
         return None
     return word_findings_skipped(set_name, skipped)
+
+
+@dataclass(frozen=True)
+class PendingReport:
+    """``new`` are the findings to report now; ``gone`` the reported keys whose files are gone."""
+
+    new: tuple[FindingFile, ...]
+    gone: frozenset[str]
+
+
+def word_findings_heading(set_name: str, count: int) -> str:
+    return f"{set_name} found {counted(count, 'new problem')}."
+
+
+def word_finding(finding: FindingFile) -> str:
+    return f"### {strip_controls(finding.title)}\nFinding {finding.key}.\n\n{finding.text}"
+
+
+def word_findings_report(set_name: str, findings: Sequence[FindingFile]) -> str:
+    return _SECTION_BREAK.join(
+        (word_findings_heading(set_name, len(findings)), *map(word_finding, findings))
+    )
+
+
+def measure_findings(findings: Sequence[FindingFile]) -> int:
+    return sum(len(_SECTION_BREAK) + len(word_finding(each)) for each in findings)
+
+
+def choose_report(
+    read: FindingsRead, reported: frozenset[str], limit: int, max_characters: int
+) -> PendingReport:
+    """``new`` holds the first of ``read``'s unreported findings by key, whole, up to ``limit``,
+    while :func:`measure_findings` keeps within ``max_characters``, the first of them always;
+    ``gone`` is empty for a cut read, whose missing keys may lie beyond the cut."""
+    unreported = sorted(
+        (each for each in read.findings if each.key not in reported), key=lambda each: each.key
+    )
+    fitting = _count_fitting(unreported, limit, max_characters)
+    return PendingReport(tuple(unreported[:fitting]), _find_gone(read, reported))
+
+
+def _count_fitting(findings: Sequence[FindingFile], limit: int, max_characters: int) -> int:
+    counts = range(min(limit, len(findings)), 1, -1)
+    return next(
+        (count for count in counts if measure_findings(findings[:count]) <= max_characters),
+        min(1, len(findings)),
+    )
+
+
+def _find_gone(read: FindingsRead, reported: frozenset[str]) -> frozenset[str]:
+    if read.extent == "cut":
+        return frozenset()
+    return reported - frozenset(each.key for each in read.findings)

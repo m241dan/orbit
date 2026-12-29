@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
+from orbit.agent.application.background_reports import FindingsReporter
 from orbit.agent.application.background_runs import BackgroundRuns
 from orbit.agent.application.ports import (
     ContainerPlace,
@@ -20,6 +21,7 @@ from orbit.agent.domain.background_tests import (
     Working,
     find_background_sets,
 )
+from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import (
     BackgroundSwitch,
     CheckSet,
@@ -28,6 +30,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol import Event
+from tests.agent_fakes import FakeBackgroundFindings
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
@@ -149,9 +152,18 @@ class FakeWorkspace:
     publishes in :attr:`events`. Each findings read is noted by set name in
     :attr:`findings_reads`, answers :attr:`findings`, or raises :attr:`findings_failure` if set,
     once :attr:`findings_gate` is set if there is one, a cancelled one noted in
-    :attr:`findings_cancelled`."""
+    :attr:`findings_cancelled`. Its findings are reported through ``store``, each
+    ``set_finished`` it raises noted in :attr:`finished` and queuing a task while :attr:`queues`
+    says so, once :attr:`finish_gate` is set if there is one, at most :attr:`lens_findings` at
+    once."""
 
-    def __init__(self, workspace_id: str, rounds: FakeRounds, *sets: CheckSet) -> None:
+    def __init__(
+        self,
+        workspace_id: str,
+        rounds: FakeRounds,
+        *sets: CheckSet,
+        store: FakeBackgroundFindings | None = None,
+    ) -> None:
         self._workspace_id = workspace_id
         self._rounds = rounds
         self.sets = sets
@@ -170,6 +182,11 @@ class FakeWorkspace:
         self.findings_gate: asyncio.Event | None = None
         self.findings_reads: list[str] = []
         self.findings_cancelled: list[str] = []
+        self.store = FakeBackgroundFindings() if store is None else store
+        self.finished: list[SetOutcome] = []
+        self.queues = True
+        self.finish_gate: asyncio.Event | None = None
+        self.lens_findings = 10
 
     @property
     def workspace_id(self) -> str:
@@ -215,6 +232,16 @@ class FakeWorkspace:
             raise self.findings_failure
         return self.findings
 
+    @property
+    def findings_reporter(self) -> FindingsReporter:
+        return FindingsReporter(self.store, self.finish_set, lambda: self.lens_findings)
+
+    async def finish_set(self, outcome: SetOutcome) -> bool:
+        self.finished.append(outcome)
+        if self.finish_gate is not None:
+            await self.finish_gate.wait()
+        return self.queues
+
     def note(self, message: str) -> None:
         self.notes.append(message)
 
@@ -251,17 +278,18 @@ class HeldBackground:
 
 class Runs:
     """Background runs over :attr:`workspaces`, their rounds held in :attr:`rounds`, on
-    :attr:`clock`, sleeping through :attr:`sleep`."""
+    :attr:`clock`, sleeping through :attr:`sleep`, the findings reported kept in :attr:`store`."""
 
     def __init__(self) -> None:
         self.rounds = FakeRounds()
         self.clock = FakeClock()
         self.sleep = GatedSleep()
         self.workspaces: list[FakeWorkspace] = []
+        self.store = FakeBackgroundFindings()
         self.runs = BackgroundRuns(lambda: self.workspaces, self.clock, self.sleep)
 
     def add(self, workspace_id: str, *sets: CheckSet) -> FakeWorkspace:
-        workspace = FakeWorkspace(workspace_id, self.rounds, *sets)
+        workspace = FakeWorkspace(workspace_id, self.rounds, *sets, store=self.store)
         self.workspaces.append(workspace)
         return workspace
 

@@ -1468,14 +1468,18 @@ class FakeStore:
 
 class FakeBackgroundFindings:
     """The keys each background set reported, with when, kept in memory. A write naming
-    ``failing_key`` raises :class:`StorageFailed`, as the database's do, keeping nothing."""
+    ``failing_key`` raises :class:`StorageFailed`, as the database's do, keeping nothing; while
+    ``list_failure`` is set, listing raises :class:`ReadFailed` with it."""
 
     def __init__(self) -> None:
         self.reported: dict[tuple[str, str], dict[str, datetime]] = {}
         self.failing_key: str | None = None
+        self.list_failure: str | None = None
 
     async def list_reported_findings(self, workspace_id: str, set_name: str) -> frozenset[str]:
         await asyncio.sleep(0)
+        if self.list_failure is not None:
+            raise ReadFailed(self.list_failure)
         return frozenset(self.reported.get((workspace_id, set_name), {}))
 
     async def mark_findings_reported(
@@ -2200,6 +2204,7 @@ HOST_STAND_INS: Mapping[str, Callable[[], Any]] = {
     "run_addresses": RunAddresses,
     "draw_seed": count_seeds,
     "read_findings_folder": lambda: read_no_findings_folder,
+    "background_findings": lambda: FakeBackgroundFindings(),
 }
 """What makes each part every host has that a test's options leave out, but its store, by the
 part's name: a stand-in of the test's own, or the value orbit starts with."""

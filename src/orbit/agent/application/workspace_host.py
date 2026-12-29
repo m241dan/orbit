@@ -8,6 +8,7 @@ from orbit.agent.application.appeal_repairs import AppealRepairs, RepairSite
 from orbit.agent.application.appeals import AppealParts, Appeals
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.background_place import MachinePlace
+from orbit.agent.application.background_reports import FindingsReporter
 from orbit.agent.application.background_runs import BackgroundWorkspace
 from orbit.agent.application.carried_proofs import (
     ProofRetry,
@@ -73,6 +74,7 @@ from orbit.agent.application.pair_parking import PairParking, PodParts
 from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
 from orbit.agent.application.ports import (
+    BackgroundFindingStore,
     CoderTree,
     ContractFilesFailed,
     DrawSeed,
@@ -391,6 +393,7 @@ class HostParts:
     run_addresses: RunAddresses
     draw_seed: DrawSeed
     read_findings_folder: ReadFindingsFolder
+    background_findings: BackgroundFindingStore
     workspace: str | None = None
     opens_session: bool = False
     workspace_id: str = UNREGISTERED_WORKSPACE
@@ -409,6 +412,13 @@ class HostParts:
     habitat_config: HabitatConfig | None = None
     habitat_checkouts: HabitatCheckouts | None = None
     orbit_id: str = UNNAMED_ORBIT
+
+
+@dataclass(frozen=True)
+class _BackgroundParts:
+    place: MachinePlace | None
+    read_findings: ReadFindings
+    reporter: FindingsReporter
 
 
 class WorkspaceHost:
@@ -508,7 +518,7 @@ class WorkspaceHost:
         self._judging = self._make_scenario_judging()
         self._scenario_runs = self._make_scenario_runs(parts.draw_seed)
         self._holds, self._sets = self._check_sets(parts.verification)
-        self._background_place, self._read_findings = self._make_background_parts(parts)
+        self._background = self._make_background_parts(parts)
         self._outages = Outages()
         self._work = self._work_lane()
         self._turns = self._work_turns()
@@ -1328,8 +1338,15 @@ class WorkspaceHost:
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
 
-    def _make_background_parts(self, parts: HostParts) -> tuple[MachinePlace | None, ReadFindings]:
-        return self._make_background_place(parts), _make_findings_reader(parts)
+    def _make_background_parts(self, parts: HostParts) -> _BackgroundParts:
+        reporter = FindingsReporter(
+            parts.background_findings,
+            self._set_finished,
+            lambda: self._desk.agents.review_limits.lens_findings,
+        )
+        return _BackgroundParts(
+            self._make_background_place(parts), _make_findings_reader(parts), reporter
+        )
 
     def _make_background_place(self, parts: HostParts) -> MachinePlace | None:
         tree = parts.agents.tree
@@ -1350,7 +1367,7 @@ class WorkspaceHost:
     ) -> RoundEnd:
         """Run a round of a background set, as :data:`~orbit.agent.application.ports.RunRound`
         says; a workspace that isn't a git repository finds it broken before it starts."""
-        place = self._background_place
+        place = self._background.place
         if place is None:
             return RoundEnd("broken", None, word_work_refusal(NOT_A_REPOSITORY))
         return await place.run(request, started)
@@ -1377,7 +1394,11 @@ class WorkspaceHost:
         """Read the findings folder in the kept folder of the background set ``set_name``; a
         workspace that isn't a git repository has none. Raises :class:`FindingsUnread` when it
         can't be listed."""
-        return await self._read_findings(self._workspace_id, set_name)
+        return await self._background.read_findings(self._workspace_id, set_name)
+
+    @property
+    def findings_reporter(self) -> FindingsReporter:
+        return self._background.reporter
 
     def note(self, message: str) -> None:
         self._events.put_nowait(Notice(message=message))

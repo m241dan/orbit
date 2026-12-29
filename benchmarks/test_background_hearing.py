@@ -6,6 +6,7 @@ from pathlib import Path
 
 from pytest_benchmark.fixture import BenchmarkFixture
 
+from orbit.agent.application.background_reports import FindingsReporter
 from orbit.agent.application.background_runs import BackgroundRuns
 from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart
 from orbit.agent.domain.background_findings import NO_FINDINGS, FindingsRead
@@ -96,6 +97,10 @@ class _Workspace:
 
     async def read_findings(self, set_name: str) -> FindingsRead:
         return NO_FINDINGS
+
+    @property
+    def findings_reporter(self) -> FindingsReporter:
+        raise AssertionError
 
     def note(self, message: str) -> None: ...
 

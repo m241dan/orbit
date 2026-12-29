@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Background sets
-description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, how Orbit reads a round's findings folder, and how the planner asks for a run with run_background_tests.
+description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, how Orbit reads a round's findings folder and reports each new problem once through set_finished, and how the planner asks for a run with run_background_tests.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
@@ -13,6 +13,7 @@ covers:
   - src/orbit/agent/external/findings_folder.py
   - src/orbit/agent/application/kept_findings.py
   - src/orbit/agent/external/sqlite_background_findings.py
+  - src/orbit/agent/application/background_reports.py
 ---
 
 # Background sets
@@ -296,7 +297,8 @@ one is an empty read. Orbit notes the skipped names to the workspace once
 again only when they change (`find_skipped_notice`, against the names last noted for that test,
 kept in memory). A folder that exists but can't be listed (`FindingsUnread`) notes nothing and is
 recorded as an error on the current span. `BackgroundRuns` holds the latest read of each test
-(`find_findings`); nothing is reported from it yet.
+(`find_findings`), and reports its new problems from it, as [Reporting findings](#reporting-findings)
+says.
 
 ## What's remembered
 
@@ -306,9 +308,66 @@ key a set reported: its workspace, its set, the key, and when it was first repor
 set's reported keys; `mark_findings_reported` records keys, keeping the first time of one already
 there; `forget_findings` deletes keys, skipping those not there. Each write is all or nothing.
 A key is to be forgotten once its file is gone, so a problem that comes back is reported again,
-while a dismissed one stays quiet; nothing marks or forgets keys yet. Purging a workspace deletes
+while a dismissed one stays quiet: [Reporting findings](#reporting-findings) marks and forgets
+them. Purging a workspace deletes
 its rows, as it does every table keyed by workspace, and its kept folders, which live under
 `checkouts/<workspace>`.
+
+## Reporting findings
+
+After each read, `BackgroundRuns` reports the test's new problems through its workspace's
+`findings_reporter` (`report_findings` in `orbit.agent.application.background_reports`):
+
+1. It lists the set's reported keys and, with `choose_report`, forgets those whose files are
+   gone. A `cut` read forgets none, as a key beyond the cut may still be there.
+2. The new findings are those whose keys aren't reported, ordered by key: whole findings only,
+   at most `lens_findings` of them (the `[reviews]` limit a lens may report in one review), and
+   as many as fit within `MAX_OUTPUT_CHARACTERS` of output, the first always. The rest wait for
+   the next report.
+3. With any, it raises `set_finished` for the set, as failed, at the commit the round ran on,
+   through the host's own path for a set's run (the review lane's, or the trigger engine's). Its
+   `{output}` is the report as `word_findings_report` words it:
+
+   ```text
+   fuzz found 2 new problems.
+
+   ### Null deref in parse
+   Finding null-deref.
+
+   <the whole file>
+
+   ### Overflow in read
+   Finding overflow.
+
+   <the whole file>
+   ```
+
+4. Only when a trigger queued a task are the new keys marked reported, with the clock's time,
+   right after. A round with no new findings raises nothing, and background sets never hold
+   merges, so a report raises no hold.
+
+A report no trigger took, as when the `suggestions-pending` guard held it back while reviews were
+waiting, marks nothing and adds no notice: the test's report stays pending, and is tried again,
+reading the folder afresh, when that set's next round ends or when a review task of the workspace
+settles (a task of a review's batch, or one Orbit queued as a review, reaching a final status,
+which `hear` sees as `has_review_settled`), whichever comes first. Each test has at most one read
+and report going at a time, a round's end that comes meanwhile reading again after it, so a
+problem goes out once even when both happen. A workspace no longer served tries nothing, and
+dropping it cancels its reads and forgets its pending reports. The store's keys outlast a
+restart, so a marked problem stays quiet and a pending one goes out after the first round that
+follows. A store failure (`StoreFailed`) is recorded as an error on the current span and leaves
+nothing marked; the next round tries again.
+
+A project routes a set's problems to a lens with a `set_finished` trigger of its own, such as:
+
+```toml
+[triggers.mutation-report]
+on = "set_finished"
+when = { set = "mutation", status = "failed" }
+role = "tests-reviewer"
+guards = ["suggestions-pending"]
+prompt = "Background tests of {set} at {commit} found problems.\n\n{output}"
+```
 
 ## Asking for a run
 

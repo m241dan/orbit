@@ -40,6 +40,7 @@ from orbit.agent.domain.background_tests import (
     find_task_change,
     find_waiting,
     find_wake_at,
+    has_review_settled,
     is_due,
     is_look_stale,
     is_round_unwanted,
@@ -523,6 +524,27 @@ def test_a_task_change_keeping_its_status_and_end_changes_no_test(
     previous: TaskMark | None, task: TaskState, expected: DueChange
 ) -> None:
     assert find_task_change(previous, task) == expected
+
+
+REVIEW_TASK = TASK.model_copy(update={"queued_as": "review", "status": "running"})
+BATCH_TASK = TASK.model_copy(update={"batch": "batch-1", "status": "running"})
+
+
+@pytest.mark.parametrize(
+    ("previous", "task", "expected"),
+    [
+        (TaskMark("running", None), REVIEW_TASK.model_copy(update={"status": "completed"}), True),
+        (TaskMark("pending", None), BATCH_TASK.model_copy(update={"status": "cancelled"}), True),
+        (None, REVIEW_TASK.model_copy(update={"status": "gave_up"}), True),
+        (TaskMark("completed", ENDED), REVIEW_TASK.model_copy(update={"status": "error"}), False),
+        (TaskMark("pending", None), REVIEW_TASK, False),
+        (TaskMark("running", None), TASK.model_copy(update={"status": "completed"}), False),
+    ],
+)
+def test_a_review_settles_when_its_task_first_reaches_a_final_status(
+    previous: TaskMark | None, task: TaskState, expected: bool
+) -> None:
+    assert has_review_settled(previous, task) is expected
 
 
 def test_a_task_is_marked_by_its_status_and_end() -> None:
