@@ -9,6 +9,7 @@ from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.scenario_writing import (
     HeldPlan,
     RepairNext,
+    WriterRole,
     decide_repair,
     find_phase_lines,
     find_plan_records,
@@ -69,19 +70,22 @@ class ScenarioWriting:
         plan = _hold_plan(states, self._scenarios())
         await self._queue(role_task(SCENARIO_WRITER, role, _word_prompt(phase, states, plan)))
 
+    def decide_repair(self, stored: StoredScenario) -> RepairNext:
+        return self._decide_repair(stored, self._find_writer())
+
     async def queue_repair(self, stored: StoredScenario, prompt: str) -> RepairNext:
         """Queue a writer's task with ``prompt`` to repair ``stored``, unless one pending or
         running repairs it already, its writes have reached the cap, or the role is missing or
         disabled; returns which of those :func:`decide_repair` found."""
-        decided = decide_repair(stored, self._tasks.board.tasks)
-        if decided == "queue":
-            await self._queue_repair_task(prompt)
+        role = self._find_writer()
+        decided = self._decide_repair(stored, role)
+        if decided == "queue" and role is not None:
+            await self._queue(role_task(SCENARIO_WRITER, role, prompt))
         return decided
 
-    async def _queue_repair_task(self, prompt: str) -> None:
-        role = self._find_writer()
-        if role is not None:
-            await self._queue(role_task(SCENARIO_WRITER, role, prompt))
+    def _decide_repair(self, stored: StoredScenario, role: Role | None) -> RepairNext:
+        writer: WriterRole = "unavailable" if role is None else "available"
+        return decide_repair(stored, self._tasks.board.tasks, writer)
 
     async def queue_proof(self, proof: Proof, finding: Finding, fix_task_id: str) -> None:
         """Queue a writer's task to start a hidden scenario from ``finding``, whose confirmed
@@ -152,6 +156,9 @@ class ScenarioRepairs:
         self._publish = publish
         self._capped: frozenset[int] = frozenset()
 
+    def decide_repair(self, stored: StoredScenario) -> RepairNext:
+        return self._writing.decide_repair(stored)
+
     async def repair(self, stored: StoredScenario) -> None:
         await self._send(stored, word_scenario_repair(stored))
 
@@ -177,8 +184,8 @@ class ScenarioRepairs:
 class InterfaceChanges:
     """Disputes each scenario of ``scenarios`` that isn't retired and needs a task that said it
     changed a declared interface, so the triggers its landing fires don't run it, and sends it
-    back to its writer through ``repairs``. A dispute whose save fails is noted on the span
-    current, and that scenario left as it is."""
+    back to its writer through ``repairs``. A scenario no writer can repair, or a dispute whose
+    save fails, is noted on the span current, and that scenario left as it is."""
 
     def __init__(self, scenarios: Scenarios, repairs: ScenarioRepairs) -> None:
         self._scenarios = scenarios
@@ -186,9 +193,19 @@ class InterfaceChanges:
 
     async def hear_landed(self, state: TaskState, changes: Sequence[str]) -> None:
         for stored in list_affected_scenarios(self._scenarios.stored, state.id):
-            disputed = await self._dispute(stored.id)
-            if disputed is not None:
-                await self._repairs.send_interface_change(disputed, state.id, changes)
+            await self._hear_affected(stored, state.id, changes)
+
+    async def _hear_affected(
+        self, stored: StoredScenario, task_id: str, changes: Sequence[str]
+    ) -> None:
+        if self._repairs.decide_repair(stored) == "no_writer":
+            current_span().event(
+                SpanEventName.SCENARIO_UNREPAIRED, {AttributeKey.SCENARIO_ID: stored.id}
+            )
+            return
+        disputed = await self._dispute(stored.id)
+        if disputed is not None:
+            await self._repairs.send_interface_change(disputed, task_id, changes)
 
     async def _dispute(self, scenario_id: int) -> StoredScenario | None:
         try:

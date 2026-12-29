@@ -320,8 +320,12 @@ so the lines are held in memory, by task, until the work lands or ends unlanded.
 work lands with at least one such line, before its landing is reported to reviews and triggers,
 the work lane hands them to `InterfaceChanges.hear_landed`
 (`orbit.agent.application.scenario_writing`, wired by the host). For each scenario that isn't
-retired and names the task in its `needs` (`list_affected_scenarios`), it saves the scenario
-disputed, so the `scenario-ready` guard and the `scenarios` trigger on that same landing don't run
+retired and names the task in its `needs` (`list_affected_scenarios`), it first asks
+`decide_repair` whether a writer can repair it. When the `scenario-writer` role is missing or
+disabled (and the scenario's writes haven't reached the cap), the outcome is `no_writer`: the
+scenario is left as it is, not disputed and with no writer queued, as a run's repair is, and
+the skip is noted on the span current as `orbit.scenario.unrepaired` with `orbit.scenario.id`.
+Otherwise it saves the scenario disputed, so the `scenario-ready` guard and the `scenarios` trigger on that same landing don't run
 it, then sends it back to its writer through `ScenarioRepairs.send_interface_change`, with the usual
 pending-repair and three-write checks and the cap's notice. The writer's prompt,
 `word_interface_repair`, is titled `Repair hidden scenario S<id>: <title>` and says `Task <id>

@@ -303,7 +303,22 @@ def test_a_repair_prompt_names_the_scenario_and_its_line_but_never_its_files_or_
 def test_a_repair_is_queued_unless_one_is_going_or_the_writes_reached_three(
     tasks: tuple[TaskState, ...], write_attempts: int, decided: str
 ) -> None:
-    assert decide_repair(stored_repair(write_attempts), tasks) == decided
+    assert decide_repair(stored_repair(write_attempts), tasks, "available") == decided
+
+
+@pytest.mark.parametrize(
+    ("tasks", "write_attempts", "decided"),
+    [
+        ((), 1, "no_writer"),
+        ((writer_state("Repair hidden scenario S3: Case 3", "pending"),), 1, "no_writer"),
+        ((), 3, "capped"),
+    ],
+    ids=["first write", "a repair pending", "past the cap"],
+)
+def test_a_repair_with_no_writer_available_is_left_unless_the_writes_reached_three(
+    tasks: tuple[TaskState, ...], write_attempts: int, decided: str
+) -> None:
+    assert decide_repair(stored_repair(write_attempts), tasks, "unavailable") == decided
 
 
 def test_a_capped_scenarios_notice_names_it_and_its_title() -> None:

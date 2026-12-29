@@ -43,7 +43,8 @@ PROOF_SCENARIO_ASK = (
 MAX_WRITE_ATTEMPTS: Final = 3
 INTERFACE_CHANGE: Final = "Interface changed:"
 
-type RepairNext = Literal["queue", "going", "capped"]
+type RepairNext = Literal["queue", "going", "capped", "no_writer"]
+type WriterRole = Literal["available", "unavailable"]
 
 
 def is_background_task(task: TaskState) -> bool:
@@ -142,11 +143,16 @@ def _word_tasks(tasks: Sequence[tuple[str, str]]) -> str:
     return "\n".join(("The phase's tasks:", *(f"- {task_id}: {title}" for task_id, title in tasks)))
 
 
-def decide_repair(stored: StoredScenario, tasks: Sequence[TaskState]) -> RepairNext:
-    """Whether a run of ``stored`` that couldn't start queues a writer to repair it: not once
-    it has taken :data:`MAX_WRITE_ATTEMPTS` writes, nor while one of ``tasks`` repairs it."""
+def decide_repair(
+    stored: StoredScenario, tasks: Sequence[TaskState], writer: WriterRole
+) -> RepairNext:
+    """Whether ``stored`` queues a writer to repair it: not once it has taken
+    :data:`MAX_WRITE_ATTEMPTS` writes, nor while the ``writer`` role is missing or disabled, nor
+    while one of ``tasks`` repairs it."""
     if stored.scenario.write_attempts >= MAX_WRITE_ATTEMPTS:
         return "capped"
+    if writer == "unavailable":
+        return "no_writer"
     going = any(is_repairing(state, stored.id) for state in tasks)
     return "going" if going else "queue"
 
