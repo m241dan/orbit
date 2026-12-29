@@ -542,23 +542,6 @@ def read_ask_length(hours: float) -> AskedLength:
     return timedelta(hours=hours)
 
 
-def check_background_ask(
-    names: Sequence[str],
-    sets: Sequence[CheckSet],
-    length: AskedLength,
-    enabled: BackgroundEnabled,
-    serving: Serving,
-) -> str | None:
-    """Why asking for the background sets ``names`` of a project whose background sets are
-    ``sets``, as :func:`find_background_sets` finds them, to run for ``length``, in a workspace
-    ``serving`` says is still served or not, is refused, or none when it isn't."""
-    match decide_background_ask(names, sets, length, enabled, serving):
-        case AskRefused(reason):
-            return reason
-        case _:
-            return None
-
-
 @dataclass(frozen=True)
 class AskRefused:
     reason: str
@@ -589,7 +572,7 @@ def decide_background_ask(
     tests are off, the workspace isn't served, no set is named, the hours are out of range or a
     name isn't a background set, in that order; stopping their runs for no time, or starting
     them."""
-    refusal = check_ask_served(names, enabled, serving)
+    refusal = check_ask_preconditions(names, enabled, serving)
     if refusal is not None:
         return AskRefused(refusal)
     match length:
@@ -599,7 +582,7 @@ def decide_background_ask(
             return decide_named_ask(names, sets, length)
 
 
-def check_ask_served(
+def check_ask_preconditions(
     names: Sequence[str], enabled: BackgroundEnabled, serving: Serving
 ) -> str | None:
     if enabled == "off":

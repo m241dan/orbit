@@ -276,7 +276,7 @@ serves, as it does `cancel`; a host no plane serves refuses as when turned off.
 it out: `AskRefused` with its reason, which the tool replies with as an error; `StopAsk`, for 0
 hours, stopping the named sets' runs; or `StartAsk`, for hours above 0, starting them. The
 accepted reply, `word_ask_accepted`, is worded from that same `StartAsk` or `StopAsk`. The reason
-for a refusal comes in this order, which `check_background_ask` reads off the same decision:
+for a refusal comes in this order, which `decide_background_ask` returns as an `AskRefused`:
 
 - `background_tests = false`, through `turn_off`, refuses every ask, whatever it names, with
   `Background tests are turned off for this Orbit: background_tests = false in its config.toml.`;

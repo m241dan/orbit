@@ -117,7 +117,7 @@ Phase 1, the switches, the rounds and when they run:
 6. Add the place: the `RunRound` port with `RoundRequest`, `RoundStart` and `RoundEnd` in `application/ports.py`, and the machine's place, `MachinePlace` in `application/background_place.py`, which `WorkspaceHost.run_background_round` uses.
 7. Run the rounds server-wide: `BackgroundRuns` in `application/background_runs.py`, owned by `ControlPlane`, capped by `ControlPlane.cap_background_tests` and turned off by `ControlPlane.turn_off_background_tests`, which `orbit serve` calls from its settings.
 8. Show each round as a `background-<set>` agent and cancel it from the agents pane, with a real Podman test that a stopped round leaves no container and keeps its kept folder.
-9. Add the planner's `run_background_tests` tool, through `BackgroundRuns.ask`, with the Domain rule `check_background_ask`.
+9. Add the planner's `run_background_tests` tool, through `BackgroundRuns.ask`, with the Domain rule `decide_background_ask`.
 
 Phase 2 reads findings and reports each once; phase 3 shows the state in `orbit status`, records it on spans and teaches the planner and the Python and C++ skills; phase 4 adds Orbit's own mutation and fuzz rounds. Each is planned once the phase before it has landed; the last task of phase 4 sets this record's status to done.
 
