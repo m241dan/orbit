@@ -17,7 +17,15 @@ covers:
 server's URL and version; each workspace it serves, by label and path, with its sessions, the
 active one marked `active`, each `running` or `idle`, or `waiting for a coder: 2nd in line`
 while its run waits for a coder's slot, and `run paused: usage limit on claude; starts again at
-18:01` while its run is paused; the agents running, by workspace, role and task; and what turns have
+18:01` while its run is paused; the agents running, by workspace, role and task; its background tests (see [Background
+sets](../verification/background-sets.md#whats-shown)): how many may run at once (`At most 2 at
+once.`, `Any number at once.` for 0), then each workspace with background sets, by label, with a
+line per set giving its switch, `on` or `off`, its state (`running`, `waiting for a place`, `not
+in use`, `off`, `finished at this commit`, `broken at this commit`, `cancelled at this commit`,
+`workspace not ready`, `between rounds`, or a state it doesn't know as given) and, for a set asked
+for, the time left, in whole hours and minutes, or `none` when no workspace has any; only
+`Background tests are turned off for this Orbit.` when the server's `background_tests` is false,
+and no section at all from a server whose Catalog carries no background settings; and what turns have
 cost in all, today and over the lifetime, in tokens and dollars, with credits beside them once any
 were spent (`15,301,112 tokens · $12.10 · 0.62 credits`), and credits alone, without a token count, when no tokens were (`2.00 credits`):
 
@@ -31,6 +39,12 @@ Workspaces
 
 Agents
   orbit · coder · task 3
+
+Background tests
+  At most 2 at once.
+  orbit
+    fuzz · on · running · 5 h 20 min left
+    mutation · off · off
 
 Usage
   today     1,204,880 tokens · $0.84
@@ -46,8 +60,11 @@ connects as a frontend, says `Hello` as `orbit-status`, watches the control-plan
 one JSON object instead: `url`, `server_version`, `workspaces` (each with `id`, `label`, `path`
 and `sessions`, each with `id`, `name`, `active`, `state`, `waiting_for_coder`,
 `coder_position`, `paused_until`, `paused_for`, `paused_runtime` and `paused_needs`), `agents` (each with `workspace`,
-`workspace_label`, `session`, `agent_id`, `role` and `task_id`) and `usage` (`today` and
-`lifetime`, each with `tokens`, `cost_usd` and `credits`). It exits with status 0 once it has printed; 1
+`workspace_label`, `session`, `agent_id`, `role` and `task_id`), `usage` (`today` and
+`lifetime`, each with `tokens`, `cost_usd` and `credits`) and `background` (`enabled` and
+`max_at_once`, or `null` from a server that sends none), with each workspace's
+`background_sets` (each with `name`, `switch`, `state` and `asked_until`, when an asked-for run
+ends). It exits with status 0 once it has printed; 1
 when no `orbit serve` is running here, saying `orbit status found no orbit serve running here; start one with orbit serve, or pass
 --connect or --remote.`; and
 2 when the control plane can't be asked, saying why: a connection, TLS or credential error, with

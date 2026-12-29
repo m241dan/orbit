@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Background sets
-description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, how Orbit reads a round's findings folder and reports each new problem once through set_finished, how the planner asks for a run with run_background_tests, and what the Catalog shows of each set's state.
+description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, how Orbit reads a round's findings folder and reports each new problem once through set_finished, how the planner asks for a run with run_background_tests, and what the Catalog and orbit status show of each set's state.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
@@ -10,6 +10,7 @@ covers:
   - src/orbit/agent/application/background_runs.py
   - src/orbit/agent/domain/checker_agents.py
   - src/orbit/agent/domain/background_findings.py
+  - src/orbit/headless/status_report.py
   - src/orbit/agent/external/findings_folder.py
   - src/orbit/agent/application/kept_findings.py
   - src/orbit/agent/external/sqlite_background_findings.py
@@ -495,3 +496,12 @@ differ from those the last Catalog it sent to them all carried (`has_background_
 `orbit.agent.domain.catalog`, comparing `BackgroundView`s); a workspace served or no longer
 served has its own Catalog. A Catalog sent to one connection alone, as on joining, changes
 nothing of that comparison. The web app doesn't show these yet.
+
+`orbit status` shows them in a `Background tests` section after its agents (see [Checking on a
+server](../serving/status.md)): the number allowed at once (`At most 2 at once.`, or `Any
+number at once.` for 0), then each workspace with background sets by its label and one line per
+set with its switch, its state in words (`waiting for a place`, `not in use`, `finished at this
+commit`, `workspace not ready`, `between rounds` and the like) and, for a set asked for, the time
+left (`fuzz · on · running · 5 h 20 min left`). With `background_tests` false it says only
+`Background tests are turned off for this Orbit.`; a server whose Catalog has no `background`
+gets no section.

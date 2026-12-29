@@ -1,10 +1,21 @@
-from datetime import tzinfo
+from datetime import datetime, timedelta, tzinfo
+from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 from orbit.protocol import (
+    BACKGROUND_BROKEN,
+    BACKGROUND_CANCELLED,
+    BACKGROUND_FINISHED,
+    BACKGROUND_NOT_IN_USE,
+    BACKGROUND_NOT_READY,
+    BACKGROUND_RESTING,
+    BACKGROUND_WAITING,
     AgentRef,
     AgentsChanged,
+    BackgroundSetEntry,
+    BackgroundSetState,
+    BackgroundSettings,
     Catalog,
     PauseReason,
     SessionState,
@@ -22,6 +33,18 @@ from orbit.protocol.status_words import (
     word_cost,
     word_session_pause,
 )
+
+BACKGROUND_STATE_WORDS: dict[BackgroundSetState, str] = {
+    BACKGROUND_WAITING: "waiting for a place",
+    BACKGROUND_NOT_IN_USE: "not in use",
+    BACKGROUND_FINISHED: "finished at this commit",
+    BACKGROUND_BROKEN: "broken at this commit",
+    BACKGROUND_CANCELLED: "cancelled at this commit",
+    BACKGROUND_NOT_READY: "workspace not ready",
+    BACKGROUND_RESTING: "between rounds",
+}
+BACKGROUND_TURNED_OFF = "Background tests are turned off for this Orbit."
+MINUTE = timedelta(minutes=1)
 
 
 class _Report(BaseModel):
@@ -41,11 +64,24 @@ class SessionStatus(_Report):
     paused_needs: tuple[str, ...] = ()
 
 
+class BackgroundSetStatus(_Report):
+    name: str
+    switch: Literal["on", "off"]
+    state: BackgroundSetState
+    asked_until: AwareDatetime | None
+
+
 class WorkspaceStatus(_Report):
     id: str
     label: str
     path: str | None
     sessions: tuple[SessionStatus, ...]
+    background_sets: tuple[BackgroundSetStatus, ...] = ()
+
+
+class BackgroundStatus(_Report):
+    enabled: bool
+    max_at_once: int
 
 
 class AgentStatus(_Report):
@@ -74,6 +110,7 @@ class StatusReport(_Report):
     workspaces: tuple[WorkspaceStatus, ...]
     agents: tuple[AgentStatus, ...]
     usage: UsageStatus
+    background: BackgroundStatus | None = None
 
 
 def build_status_report(
@@ -87,12 +124,30 @@ def build_status_report(
         workspaces=tuple(_build_workspace(entry) for entry in catalog.workspaces),
         agents=tuple(running),
         usage=UsageStatus(today=_spend(totals.total.today), lifetime=_spend(totals.total.lifetime)),
+        background=_build_background(catalog.background),
     )
 
 
 def _build_workspace(entry: WorkspaceEntry) -> WorkspaceStatus:
-    sessions = tuple(_build_session(summary) for summary in entry.sessions)
-    return WorkspaceStatus(id=entry.id, label=entry.label, path=entry.path, sessions=sessions)
+    return WorkspaceStatus(
+        id=entry.id,
+        label=entry.label,
+        path=entry.path,
+        sessions=tuple(_build_session(summary) for summary in entry.sessions),
+        background_sets=tuple(_build_background_set(each) for each in entry.background_sets),
+    )
+
+
+def _build_background_set(entry: BackgroundSetEntry) -> BackgroundSetStatus:
+    return BackgroundSetStatus(
+        name=entry.name, switch=entry.switch, state=entry.state, asked_until=entry.asked_until
+    )
+
+
+def _build_background(settings: BackgroundSettings | None) -> BackgroundStatus | None:
+    if settings is None:
+        return None
+    return BackgroundStatus(enabled=settings.enabled, max_at_once=settings.max_at_once)
 
 
 def _build_session(summary: SessionSummary) -> SessionStatus:
@@ -134,15 +189,19 @@ def format_status_json(report: StatusReport) -> str:
     return report.model_dump_json(indent=2)
 
 
-def format_status_text(report: StatusReport, zone: tzinfo | None = None) -> str:
+def format_status_text(
+    report: StatusReport, zone: tzinfo | None = None, now: datetime | None = None
+) -> str:
     workspaces = [
         line for each in report.workspaces for line in _format_workspace_lines(each, zone)
     ]
     agents = [f"  {_format_agent_line(agent)}" for agent in report.agents]
+    background = _format_background_section(report, now)
     sections = [
         [f"orbit serve {report.server_version} at {report.url}"],
         _make_section("Workspaces", workspaces),
         _make_section("Agents", agents),
+        *([background] if background is not None else []),
         _make_section("Usage", _format_usage_lines(report.usage)),
     ]
     return "\n\n".join("\n".join(lines) for lines in sections)
@@ -175,6 +234,51 @@ def _format_session_line(session: SessionStatus, zone: tzinfo | None) -> str:
 
 def _format_agent_line(agent: AgentStatus) -> str:
     return f"{agent.workspace_label} · {agent.role} · task {agent.task_id}"
+
+
+def _format_background_section(report: StatusReport, now: datetime | None) -> list[str] | None:
+    background = report.background
+    if background is None:
+        return None
+    if not background.enabled:
+        return ["Background tests", f"  {BACKGROUND_TURNED_OFF}"]
+    sets = [line for each in report.workspaces for line in _format_background_workspace(each, now)]
+    return [
+        "Background tests",
+        f"  {word_background_limit(background.max_at_once)}",
+        *(sets or ["  none"]),
+    ]
+
+
+def word_background_limit(max_at_once: int) -> str:
+    return f"At most {max_at_once} at once." if max_at_once else "Any number at once."
+
+
+def _format_background_workspace(workspace: WorkspaceStatus, now: datetime | None) -> list[str]:
+    if not workspace.background_sets:
+        return []
+    sets = [f"    {_format_background_set(each, now)}" for each in workspace.background_sets]
+    return [f"  {workspace.label}", *sets]
+
+
+def _format_background_set(background_set: BackgroundSetStatus, now: datetime | None) -> str:
+    until = background_set.asked_until
+    left = [] if until is None or now is None else [word_time_left(until - now)]
+    state = word_background_state(background_set.state)
+    return " · ".join([background_set.name, background_set.switch, state, *left])
+
+
+def word_background_state(state: BackgroundSetState) -> str:
+    return BACKGROUND_STATE_WORDS.get(state, state)
+
+
+def word_time_left(left: timedelta) -> str:
+    hours, minutes = divmod(max(left // MINUTE, 0), 60)
+    words = [
+        *([f"{hours} h"] if hours else []),
+        *([f"{minutes} min"] if minutes or not hours else []),
+    ]
+    return f"{' '.join(words)} left"
 
 
 def _format_usage_lines(usage: UsageStatus) -> list[str]:

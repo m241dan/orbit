@@ -1,17 +1,32 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from orbit.headless.status_report import (
     build_status_report,
     format_status_json,
     format_status_text,
+    word_background_state,
+    word_time_left,
 )
 from orbit.protocol import (
+    BACKGROUND_BROKEN,
+    BACKGROUND_CANCELLED,
+    BACKGROUND_FINISHED,
+    BACKGROUND_NOT_IN_USE,
+    BACKGROUND_NOT_READY,
+    BACKGROUND_OFF,
+    BACKGROUND_RESTING,
+    BACKGROUND_RUNNING,
+    BACKGROUND_WAITING,
     PAUSED_FOR_HABITAT,
     PAUSED_FOR_USAGE_LIMIT,
     Activity,
     AgentRef,
     AgentsChanged,
+    BackgroundSetEntry,
+    BackgroundSettings,
     Catalog,
     SessionSummary,
     Usage,
@@ -210,3 +225,144 @@ def test_credits_are_reported_beside_dollars() -> None:
         "today": {"tokens": 0, "cost_usd": 0.0, "credits": 2.0},
         "lifetime": {"tokens": 6000, "cost_usd": 1.5, "credits": 0.62},
     }
+
+
+NOW = datetime(2026, 12, 29, 9, 40, tzinfo=UTC)
+FUZZ = BackgroundSetEntry(
+    name="fuzz",
+    switch="on",
+    state=BACKGROUND_RUNNING,
+    asked_until=NOW + timedelta(hours=5, minutes=20),
+)
+MUTATION = BackgroundSetEntry(name="mutation", switch="off", state=BACKGROUND_OFF)
+BACKGROUND_CATALOG = CATALOG.model_copy(
+    update={
+        "workspaces": (
+            CATALOG.workspaces[0].model_copy(update={"background_sets": (FUZZ, MUTATION)}),
+            CATALOG.workspaces[1],
+        ),
+        "background": BackgroundSettings(enabled=True, max_at_once=2),
+    }
+)
+
+BACKGROUND_TEXT = """\
+orbit serve 0.1.0 at ws://127.0.0.1:7433/
+
+Workspaces
+  orbit  /src/orbit
+    main · active · running
+    docs · waiting for a coder: 2nd in line
+    old · idle · run paused: usage limit on claude; starts again at 18:01
+  scratch
+    no sessions
+
+Agents
+  orbit · coder · task t1
+  orbit · reviewer · task t0
+
+Background tests
+  At most 2 at once.
+  orbit
+    fuzz · on · running · 5 h 20 min left
+    mutation · off · off
+
+Usage
+  today     1,200 tokens · $0.25
+  lifetime  6,000 tokens · $1.50"""
+
+
+def background_text(catalog: Catalog) -> str:
+    report = build_status_report(WELCOME, catalog, AGENTS, TOTALS, URL)
+    return format_status_text(report, UTC, NOW)
+
+
+def test_the_text_lists_each_projects_background_sets_after_the_agents() -> None:
+    assert background_text(BACKGROUND_CATALOG) == BACKGROUND_TEXT
+
+
+def test_a_limit_of_0_allows_any_number_at_once() -> None:
+    settings = BackgroundSettings(enabled=True, max_at_once=0)
+    catalog = BACKGROUND_CATALOG.model_copy(update={"background": settings})
+    assert "\n\nBackground tests\n  Any number at once.\n  orbit\n" in background_text(catalog)
+
+
+def test_background_tests_turned_off_say_only_that() -> None:
+    settings = BackgroundSettings(enabled=False, max_at_once=2)
+    catalog = BACKGROUND_CATALOG.model_copy(update={"background": settings})
+    assert (
+        "\n\nBackground tests\n  Background tests are turned off for this Orbit.\n\nUsage\n"
+        in background_text(catalog)
+    )
+
+
+def test_no_background_sets_anywhere_says_none() -> None:
+    catalog = CATALOG.model_copy(
+        update={"background": BackgroundSettings(enabled=True, max_at_once=2)}
+    )
+    assert "\n\nBackground tests\n  At most 2 at once.\n  none\n\nUsage\n" in background_text(
+        catalog
+    )
+
+
+def test_a_catalog_without_background_settings_leaves_the_section_out() -> None:
+    assert background_text(CATALOG) == TEXT
+
+
+def test_a_set_asked_for_shows_no_time_left_without_the_time_now() -> None:
+    report = build_status_report(WELCOME, BACKGROUND_CATALOG, AGENTS, TOTALS, URL)
+    assert "    fuzz · on · running\n" in format_status_text(report, UTC)
+
+
+@pytest.mark.parametrize(
+    ("state", "words"),
+    [
+        (BACKGROUND_RUNNING, "running"),
+        (BACKGROUND_WAITING, "waiting for a place"),
+        (BACKGROUND_NOT_IN_USE, "not in use"),
+        (BACKGROUND_OFF, "off"),
+        (BACKGROUND_FINISHED, "finished at this commit"),
+        (BACKGROUND_BROKEN, "broken at this commit"),
+        (BACKGROUND_CANCELLED, "cancelled at this commit"),
+        (BACKGROUND_NOT_READY, "workspace not ready"),
+        (BACKGROUND_RESTING, "between rounds"),
+        ("paused_for_lunch", "paused_for_lunch"),
+    ],
+)
+def test_each_background_state_has_its_words(state: str, words: str) -> None:
+    assert word_background_state(state) == words
+
+
+@pytest.mark.parametrize(
+    ("left", "words"),
+    [
+        (timedelta(hours=5, minutes=20, seconds=59), "5 h 20 min left"),
+        (timedelta(hours=2), "2 h left"),
+        (timedelta(minutes=7), "7 min left"),
+        (timedelta(seconds=30), "0 min left"),
+        (timedelta(minutes=-3), "0 min left"),
+    ],
+)
+def test_the_time_left_is_worded_in_whole_hours_and_minutes(left: timedelta, words: str) -> None:
+    assert word_time_left(left) == words
+
+
+def test_the_json_carries_the_background_settings_and_sets() -> None:
+    report = build_status_report(WELCOME, BACKGROUND_CATALOG, AGENTS, TOTALS, URL)
+    parsed = json.loads(format_status_json(report))
+    assert parsed["background"] == {"enabled": True, "max_at_once": 2}
+    orbit, scratch = parsed["workspaces"]
+    assert orbit["background_sets"] == [
+        {
+            "name": "fuzz",
+            "switch": "on",
+            "state": "running",
+            "asked_until": "2026-12-29T15:00:00Z",
+        },
+        {"name": "mutation", "switch": "off", "state": "off", "asked_until": None},
+    ]
+    assert scratch["background_sets"] == []
+
+
+def test_the_json_of_an_older_server_has_no_background() -> None:
+    report = build_status_report(WELCOME, CATALOG, AGENTS, TOTALS, URL)
+    assert json.loads(format_status_json(report))["background"] is None

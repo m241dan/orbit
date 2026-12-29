@@ -5,7 +5,7 @@ import socket
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -20,8 +20,10 @@ from orbit.cli import app
 from orbit.cli.joined import close_after
 from orbit.cli.status import _read_report, _Unreachable
 from orbit.client import HandshakeRefused, messages
-from orbit.headless.exchange_progress import CLOSED
+from orbit.headless.exchange import Channel
+from orbit.headless.exchange_progress import CLOSED, Failed
 from orbit.headless.status_report import StatusReport
+from orbit.headless.status_run import read_status
 from orbit.protocol import (
     CONTROL_PLANE_STREAM,
     AddTask,
@@ -47,6 +49,7 @@ from orbit.protocol import (
     Welcome,
 )
 from tests.agent_fakes import ROOMY_HABITAT, Call, FakeLedger, board_of
+from tests.background_fakes import background_set
 from tests.connection_helpers import joined, say
 from tests.plane_fakes import agent_workspace, idle
 from tests.server_fakes import TASK, URL, serving_plane
@@ -56,6 +59,7 @@ runner = CliRunner()
 
 TODAY = Usage(input_tokens=1000, output_tokens=200, cost_usd=0.25)
 LIFETIME = Usage(input_tokens=5000, output_tokens=1000, cost_usd=1.5)
+MUTATION = background_set("mutation", "off")
 
 
 class SpentLedger(FakeLedger):
@@ -79,8 +83,10 @@ async def busy_plane() -> AsyncIterator[Busy]:
         await call("give_up", reason="Done waiting.")
         return "completed"
 
-    host, _ = agent_workspace("a", waits)
+    host, _ = agent_workspace("a", waits, sets=(MUTATION,))
     plane = ControlPlane([host], parts=PlaneParts(ledger=SpentLedger(), habitat=ROOMY_HABITAT))
+    plane.cap_background_tests(2)
+    await plane.start()
     async with serving_plane(plane, plane.close) as (url, _):
         connection = await joined(plane, host=host)
         await say(connection, "add", AddTask(task=TASK))
@@ -110,6 +116,13 @@ async def test_status_prints_the_workspace_its_active_session_the_agent_and_toda
     assert "  a  /src/a" in lines
     assert any(line.endswith(" · active · running") for line in lines)
     assert f"  a · coder · task {busy.task_id}" in lines
+    background = lines.index("Background tests")
+    assert lines[background : background + 4] == [
+        "Background tests",
+        "  At most 2 at once.",
+        "  a",
+        "    mutation · off · off",
+    ]
     assert "  today     1,200 tokens · $0.25" in lines
     assert "  lifetime  6,000 tokens · $1.50" in lines
 
@@ -129,6 +142,36 @@ async def test_status_json_parses_with_the_same_values() -> None:
     (agent,) = parsed["agents"]
     assert (agent["workspace"], agent["role"], agent["task_id"]) == ("a", "coder", busy.task_id)
     assert parsed["usage"]["today"] == {"tokens": 1200, "cost_usd": 0.25, "credits": 0.0}
+    assert parsed["background"] == {"enabled": True, "max_at_once": 2}
+    assert workspace["background_sets"] == [
+        {"name": "mutation", "switch": "off", "state": "off", "asked_until": None}
+    ]
+
+
+def ask_for_three_hours(report: StatusReport) -> StatusReport:
+    asked_until = datetime.now(UTC) + timedelta(hours=3, seconds=30)
+    (workspace,) = report.workspaces
+    sets = tuple(
+        each.model_copy(update={"asked_until": asked_until}) for each in workspace.background_sets
+    )
+    asked = workspace.model_copy(update={"background_sets": sets})
+    return report.model_copy(update={"workspaces": (asked,)})
+
+
+@pytest.mark.usefixtures("token_file")
+async def test_status_words_the_time_left_of_an_asked_run_from_the_time_now(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def read_asked(channel: Channel, url: str) -> StatusReport | Failed:
+        report = await read_status(channel, url)
+        return report if isinstance(report, Failed) else ask_for_three_hours(report)
+
+    monkeypatch.setattr("orbit.cli.status.read_status", read_asked)
+    async with busy_plane() as busy:
+        result = await status_of("--connect", busy.url)
+
+    assert result.exit_code == 0, result.output
+    assert "    mutation · off · off · 3 h left" in result.stdout.splitlines()
 
 
 @pytest.mark.usefixtures("token_file")

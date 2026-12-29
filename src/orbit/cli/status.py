@@ -1,6 +1,6 @@
 import asyncio
 import os
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import typer
 
@@ -68,7 +68,8 @@ def status(
     client = join_found(found, user_config)
     with exit_on(_Unreachable):
         report = asyncio.run(close_after(client, _read_report(client, found.url, STATUS_WAIT)))
-    typer.echo(format_status_json(report) if as_json else format_status_text(report))
+    now = datetime.now(UTC)
+    typer.echo(format_status_json(report) if as_json else format_status_text(report, now=now))
 
 
 class _Unreachable(Exception):
