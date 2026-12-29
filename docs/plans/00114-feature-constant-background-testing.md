@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Constant background testing requirements
-status: in-progress
+status: done
 date: 2026-12-29
 ---
 

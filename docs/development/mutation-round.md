@@ -1,21 +1,33 @@
 ---
 type: concept
-title: Orbit's mutation round
-description: tools/mutation_round.py, the background command that mutation-tests Orbit's Domain code with mutmut, one file at a time, most recently changed first, and writes each surviving mutant as a finding.
+title: Orbit's mutation and fuzz rounds
+description: Orbit's round scripts, background commands ready for a mutation and a fuzz set — tools/mutation_round.py mutation-tests the Domain code with mutmut and writes each surviving mutant as a finding; tools/fuzz_round.py fuzzes the property-based tests with hypothesis fuzz and writes each failing input as a finding with its @example line.
 covers:
+  - tools/background_round.py
   - tools/mutation_round.py
+  - tools/fuzz_round.py
+  - tools/fuzz_profile.py
   - tests/mutation_fakes.py
+  - tests/fuzz_fakes.py
   - tests/test_mutation_round*.py
+  - tests/test_fuzz_round*.py
+  - tests/conftest.py
 ---
 
-# Orbit's mutation round
+# Orbit's mutation and fuzz rounds
 
-`uv run python tools/mutation_round.py [kept folder]` is a background command following
-[the tool contract](../verification/background-sets.md#the-tool-contract), ready for a `mutation`
-background set; Orbit's own `.orbit/config.toml` doesn't have that set yet, for the owner to add.
-Its kept folder defaults to the container's `/work/.orbit-kept` (`KEPT_TARGET`).
+Orbit keeps two round scripts, background commands following
+[the tool contract](../verification/background-sets.md#the-tool-contract):
+`uv run python tools/mutation_round.py [kept folder]`, ready for a `mutation` background set, and
+`uv run python tools/fuzz_round.py [kept folder]`, ready for a `fuzz` set. Orbit's own
+`.orbit/config.toml` has neither set yet, for the owner to add. Each one's kept folder defaults to
+the container's `/work/.orbit-kept` (`KEPT_TARGET`). What both share, reading the round's length,
+running a command in a process group of its own and stopping it, keying a finding and writing it
+under a `.` temporary name before renaming it, lives in `tools/background_round.py`.
 
-## What it mutates
+## The mutation round
+
+### What it mutates
 
 It mutates Orbit's Domain code, the `Domain` row of the layers skill: `orbit.agent.domain`,
 `orbit.protocol`, the headless rules modules, `orbit.tracing.redaction`, `orbit.web.rules` and
@@ -26,7 +38,7 @@ only the test modules that import it, directly or through others, from
 `tools/affected_tests.py`'s import graph (`read_tree`, `build_dependencies`, `turn_edges`,
 `walk_edges`), and copies in the top folders those tests' `READS` name.
 
-## How it runs mutmut
+### How it runs mutmut
 
 mutmut (3.10 or later, a dev dependency) reads its settings from the folder it runs in, so the
 round makes that folder in the kept folder, `mutation/`: links to the checkout's `src`, `tests`,
@@ -41,7 +53,7 @@ so every call copies the checkout afresh. Every call runs with one worker
 A first `mutmut run` tests the mutants mutmut hasn't yet. mutmut saves each result as it goes, so a
 round killed partway loses at most the mutant it was on, and the next round carries on from there.
 
-## Surviving mutants and findings
+### Surviving mutants and findings
 
 A mutant that survives (or that no test reaches) is shown with `mutmut show` and keyed by its
 function's full name and its change (the diff's removed and added lines) as a short hash: lowercase
@@ -59,7 +71,7 @@ the file and line, the diff, the tests that ran and the function, cut to the 8 K
 hold. A finding whose mutant is killed, whose function or file is gone, or whose file no longer has
 tests, has its file deleted.
 
-## Time and exit codes
+### Time and exit codes
 
 The round reads its length from `ORBIT_BACKGROUND_SECONDS`, in whole seconds, and starts a mutmut
 call only with at least 20 seconds (`MIN_STEP`) left before a 10-second reserve (`RESERVE`); each
@@ -73,10 +85,69 @@ and killed 10 seconds later if it hasn't stopped. It exits:
   mutmut's output. mutmut stopping because no selected test reaches a mutant isn't a failure: the
   file is done with no findings.
 
-## Tests
+### Its tests
 
 `tests/test_mutation_round.py` holds the rules as tables, `tests/test_mutation_round_runs.py`
 the rounds against `FakeMutmut` (`tests/mutation_fakes.py`) with a fake clock, and the process
 handling, and `tests/test_mutation_round_sample.py` two real rounds on a tiny sample project: one
 finds its planted gap and deletes the finding once a test closes it; the other is killed at the
 start of its third `mutmut run` (`StopAtRun`) and carries on from the saved results.
+
+## The fuzz round
+
+### What it fuzzes
+
+It fuzzes the property-based tests: every `tests/test_*.py` file that imports `hypothesis`, and
+in them only the tests Hypothesis marks (`-m hypothesis`). In Orbit those are the tests over the
+untrusted text it reads: protocol messages, `.orbit/config.toml` and the findings folder, among
+others. Each step runs pytest with one worker, without its cache, and with the plugin
+`tools/fuzz_profile.py`, which loads a Hypothesis profile saving examples in the kept folder's
+`fuzz/examples` and keys each test's saved inputs by its pytest node, as `hypothesis fuzz` does,
+so a normal run replays what fuzzing found. `HYPOTHESIS_STORAGE_DIRECTORY` points Hypothesis's
+other files at `fuzz/` too, so the round leaves the checkout untouched. The ordinary checks save
+no examples: `tests/conftest.py` loads a profile with no example database, and the plugin loads
+its own over it.
+
+### A round
+
+1. It runs the property-based tests normally, which retries the saved failing inputs, and writes
+   or deletes findings from that run.
+2. It runs `hypothesis fuzz` (Hypothesis 6.171 or later, with its `fuzz` extra, a dev
+   dependency) with one process and no dashboard. Fuzzing never ends by itself, unless every
+   test has a failing input, so the round stops it when its time is nearly up: it terminates the
+   whole process group and kills it 3 seconds later if it hasn't stopped (`TERMINATE`), leaving
+   the saved inputs.
+3. It runs the tests normally once more, writing or deleting findings from that run.
+
+The last run keeps a fifth of the round's length, at most 5 minutes (`find_last_run_reserve`);
+fuzzing stops in time for it to start, and the first run may use fuzzing's time if it needs it.
+A round killed partway loses nothing fuzzing saved: the next round's first run fails on it at
+once.
+
+### Findings
+
+Each run reads pytest's junit results, `fuzz/results.xml`. A failing test is a finding, keyed by
+the test's full pytest name and its exception's type as a short hash (`make_key`), the same in
+every round whatever the input. Its first line is its title, such as `Failing input:
+tests/test_config_file.py::test_any_text_reads_as_the_projects_config_or_raises_a_config_error`;
+then come the error, the failing input Hypothesis printed and an `@example(...)` line to paste
+onto the test, so after the fix the ordinary checks try that input every time, and the end of the
+traceback, cut to the 8 KB a finding may hold. After each run, every finding whose test no longer
+fails, or is gone, has its file deleted.
+
+### Exit codes
+
+It always exits 75, as fuzzing is never done, and 1 with a message when its tools fail:
+`ORBIT_BACKGROUND_SECONDS` isn't a whole number, no test file imports `hypothesis`, pytest exits
+with anything but 0 or 1 or doesn't finish in the round's time, its results can't be read, or
+`hypothesis fuzz` exits by itself without every test failing.
+
+### Its tests
+
+`tests/test_fuzz_round.py` holds the rules as tables: reading the results, keys, the `@example`
+line, the findings fixed and the exit code. `tests/test_fuzz_round_runs.py` runs rounds against
+`FakeTools` (`tests/fuzz_fakes.py`), whose fuzzing never ends, with a fake clock, and holds the
+process handling and the plugin. `tests/test_fuzz_round_sample.py` runs real 15-second rounds on
+a tiny sample project with a planted bug only some inputs hit: one finds it and deletes its
+finding once it's fixed; the other is killed before its last run, and the next round, killed when
+it starts fuzzing, has already written the finding from the saved inputs.

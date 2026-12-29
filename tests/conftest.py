@@ -8,6 +8,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 import pytest
+from hypothesis import settings
 
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.external.directories import CONFIG_DIR_VARIABLE, STATE_DIR_VARIABLE
@@ -27,6 +28,14 @@ def _ignore_what_the_machine_sets() -> None:
 
 
 _ignore_what_the_machine_sets()
+
+TESTS_PROFILE = "orbit-tests"
+"""The Hypothesis profile the tests run under: no example database, so a run never replays
+examples an earlier one saved. The fuzz round's plugin, ``tools/fuzz_profile.py``, loads its own
+over it."""
+
+settings.register_profile(TESTS_PROFILE, parent=settings(), database=None)
+settings.load_profile(TESTS_PROFILE)
 
 pytest_plugins = [
     "pytester",

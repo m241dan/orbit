@@ -178,8 +178,9 @@ escape. Messages printed outside `--help` don't go through rich and keep plain b
 leaves a `[` unescaped before a lowercase letter or another `[`, naming the command and parameter,
 so a snapshot regenerated with a dropped bracket can't pass.
 
-Property-based tests use Hypothesis, with no example database (`settings(database=None)`), so a
-run never replays examples an earlier one saved. Most run at its default example count; those over
+Property-based tests use Hypothesis, with no example database: `tests/conftest.py` loads a
+profile without one, so a run never replays examples an earlier one saved, and the tests leave the
+database to that profile, so the fuzz round's plugin can give them one. Most run at its default example count; those over
 the untrusted text orbit reads run 50 examples each, so they stay quick among the unit tests:
 `tests/test_wire.py` decodes any text or JSON as a command or an event, which gives a model, `None`
 for an unknown event type, or a `ProtocolError`, and decodes an encoded command or event to the
@@ -222,10 +223,12 @@ Strict mypy checks `benchmarks/` with the rest, in every task's Quick checks, so
 breaks a benchmark's calls fails there rather than landings later in the `bench` set;
 `tests/test_strict_types_config.py` keeps `benchmarks` in mypy's `files`.
 
-Mutation testing runs as a background round rather than a check: `uv run python
-tools/mutation_round.py` mutates the Domain code with mutmut, a dev dependency, a file at a time
-(see [Orbit's mutation round](mutation-round.md)); `.orbit/config.toml` has no `mutation` set for
-it yet.
+Mutation testing and fuzzing run as background rounds rather than checks: `uv run python
+tools/mutation_round.py` mutates the Domain code with mutmut, a dev dependency, a file at a time,
+and `uv run python tools/fuzz_round.py` fuzzes the property-based tests with `hypothesis fuzz`,
+from the dev dependency `hypothesis[fuzz]` (see
+[Orbit's mutation and fuzz rounds](mutation-round.md)); `.orbit/config.toml` has no `mutation` or
+`fuzz` set for them yet.
 
 The web app in `web/` has its own toolchain and checks (see
 [The web app's code](web-frontend.md)); install its packages with `npm --prefix web ci`.

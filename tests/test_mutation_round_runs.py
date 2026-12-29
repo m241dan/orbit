@@ -23,26 +23,30 @@ from tests.mutation_fakes import (
 )
 from tests.waiting import eventually_sync
 from tools.affected_tests import ROOT
+from tools.background_round import (
+    Finished,
+    Stopping,
+    TimedOut,
+    make_key,
+    stop_group,
+    write_finding,
+)
 from tools.mutation_round import (
+    INTERRUPT,
     MIN_STEP,
     MUTANTS_FOLDER,
     MUTMUT_RUN,
     PROGRESS_FILE,
     RESERVE,
-    Finished,
     Ports,
     Progress,
-    TimedOut,
     list_change_lines,
     load_progress,
     main,
-    make_key,
     prepare_stage,
     read_last_changes,
     read_mutants,
     run_command,
-    stop_group,
-    write_finding,
 )
 
 BUDGET = timedelta(minutes=30)
@@ -338,15 +342,12 @@ def test_stopping_a_command_interrupts_its_children_too(tmp_path: Path) -> None:
         "time.sleep(60)\n"
     )
     process = start_waiting(tmp_path, script)
-    stop_group(process)
+    stop_group(process, INTERRUPT)
     assert process.returncode is not None
     eventually_sync(lambda: is_gone(int((tmp_path / "child").read_text())), timeout=10)
 
 
-def test_stopping_a_command_that_ignores_the_interrupt_kills_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("tools.mutation_round.STOP_GRACE", timedelta(seconds=0.2))
+def test_stopping_a_command_that_ignores_the_interrupt_kills_it(tmp_path: Path) -> None:
     script = (
         "import pathlib, signal, time\n"
         "signal.signal(signal.SIGINT, signal.SIG_IGN)\n"
@@ -354,7 +355,7 @@ def test_stopping_a_command_that_ignores_the_interrupt_kills_it(
         "time.sleep(60)\n"
     )
     process = start_waiting(tmp_path, script)
-    stop_group(process)
+    stop_group(process, Stopping(signal.SIGINT, timedelta(seconds=0.2)))
     assert process.returncode == -signal.SIGKILL
 
 

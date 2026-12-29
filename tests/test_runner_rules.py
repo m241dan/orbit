@@ -114,8 +114,6 @@ SPEC = ContainerSpec(
     labels={},
 )
 
-_PROPERTY_SETTINGS = settings(database=None)
-
 
 def bind_spec(source: str, target: str = "/work/repo") -> ContainerSpec:
     return replace(SPEC, binds=(BindMount(source, target, "writable"),))
@@ -566,7 +564,7 @@ def expand_ids(maps: tuple[IdMap, ...]) -> tuple[list[int], list[int]]:
     )
 
 
-@settings(database=None, max_examples=25)
+@settings(max_examples=25)
 @given(owner_id=st.integers(min_value=0, max_value=LAST_MAPPED_ID + 2))
 def test_build_id_maps_uses_no_id_twice_and_maps_no_other_id_to_root(owner_id: int) -> None:
     containers, hosts = expand_ids(build_id_maps(owner_id))
@@ -630,7 +628,6 @@ _FORBIDDEN_ARGUMENTS = frozenset(
 )
 
 
-@_PROPERTY_SETTINGS
 @given(
     spec=_ACCEPTED_SPECS,
     owner_id=st.integers(min_value=0, max_value=1 << 20),
@@ -1443,7 +1440,6 @@ _FORBIDDEN_BUILD_ARGUMENTS = frozenset(
 )
 
 
-@_PROPERTY_SETTINGS
 @given(spec=_ACCEPTED_BUILDS)
 def test_build_build_arguments_never_gives_a_privileged_argument_for_an_accepted_build(
     spec: BuildSpec,
@@ -1456,7 +1452,6 @@ def test_build_build_arguments_never_gives_a_privileged_argument_for_an_accepted
     assert _FORBIDDEN_BUILD_ARGUMENTS.isdisjoint(arguments)
 
 
-@_PROPERTY_SETTINGS
 @given(spec=_BUILDS, runner_id=_WORDS)
 def test_build_build_arguments_labels_every_build_with_its_runner(
     spec: BuildSpec, runner_id: str

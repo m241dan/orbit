@@ -36,7 +36,7 @@ from orbit.protocol import (
 from orbit.protocol.models import message_types
 from tests.protocol_examples import EXAMPLES
 
-_PROPERTY_SETTINGS = settings(database=None, max_examples=50)
+_PROPERTY_SETTINGS = settings(max_examples=50)
 
 _JSON_VALUES = st.recursive(
     st.none() | st.booleans() | st.integers() | st.floats(allow_nan=False) | st.text(max_size=12),

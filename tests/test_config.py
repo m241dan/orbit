@@ -1910,7 +1910,7 @@ def test_a_users_server_refusal_beside_a_skipped_key_is_unchanged() -> None:
     assert str(raised.value) == "mcp.github.headers: headers go with a url, not a command"
 
 
-@settings(database=None, max_examples=50)
+@settings(max_examples=50)
 @given(_TOML_DOCUMENTS)
 def test_any_toml_document_loads_as_a_config_or_raises_a_config_error(
     data: dict[str, Any],

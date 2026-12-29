@@ -1963,7 +1963,7 @@ def test_a_users_runtime_refusing_a_project_model_names_the_project_file(
     assert str(raised.value).startswith(f'{path}: roles.coder.model = "opus"')
 
 
-@settings(database=None, max_examples=50, deadline=None)
+@settings(max_examples=50, deadline=None)
 @given(_CONFIG_TEXTS)
 def test_any_text_reads_as_the_projects_config_or_raises_a_config_error(text: str) -> None:
     with tempfile.TemporaryDirectory() as root:

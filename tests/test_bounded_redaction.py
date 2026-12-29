@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 from orbit.tracing import cut_text, prepare_body, redact_text
 from orbit.tracing.redaction import _EDGE_MARGIN, _EDGE_SEARCH, _is_edge
 
-_PROPERTY_SETTINGS = settings(database=None, deadline=None)
+_PROPERTY_SETTINGS = settings(deadline=None)
 
 LIMIT_BYTES = 1024
 REACH = LIMIT_BYTES // 2 + _EDGE_MARGIN

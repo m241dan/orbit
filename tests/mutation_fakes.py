@@ -6,12 +6,14 @@ from pathlib import Path
 
 from tests.git_repo import git, init_repo
 from tools.affected_tests import TestTree
+from tools.background_round import (
+    CommandResult,
+    Finished,
+)
 from tools.mutation_round import (
     MUTANTS_FOLDER,
     MUTMUT_RESULTS_SUFFIX,
     MUTMUT_RUN,
-    CommandResult,
-    Finished,
     RunCommand,
 )
 

@@ -1,14 +1,11 @@
 import ast
-import hashlib
 import math
 import os
 import re
 import signal
 import subprocess
 import sys
-import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
 from itertools import takewhile
@@ -17,18 +14,13 @@ from typing import assert_never
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from orbit.agent.domain.background_findings import (
-    FINDING_SUFFIX,
-    FINDINGS_FOLDER,
-    MAX_FINDING_BYTES,
-)
+from orbit.agent.domain.background_findings import FINDINGS_FOLDER, MAX_FINDING_BYTES
 from orbit.agent.domain.background_tests import (
     BACKGROUND_SECONDS_VARIABLE,
     FINISHED_EXIT,
     MORE_EXIT,
 )
-from orbit.agent.domain.mounts import KEPT_TARGET
-from orbit.wording import CUT_MARK, keep_head_bytes, shorten_commit, word_os_error
+from orbit.wording import CUT_MARK, keep_head_bytes, shorten_commit
 
 ROOT = Path(__file__).parent.parent
 if __name__ == "__main__":
@@ -43,6 +35,25 @@ from tools.affected_tests import (  # noqa: E402
     read_tree,
     turn_edges,
     walk_edges,
+)
+from tools.background_round import (  # noqa: E402
+    BAD_BUDGET,
+    BROKEN_EXIT,
+    Broken,
+    Clock,
+    CommandResult,
+    Finished,
+    Stopping,
+    TimedOut,
+    delete_findings,
+    find_kept,
+    make_key,
+    parse_budget,
+    read_monotonic,
+    run_process,
+    word_broken,
+    write_atomically,
+    write_finding,
 )
 
 DOMAIN_MODULES = (
@@ -63,8 +74,6 @@ DOMAIN_MODULES = (
     "orbit.web.rules",
     "orbit.web.closes",
 )
-BROKEN_EXIT = 1
-MISSING_COMMAND_EXIT = 127
 REPORT_AFTER_RUNS = 3
 SURVIVING_EXITS = frozenset({0, 33})
 UNREACHED_MARK = "could not find any test case for any mutant"
@@ -78,22 +87,16 @@ MUTMUT_RESULTS_SUFFIX = ".meta"
 MUTANT_MARK = "__mutmut_"
 CLASS_SEPARATOR = "ǁ"
 FUNCTION_PREFIX = "x_"
-MAX_KEY_LENGTH = 64
-KEY_HASH_LENGTH = 10
 MAX_LISTED_TESTS = 20
-OUTPUT_LINES_KEPT = 20
 RESERVE = timedelta(seconds=10)
 MIN_STEP = timedelta(seconds=20)
-STOP_GRACE = timedelta(seconds=10)
-MAX_BUDGET_DIGITS = 9
 TOKEN = re.compile(r"\w+|[^\w\s]+")
-KEY_UNSAFE = re.compile(r"[^a-z0-9]+")
 SAFE_ROOT = re.compile(r"[\w.-]+")
 CHANGE_MARK = re.compile(r"^@(\d+)$", re.MULTILINE)
 CHANGE_FORMAT = "--format=@%ct"
-BAD_BUDGET = f"{BACKGROUND_SECONDS_VARIABLE} isn't a whole number of seconds."
 MUTMUT_RUN = ("run", "--max-children", "1")
 PYTEST_ARGUMENTS = ("-n", "0")
+INTERRUPT = Stopping(signal.SIGINT, timedelta(seconds=10))
 
 
 @dataclass(frozen=True)
@@ -161,12 +164,6 @@ class Stopped:
 
 
 @dataclass(frozen=True)
-class Broken:
-    reason: str
-    output: str = ""
-
-
-@dataclass(frozen=True)
 class Ran:
     output: str
 
@@ -191,20 +188,7 @@ class RoundMore:
 type RoundOutcome = RoundFinished | RoundMore | Broken
 
 
-@dataclass(frozen=True)
-class Finished:
-    code: int
-    output: str
-
-
-@dataclass(frozen=True)
-class TimedOut:
-    pass
-
-
-type CommandResult = Finished | TimedOut
 type RunCommand = Callable[[Sequence[str], Path, timedelta], CommandResult]
-type Clock = Callable[[], timedelta]
 type ReadTree = Callable[[Path], TestTree]
 
 
@@ -271,14 +255,6 @@ def list_read_roots(graph: Graph, tests: Iterable[str]) -> tuple[str, ...]:
     return tuple(sorted(root for root in roots - COPIED_BY_MUTMUT if SAFE_ROOT.fullmatch(root)))
 
 
-def parse_budget(value: str | None) -> timedelta | None:
-    if value is None or not (value.isascii() and value.isdigit()):
-        return None
-    if len(value) > MAX_BUDGET_DIGITS or int(value) == 0:
-        return None
-    return timedelta(seconds=int(value))
-
-
 def find_step_timeout(deadline: timedelta, now: timedelta) -> timedelta | None:
     room = deadline - now - RESERVE
     return room if room >= MIN_STEP else None
@@ -335,14 +311,6 @@ def list_change_lines(diff: str) -> tuple[str, ...]:
         for line in diff.splitlines()
         if line.startswith(("-", "+")) and not line.startswith(("---", "+++"))
     )
-
-
-def make_key(function: str, change: Sequence[str]) -> str:
-    digest = hashlib.sha256("\n".join((function, *change)).encode()).hexdigest()[:KEY_HASH_LENGTH]
-    slug = KEY_UNSAFE.sub("-", function.lower()).strip("-")
-    room = MAX_KEY_LENGTH - KEY_HASH_LENGTH - 1
-    kept = slug if len(slug) <= room else slug[-room:].partition("-")[2]
-    return f"{kept}-{digest}" if kept else digest
 
 
 def count_common(first: Sequence[str], second: Sequence[str]) -> int:
@@ -531,10 +499,6 @@ def list_stale_findings(progress: Progress, path: str, keys: Sequence[str]) -> t
     return tuple(key for key in progress.findings.get(path, ()) if key not in keys)
 
 
-def tail_output(output: str) -> str:
-    return "\n".join(output.splitlines()[-OUTPUT_LINES_KEPT:])
-
-
 def is_unreached(outcome: MutmutOutcome) -> bool:
     return isinstance(outcome, Broken) and UNREACHED_MARK in outcome.output
 
@@ -552,10 +516,6 @@ def word_outcome(outcome: RoundOutcome) -> str:
             return word_broken(reason, output)
         case _:
             assert_never(outcome)
-
-
-def word_broken(reason: str, output: str) -> str:
-    return "\n".join(part for part in (reason, tail_output(output)) if part)
 
 
 def find_exit_code(outcome: RoundOutcome) -> int:
@@ -583,41 +543,7 @@ def judge_mutmut(result: CommandResult, step: str) -> MutmutOutcome:
 
 
 def run_command(command: Sequence[str], cwd: Path, timeout: timedelta) -> CommandResult:
-    try:
-        process = subprocess.Popen(
-            command,
-            cwd=cwd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            start_new_session=True,
-        )
-    except OSError as error:
-        return Finished(
-            MISSING_COMMAND_EXIT, f"Couldn't start {command[0]}: {word_os_error(error)}"
-        )
-    try:
-        output, _ = process.communicate(timeout=timeout.total_seconds())
-    except subprocess.TimeoutExpired:
-        stop_group(process)
-        return TimedOut()
-    return Finished(process.returncode, output)
-
-
-def stop_group(process: subprocess.Popen[str]) -> None:
-    with suppress(ProcessLookupError):
-        os.killpg(process.pid, signal.SIGINT)
-    try:
-        process.communicate(timeout=STOP_GRACE.total_seconds())
-    except subprocess.TimeoutExpired:
-        with suppress(ProcessLookupError):
-            os.killpg(process.pid, signal.SIGKILL)
-        process.communicate()
-
-
-def read_monotonic() -> timedelta:
-    return timedelta(seconds=time.monotonic())
+    return run_process(command, cwd, timeout, None, INTERRUPT)
 
 
 def read_git(root: Path, *args: str) -> str:
@@ -636,12 +562,6 @@ def read_last_changes(root: Path, paths: Sequence[str]) -> dict[str, int]:
     return parse_last_changes(read_git(root, "log", CHANGE_FORMAT, "--name-only", "--", *paths))
 
 
-def write_atomically(file: Path, text: str) -> None:
-    temporary = file.with_name(f".{file.name}.tmp")
-    temporary.write_text(text, encoding="utf-8")
-    temporary.replace(file)
-
-
 def load_progress(stage: Path) -> Progress:
     try:
         return Progress.model_validate_json((stage / PROGRESS_FILE).read_bytes())
@@ -652,16 +572,6 @@ def load_progress(stage: Path) -> Progress:
 def save_progress(stage: Path, progress: Progress) -> None:
     stage.mkdir(parents=True, exist_ok=True)
     write_atomically(stage / PROGRESS_FILE, progress.model_dump_json(indent=2))
-
-
-def write_finding(folder: Path, key: str, text: str) -> None:
-    folder.mkdir(parents=True, exist_ok=True)
-    write_atomically(folder / f"{key}{FINDING_SUFFIX}", text)
-
-
-def delete_findings(folder: Path, keys: Iterable[str]) -> None:
-    for key in keys:
-        (folder / f"{key}{FINDING_SUFFIX}").unlink(missing_ok=True)
 
 
 def read_mutants(stage: Path, path: str) -> tuple[Mutant, ...]:
@@ -848,10 +758,6 @@ def run_round(root: Path, kept: Path, ports: Ports, deadline: timedelta) -> Roun
     save_progress(stage, start_progress(progress, commit, paths))
     graph = build_graph(ports.read_tree(root))
     return mutate_files(Round(root, kept, ports, deadline, commit, graph), paths)
-
-
-def find_kept(arguments: Sequence[str]) -> Path:
-    return Path(arguments[0]) if arguments else Path(KEPT_TARGET)
 
 
 def run_round_unless_git_fails(

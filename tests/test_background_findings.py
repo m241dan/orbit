@@ -25,7 +25,7 @@ LONGEST_KEY = "k" * 64
 
 KEY_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
 
-_PROPERTY_SETTINGS = settings(database=None, max_examples=50)
+_PROPERTY_SETTINGS = settings(max_examples=50)
 
 _KEYS = st.from_regex(r"[a-z0-9-]{1,64}", fullmatch=True)
 

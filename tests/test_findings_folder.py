@@ -217,7 +217,7 @@ def test_a_folder_that_cant_be_opened_is_unread(tmp_path: Path) -> None:
         read_findings_folder(str(unopenable))
 
 
-@settings(database=None, max_examples=50)
+@settings(max_examples=50)
 @given(st.dictionaries(_FILE_NAMES, _CONTENTS, max_size=6))
 def test_any_folder_of_files_reads_without_raising_as_findings_named_by_their_keys(
     contents: dict[str, bytes],

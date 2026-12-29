@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from fnmatch import fnmatchcase
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import given
 from hypothesis import strategies as st
 
 from orbit.agent.domain.path_globs import is_any_matched, matches_path, sort_paths
@@ -14,8 +14,6 @@ _GLOBS = st.lists(_GLOB_PARTS, min_size=1, max_size=4).map("/".join)
 _PATHS = st.lists(st.text(alphabet="ab0.-[]", min_size=1, max_size=4), min_size=1, max_size=4).map(
     "/".join
 )
-
-_PROPERTY_SETTINGS = settings(database=None)
 
 
 def match_by_parts(pattern: str, path: str) -> bool:
@@ -93,7 +91,6 @@ def test_a_path_matches_a_glob_whose_star_stays_in_a_directory_and_double_star_c
     assert matches_path(pattern, path) is matched
 
 
-@_PROPERTY_SETTINGS
 @given(_GLOBS, _PATHS)
 def test_a_path_matches_a_glob_as_fnmatchcase_matches_it_part_by_part(
     pattern: str, path: str
@@ -129,7 +126,6 @@ def test_any_of_the_globs_matches_any_of_the_paths_as_each_would_alone(
     assert is_any_matched(patterns, sort_paths(paths)) is matched
 
 
-@_PROPERTY_SETTINGS
 @given(_GLOBS, st.lists(_PATHS, max_size=6))
 def test_a_glob_matches_one_of_the_sorted_paths_as_it_matches_one_of_them_part_by_part(
     pattern: str, paths: list[str]
