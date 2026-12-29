@@ -128,6 +128,22 @@ async def test_skipped_names_are_noted_once_and_again_only_when_they_change() ->
     assert workspace.notes == [*same, word_findings_skipped("fuzz", ("a.txt", "sub"))]
 
 
+async def test_an_unlisted_findings_folder_keeps_the_skipped_names_last_noted() -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+    workspace.findings = SKIPPING_TXT
+
+    async with started(runs):
+        await run_round(runs, RoundEnd("more", "A"))
+        workspace.findings_failure = FindingsUnread("Couldn't list findings: Permission denied")
+        await run_round_after_gap(runs, RoundEnd("more", "A"))
+        workspace.findings_failure = None
+        await run_round_after_gap(runs, RoundEnd("more", "A"))
+
+    assert workspace.findings_reads == ["fuzz", "fuzz", "fuzz"]
+    assert workspace.notes == [word_findings_skipped("fuzz", ("a.txt",))]
+
+
 async def test_findings_that_cant_be_listed_add_no_notice_and_hold_nothing() -> None:
     runs = Runs()
     workspace = runs.add("a", FUZZ)

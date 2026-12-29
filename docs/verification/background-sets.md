@@ -295,7 +295,8 @@ that is itself a symlink or no directory is read as nothing, with `findings` ski
 one is an empty read. Orbit notes the skipped names to the workspace once
 (`word_findings_skipped`, listing at most ten and how many more, with the file contract), and
 again only when they change (`find_skipped_notice`, against the names last noted for that test,
-kept in memory). A folder that exists but can't be listed (`FindingsUnread`) notes nothing and is
+kept in memory and replaced by every read, so names that come back after a clean read are noted
+again). A folder that exists but can't be listed (`FindingsUnread`) notes nothing and is
 recorded as an error on the current span. `BackgroundRuns` holds the latest read of each test
 (`find_findings`), and reports its new problems from it, as [Reporting findings](#reporting-findings)
 says.

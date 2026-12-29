@@ -727,8 +727,8 @@ class BackgroundRuns:
         self._findings[test] = read
         last_noted = self._skipped_noted.get(test, ())
         notice = find_skipped_notice(test.set_name, read.skipped, last_noted)
+        self._skipped_noted[test] = read.skipped
         if notice is not None:
-            self._skipped_noted[test] = read.skipped
             workspace.note(notice)
         end = await report_findings(workspace.findings_reporter, test, read, commit, self._clock)
         self._note_report_end(test, commit, end)
