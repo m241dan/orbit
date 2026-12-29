@@ -95,6 +95,7 @@ Orbit tests a project in the background while you're working on it, or when you 
 - The agents pane: `AgentStarted` and `AgentExited` with role `checker` and agent id `background-<set>`, and `CancelAgent` with that id.
 - The tool contract above: `ORBIT_BACKGROUND_SECONDS`, `/work/.orbit-kept`, `/work/.orbit-kept/findings/<key>.md`, exit codes 0 and 75.
 - `set_finished` raised for a background set's new problems (phase 2).
+- A served workspace, which every scenario of a round needs: a started ControlPlane over the workspace's host, for a git repository with a proven habitat and room in the container memory gate for one more container, background tests not turned off, and the workspace in use or the run asked for through run_background_tests; rounds and their agents are seen through the control plane's events, and the planner's tool is called through Orbit's MCP server as the planner.
 
 ## Scenarios
 
