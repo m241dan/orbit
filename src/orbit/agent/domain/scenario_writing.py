@@ -3,6 +3,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from typing import Final, Literal
 
+from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.scenarios import StoredScenario, is_retired
 from orbit.protocol import (
     SCENARIO_ORIGIN,
@@ -30,6 +31,13 @@ NEEDS_REMINDER = (
 
 HARNESS_ERROR = (
     "Its run couldn't start, so Orbit counts it as a harness error, not a failure of the code."
+)
+
+PROOF_SCENARIO_ASK = (
+    "If the bug is behaviour a declared interface shows, propose one scenario for it with"
+    " propose_scenario, needs naming task {task}, then write and save it. Use different values"
+    " from the proof, drawn from ORBIT_SCENARIO_SEED, since agents can read the proof. If it"
+    " isn't behaviour a declared interface shows, propose nothing."
 )
 
 MAX_WRITE_ATTEMPTS: Final = 3
@@ -204,4 +212,62 @@ def word_repair_capped(stored: StoredScenario) -> str:
     return (
         f"{name_scenario(stored.id)} couldn't run after {MAX_WRITE_ATTEMPTS} tries to write it,"
         f" so Orbit has stopped repairing it: {stored.scenario.title}."
+    )
+
+
+def is_starting_scenario(
+    proof: Proof,
+    finding_title: str,
+    scenarios: Sequence[StoredScenario],
+    tasks: Sequence[TaskState],
+) -> bool:
+    """Whether the confirmed ``proof`` of a finding titled ``finding_title``, just given its fix
+    task, starts a writer's task: only a test proof does, in a session holding a scenario that
+    isn't retired, while none of ``tasks`` is a writer's, pending or running, started from the
+    same finding."""
+    title = word_proof_scenario_title(proof.finding, finding_title)
+    return (
+        proof.kind == "test"
+        and any(not is_retired(stored) for stored in scenarios)
+        and not any(_is_starting_from(state, title) for state in tasks)
+    )
+
+
+def _is_starting_from(state: TaskState, title: str) -> bool:
+    return (
+        state.task.role == SCENARIO_WRITER
+        and state.origin == SCENARIO_ORIGIN
+        and state.status in UNSETTLED_STATUSES
+        and extract_title(state.task.prompt) == title
+    )
+
+
+def word_proof_scenario_title(finding: str, finding_title: str) -> str:
+    return f"Start a hidden scenario from finding {finding}: {finding_title}"
+
+
+def word_proof_scenario(
+    finding: str,
+    finding_title: str,
+    finding_body: str,
+    proof_paths: Sequence[str],
+    fix_task_id: str,
+) -> str:
+    """The writer's prompt to start a hidden scenario from ``finding``, whose proof's visible
+    test lies at ``proof_paths`` and whose fix is task ``fix_task_id``; it names the proof's
+    paths but carries none of its files, and never its hidden variant's."""
+    parts = (
+        word_proof_scenario_title(finding, finding_title),
+        finding_body.strip(),
+        f"The proof's visible test: {', '.join(proof_paths)}",
+        f"The fix task: {fix_task_id}",
+        PROOF_SCENARIO_ASK.format(task=fix_task_id),
+    )
+    return "\n\n".join(part for part in parts if part)
+
+
+def word_proof_scenarios_unread(task_id: str, error: str) -> str:
+    return (
+        f"Orbit couldn't read the proofs given task {task_id}, so it starts no hidden scenario"
+        f" from them: {error}"
     )

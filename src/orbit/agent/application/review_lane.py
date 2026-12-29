@@ -984,9 +984,14 @@ class ReviewLane:
 
     def find_lens(self, stored: StoredProof) -> str | None:
         """The lens that raised the finding ``stored`` proves, while its review holds it."""
-        group = self._group_by_batch.get(stored.proof.batch)
+        finding = self.find_finding(stored.proof.batch, stored.proof.finding)
+        return None if finding is None else finding.role
+
+    def find_finding(self, batch: str, finding_id: str) -> Finding | None:
+        """The finding ``finding_id`` of batch ``batch``, while its review holds it."""
+        group = self._group_by_batch.get(batch)
         findings = () if group is None else group.findings
-        return next((each.role for each in findings if each.id == stored.proof.finding), None)
+        return next((each for each in findings if each.id == finding_id), None)
 
     def _find_proving_batch(self, task_id: str, finding: str) -> str | None:
         batch = self._find_booking(task_id).batch

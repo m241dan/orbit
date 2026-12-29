@@ -32,6 +32,7 @@ from orbit.protocol import (
     OTHER_KIND,
     PROVER,
     REVIEWER,
+    SCENARIO_WRITER,
     STORAGE_FAILED,
     ActivateSession,
     CommandRefused,
@@ -64,6 +65,7 @@ from tests.agent_fakes import (
 from tests.habitat_fakes import EventSpan, FakeCheckouts
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.merge_hold_helpers import LandingTree
+from tests.scenario_helpers import SCENARIO
 from tests.session_builders import opened, saved, store_with
 from tests.waiting import eventually, pause_for
 
@@ -471,3 +473,20 @@ def collect(events: list[Event]) -> Callable[[Event], Awaitable[None]]:
         events.append(event)
 
     return publish
+
+
+async def test_a_filed_test_proof_in_a_session_with_a_scenario_queues_a_writer_from_it() -> None:
+    store, briefs = FakeStore(), dict[str, str]()
+    await store.save_proof(PROOF)
+    await store.add_scenario(replace(SCENARIO, session_id=SESSION))
+    session = merging_session(store, briefs)
+    await opened(session, ActivateSession(session=SESSION))
+    await send(session, RunTasks())
+    await eventually(lambda: "Fix the crash" in briefs)
+    await session.close()
+
+    [writer] = [state for state in board_of(session).tasks if state.task.role == SCENARIO_WRITER]
+    assert writer.task.prompt.startswith(
+        "Start a hidden scenario from finding F1: Crash on empty input\n\nWhy.\n\n"
+        f"The proof's visible test: {TEST_FILE}\n\nThe fix task: 5\n\n"
+    )

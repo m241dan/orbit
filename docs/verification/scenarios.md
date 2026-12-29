@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, and how its files and last output stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, from a confirmed test proof and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -203,6 +203,33 @@ slot (see [Lanes](../configuration/lanes.md)); a second phase's writer waits for
 the slots are full. When memory is short, the writer's turn and a hidden set's scenario runs wait behind coders:
 they start only while no coder or other check on the machine waits for memory, though one already
 running isn't stopped (see [Containers' memory limits](../tasks/taking-turns.md#containers-memory-limits)).
+
+### From a proof
+
+A review finding proved with a failing test can also start a hidden scenario, so the unit-level
+proof and the component-level guard come from one finding (see [Proven
+findings](../reviews/proofs.md)). When the merge pass files a fix and the store gives the
+finding's confirmed proofs that task, `ProofStore` tells the filing to `ProofScenarios.hear_given`
+(`orbit.agent.application.scenario_writing`), through `ProofStoreSite.given`, which the host
+wires. It reads the proofs the task now carries that belong to the filing, finds each one's
+finding in the review lane (`ReviewLane.find_finding`), and asks `ScenarioWriting.queue_proof` to
+queue one `scenario-writer` task with origin `scenarios`, at the end of the task list, and kick
+the writer's lane, when `is_starting_scenario` (`orbit.agent.domain.scenario_writing`) allows it:
+the proof is a test, not a rule; the session holds at least one scenario that isn't retired, a
+sign the project has a component boundary to test, so a session without scenarios runs as
+before; and no writer's task, pending or running, was started from the same finding, known by its
+title. It queues nothing when the role is missing or disabled. Only a filing written as the fix
+is filed starts one: re-giving the filed proofs after a restart or a halt starts none. Proofs that
+can't be read are noted on the span current (`word_proof_scenarios_unread`), and start nothing.
+
+Its prompt, `word_proof_scenario`, is titled `Start a hidden scenario from finding <finding>:
+<finding title>`, carries the finding's body, the paths of the proof's visible test (not their
+text) and the fix task's id, and asks the writer, when the bug is behaviour a declared interface
+shows, to propose one scenario with `propose_scenario`, its `needs` naming the fix task, then
+write and save it, with values different from the proof's, drawn from `ORBIT_SCENARIO_SEED`,
+since agents can read the proof in the spec folder; when it isn't, to propose nothing. The
+proof's hidden variant is never handed to it, so no title, prompt or event can hold it;
+`scenario-writer.md` tells the writer the same, and that it never asks for the variant.
 
 ## The scenario tools
 

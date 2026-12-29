@@ -50,6 +50,9 @@ NewestProofs = Callable[[Collection[FindingKey]], Awaitable[Sequence[StoredProof
 """The newest of the session's proofs of each finding given, by batch and id, that has one,
 oldest first. Raises :class:`ReadFailed` when they can't be read."""
 
+ProofsGiven = Callable[[ProofFiling], Awaitable[None]]
+"""Hear that the confirmed proofs of the filing given were given its task, as a fix was filed."""
+
 LandProofs = Callable[[Sequence[StoredProof]], Awaitable[None]]
 """Record the proofs given as landed, telling of a failure rather than raising it."""
 
@@ -136,13 +139,15 @@ class ConfirmedProof:
 class ProofStoreSite:
     """Proofs are saved to ``store`` with ``session_id``'s session and ``clock``'s time, a failed
     write halting the session at ``halt``; the tasks whose proofs are being given them are named
-    in ``carries``, which :func:`read_carried_proofs` waits on."""
+    in ``carries``, which :func:`read_carried_proofs` waits on, and each filing whose proofs a
+    newly filed fix was given is told to ``given``."""
 
     store: SessionStore
     halt: Halting
     clock: Clock
     session_id: Callable[[], str]
     carries: PendingWrites[str]
+    given: ProofsGiven
 
 
 class ProofStore:
@@ -169,8 +174,8 @@ class ProofStore:
 
     async def give_task(self, batch: str, findings: Collection[str], task_id: str) -> None:
         """Give the confirmed proofs of ``findings``, proven in batch ``batch``, the task
-        ``task_id`` filed to fix them, in one write, halting the session when the store fails;
-        nothing is written while it's halted."""
+        ``task_id`` filed to fix them, in one write, then tell the filing to the site's ``given``;
+        a store failing halts the session, and nothing is written while it's halted."""
         if not findings:
             return
         await written(
@@ -203,9 +208,11 @@ class ProofStore:
     async def _give(
         self, batch: str, findings: Collection[str], task_id: str
     ) -> StoreFailed | None:
-        return await self._write(
-            ProofFiling(self._site.session_id(), batch, tuple(findings), task_id)
-        )
+        filing = ProofFiling(self._site.session_id(), batch, tuple(findings), task_id)
+        error = await self._write(filing)
+        if error is None:
+            await self._site.given(filing)
+        return error
 
     async def _write(self, filing: ProofFiling) -> StoreFailed | None:
         given = await outcome(self._site.store.give_proofs_task(filing))

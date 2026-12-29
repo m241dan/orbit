@@ -511,6 +511,16 @@ def test_the_overview_writer_reads_the_skill_first_and_passes_its_checker_before
     assert "any fallback or placeholder you used" in text
 
 
+def test_the_scenario_writer_starts_a_proofs_scenario_with_other_values_and_no_hidden_variant() -> (
+    None
+):
+    text = " ".join(read_built_in_roles()[SCENARIO_WRITER].instructions.split())
+    assert "`Start a hidden scenario from finding <finding>`" in text
+    assert "uses different values from it, drawn from `ORBIT_SCENARIO_SEED`" in text
+    assert "The proof's hidden variant isn't yours to see" in text
+    assert "you don't look for it or ask for it" in text
+
+
 LESSONS_WRITER_RULES = (
     "`list_findings(since=<that commit>)`",
     "read only the findings on the latest 50 commits",

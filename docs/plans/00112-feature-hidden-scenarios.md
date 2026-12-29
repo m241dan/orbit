@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Hidden scenarios requirements
-status: in-progress
+status: done
 date: 2026-12-27
 ---
 
@@ -88,6 +88,13 @@ Give Orbit an oracle the coder didn't write and can't reach. The task checks sta
 42. Phases follow the build order, one step per phase, each planned in detail once the one before has landed.
 43. The weakened-test note (decision 4) is worked out when a batch review queues the tests lens, from the batch's landed commits, and goes into the same `{test_changes}` paragraph as the note on shared fixtures, rather than in the verifier as the design placed it. The tests lens is briefed only then, and the note on shared fixtures is already computed there from the same commits; working it out at verification would mean storing a result per task for a later review to read, for the same diff.
 44. The note names files, not lines: per test file, it says the batch deleted tests (the file deleted, or more test definitions removed than added), added skips (an added line carries a skip or focus marker) or removed assertions (more assertion lines removed than added). The markers are a fixed list in Domain covering Python, JavaScript/TypeScript and C++ test frameworks. A heuristic flag for a reviewer to look at, not a refusal.
+45. The arbiter shares the scenario lane, works in a throwaway copy without web access, and waits behind coders for memory.
+46. Which first failures await confirmation is kept only in memory; after a restart, the next landing runs them again.
+47. A scenario waiting on the owner's question is held as disputed until it's answered (`AnswerScenario`).
+48. Each scenario step gets a fresh seed, `ORBIT_SCENARIO_SEED`, and a confirmation run reuses the seed it confirms.
+49. A goal records every task it armed (`delivered`), which bumped the session format by one; auto stops with `scenarios_stuck` when an approved scenario of the goal can't get a result.
+50. A landed task's `Interface changed:` lines dispute the scenarios that need it and send each to its writer before it runs again.
+51. A confirmed test proof starts a scenario only in a session that already has scenarios.
 
 ## How it will be built
 

@@ -94,6 +94,7 @@ from orbit.agent.application.scenario_runs import ScenarioRunParts, ScenarioRuns
 from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
 from orbit.agent.application.scenario_writing import (
     InterfaceChanges,
+    ProofScenarios,
     ScenarioRepairs,
     ScenarioWriting,
 )
@@ -496,11 +497,22 @@ class WorkspaceHost:
             self._autopilot.note_scenarios()
 
     def _make_scenario_writing(self) -> ScenarioWriting:
-        return ScenarioWriting(
+        writing = ScenarioWriting(
             self._tasks,
             self._roles,
             self._lanes.kick_for,
             lambda: self._scenarios.stored,
+        )
+        self._proof_scenarios = self._make_proof_scenarios(writing)
+        return writing
+
+    def _make_proof_scenarios(self, writing: ScenarioWriting) -> ProofScenarios:
+        return ProofScenarios(
+            writing,
+            self._store.list_task_proofs,
+            lambda batch, finding: (
+                None if self._lane is None else self._lane.find_finding(batch, finding)
+            ),
         )
 
     def _make_session_settings(self, parts: HostParts) -> SessionSettings:
@@ -1647,7 +1659,12 @@ class WorkspaceHost:
         if parts.habitat_checkouts is None:
             return None
         site = ProofStoreSite(
-            self._store, self._halt, parts.clock, lambda: self._keeper.id, self._carries
+            self._store,
+            self._halt,
+            parts.clock,
+            lambda: self._keeper.id,
+            self._carries,
+            lambda filing: self._proof_scenarios.hear_given(filing),
         )
         return ProofStore(site)
 

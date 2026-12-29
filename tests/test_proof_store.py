@@ -9,7 +9,7 @@ from orbit.agent.application.carried_proofs import (
     ProofStoreSite,
     read_carried_proofs,
 )
-from orbit.agent.domain.proofs import Proof, ProofsUnread
+from orbit.agent.domain.proofs import Proof, ProofFiling, ProofsUnread
 from orbit.agent.domain.proving import ProofByTest
 from orbit.agent.domain.reviews import CommitReview, Finding, ReviewGroup, ReviewJob
 from orbit.agent.domain.storage_halt import FailedWrite
@@ -35,8 +35,14 @@ class Storing:
         self.store = FakeStore(workspace_id="ws")
         self.halt = FakeHalt()
         self.carries = PendingWrites[str]()
-        site = ProofStoreSite(self.store, self.halt, lambda: AT, lambda: "session-1", self.carries)
+        self.given: list[ProofFiling] = []
+        site = ProofStoreSite(
+            self.store, self.halt, lambda: AT, lambda: "session-1", self.carries, self.hear_given
+        )
         self.proofs = ProofStore(site)
+
+    async def hear_given(self, filing: ProofFiling) -> None:
+        self.given.append(filing)
 
 
 def confirmed_test(files: Mapping[str, str] | None = None) -> ConfirmedProof:
@@ -96,6 +102,7 @@ async def test_giving_a_task_marks_only_the_confirmed_proofs_of_the_findings_in_
         ("batch-3", "F2", None),
     ]
     assert storing.store.proof_task_writes == 1
+    assert storing.given == [ProofFiling("session-1", "batch-3", ("F2", "F3"), "9")]
 
 
 async def test_giving_a_task_no_findings_writes_nothing() -> None:
@@ -116,6 +123,7 @@ async def test_proofs_that_cant_be_given_their_task_halt_the_session() -> None:
 
     assert storing.halt.failures == [(FailedWrite.PROOFS, "disk full")]
     assert [proof.task for proof in storing.store.finding_proofs.values()] == [None]
+    assert storing.given == []
 
 
 async def test_no_proof_is_given_a_task_while_the_session_is_halted() -> None:

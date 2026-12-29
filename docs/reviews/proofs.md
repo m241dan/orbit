@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Finding proofs
-description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, the Spec lint and Spec tests steps that run them, hidden variants and their sealed runs, the check that a fix's new tests fail before it, Orbit's copy of it mounted read-only, how a fix's proofs land with it in the folder, and how they run again before its batch's review.
+description: What a stored proof of a review finding holds, how the store keeps proofs per workspace, how a proof follows its finding into the fix task and its fallbacks, and starts a hidden scenario there, how a fix whose proofs already pass closes with no coder, how the spec folder proofs go in is named, its orbit.toml marker and folder commands, the Spec lint and Spec tests steps that run them, hidden variants and their sealed runs, the check that a fix's new tests fail before it, Orbit's copy of it mounted read-only, how a fix's proofs land with it in the folder, and how they run again before its batch's review.
 covers:
   - src/orbit/agent/domain/proofs.py
   - src/orbit/agent/application/proof_runs.py
@@ -114,6 +114,14 @@ write, a restored review lane, before any interrupted review settles or work sta
 `proven` finding's proofs that the session records as `filed` or `merged` to a task that task
 (`find_proven_filings`, `ProofStore.give_filed`), through the same reconcile; the finding's record
 owns which task fixes it, and its proofs follow.
+
+Once `ProofStore.give_task` has given a newly filed task its proofs, it tells the filing to
+`ProofStoreSite.given`, which the host wires to `ProofScenarios.hear_given`: a confirmed test
+proof, in a session that already holds a scenario that isn't retired, queues one
+`scenario-writer` task to start a hidden scenario from its finding, with different values from
+the proof's, and never with its hidden variant (see [Hidden
+scenarios](../verification/scenarios.md#from-a-proof)). A rule proof starts nothing, and nor do
+the re-gives on resuming or restoring.
 
 A task carries its own proofs and those of every task it fixes, up its `fixes` chain
 (`find_carrying_tasks`, which stops at a task it has seen or can't find), so a fallback fix task

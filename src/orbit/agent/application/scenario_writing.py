@@ -1,8 +1,10 @@
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 
-from orbit.agent.application.ports import HeldScenarios, Publish, StoreFailed
+from orbit.agent.application.ports import HeldScenarios, Publish, ReadFailed, StoreFailed
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.proofs import Proof, ProofFiling, StoredProof, is_filed_proof
+from orbit.agent.domain.reviews import Finding
 from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.scenario_writing import (
     HeldPlan,
@@ -12,9 +14,12 @@ from orbit.agent.domain.scenario_writing import (
     find_plan_records,
     find_plan_texts,
     is_background_task,
+    is_starting_scenario,
     list_affected_scenarios,
     word_disputed_repair,
     word_interface_repair,
+    word_proof_scenario,
+    word_proof_scenarios_unread,
     word_repair_capped,
     word_scenario_repair,
     word_writer_prompt,
@@ -78,6 +83,22 @@ class ScenarioWriting:
         if role is not None:
             await self._queue(role_task(SCENARIO_WRITER, role, prompt))
 
+    async def queue_proof(self, proof: Proof, finding: Finding, fix_task_id: str) -> None:
+        """Queue a writer's task to start a hidden scenario from ``finding``, whose confirmed
+        ``proof`` was just given the task ``fix_task_id``, when :func:`is_starting_scenario`
+        allows it and the role is present and enabled; the prompt never holds the proof's hidden
+        variant."""
+        role = self._find_writer()
+        allowed = is_starting_scenario(
+            proof, finding.title, self._scenarios(), self._tasks.board.tasks
+        )
+        if role is None or not allowed:
+            return
+        prompt = word_proof_scenario(
+            proof.finding, finding.title, finding.body, tuple(proof.files), fix_task_id
+        )
+        await self._queue(role_task(SCENARIO_WRITER, role, prompt))
+
     def _find_writer(self) -> Role | None:
         role = self._roles().get(SCENARIO_WRITER)
         return role if role is not None and role.enabled else None
@@ -85,6 +106,40 @@ class ScenarioWriting:
     async def _queue(self, task: TaskSpec) -> None:
         await self._tasks.change(lambda board: board.add_triggered(task, SCENARIO_ORIGIN))
         self._kick(SCENARIO_WRITER)
+
+
+TaskProofs = Callable[[str, Collection[str]], Awaitable[Sequence[StoredProof]]]
+"""The proofs of the session given whose task is one of those given, confirmed or landed,
+oldest first. Raises :class:`ReadFailed` when they can't be read."""
+
+FindFinding = Callable[[str, str], Finding | None]
+"""The finding of the batch given with the id given, while its review holds it."""
+
+
+class ProofScenarios:
+    """Hears each filing whose proofs were given their fix task, reads those proofs through
+    ``read`` and each one's finding through ``find``, and asks ``writing`` to start a hidden
+    scenario from each. Proofs that can't be read are noted on the span current, and start
+    nothing."""
+
+    def __init__(self, writing: ScenarioWriting, read: TaskProofs, find: FindFinding) -> None:
+        self._writing = writing
+        self._read = read
+        self._find = find
+
+    async def hear_given(self, filing: ProofFiling) -> None:
+        for stored in await self._read_filed(filing):
+            finding = self._find(filing.batch, stored.proof.finding)
+            if finding is not None:
+                await self._writing.queue_proof(stored.proof, finding, filing.task)
+
+    async def _read_filed(self, filing: ProofFiling) -> Sequence[StoredProof]:
+        try:
+            proofs = await self._read(filing.session_id, (filing.task,))
+        except ReadFailed as error:
+            current_span().error(word_proof_scenarios_unread(filing.task, str(error)), error)
+            return ()
+        return [stored for stored in proofs if is_filed_proof(stored.proof, filing)]
 
 
 class ScenarioRepairs:

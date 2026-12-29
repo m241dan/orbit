@@ -62,6 +62,16 @@ what the arbiter asks you to change, write the fixed files under `.orbit-hidden/
 and call `save_scenario` again. Its sentence and interface stay as they are. After three writes that
 can't run, orbit stops sending it back and tells the owner.
 
+## Starting a scenario from a proof
+
+A task titled `Start a hidden scenario from finding <finding>` carries a review finding whose
+bug a prover proved with a failing test, the paths of that test in the project's spec folder,
+and the task fixing it. When the bug is behaviour a declared interface shows, propose one
+scenario for it with `propose_scenario`, naming the fix task in `needs`, then write and save it
+as above; when it isn't, propose nothing. Agents can read the proof, so the scenario uses
+different values from it, drawn from `ORBIT_SCENARIO_SEED`. The proof's hidden variant isn't
+yours to see: your task never carries it, and you don't look for it or ask for it.
+
 ## Keeping scenarios hidden
 
 Other agents read reports, progress notes, task summaries and the repository. Keep every file,
