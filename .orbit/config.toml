@@ -184,6 +184,9 @@ command = ["uv", "run", "pytest", "-q", "-n", "0"]
 # Whether its steps' output is kept from every agent, the panel, notices and events; Orbit shows
 # only which step failed.
 # hidden = false
+# Whether the set runs as a background test while the project is in use: true on, false a background
+# set that's off; left out, an ordinary set a trigger runs.
+# background = false
 
 # The full-stack test only reports its failures, to the tests-reviewer, rather than holding merges.
 [verification.sets.stack]

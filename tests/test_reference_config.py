@@ -221,7 +221,9 @@ def test_uncommented_examples_set_a_step_in_a_set_its_table_a_setup_and_a_habita
         "Unit tests", ("uv", "run", "pytest"), paths=("src/**", "tests/**"), narrows=True
     )
     assert config.verification.steps == (mutation, unit_tests)
-    assert config.verification.sets == {"mutation": VerificationSet(holds_merges=True)}
+    assert config.verification.sets == {
+        "mutation": VerificationSet(holds_merges=True, background=False)
+    }
     assert config.setup == Setup(command=("uv", "sync"), watch=("uv.lock",))
     assert config.habitat == HabitatConfig(
         dockerfile="deploy/Containerfile",
@@ -277,7 +279,7 @@ def test_the_second_step_example_narrows_a_task_check_under_its_description() ->
     assert "set" not in map(named, example.splitlines())
 
 
-def test_the_sets_example_shows_whether_it_holds_merges_and_is_hidden() -> None:
+def test_the_sets_example_shows_whether_it_holds_merges_is_hidden_and_in_background() -> None:
     example = next(block for block in blocks(REFERENCE) if "# [verification.sets." in block)
 
     assert example.splitlines() == [
@@ -290,6 +292,10 @@ def test_the_sets_example_shows_whether_it_holds_merges_and_is_hidden() -> None:
         " shows",
         "# only which step failed.",
         "# hidden = false",
+        "# Whether the set runs as a background test while the project is in use: true on, false a"
+        " background",
+        "# set that's off; left out, an ordinary set a trigger runs.",
+        "# background = false",
     ]
 
 

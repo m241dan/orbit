@@ -44,7 +44,7 @@ EXAMPLE_NARROWING_STEP = VerificationStep(
 EXAMPLE_NARROWING_DESCRIPTION = (
     "A task check that runs only what the changes affect in a coder's run_check."
 )
-EXAMPLE_SET_FIELDS = VerificationSet(holds_merges=True, hidden=False)
+EXAMPLE_SET_FIELDS = VerificationSet(holds_merges=True, hidden=False, background=False)
 EXAMPLE_TEST_PATHS_DESCRIPTION = (
     "Test files and the command running new ones, to check they fail before a fix."
 )
