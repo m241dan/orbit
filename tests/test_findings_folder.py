@@ -13,6 +13,8 @@ from orbit.agent.domain.background_findings import (
     NO_FINDINGS,
     FindingFile,
     FindingsRead,
+    is_temporary_name,
+    parse_finding,
     parse_finding_key,
 )
 from orbit.agent.external import findings_folder
@@ -35,6 +37,22 @@ def write_findings(folder: Path, *names: str) -> None:
 
 def finding(name: str) -> FindingFile:
     return FindingFile(name.removesuffix(".md"), f"Title {name}", f"Title {name}\nbody\n")
+
+
+def find_valid_keys(contents: dict[str, bytes]) -> set[str]:
+    return {
+        key
+        for name, data in contents.items()
+        if (key := parse_finding_key(name)) is not None and parse_finding(key, data) is not None
+    }
+
+
+def find_skipped_names(contents: dict[str, bytes], keys: set[str]) -> set[str]:
+    return {
+        name
+        for name in contents
+        if not is_temporary_name(name) and parse_finding_key(name) not in keys
+    }
 
 
 def test_read_findings_folder_is_a_read_findings_folder_port() -> None:
@@ -210,6 +228,8 @@ def test_any_folder_of_files_reads_without_raising_as_findings_named_by_their_ke
 
         read = read_findings_folder(folder)
 
-    keys = {parse_finding_key(name) for name in contents} - {None}
-    assert {finding.key for finding in read.findings} <= keys
+    keys = find_valid_keys(contents)
+    assert {finding.key for finding in read.findings} == keys
+    assert set(read.skipped) == find_skipped_names(contents, keys)
+    assert read.extent == "whole"
     assert all(each.text.encode() == contents[f"{each.key}.md"] for each in read.findings)
