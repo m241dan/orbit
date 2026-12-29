@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Background sets
-description: The switch that makes a check set a background set, run without a trigger, the server's background settings, and what's refused at load.
+description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, and how rounds take turns.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
