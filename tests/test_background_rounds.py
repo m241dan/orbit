@@ -99,6 +99,8 @@ MORE = StepFailed("more", 75)
         ((MORE,), "first_is_setup", RoundJudgement("broken", "more")),
         ((StepFailed("no setup"),), "first_is_setup", RoundJudgement("broken", "no setup")),
         ((PASSED, MORE), "no_setup", RoundJudgement("more", "")),
+        ((MORE, StepFailed("bad", 1)), "no_setup", RoundJudgement("more", "")),
+        ((StepFailed("bad", 1), MORE), "no_setup", RoundJudgement("broken", "bad")),
         ((PASSED, MORE), "first_is_setup", RoundJudgement("more", "")),
         ((PASSED, StepFailed("3 failed", 2)), "no_setup", RoundJudgement("broken", "3 failed")),
         (

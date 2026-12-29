@@ -252,21 +252,9 @@ def _has_review_settled(marks: Mapping[str, TaskMark], event: Event) -> bool:
 
 
 class BackgroundRuns:
-    """Keeps the due background tests of every workspace ``workspaces`` lists running, up to the
-    number :meth:`cap` allows, one round per test at a time. One owner task, started by
-    :meth:`start`, looks again whenever :meth:`kick`, :meth:`kick_for` or :meth:`hear` is called
-    and when a test may start again, a run :meth:`ask` took ends or a workspace stops being in
-    use, which ``sleep`` waits for; what it knows of each test, the runs asked for, each
-    workspace's branch commit and its last look are kept in memory, a known commit read again
-    only once :meth:`kick_for` names its workspace or :meth:`hear` hears an event of it that may
-    have moved its branch, and a workspace looked at again only once :meth:`kick` names none,
-    :meth:`kick_for` or :meth:`hear` names it, or its time came. After every started round it reads
-    the set's findings and reports the new ones, one read at a time per test, each in a span of its
-    own on ``telemetry``, where each round has a span from its request to the end of its report; a
-    report no trigger took is tried again after the next round or once
-    :meth:`hear` hears a review's task settle. After every look, and once a round starts, it
-    awaits ``changed``, whose errors end the owner task, so the sets' entries can be shown
-    afresh."""
+    """Keeps the due background tests of the workspaces ``workspaces`` lists running, one round
+    per test at a time. Only :meth:`close` stops the owner task :meth:`start` begins, but an error
+    from ``changed``, awaited after every look and once a round starts, ends it."""
 
     def __init__(
         self,

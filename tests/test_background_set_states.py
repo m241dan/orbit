@@ -81,6 +81,21 @@ def waiting_with(due: DueInputs) -> SetStateInputs:
         (waiting_with(replace(DUE, commit=None)), BACKGROUND_WAITING),
         (replace(WAITING, restart_at=NOW + RESTART_GAP), BACKGROUND_RESTING),
         (replace(WAITING, restart_at=NOW), BACKGROUND_WAITING),
+        (
+            replace(waiting_with(replace(DUE, use=NotInUse())), round="started"),
+            BACKGROUND_RUNNING,
+        ),
+        (
+            waiting_with(replace(DUE, use=NotInUse(), settled=Settled("new", "finished"))),
+            BACKGROUND_NOT_IN_USE,
+        ),
+        (
+            replace(
+                waiting_with(replace(DUE, settled=Settled("new", "broken"))),
+                restart_at=NOW + RESTART_GAP,
+            ),
+            BACKGROUND_BROKEN,
+        ),
         (waiting_with(replace(DUE, enabled="off")), BACKGROUND_OFF),
         (replace(waiting_with(replace(DUE, enabled="off")), round="started"), BACKGROUND_OFF),
         (waiting_with(replace(DUE, enabled="off", asked="asked")), BACKGROUND_OFF),

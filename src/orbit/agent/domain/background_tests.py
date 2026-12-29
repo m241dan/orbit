@@ -185,9 +185,6 @@ class RoundJudgement:
 
 
 def judge_round(outcomes: Sequence[StepOutcome], setup: RoundSetup) -> RoundJudgement:
-    """How a round whose setup, if ``setup`` says it has one, and steps came out as ``outcomes``,
-    in order up to the first that didn't pass, ended, and for a broken one, that outcome's
-    output."""
     unpassed = next(
         (
             (index, outcome)
@@ -262,10 +259,6 @@ RoundShown = Literal["started", "waiting", "none"]
 
 @dataclass(frozen=True)
 class SetStateInputs:
-    """What :func:`find_set_state` reads of a test: what :func:`is_due` reads, its ``commit``
-    none while the branch's isn't known, whether a round is ``started``, ``waiting`` for memory
-    or the checkout or ``none``, when it may start again, ``restart_at``, and ``now``."""
-
     due: DueInputs
     round: RoundShown
     restart_at: datetime | None
@@ -280,10 +273,6 @@ _SETTLED_STATES: Mapping[SettledWhy, BackgroundSetState] = {
 
 
 def find_set_state(inputs: SetStateInputs) -> BackgroundSetState:
-    """How a background set stands, as :func:`is_due` and the rounds see it: ``off`` while
-    background tests are turned off, ``running`` with a round started, why it isn't wanted or
-    ready, how it settled at the branch's commit, and otherwise ``waiting`` for a place, or
-    ``resting`` within :data:`RESTART_GAP` of its last start."""
     due = inputs.due
     if due.enabled == "off":
         return BACKGROUND_OFF
@@ -393,9 +382,6 @@ def start_round(standing: Standing, at: datetime) -> Standing:
 
 
 def end_round(standing: Standing, ending: RoundEnding, commit: str, now: datetime) -> Standing:
-    """The test's standing once its round on ``commit`` ended ``ending`` at ``now``: settled at
-    that commit and no longer waiting once finished or broken, waiting since ``now`` with more to
-    do, as it was once stopped."""
     match ending:
         case "finished" | "broken":
             return replace(standing, since=None, settled=Settled(commit, ending))
@@ -461,9 +447,6 @@ def close_round(
     set_name: str,
     now: datetime,
 ) -> RoundClosing:
-    """What the round of ``set_name``'s test, started on the commit ``started_on`` or not
-    started, leaves once it came out ``outcome`` at ``now``: the test's standing, how its agent
-    exits, if it showed as one, and what the workspace hears, if anything."""
     match outcome:
         case RoundEnded(ending, commit, reason):
             return RoundClosing(
@@ -513,11 +496,6 @@ _BRANCH_CHANGES = (TaskListChanged, TaskMerged, HabitatChanged)
 
 
 def find_due_change(event: Event) -> DueChange:
-    """What ``event`` can change of the background tests: ``branch`` when it may also have moved
-    the workspace's branch, as a landing, a task ending, the task list's change (a landing's
-    checks reload included) or the habitat's change (a landed proposal included) may; ``due``
-    when it can change only which tests are due, as a task going, a message, the read-only state
-    or a storage halt can; ``none`` otherwise."""
     if isinstance(event, TaskChanged):
         return _find_task_due_change(event.task)
     if isinstance(event, _BRANCH_CHANGES):
@@ -642,9 +620,6 @@ class BackgroundAsk:
 
 
 def read_background_ask(arguments: Mapping[str, Any]) -> BackgroundAsk:
-    """The sets and length a ``run_background_tests`` call's ``arguments`` ask for, each set
-    once; hours that aren't a number, or a finite one between 0 and a week, read as
-    :class:`HoursOutOfRange`, which :func:`decide_background_ask` refuses."""
     return BackgroundAsk(
         tuple(dict.fromkeys(read_strings(arguments, "sets"))),
         read_ask_length(read_number(arguments, "hours", ASKED_LENGTH / HOUR)),
@@ -683,10 +658,6 @@ def decide_background_ask(
     enabled: BackgroundEnabled,
     serving: Serving,
 ) -> AskDecision:
-    """What asking for the background sets ``names`` for ``length`` does: refused when background
-    tests are off, the workspace isn't served, no set is named, the hours are out of range or a
-    name isn't a background set, in that order; stopping their runs for no time, or starting
-    them."""
     refusal = check_ask_preconditions(names, enabled, serving)
     if refusal is not None:
         return AskRefused(refusal)

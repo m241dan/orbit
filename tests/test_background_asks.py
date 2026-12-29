@@ -154,6 +154,8 @@ def test_an_ask_for_a_workspace_no_longer_served_is_refused(
         (("fuzz",), timedelta(hours=0), "on", "removed", AskRefused(WORKSPACE_REMOVED)),
         (("fuzz",), timedelta(hours=2), "on", "closing", AskRefused(ORBIT_CLOSING)),
         ((), timedelta(hours=0), "on", "served", AskRefused(NO_SETS)),
+        ((), timedelta(hours=0), "off", "served", AskRefused(BACKGROUND_TESTS_OFF)),
+        ((), timedelta(hours=0), "on", "removed", AskRefused(WORKSPACE_REMOVED)),
         (("fuzz",), HoursOutOfRange(), "on", "served", AskRefused(HOURS)),
         (("fuzz",), HoursOutOfRange(), "off", "served", AskRefused(BACKGROUND_TESTS_OFF)),
         (("fuzz",), HoursOutOfRange(), "on", "removed", AskRefused(WORKSPACE_REMOVED)),

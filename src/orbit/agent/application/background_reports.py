@@ -59,11 +59,8 @@ class FindingsReporter:
 async def count_report(
     reporter: FindingsReporter, test: BackgroundTest, read: FindingsRead, commit: str, clock: Clock
 ) -> ReportDone:
-    """Forget the reported keys of ``test`` that ``read`` no longer holds and report its new
-    findings at ``commit``, marking them reported only once a trigger queued a task for them, and
-    first marking those queued before that it couldn't mark, never raising them again: ``held``
-    when none did, ``quiet`` when there was nothing new, and ``failed``, with the error
-    on the current span, when the store failed, counting those it raised before that."""
+    """Report the new findings of ``test`` in ``read`` at ``commit``. A failing store doesn't
+    raise: its error goes on the current span and the report is ``failed``."""
     try:
         return await _report(reporter, test, read, commit, clock)
     except StoreFailed as error:

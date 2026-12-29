@@ -131,10 +131,8 @@ def word_findings_report(set_name: str, findings: Sequence[FindingFile]) -> str:
 def choose_report(
     set_name: str, read: FindingsRead, reported: frozenset[str], limit: int
 ) -> PendingReport:
-    """``new`` holds the first of ``read``'s unreported findings by key, whole, up to ``limit``,
-    while :func:`word_findings_report` words them for ``set_name`` within
-    :data:`MAX_OUTPUT_CHARACTERS`, the first of them always; ``gone`` is empty for a cut read,
-    whose missing keys may lie beyond the cut."""
+    """The first unreported finding is always in ``new``, even when its report alone is longer
+    than :data:`MAX_OUTPUT_CHARACTERS`; ``gone`` is empty for a cut read."""
     unreported = sorted(
         (each for each in read.findings if each.key not in reported), key=lambda each: each.key
     )
