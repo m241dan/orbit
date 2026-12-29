@@ -460,6 +460,7 @@ def test_the_projects_sets_are_listed_with_its_steps(project: Path) -> None:
         "verification.steps.1.narrows = false   project .orbit/config.toml\n"
         "verification.sets.stress.holds_merges = true   project .orbit/config.toml\n"
         "verification.sets.stress.hidden = false   default\n"
+        "verification.sets.stress.background = null   default\n"
     )
 
 

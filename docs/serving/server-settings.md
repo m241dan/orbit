@@ -34,6 +34,8 @@ local_client_key = "/home/me/.config/orbit/tls/local-key.pem"   # its private ke
 clone_dir = "/srv/orbit/workspaces"  # where repositories added by URL are cloned
 max_coders = 4       # coders running at once across the workspaces; 0 for no cap
 max_checks = 2       # check runs going at once across the workspaces; 0 for no cap
+max_background_tests = 0  # background tests running at once across the workspaces; 0 for no cap
+background_tests = true   # false: no background test starts anywhere, and every run asked for is refused
 browse_root = "/srv/repos"  # the one tree frontends may browse and add from; unset: anywhere
 ```
 
@@ -42,6 +44,9 @@ The keys about TLS are described in [TLS](tls.md), [Client certificates](client-
 `clone_dir` in [Cloning](cloning.md); and `max_coders`, 4 unless set and 0 for no cap, and
 `max_checks`, 2 unless set and 0 for no cap, which caps tasks' verifications, agents'
 `run_check` calls and check-set runs together, in [Taking turns](../tasks/taking-turns.md).
+`max_background_tests`, 0 unless set and meaning no cap, and `background_tests`, true unless set,
+are the settings of [Background sets](../verification/background-sets.md); a negative
+`max_background_tests` is refused naming `server.max_background_tests`.
 
 `min_free_memory_gb`, which once gated runs on the machine's free memory, is accepted and
 ignored, so older config files still load: a number never negative, it starts no warning and

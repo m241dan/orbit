@@ -8,7 +8,7 @@ from orbit.agent.domain.checks import (
 )
 from orbit.agent.domain.machine import ADVICE, Bytes, Machine
 from orbit.agent.domain.triggers import Trigger, describe_firing
-from orbit.agent.domain.verification import CheckSet, VerificationStep
+from orbit.agent.domain.verification import BackgroundSwitch, CheckSet, VerificationStep
 
 LINT = VerificationStep("Lint", ("ruff", "check"))
 TESTS = VerificationStep("Tests", ("pytest",))
@@ -89,6 +89,16 @@ def test_a_hidden_set_is_noted_as_hidden() -> None:
     hidden = CheckSet("scenarios", (BENCH,), visibility="hidden")
     assert describe_checks(ConfiguredChecks(sets=(hidden,))).endswith(
         "Set scenarios: no trigger, reports, hidden\n- bench: pytest benchmarks"
+    )
+
+
+@pytest.mark.parametrize("background", ["on", "off"])
+def test_a_background_set_says_whether_its_on_in_place_of_its_triggers(
+    background: BackgroundSwitch,
+) -> None:
+    mutation = CheckSet("mutation", (BENCH,), background=background)
+    assert describe_checks(ConfiguredChecks(sets=(mutation,))).endswith(
+        f"Set mutation: background {background}, reports\n- bench: pytest benchmarks"
     )
 
 

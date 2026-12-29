@@ -343,7 +343,10 @@ as does the last attempt's, with that attempt's message.
 Each attempt's output comes as `stdout` and `stderr` frames as any build's does, a failed
 attempt's included, and before each further attempt the runner sends a `stderr` line of its own,
 worded by `word_build_retry`: `orbit: an image was removed while podman build read its layers;
-building again, attempt 2 of 3`. Each attempt writes its image id to a file of its own, so the id
+building again, attempt 2 of 3`. It then waits before that attempt, so a removal still going has
+time to finish: 2 seconds after the first failed attempt and 4 after the second
+(`find_build_retry_wait`, `BUILD_RETRY_WAIT` times the attempts that failed), through the `Sleep`
+`PodmanRunner` is given. Each attempt writes its image id to a file of its own, so the id
 answered is the one the attempt that succeeded wrote.
 
 ## Pods

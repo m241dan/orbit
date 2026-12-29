@@ -67,6 +67,19 @@ def test_a_hidden_sets_table_is_read_without_a_skip_warning(
     assert checks.skipped == ()
 
 
+def test_a_reread_file_carries_a_sets_changed_background_switch(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    background = CONFIG.replace("holds_merges = true", "background = false").replace(
+        '[triggers.mutation-nightly]\non = "commits"\nevery = 10\nchecks = "mutation"\n', ""
+    )
+    path = write(tmp_path, background)
+    [before] = read_checks(str(tmp_path), config_dir).sets
+    path.write_text(background.replace("background = false", "background = true"))
+    [after] = read_checks(str(tmp_path), config_dir).sets
+    assert (before.background, after.background) == ("off", "on")
+
+
 def test_without_a_file_there_are_no_checks_but_the_built_in_triggers(
     tmp_path: Path, config_dir: Path
 ) -> None:

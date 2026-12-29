@@ -5,6 +5,7 @@ import signal
 import subprocess
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,7 @@ from orbit.agent.domain.containers import (
 from orbit.agent.domain.runner_checks import RunnerRefused
 from orbit.agent.domain.runner_rules import (
     BUILD_ATTEMPTS,
+    BUILD_RETRY_WAIT,
     FAILURE_LINES,
     FORWARDED_SIGNALS,
     MAX_HOME_FILES_BYTES,
@@ -67,8 +69,20 @@ RUNNER_ID = "testrunner"
 OWN = {"Id": "own", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}
 
 
+class Waits:
+    def __init__(self) -> None:
+        self.waited: list[timedelta] = []
+
+    async def wait(self, duration: timedelta) -> None:
+        self.waited.append(duration)
+
+
 def make_runner(
-    tmp_path: Path, scenario: dict[str, Any], roots: tuple[Path, ...] = (), owner_id: int = 0
+    tmp_path: Path,
+    scenario: dict[str, Any],
+    roots: tuple[Path, ...] = (),
+    owner_id: int = 0,
+    waits: Waits | None = None,
 ) -> tuple[PodmanRunner, Path]:
     scenario_path = write_scenario(tmp_path, scenario)
     return PodmanRunner(
@@ -76,6 +90,7 @@ def make_runner(
         RUNNER_ID,
         [str(root) for root in roots],
         RunnerSettings(owner_id),
+        (waits or Waits()).wait,
     ), scenario_path
 
 
@@ -845,12 +860,14 @@ async def test_a_build_that_met_a_removed_layer_is_run_again_and_returns_its_ima
         {**STORE_RACE, "iid": "sha256:stale\n"},
         {"stdout": "built\n", "iid": "sha256:abc\n"},
     ]
-    runner, scenario = make_runner(tmp_path, {"build": answers}, (tmp_path / "root",))
+    waits = Waits()
+    runner, scenario = make_runner(tmp_path, {"build": answers}, (tmp_path / "root",), waits=waits)
     output = Output()
 
     image_id = await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), output.take)
 
     assert image_id == "abc"
+    assert waits.waited == [BUILD_RETRY_WAIT]
     [first, second] = read_records(scenario)
     assert first["argv"][0] == second["argv"][0] == "build"
     assert option_value(first["argv"], "--iidfile") != option_value(second["argv"], "--iidfile")
@@ -873,11 +890,16 @@ async def test_a_build_that_meets_a_removed_layer_every_time_fails_after_its_att
     tmp_path: Path,
 ) -> None:
     context = make_context(tmp_path / "root")
-    runner, scenario = make_runner(tmp_path, {"build": STORE_RACE}, (tmp_path / "root",))
+    waits = Waits()
+    runner, scenario = make_runner(
+        tmp_path, {"build": STORE_RACE}, (tmp_path / "root",), waits=waits
+    )
     output = Output()
 
     with pytest.raises(PodmanFailed) as failed:
         await runner.build(BuildSpec(str(context), "Dockerfile", None, {}), output.take)
+
+    assert waits.waited == [BUILD_RETRY_WAIT * attempt for attempt in range(1, BUILD_ATTEMPTS)]
 
     assert str(failed.value) == f"podman build exited with 125: {STORE_RACE_ERROR.strip()}"
     assert len(read_records(scenario)) == BUILD_ATTEMPTS

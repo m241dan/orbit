@@ -36,6 +36,10 @@
 # max_coders = 4
 # How many check runs go at once across the workspaces served; 0 for any number.
 # max_checks = 2
+# How many background tests run at once across the workspaces served; 0 for any number.
+# max_background_tests = 0
+# Whether background tests run at all; false starts none anywhere and refuses every run asked for.
+# background_tests = true
 # The absolute directory frontends may browse and add workspaces within.
 # browse_root: unset
 

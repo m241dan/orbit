@@ -33,6 +33,19 @@ def test_the_files_check_cap_is_read_and_0_means_none(tmp_path: Path) -> None:
     assert read_server(tmp_path).max_checks == 0
 
 
+def test_background_tests_run_by_default_with_no_cap() -> None:
+    settings = ServerSettings()
+    assert (settings.max_background_tests, settings.background_tests) == (0, True)
+
+
+def test_the_files_background_test_settings_are_read(tmp_path: Path) -> None:
+    (tmp_path / "config.toml").write_text(
+        "[server]\nmax_background_tests = 3\nbackground_tests = false\n"
+    )
+    settings = read_server(tmp_path)
+    assert (settings.max_background_tests, settings.background_tests) == (3, False)
+
+
 @pytest.mark.parametrize(("value", "gigabytes"), [("4", 4), ("1.5", 1.5), ("0", 0)])
 def test_the_files_ignored_memory_gate_is_still_read_in_gb(
     tmp_path: Path, value: str, gigabytes: float
@@ -142,6 +155,8 @@ def test_the_message_limit_is_counted_in_mebibytes() -> None:
         ("[server]\nmax_coders = -1\n", "server.max_coders"),
         ("[server]\nmax_coders = '2'\n", "server.max_coders"),
         ("[server]\nmax_checks = -1\n", "server.max_checks"),
+        ("[server]\nmax_background_tests = -1\n", "server.max_background_tests"),
+        ("[server]\nbackground_tests = 'no'\n", "server.background_tests"),
         ("[server]\nmin_free_memory_gb = -1\n", "server.min_free_memory_gb"),
         ("[server]\nmin_free_memory_gb = -0.5\n", "server.min_free_memory_gb"),
         ("[server]\nmin_free_memory_gb = nan\n", "server.min_free_memory_gb"),

@@ -5,6 +5,7 @@ import signal
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from enum import Enum
 from typing import assert_never
 
@@ -976,6 +977,8 @@ FAILURE_LINES = 20
 
 BUILD_ATTEMPTS = 3
 
+BUILD_RETRY_WAIT = timedelta(seconds=2)
+
 PODMAN_ERROR_STATUS = 125
 
 PODMAN_ERROR_PREFIX = "Error:"
@@ -1105,6 +1108,10 @@ def can_retry_build(status: int, errors: bytes) -> bool:
         if line.startswith(PODMAN_ERROR_PREFIX)
         for marker in STORE_RACE_MARKERS
     )
+
+
+def find_build_retry_wait(failed_attempt: int) -> timedelta:
+    return BUILD_RETRY_WAIT * failed_attempt
 
 
 def word_build_retry(attempt: int) -> str:

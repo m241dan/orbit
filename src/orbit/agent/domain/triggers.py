@@ -471,11 +471,14 @@ def _merged_fields(shipped: Trigger | None, given: dict[str, Any]) -> dict[str, 
 
 
 def check_triggers(
-    triggers: Mapping[str, Trigger], roles: Collection[str], sets: Collection[str] = ()
+    triggers: Mapping[str, Trigger],
+    roles: Collection[str],
+    sets: Collection[str] = (),
+    background: Collection[str] = (),
 ) -> None:
     """Raises :class:`ConfigError` naming each problem of each of ``triggers``, on a line of its
-    own, at ``triggers.<name>.<field>``."""
-    targets = _Targets(roles, sets)
+    own, at ``triggers.<name>.<field>``; ``background`` names the sets no trigger may run."""
+    targets = _Targets(roles, sets, background)
     problems = [
         problem
         for name, trigger in triggers.items()
@@ -505,6 +508,7 @@ def _removed_keys(trigger: Trigger) -> list[str]:
 class _Targets:
     roles: Collection[str]
     sets: Collection[str]
+    background: Collection[str]
 
 
 def _problems(name: str, trigger: Trigger, targets: _Targets) -> list[tuple[str, str]]:
@@ -523,7 +527,7 @@ def _problems(name: str, trigger: Trigger, targets: _Targets) -> list[tuple[str,
 
 def _target_problems(trigger: Trigger, targets: _Targets) -> list[tuple[str, str]]:
     if trigger.role is None:
-        return _checks_problems(trigger.checks, targets.sets)
+        return _checks_problems(trigger.checks, targets)
     if trigger.checks is not None:
         return [("checks", "a trigger has a role or checks, not both.")]
     if not trigger.roles:
@@ -545,9 +549,12 @@ def _how_often(count: int) -> str:
     return "twice" if count == 2 else f"{count} times"
 
 
-def _checks_problems(checks: str | None, sets: Collection[str]) -> list[tuple[str, str]]:
+def _checks_problems(checks: str | None, targets: _Targets) -> list[tuple[str, str]]:
     if checks is None:
         return [("role", "a trigger needs a role, or checks naming a set.")]
+    if checks in targets.background:
+        return [("checks", f"{checks} is a background set, which runs without a trigger.")]
+    sets = targets.sets
     if checks in sets or checks == SCENARIO_SET:
         return []
     known = f"the sets are {', '.join(sets)}" if sets else "no step is in a set"
@@ -715,10 +722,14 @@ def _label_problems(trigger: Trigger) -> list[tuple[str, str]]:
     )
 
 
-def note_unrun_sets(triggers: Mapping[str, Trigger], sets: Iterable[str]) -> tuple[str, ...]:
+def note_unrun_sets(
+    triggers: Mapping[str, Trigger], sets: Iterable[str], background: Collection[str]
+) -> tuple[str, ...]:
     run = {trigger.checks for trigger in triggers.values() if trigger.enabled}
     return tuple(
-        f"The set {name} has no trigger, so it never runs." for name in sets if name not in run
+        f"The set {name} has no trigger, so it never runs."
+        for name in sets
+        if name not in run and name not in background
     )
 
 

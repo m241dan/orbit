@@ -17,6 +17,8 @@ DEFAULT_MAX_CODERS = 4
 
 DEFAULT_MAX_CHECKS = 2
 
+DEFAULT_MAX_BACKGROUND_TESTS = 0
+
 EXPIRY_WARNING = timedelta(days=14)
 
 TlsMode = Literal["off", "tls", "mtls"]
@@ -128,6 +130,17 @@ class ServerSettings(TlsSettings):
         ge=0,
         description="How many check runs go at once across the workspaces served; 0 for any"
         " number.",
+    )
+    max_background_tests: int = Field(
+        default=DEFAULT_MAX_BACKGROUND_TESTS,
+        ge=0,
+        description="How many background tests run at once across the workspaces served; 0 for"
+        " any number.",
+    )
+    background_tests: bool = Field(
+        default=True,
+        description="Whether background tests run at all; false starts none anywhere and refuses"
+        " every run asked for.",
     )
     min_free_memory_gb: float | None = Field(
         default=None,

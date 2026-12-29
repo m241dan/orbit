@@ -15,6 +15,7 @@ from orbit.agent.domain.triggers import (
     describe_firing,
 )
 from orbit.agent.domain.verification import (
+    BackgroundSwitch,
     CheckSet,
     SetEffect,
     SetName,
@@ -42,6 +43,13 @@ class VerificationSet(_Config):
         description=(
             "Whether its steps' output is kept from every agent, the panel, notices and events;"
             " Orbit shows only which step failed."
+        ),
+    )
+    background: bool | None = Field(
+        default=None,
+        description=(
+            "Whether the set runs as a background test while the project is in use: true on,"
+            " false a background set that's off; left out, an ordinary set a trigger runs."
         ),
     )
 
@@ -112,9 +120,14 @@ class VerificationConfig(_Config):
                 tuple(step for step in self.steps if step.set == name),
                 _effect(self.sets.get(name)),
                 _choose_visibility(self.sets.get(name)),
+                _choose_background(self.sets.get(name)),
             )
             for name in self.set_names
         )
+
+    @property
+    def background_set_names(self) -> tuple[str, ...]:
+        return tuple(name for name, table in self.sets.items() if table.background is not None)
 
     @field_validator("steps")
     @classmethod
@@ -179,16 +192,48 @@ def _choose_visibility(table: VerificationSet | None) -> SetVisibility:
     return "hidden" if table is not None and table.hidden else "shown"
 
 
+def _choose_background(table: VerificationSet | None) -> BackgroundSwitch:
+    if table is None or table.background is None:
+        return "none"
+    return "on" if table.background else "off"
+
+
 def check_sets(verification: VerificationConfig, kept: Collection[str] = ()) -> None:
     """Raise :class:`ConfigError` naming each table in ``verification.sets`` that no step is in
-    and isn't among ``kept``."""
-    problems = [
+    and isn't among ``kept``, and each background set that's hidden or holds merges."""
+    problems = [*_find_unused_tables(verification, kept), *_find_background_problems(verification)]
+    if problems:
+        raise ConfigError("\n".join(problems))
+
+
+def _find_unused_tables(verification: VerificationConfig, kept: Collection[str]) -> list[str]:
+    return [
         f'verification.sets.{name}: no step is in it; a step joins it with set = "{name}".'
         for name in verification.sets
         if name not in verification.set_names and name not in kept
     ]
-    if problems:
-        raise ConfigError("\n".join(problems))
+
+
+def _find_background_problems(verification: VerificationConfig) -> list[str]:
+    return [
+        f"verification.sets.{name}.background: {why}"
+        for name, table in verification.sets.items()
+        for why in _word_background_refusals(table)
+    ]
+
+
+def _word_background_refusals(table: VerificationSet) -> list[str]:
+    hidden = (
+        ["a background set's findings are shown to reviewers and coders, so it can't be hidden."]
+        if table.background is not None and table.hidden
+        else []
+    )
+    holding = (
+        ["a background set only reports, so it can't hold merges."]
+        if table.background and table.holds_merges
+        else []
+    )
+    return [*hidden, *holding]
 
 
 def setup_step(setup: Setup) -> VerificationStep:
@@ -275,11 +320,17 @@ def _describe_groups(
 
 
 def _describe_set(check_set: CheckSet, triggers: Mapping[str, Trigger]) -> str:
-    runs = _runs(triggers, check_set.name) or ["no trigger"]
+    runs = _describe_runs(check_set, triggers)
     effect = _EFFECT_PHRASES[check_set.effect]
     hidden = ["hidden"] if check_set.visibility == "hidden" else []
     group = _group(f"Set {check_set.name}", [*runs, effect, *hidden], check_set.steps)
     return "\n".join([group, *_reports(triggers, check_set.name)])
+
+
+def _describe_runs(check_set: CheckSet, triggers: Mapping[str, Trigger]) -> list[str]:
+    if check_set.background != "none":
+        return [f"background {check_set.background}"]
+    return _runs(triggers, check_set.name) or ["no trigger"]
 
 
 def _group(title: str, notes: Sequence[str], steps: Sequence[VerificationStep]) -> str:

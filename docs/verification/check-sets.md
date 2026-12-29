@@ -40,7 +40,18 @@ a step's `set = "scenarios"` or a `[verification.sets.scenarios]` table is refus
 name.`). A `[verification.sets.<name>]` table for a set no step is in, and a trigger whose
 `checks` names no set a step is in but `scenarios` (`triggers.nightly.checks: nightly isn't a set a step is in; the sets are
 mutation.`), are refused at load, naming the setting; a set no enabled trigger runs is allowed, with a notice as
-the workspace opens (`The set mutation has no trigger, so it never runs.`).
+the workspace opens (`The set mutation has no trigger, so it never runs.`), unless it says
+`background`, on or off.
+
+`background` makes the set a background set, which runs without a trigger: `true` on, `false` a
+background set that's off, and left out an ordinary set a trigger runs, as before (see
+[Background sets](background-sets.md)). It reaches the set's `CheckSet` as `background`, `"on"`,
+`"off"` or `"none"`. A background set can't be hidden (`verification.sets.mutation.background: a
+background set's findings are shown to reviewers and coders, so it can't be hidden.`), one that's
+on can't hold merges (`verification.sets.mutation.background: a background set only reports, so it
+can't hold merges.`), and no trigger may name it in `checks`; each is refused at load. In the
+`{checks}` description its line says `background on` or `background off` in place of its
+triggers: `Set mutation: background off, reports`.
 
 `hidden = true` keeps a set's output from every agent: its steps are never listed by `get_task`
 nor run by `run_check` (both offer only the task checks, so `run_check` given a hidden step's name

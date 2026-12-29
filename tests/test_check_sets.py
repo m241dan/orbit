@@ -356,3 +356,85 @@ def test_a_set_a_trigger_runs_isnt_noted() -> None:
 
 def test_the_task_checks_need_no_trigger_of_their_own() -> None:
     assert loaded({"verification": {"steps": [A]}}).notes == ()
+
+
+@pytest.mark.parametrize(
+    ("sets", "background"),
+    [
+        ({"slow": {"background": True}}, "on"),
+        ({"slow": {"background": False}}, "off"),
+        ({"slow": {}}, "none"),
+        ({}, "none"),
+    ],
+)
+def test_a_sets_background_switch_reaches_its_check_set(
+    sets: dict[str, Any], background: str
+) -> None:
+    verification = {"steps": [A, C], "sets": sets}
+    [slow] = loaded({"verification": verification}).verification.check_sets
+    assert slow.background == background
+
+
+def test_background_has_its_description() -> None:
+    assert VerificationSet.model_fields["background"].description == (
+        "Whether the set runs as a background test while the project is in use: true on,"
+        " false a background set that's off; left out, an ordinary set a trigger runs."
+    )
+
+
+HIDDEN_BACKGROUND = (
+    "verification.sets.slow.background: a background set's findings are shown to reviewers and"
+    " coders, so it can't be hidden."
+)
+HOLDING_BACKGROUND = (
+    "verification.sets.slow.background: a background set only reports, so it can't hold merges."
+)
+
+
+@pytest.mark.parametrize(
+    ("table", "problem"),
+    [
+        ({"background": True, "hidden": True}, HIDDEN_BACKGROUND),
+        ({"background": False, "hidden": True}, HIDDEN_BACKGROUND),
+        ({"background": True, "holds_merges": True}, HOLDING_BACKGROUND),
+        (
+            {"background": True, "hidden": True, "holds_merges": True},
+            f"{HIDDEN_BACKGROUND}\n{HOLDING_BACKGROUND}",
+        ),
+    ],
+)
+def test_a_background_set_that_is_hidden_or_holds_merges_is_refused(
+    table: dict[str, Any], problem: str
+) -> None:
+    assert refusal({"verification": {"steps": [A, C], "sets": {"slow": table}}}) == problem
+
+
+def test_a_background_set_thats_off_may_hold_merges() -> None:
+    table = {"background": False, "holds_merges": True}
+    [slow] = loaded(
+        {"verification": {"steps": [A, C], "sets": {"slow": table}}}
+    ).verification.check_sets
+    assert (slow.background, slow.effect) == ("off", "holds_merges")
+
+
+def test_each_background_problem_is_refused_beside_an_unused_table() -> None:
+    sets = {"none": {}, "slow": {"background": False, "hidden": True}}
+    assert refusal({"verification": {"steps": [A, C], "sets": sets}}) == (
+        'verification.sets.none: no step is in it; a step joins it with set = "none".\n'
+        f"{HIDDEN_BACKGROUND}"
+    )
+
+
+@pytest.mark.parametrize("background", [True, False])
+def test_a_trigger_running_a_background_set_is_refused(background: bool) -> None:
+    verification = {"steps": [A, C], "sets": {"slow": {"background": background}}}
+    nightly = {"on": "commits", "checks": "slow"}
+    assert refusal({"verification": verification, "triggers": {"nightly": nightly}}) == (
+        "triggers.nightly.checks: slow is a background set, which runs without a trigger."
+    )
+
+
+@pytest.mark.parametrize("background", [True, False])
+def test_a_background_set_with_no_trigger_isnt_noted(background: bool) -> None:
+    verification = {"steps": [A, C], "sets": {"slow": {"background": background}}}
+    assert loaded({"verification": verification}).notes == ()

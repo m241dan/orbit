@@ -7,6 +7,8 @@
 - [The startup check](startup-check.md): gone, replaced by the habitat's proof, and what a config
   or a session that still names it is told or keeps.
 - [Check sets](check-sets.md): named sets of steps that triggers run, and what their runs report.
+- [Background sets](background-sets.md): the switch that makes a set a background set, the
+  server's background settings, and what's refused.
 - [Merge holds](merge-holds.md): how a failing set holds merges until a fix lands, and releasing a
   hold.
 - [Checks reloaded on landing](reloading-checks.md): how a landed change to `.orbit/config.toml`

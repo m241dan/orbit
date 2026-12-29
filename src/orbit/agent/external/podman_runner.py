@@ -101,6 +101,7 @@ from orbit.agent.domain.runner_rules import (
     check_spec,
     check_test_access,
     choose_removable_images,
+    find_build_retry_wait,
     grant_test_access,
     list_test_sources,
     parse_process_stats,
@@ -113,6 +114,7 @@ from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import encode_allowances
 from orbit.agent.external.processes import GroupStop, spawned, start_failure
 from orbit.agent.external.runner_wire import CHUNK
+from orbit.execution.sleeping import Sleep, sleep_for
 
 PID_DIRECTORY = "/tmp"
 
@@ -265,6 +267,7 @@ class PodmanRunner:
         runner_id: str,
         roots: Sequence[str],
         settings: RunnerSettings = RunnerSettings(),  # noqa: B008 - frozen, so shared safely.
+        sleep: Sleep = sleep_for,
     ) -> None:
         self._podman = tuple(podman)
         self._runner_id = runner_id
@@ -273,6 +276,7 @@ class PodmanRunner:
         self._gateway = settings.gateway
         self._test_podman = settings.test_podman
         self._auth_file = settings.auth_file
+        self._sleep = sleep
         self._gateway_change_lock = asyncio.Lock()
         self._allowances = GatewayAllowances("", ())
         self._allowances_in_gateway: GatewayAllowances | None = None
@@ -528,6 +532,7 @@ class PodmanRunner:
         if attempt == BUILD_ATTEMPTS or not can_retry_build(status, errors):
             raise PodmanFailed(word_build_failure(arguments[0], status, output, errors))
         await on_output("stderr", word_build_retry(attempt + 1).encode())
+        await self._sleep(find_build_retry_wait(attempt))
         return await self._attempt_build(build_arguments, scratch, on_output, attempt + 1)
 
     async def _find_gateway_address(self, network: Network) -> str | None:

@@ -124,6 +124,8 @@ SetEffect = Literal["holds_merges", "reports"]
 
 SetVisibility = Literal["shown", "hidden"]
 
+BackgroundSwitch = Literal["on", "off", "none"]
+
 
 @dataclass(frozen=True)
 class CheckSet:
@@ -131,6 +133,7 @@ class CheckSet:
     steps: tuple[VerificationStep, ...]
     effect: SetEffect = "reports"
     visibility: SetVisibility = "shown"
+    background: BackgroundSwitch = "none"
 
 
 def choose_visibility(*visibilities: SetVisibility) -> SetVisibility:

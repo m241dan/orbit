@@ -64,7 +64,9 @@ project's own with `manual = true`), that the event it fires with by hand doesn'
 `on = "commits"`, `manual = true` without a `label`, neither a role nor `checks` or both, a role without a prompt, or `checks` with
 one. A list of roles refuses a role listed more than once (`triggers.tidy-up.role: style-reviewer is
 listed twice.`); an empty one is refused (`triggers.tidy-up.role: a list of roles names at least
-one.`).
+one.`). A trigger whose `checks` names a background set, one that says `background`, on or off, is
+refused (`triggers.nightly.checks: mutation is a background set, which runs without a trigger.`;
+see [Background sets](../verification/background-sets.md)).
 
 So is `review-rounds` on a trigger that isn't on `task_landed`
 (`triggers.tidy-up.guards: review-rounds needs on = "task_landed".`), as is `code-changed`

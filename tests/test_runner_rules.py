@@ -6,6 +6,7 @@ import subprocess
 import sys
 from contextlib import ExitStack
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -92,6 +93,7 @@ from orbit.agent.domain.runner_rules import (
     check_slice,
     check_spec,
     choose_removable_images,
+    find_build_retry_wait,
     parse_process_stats,
     select_own,
     word_build_failure,
@@ -1569,6 +1571,13 @@ def test_can_retry_build_only_for_podmans_own_error_naming_a_store_race(
     status: int, errors: bytes, retried: bool
 ) -> None:
     assert can_retry_build(status, errors) is retried
+
+
+def test_each_build_retry_waits_longer_than_the_last() -> None:
+    assert [find_build_retry_wait(attempt) for attempt in (1, 2)] == [
+        timedelta(seconds=2),
+        timedelta(seconds=4),
+    ]
 
 
 def test_word_build_retry_says_which_attempt_of_how_many_comes_next() -> None:

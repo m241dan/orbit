@@ -361,7 +361,12 @@ def load_layered(
         validated = _validated(tables, merged.personal, notes, rules.models, skipped)
         config, trigger_layers = _with_alias(validated, known, triggers.layers, project)
         check_sets(config.verification)
-        check_triggers(config.triggers, config.roles, config.verification.set_names)
+        check_triggers(
+            config.triggers,
+            config.roles,
+            config.verification.set_names,
+            config.verification.background_set_names,
+        )
         _check_runtimes(config, merged, user, rules)
         check_role_servers(config.mcp, config.roles, _users_servers(merged, user))
         return LayeredConfig(
@@ -421,7 +426,10 @@ def _users_servers(merged: MergedRoles, user: UserRoles) -> frozenset[str]:
 
 
 def _with_set_notices(config: OrbitConfig) -> OrbitConfig:
-    unrun = note_unrun_sets(config.triggers, config.verification.set_names)
+    verification = config.verification
+    unrun = note_unrun_sets(
+        config.triggers, verification.set_names, verification.background_set_names
+    )
     return config.model_copy(update={"notes": (*config.notes, *unrun)})
 
 

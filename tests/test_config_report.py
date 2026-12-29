@@ -313,6 +313,8 @@ def test_each_sets_table_the_project_file_gives_is_listed_field_by_field() -> No
         "verification.sets.fast.holds_merges": Setting(False, DEFAULT),
         "verification.sets.slow.hidden": Setting(False, DEFAULT),
         "verification.sets.fast.hidden": Setting(False, DEFAULT),
+        "verification.sets.slow.background": Setting(None, DEFAULT),
+        "verification.sets.fast.background": Setting(None, DEFAULT),
     }
 
 
