@@ -58,6 +58,11 @@ The mutation round, `tools/mutation_round.py`:
 The fuzz round, `tools/fuzz_round.py`:
 
 - keeps Hypothesis's saved inputs inside the kept folder, so what it found outlasts the round;
+- keeps them bounded, because Hypothesis keeps the smallest input for each behaviour but saves
+  its progress for every commit and never drops what it saved for tests that are gone: when they
+  pass a size the round script states, after the last normal run, it keeps each current test's
+  failing inputs in a fresh database inside the kept folder, then swaps that in and deletes the
+  old one, so later rounds rebuild only the corpus the tests still reach;
 - first runs the property-based tests normally, which retries the saved failing inputs, and
   writes or deletes findings from that;
 - then runs `hypothesis fuzz` over them, with one process and no dashboard, until the round's

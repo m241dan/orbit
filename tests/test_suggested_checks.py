@@ -195,6 +195,25 @@ def test_cpp_offers_mutation_fuzz_and_sanitizers_as_background_sets_switched_off
     assert "`-max_total_time`" in body
 
 
+def fuzz_round(skill: str) -> str:
+    bullets = skill_text(skill, "checks.md").split("The fuzz round, `tools/fuzz_round.py`:\n\n")[1]
+    return " ".join(bullets.split("\n\n")[0].split())
+
+
+def test_cpp_fuzz_round_keeps_each_targets_corpus_minimised_and_bounded() -> None:
+    section = fuzz_round("cpp")
+    assert "merges it with `-merge=1` into a fresh directory inside the kept folder" in section
+    assert "only inputs that add coverage stay" in section
+    assert "the corpus stays bounded" in section
+
+
+def test_python_fuzz_round_keeps_hypothesiss_saved_inputs_bounded() -> None:
+    section = fuzz_round("python")
+    assert "a size the round script states" in section
+    assert "keeps each current test's failing inputs" in section
+    assert "a fresh database inside the kept folder" in section
+
+
 def test_cpp_points_mutation_fuzzing_and_sanitizers_at_their_lenses() -> None:
     body = " ".join(skill_text("cpp", "SKILL.md").split())
     assert (

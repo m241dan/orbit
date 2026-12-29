@@ -76,6 +76,13 @@ The fuzz round, `tools/fuzz_round.py`:
   crash that no longer reproduces;
 - then runs each target with its corpus and crash files in the kept folder, and
   `-max_total_time` from `ORBIT_BACKGROUND_SECONDS`, shared among the targets;
+- keeps each target's corpus minimised, because libFuzzer adds every input that reaches new
+  coverage and replays the whole corpus at each start, inside the target's share: when the
+  corpus passes a size the round script states, or every 10th round, counted in the kept folder,
+  it merges it with `-merge=1` into a fresh directory inside the kept folder, then swaps that in
+  and deletes the old one, so only inputs that add coverage stay and the corpus stays bounded;
+- leaves the old corpus in place when a merge fails or is cut short, and takes the merge's time
+  out of the target's share;
 - writes one finding per distinct crash, keyed by the target and the crashing frames, with the
   sanitizer's report and the crashing input;
 - always exits 75, as fuzzing is never done.
