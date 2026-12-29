@@ -27,9 +27,9 @@ Adds Python's tools and idioms to `code-style`.
 
 Suggestions for the project's verification: the planner proposes these, and the project's
 .orbit/config.toml decides what runs. Lint, format, types, import contracts, function limits and
-the tests with full branch coverage fit every task's checks; mutation testing and benchmarks fit
-named sets, each reporting its failures to a lens: mutation testing to `tests-reviewer`, and
-benchmarks to `scaling-reviewer`.
+the tests with full branch coverage fit every task's checks; mutation testing and fuzzing fit
+background sets reporting to `tests-reviewer` and `bugs-reviewer`, and benchmarks a named set
+reporting to `scaling-reviewer`.
 
 Read `python`'s `checks.md`.
 

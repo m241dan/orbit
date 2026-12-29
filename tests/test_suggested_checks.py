@@ -15,7 +15,9 @@ HEADER = "| Check | Catches | Tool | Command | Where it fits |"
 FITS = re.compile(
     r"^task checks|^set `[a-z]+`, (every \d+ commits|nightly|by hand),"
     r" (holds merges|reports|reports to `[a-z-]+-reviewer`)$"
+    r"|^background set `[a-z]+`, off until switched on, reports to `[a-z-]+-reviewer`$"
 )
+LENSES = {"tests-reviewer", "scaling-reviewer", "bugs-reviewer"}
 RUNS = re.compile(r"\b(lizard|pytest|mutmut|hypothesis|mypy|gcovr|mull)\b\s+(runs|holds)", re.I)
 LANGUAGES = ("python", "cpp")
 
@@ -31,6 +33,10 @@ def table_rows(text: str) -> list[list[str]]:
 
 def suggested(skill: str) -> dict[str, list[str]]:
     return {row[0]: row for row in table_rows(skill_text(skill, "checks.md"))}
+
+
+def reporting_lenses(skill: str) -> list[str]:
+    return [row[4].rsplit("`", 2)[1] for row in suggested(skill).values() if "reports to" in row[4]]
 
 
 @pytest.mark.parametrize("skill", LANGUAGES)
@@ -59,7 +65,7 @@ def test_a_language_skill_states_no_check_as_one_that_runs(skill: str) -> None:
         assert not RUNS.search(skill_text(skill, path)), path
 
 
-def test_python_suggests_the_quick_checks_for_every_task_and_mutation_testing_as_a_set() -> None:
+def test_python_suggests_the_quick_checks_for_every_task_and_the_slow_ones_as_sets() -> None:
     rows = suggested("python")
     assert [rows[check][4] for check in rows] == [
         "task checks",
@@ -68,8 +74,9 @@ def test_python_suggests_the_quick_checks_for_every_task_and_mutation_testing_as
         "task checks",
         "task checks, with the test that counts parameters",
         "task checks",
-        "set `mutation`, every 10 commits, reports to `tests-reviewer`",
+        "background set `mutation`, off until switched on, reports to `tests-reviewer`",
         "task checks, inside the tests",
+        "background set `fuzz`, off until switched on, reports to `bugs-reviewer`",
         "set `bench`, every 10 commits, reports to `scaling-reviewer`",
     ]
     assert "--cov-fail-under=100" in rows["Tests with 100% branch coverage"][3]
@@ -99,10 +106,8 @@ def test_cpp_suggests_the_include_checker_it_ships_copied_to_tools() -> None:
 
 @pytest.mark.parametrize("skill", LANGUAGES)
 def test_each_reporting_set_names_a_shipped_lens_role(skill: str) -> None:
-    lenses = {
-        row[4].rsplit("`", 2)[1] for row in suggested(skill).values() if "reports to" in row[4]
-    }
-    assert lenses == {"tests-reviewer", "scaling-reviewer"}
+    lenses = set(reporting_lenses(skill))
+    assert lenses <= LENSES
     assert lenses <= set(BUILT_IN_ROLE_NAMES)
 
 
@@ -112,7 +117,7 @@ def test_each_lens_report_has_a_sample_prompt_using_only_set_finisheds_variables
 ) -> None:
     text = skill_text(skill, "checks.md")
     prompts = re.findall(r"^```text\n(.*?)^```$", text, re.M | re.S)
-    assert len(prompts) == 2
+    assert len(prompts) == len(reporting_lenses(skill))
     for prompt in prompts:
         assert set(find_template_variables(prompt)) <= set(EVENTS[SET_FINISHED].variables)
         assert "{output}" in prompt
@@ -135,10 +140,25 @@ def test_cpp_has_the_planners_task_copy_the_include_checker() -> None:
     assert "which a task the planner plans copies from `cpp`'s" in tool
 
 
-def test_python_wraps_mutmut_so_surviving_mutants_fail_the_step() -> None:
-    text = skill_text("python", "checks.md")
-    assert 'test -z "$survivors"' in text
-    assert "--benchmark-compare-fail=mean:10%" in suggested("python")["Benchmarks"][3]
+def test_python_offers_mutation_and_fuzz_as_background_sets_switched_off() -> None:
+    rows = suggested("python")
+    assert rows["Mutation testing"][4].startswith("background set `mutation`, off until")
+    assert rows["Fuzzing"][4].startswith("background set `fuzz`, off until")
+    assert not [check for check in rows if "anitizer" in check]
+    body = " ".join(skill_text("python", "checks.md").split())
+    assert "## Background sets" in body
+    assert body.count("`[verification.sets.<name>]` table with `background = false`") == 1
+    assert 'test -z "$survivors"' not in body
+    assert "--benchmark-compare-fail=mean:10%" in rows["Benchmarks"][3]
+
+
+def test_python_points_mutation_and_fuzzing_at_their_lenses() -> None:
+    body = " ".join(skill_text("python", "SKILL.md").split())
+    assert (
+        "mutation testing and fuzzing fit background sets reporting to `tests-reviewer` and"
+        " `bugs-reviewer`" in body
+    )
+    assert "benchmarks a named set reporting to `scaling-reviewer`" in body
 
 
 def test_cpp_wraps_compare_py_so_a_slowdown_fails_the_step() -> None:

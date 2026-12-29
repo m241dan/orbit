@@ -11,38 +11,90 @@ Suggestions for the project's verification: the planner proposes these, and the 
 | Import contracts | Imports between code types that the contracts forbid | import-linter | `uv run lint-imports` | task checks |
 | Function limits | Functions past complexity 6 or 100 lines, and past 5 parameters | lizard, and a test that counts parameters | `uv run lizard src tests -w -C 6 -L 100` | task checks, with the test that counts parameters |
 | Tests with 100% branch coverage | Broken behaviour, and lines and branches no test runs | pytest with pytest-cov | `uv run pytest --cov --cov-branch --cov-fail-under=100` | task checks |
-| Mutation testing | Behaviour no test checks: a small change to the code that no test fails | mutmut | `uv run mutmut run`, wrapped as below so surviving mutants fail it | set `mutation`, every 10 commits, reports to `tests-reviewer` |
+| Mutation testing | Behaviour no test checks: a small change to the code that no test fails | mutmut 3.10 or later, whose results are kept between runs | a round script the project keeps, such as `uv run python tools/mutation_round.py`, as below | background set `mutation`, off until switched on, reports to `tests-reviewer` |
 | Property-based tests | Rules that fail for inputs no example covers | Hypothesis | run by pytest, with the tests | task checks, inside the tests |
+| Fuzzing | Inputs no test thought of that break the code | Hypothesis's `hypothesis fuzz` (Hypothesis 6.171 or later, with its `fuzz` extra), over the property-based tests the project already has | a round script the project keeps, such as `uv run python tools/fuzz_round.py`, as below | background set `fuzz`, off until switched on, reports to `bugs-reviewer` |
 | Benchmarks | Hot paths slower than the machine's saved baseline by more than 10% | pytest-benchmark, over `benchmarks/` | `uv run pytest benchmarks --benchmark-compare --benchmark-compare-fail=mean:10%` | set `bench`, every 10 commits, reports to `scaling-reviewer` |
 
-## Reporting sets
+## Background sets
 
-A set that reports to a lens reaches it through a report, a `set_finished` trigger that queues
-the lens's task when the set fails, carrying the failing step's output. So its command exits
-non-zero when it finds something, and prints what it found.
+Mutation testing and fuzzing never finish: they run as background sets, round after round while
+the project is in use. Python has no sanitizers to run. Each set gets its own
+`[verification.sets.<name>]` table with `background = false`, so it is configured but off until
+the person switches it on:
 
-- mutmut exits 0 even when mutants survive, and so does `mutmut results`. The mutation command
-  wraps them: it shows each surviving mutant's diff and exits 1 when any survived, or 2 when
-  mutmut itself failed:
+```toml
+[verification.sets.mutation]
+background = false
+```
 
-  ```sh
-  sh -c 'uv run mutmut run > /dev/null || exit 2; survivors=$(uv run mutmut results | cut -d: -f1); for m in $survivors; do uv run mutmut show "$m"; done; test -z "$survivors"'
-  ```
+A background command follows Orbit's contract:
 
-- `--benchmark-compare-fail=mean:10%` exits 1, naming each benchmark, when one's mean is more
-  than 10% slower than the saved baseline. Save the baseline with `--benchmark-autosave` on the
-  machine that runs the set.
+- It runs in a checkout, with its set's kept folder at `/work/.orbit-kept`, which outlasts the
+  round, and saves its progress there.
+- `ORBIT_BACKGROUND_SECONDS` is its round's length, in seconds; it stops by itself within it.
+- It writes each problem it finds to `/work/.orbit-kept/findings/<key>.md`, under a temporary
+  name starting with `.` first and then renamed. The file's first line is its title. The key is
+  lowercase letters, digits and dashes, at most 64, and the same for the same problem in every
+  round. It deletes a problem's file once the problem is gone.
+- It exits 0 when it has finished for this commit, 75 when there's more to do, and anything else
+  when it is broken.
 
-A report's prompt is inline, using `{set}`, `{status}`, `{commit}` and `{output}`. For mutation
-testing, to `tests-reviewer`:
+mutmut and `hypothesis fuzz` know nothing of this contract, so the project keeps a round script
+for each, in `tools/`, that the set's command runs.
+
+The mutation round, `tools/mutation_round.py`:
+
+- sets mutmut's `mutants_dir` inside the kept folder, so the mutants and their results outlast
+  the round, with one worker and no string mutations;
+- mutates the most recently changed Domain code first, and stops starting mutants when the
+  round's time is nearly up;
+- reports a surviving mutant only after it has survived three runs, and at most one per line;
+- keys each finding by the function's full name and the change, never by mutmut's number for the
+  mutant, which shifts as the code changes, and writes the mutant's diff in it;
+- deletes the finding of a mutant that no longer survives or no longer exists;
+- exits 0 when every mutant of this commit has been run, and 75 otherwise.
+
+The fuzz round, `tools/fuzz_round.py`:
+
+- keeps Hypothesis's saved inputs inside the kept folder, so what it found outlasts the round;
+- first runs the property-based tests normally, which retries the saved failing inputs, and
+  writes or deletes findings from that;
+- then runs `hypothesis fuzz` over them, with one process and no dashboard, until the round's
+  time is up, and stops it itself;
+- then runs the tests normally again, writing or deleting findings from that run;
+- writes each finding with the test, the error and the failing input as an `@example(...)` line
+  for the test;
+- always exits 75, as fuzzing is never done.
+
+Each background set reaches its lens through a report, a `set_finished` trigger that queues the
+lens's task with the new findings. A set that isn't background reports the same way when it fails,
+carrying the failing step's output, so its command exits non-zero when it finds something, and
+prints what it found: `--benchmark-compare-fail=mean:10%` exits 1, naming each benchmark, when
+one's mean is more than 10% slower than the saved baseline. Save the baseline with
+`--benchmark-autosave` on the machine that runs the set.
+
+A report's prompt is inline, using `{set}`, `{status}`, `{commit}` and `{output}`; for a
+background set, `{output}` holds its new findings. For mutation testing, to `tests-reviewer`:
 
 ```text
-The {set} set failed at {commit}: these mutants survived.
+The {set} set found new surviving mutants at {commit}.
 
 {output}
 
 Report each surviving mutant as a finding: its file and line, the mutation, and the test that
 should have caught it, or the test to write. Leave out a mutant that can't change behaviour.
+```
+
+For fuzzing, to `bugs-reviewer`:
+
+```text
+The {set} set found new failing inputs at {commit}.
+
+{output}
+
+Report each failing input as a finding of normal severity: the test it breaks, the fix to the
+code, and the `@example(...)` line to add to the test so it keeps that input.
 ```
 
 For benchmarks, to `scaling-reviewer`:
