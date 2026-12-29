@@ -70,7 +70,7 @@ from orbit.agent.domain.agent_task import Limits, read_progress_note
 from orbit.agent.domain.agents import Agent, AgentRegistry
 from orbit.agent.domain.appeals import Appeal
 from orbit.agent.domain.autopilot import FINISHED_GOAL, FinishAnswer
-from orbit.agent.domain.background_tests import BACKGROUND_OFF_ANSWER, AskAnswer
+from orbit.agent.domain.background_tests import BACKGROUND_OFF_ANSWER, AskAnswer, AskLength
 from orbit.agent.domain.checks import ConfiguredChecks
 from orbit.agent.domain.contract_changes import (
     add_contract_change,
@@ -173,12 +173,12 @@ async def _offer_no_appeal(task_id: str) -> bool:
     return False
 
 
-def _ask_no_background(names: Sequence[str], hours: float) -> AskAnswer:
+def _ask_no_background(names: Sequence[str], length: AskLength) -> AskAnswer:
     return BACKGROUND_OFF_ANSWER
 
 
-AskBackground = Callable[[Sequence[str], float], AskAnswer]
-"""Run the workspace's background sets of these names for this many hours, as the planner's
+AskBackground = Callable[[Sequence[str], AskLength], AskAnswer]
+"""Run the workspace's background sets of these names for this long, as the planner's
 ``run_background_tests`` call asks; or say why it's refused."""
 
 

@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -84,11 +85,11 @@ async def test_the_planner_asking_for_a_switched_off_set_starts_its_round(
     agents = host.find_background_agents("a")
     await plane.close()
 
-    assert replies == [Reply(word_ask_accepted(StartAsk(("fuzz",), 8.0)))]
+    assert replies == [Reply(word_ask_accepted(StartAsk(("fuzz",), timedelta(hours=8))))]
     assert agents == (
         RunningAgent(agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK),
     )
-    assert Notice(message=word_asked_started(["fuzz"], 8.0)) in events
+    assert Notice(message=word_asked_started(["fuzz"], timedelta(hours=8))) in events
 
 
 async def test_the_planners_hours_reach_the_run_it_starts(
@@ -104,8 +105,8 @@ async def test_the_planners_hours_reach_the_run_it_starts(
     await eventually(lambda: steps.started == ["Fuzz"])
     await plane.close()
 
-    assert replies == [Reply(word_ask_accepted(StartAsk(("fuzz",), 2.0)))]
-    assert Notice(message=word_asked_started(["fuzz"], 2.0)) in events
+    assert replies == [Reply(word_ask_accepted(StartAsk(("fuzz",), timedelta(hours=2))))]
+    assert Notice(message=word_asked_started(["fuzz"], timedelta(hours=2))) in events
 
 
 async def test_the_planner_asking_for_no_hours_stops_the_round_going(
@@ -190,4 +191,4 @@ async def test_another_conversational_role_granted_the_tool_cant_use_it() -> Non
 def test_a_host_no_plane_serves_refuses_as_when_turned_off() -> None:
     host, _, _ = session_for(sets=(FUZZ_OFF,))
 
-    assert host.ask_background(host, ["fuzz"], 1.0) == BACKGROUND_OFF_ANSWER
+    assert host.ask_background(host, ["fuzz"], timedelta(hours=1)) == BACKGROUND_OFF_ANSWER

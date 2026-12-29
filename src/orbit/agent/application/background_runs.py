@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Protocol, assert_never
 
@@ -13,6 +13,7 @@ from orbit.agent.domain.background_tests import (
     Asked,
     AskedRun,
     AskEnd,
+    AskLength,
     AskRefused,
     AskStopped,
     BackgroundEnabled,
@@ -240,16 +241,18 @@ class BackgroundRuns:
         self._enabled = "off"
         self.kick()
 
-    def ask(self, workspace: BackgroundWorkspace, names: Sequence[str], hours: float) -> AskAnswer:
-        """Run the background sets ``names`` of ``workspace`` for ``hours``, whether or not it's
-        in use or they're switched on, replacing the time of a run already asked for; 0 hours
+    def ask(
+        self, workspace: BackgroundWorkspace, names: Sequence[str], length: AskLength
+    ) -> AskAnswer:
+        """Run the background sets ``names`` of ``workspace`` for ``length``, whether or not it's
+        in use or they're switched on, replacing the time of a run already asked for; no time
         stops their runs and their rounds going. Refused while turned off, once closed, for a
-        workspace ``workspaces`` no longer lists or being dropped, and for hours or names
+        workspace ``workspaces`` no longer lists or being dropped, and for a length or names
         :func:`decide_background_ask` refuses."""
         decision = decide_background_ask(
             names,
             workspace.find_background_sets(),
-            hours,
+            length,
             self._enabled,
             self._find_serving(workspace.workspace_id),
         )
@@ -258,8 +261,10 @@ class BackgroundRuns:
                 return AskAnswer(reason, "refused")
             case StopAsk(asked):
                 self._stop_asks(workspace, _name_tests(workspace.workspace_id, asked))
-            case StartAsk(asked, asked_hours):
-                self._start_asks(workspace, _name_tests(workspace.workspace_id, asked), asked_hours)
+            case StartAsk(asked, asked_length):
+                self._start_asks(
+                    workspace, _name_tests(workspace.workspace_id, asked), asked_length
+                )
             case unexpected:
                 assert_never(unexpected)
         self.kick_for(workspace.workspace_id)
@@ -276,11 +281,11 @@ class BackgroundRuns:
         return frozenset(each.workspace_id for each in self._workspaces())
 
     def _start_asks(
-        self, workspace: BackgroundWorkspace, tests: Sequence[BackgroundTest], hours: float
+        self, workspace: BackgroundWorkspace, tests: Sequence[BackgroundTest], length: timedelta
     ) -> None:
-        asked = ask_run(hours, self._clock())
+        asked = ask_run(length, self._clock())
         self._asks = self._asks | dict.fromkeys(tests, asked)
-        workspace.note(word_asked_started([test.set_name for test in tests], hours))
+        workspace.note(word_asked_started([test.set_name for test in tests], length))
 
     def _stop_asks(self, workspace: BackgroundWorkspace, tests: Sequence[BackgroundTest]) -> None:
         for test in tests:

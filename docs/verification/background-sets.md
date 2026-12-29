@@ -252,11 +252,13 @@ what the steps wrote.
 
 The planner's tool `run_background_tests(sets, hours)`, granted to the planner alone (see
 [Roles](../configuration/roles.md)), runs background sets now, by name, for a number of hours:
-`ASKED_HOURS`, 8, unless given, at most `MAX_ASKED_HOURS`, 168, where 0 stops them. Its
+8 unless given (`ASKED_LENGTH`), at most 168, a week (`MAX_ASKED_LENGTH`), where 0 stops them. Its
 description is `Run background check sets now, by name, for a number of hours (8 unless given, at
 most 168; 0 stops them), even when the project is idle or a set is switched off; it changes no
-switch.` The handler reads its arguments as untrusted (`read_background_ask`: each set once, hours
-that aren't a number as NaN) and asks `BackgroundRuns.ask`, which the plane hands each host it
+switch.` The handler reads its arguments as untrusted (`read_background_ask`: each set once, and the
+hours as a `timedelta`, or `HoursOutOfRange` when they aren't a finite number between 0 and 168;
+past this boundary the ask's length is a `timedelta` throughout, and only the `word_*` functions
+and the tool's description turn it back into hours) and asks `BackgroundRuns.ask`, which the plane hands each host it
 serves, as it does `cancel`; a host no plane serves refuses as when turned off.
 
 `decide_background_ask`, in Domain, decides what an ask does, and `BackgroundRuns.ask` carries
@@ -291,7 +293,7 @@ the workspace is in use, by the same rounds and within the same `max_background_
 test, taking turns with them; it still waits while the workspace is read-only, halted or has no
 proven habitat, and skips a commit it's settled at. Asking again for a set already asked for
 replaces its time. An ask never changes the project's switch or `.orbit/config.toml`. The asks
-(`AskedRun`, until when and for how many hours) are kept in memory only, so a restart ends them.
+(`AskedRun`, until when and for how long) are kept in memory only, so a restart ends them.
 
 An ask ends, and the conversation hears why with `word_asked_ended`, `Background test <set>
 ended: ...`:

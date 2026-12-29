@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from orbit.agent.domain.background_tests import word_asked_started
 from tests.background_fakes import Runs, background_set, started
 
@@ -10,7 +12,7 @@ async def test_an_ask_left_behind_by_its_workspace_runs_nothing_when_it_returns_
     gone.readiness = "read_only"
 
     async with started(runs):
-        runs.runs.ask(gone, ["fuzz"], 8.0)
+        runs.runs.ask(gone, ["fuzz"], timedelta(hours=8))
         await runs.settle()
         runs.workspaces.remove(gone)
         await runs.kick()
@@ -18,5 +20,5 @@ async def test_an_ask_left_behind_by_its_workspace_runs_nothing_when_it_returns_
         await runs.kick()
 
     assert runs.rounds.asked() == []
-    assert gone.notes == [word_asked_started(["fuzz"], 8.0)]
+    assert gone.notes == [word_asked_started(["fuzz"], timedelta(hours=8))]
     assert back.notes == []

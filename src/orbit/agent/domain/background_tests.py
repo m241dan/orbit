@@ -449,9 +449,11 @@ def word_round_cancelled(set_name: str) -> str:
     return f"Background test {set_name} cancelled; it waits until the branch moves."
 
 
-ASKED_HOURS = 8.0
+ASKED_LENGTH = timedelta(hours=8)
 
-MAX_ASKED_HOURS = 168.0
+MAX_ASKED_LENGTH = timedelta(weeks=1)
+
+HOUR = timedelta(hours=1)
 
 BACKGROUND_TESTS_OFF = (
     "Background tests are turned off for this Orbit: background_tests = false in its config.toml."
@@ -468,7 +470,7 @@ _SERVING_REFUSALS: Mapping[Serving, str] = {
     "closing": ORBIT_CLOSING,
 }
 
-HOURS_REFUSAL = f"Give between 0 and {MAX_ASKED_HOURS:g} hours."
+HOURS_REFUSAL = f"Give between 0 and {MAX_ASKED_LENGTH / HOUR:g} hours."
 
 NO_BACKGROUND_SETS = (
     "This project has no background sets; a set becomes one with background = true or false in"
@@ -477,29 +479,48 @@ NO_BACKGROUND_SETS = (
 
 
 @dataclass(frozen=True)
+class HoursOutOfRange:
+    pass
+
+
+AskLength = timedelta | HoursOutOfRange
+
+
+@dataclass(frozen=True)
 class BackgroundAsk:
     names: tuple[str, ...]
-    hours: float
+    length: AskLength
 
 
 def read_background_ask(arguments: Mapping[str, Any]) -> BackgroundAsk:
-    """The sets and hours a ``run_background_tests`` call's ``arguments`` ask for, each set once;
-    hours that aren't a number read as NaN, which :func:`check_background_ask` refuses."""
+    """The sets and length a ``run_background_tests`` call's ``arguments`` ask for, each set
+    once; hours that aren't a number, or a finite one between 0 and a week, read as
+    :class:`HoursOutOfRange`, which :func:`check_background_ask` refuses."""
     return BackgroundAsk(
         tuple(dict.fromkeys(read_strings(arguments, "sets"))),
-        read_number(arguments, "hours", ASKED_HOURS),
+        read_ask_length(read_number(arguments, "hours", ASKED_LENGTH / HOUR)),
     )
+
+
+def read_ask_length(hours: float) -> AskLength:
+    if not (math.isfinite(hours) and 0 <= hours <= MAX_ASKED_LENGTH / HOUR):
+        return HoursOutOfRange()
+    return timedelta(hours=hours)
+
+
+def is_allowed_length(length: AskLength) -> bool:
+    return isinstance(length, timedelta) and timedelta(0) <= length <= MAX_ASKED_LENGTH
 
 
 def check_background_ask(
     names: Sequence[str],
     sets: Sequence[CheckSet],
-    hours: float,
+    length: AskLength,
     enabled: BackgroundEnabled,
     serving: Serving,
 ) -> str | None:
     """Why asking for the background sets ``names`` of a project whose background sets are
-    ``sets``, as :func:`find_background_sets` finds them, to run for ``hours``, in a workspace
+    ``sets``, as :func:`find_background_sets` finds them, to run for ``length``, in a workspace
     ``serving`` says is still served or not, is refused, or none when it isn't."""
     if enabled == "off":
         return BACKGROUND_TESTS_OFF
@@ -507,7 +528,7 @@ def check_background_ask(
         return _SERVING_REFUSALS[serving]
     if not names:
         return NO_SETS_NAMED
-    if not (math.isfinite(hours) and 0 <= hours <= MAX_ASKED_HOURS):
+    if not is_allowed_length(length):
         return HOURS_REFUSAL
     return check_background_names(names, sets)
 
@@ -520,7 +541,7 @@ class AskRefused:
 @dataclass(frozen=True)
 class StartAsk:
     names: tuple[str, ...]
-    hours: float
+    length: timedelta
 
 
 @dataclass(frozen=True)
@@ -534,18 +555,18 @@ AskDecision = AskRefused | StartAsk | StopAsk
 def decide_background_ask(
     names: Sequence[str],
     sets: Sequence[CheckSet],
-    hours: float,
+    length: AskLength,
     enabled: BackgroundEnabled,
     serving: Serving,
 ) -> AskDecision:
-    """What asking for the background sets ``names`` for ``hours`` does: refused for the reason
-    :func:`check_background_ask` gives, stopping their runs for 0 hours, or starting them."""
-    refusal = check_background_ask(names, sets, hours, enabled, serving)
-    if refusal is not None:
-        return AskRefused(refusal)
-    if hours == 0:
+    """What asking for the background sets ``names`` for ``length`` does: refused for the reason
+    :func:`check_background_ask` gives, stopping their runs for no time, or starting them."""
+    refusal = check_background_ask(names, sets, length, enabled, serving)
+    if refusal is not None or not isinstance(length, timedelta):
+        return AskRefused(refusal or HOURS_REFUSAL)
+    if length == timedelta(0):
         return StopAsk(tuple(names))
-    return StartAsk(tuple(names), hours)
+    return StartAsk(tuple(names), length)
 
 
 def check_background_names(names: Sequence[str], sets: Sequence[CheckSet]) -> str | None:
@@ -567,11 +588,11 @@ def word_not_background(names: Sequence[str]) -> str:
 @dataclass(frozen=True)
 class AskedRun:
     until: datetime
-    hours: float
+    length: timedelta
 
 
-def ask_run(hours: float, now: datetime) -> AskedRun:
-    return AskedRun(now + timedelta(hours=hours), hours)
+def ask_run(length: timedelta, now: datetime) -> AskedRun:
+    return AskedRun(now + length, length)
 
 
 @dataclass(frozen=True)
@@ -581,7 +602,7 @@ class AskFinished:
 
 @dataclass(frozen=True)
 class AskTimeUp:
-    hours: float
+    length: timedelta
 
 
 @dataclass(frozen=True)
@@ -610,7 +631,7 @@ def find_ask_end(
     if settled is not None and settled.commit == commit:
         return find_settled_end(settled)
     if now >= asked.until:
-        return AskTimeUp(asked.hours)
+        return AskTimeUp(asked.length)
     return None
 
 
@@ -639,12 +660,12 @@ def end_ask_on(outcome: RoundOutcome, started_on: str | None) -> AskEnd | None:
             return None
 
 
-def word_hours(hours: float) -> str:
-    return f"{hours:g} hours"
+def word_hours(length: timedelta) -> str:
+    return f"{length / HOUR:g} hours"
 
 
-def word_asked_started(names: Sequence[str], hours: float) -> str:
-    return f"Background tests started: {', '.join(names)}, for {word_hours(hours)}."
+def word_asked_started(names: Sequence[str], length: timedelta) -> str:
+    return f"Background tests started: {', '.join(names)}, for {word_hours(length)}."
 
 
 def word_asked_ended(set_name: str, why: AskEnd) -> str:
@@ -662,8 +683,8 @@ def word_ask_end(why: AskEnd) -> str:
     match why:
         case AskFinished(commit):
             return f"it finished at {shorten_commit(commit)}"
-        case AskTimeUp(hours):
-            return f"its {word_hours(hours)} were up"
+        case AskTimeUp(length):
+            return f"its {word_hours(length)} were up"
         case _:
             return _SETTLED_ASK_ENDS[why]
 
@@ -673,16 +694,16 @@ def word_ask_accepted(ask: StartAsk | StopAsk) -> str:
     match ask:
         case StopAsk():
             return f"Stopped {listed}."
-        case StartAsk(hours=hours):
-            return word_ask_started(listed, hours)
+        case StartAsk(length=length):
+            return word_ask_started(listed, length)
         case unexpected:
             assert_never(unexpected)
 
 
-def word_ask_started(listed: str, hours: float) -> str:
+def word_ask_started(listed: str, length: timedelta) -> str:
     minutes = int(ROUND_LENGTH.total_seconds()) // 60
     return (
-        f"Running {listed} for {word_hours(hours)}. Each round lasts {minutes} minutes; the run"
+        f"Running {listed} for {word_hours(length)}. Each round lasts {minutes} minutes; the run"
         " ends when a set has nothing left to test at the branch's latest commit, when the time is"
         " up, or when you stop it with hours = 0. Rounds wait while the workspace is read-only,"
         " halted or has no proven habitat."

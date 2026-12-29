@@ -152,6 +152,7 @@ from orbit.agent.domain.activity import Activity
 from orbit.agent.domain.background_tests import (
     BACKGROUND_OFF_ANSWER,
     AskAnswer,
+    AskLength,
     NotInUse,
     Readiness,
     UseState,
@@ -337,7 +338,7 @@ def _cancel_no_background(_workspace_id: str, _agent_id: str) -> bool:
 
 
 def _ask_no_background(
-    _workspace: BackgroundWorkspace, _names: Sequence[str], _hours: float
+    _workspace: BackgroundWorkspace, _names: Sequence[str], _length: AskLength
 ) -> AskAnswer:
     return BACKGROUND_OFF_ANSWER
 
@@ -409,8 +410,8 @@ class WorkspaceHost:
         _find_no_background_agents
     )
     cancel_background: Callable[[str, str], bool] = staticmethod(_cancel_no_background)
-    ask_background: Callable[[BackgroundWorkspace, Sequence[str], float], AskAnswer] = staticmethod(
-        _ask_no_background
+    ask_background: Callable[[BackgroundWorkspace, Sequence[str], AskLength], AskAnswer] = (
+        staticmethod(_ask_no_background)
     )
 
     def __init__(self, parts: HostParts) -> None:
@@ -849,7 +850,7 @@ class WorkspaceHost:
         )
         desk.held_scenarios = lambda: self._scenarios.stored
         desk.answer_finish_goal = lambda: self._autopilot.answer_finish_goal()
-        desk.ask_background = lambda names, hours: self.ask_background(self, names, hours)
+        desk.ask_background = lambda names, length: self.ask_background(self, names, length)
         self._events.find_agent = desk.describe
         return desk
 

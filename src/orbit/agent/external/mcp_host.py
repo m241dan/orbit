@@ -24,7 +24,7 @@ from orbit.agent.application.ports import (
     ToolLister,
     ToolListing,
 )
-from orbit.agent.domain.background_tests import ASKED_HOURS, MAX_ASKED_HOURS
+from orbit.agent.domain.background_tests import ASKED_LENGTH, HOUR, MAX_ASKED_LENGTH
 from orbit.agent.domain.board import FINISHED_PER_PAGE
 from orbit.agent.domain.egress import (
     MCP_LOOPBACK,
@@ -169,9 +169,9 @@ REVISE_CONTRACT_DESCRIPTION = (
     " owner, stopping both sides, instead of being applied."
 )
 RUN_BACKGROUND_TESTS_DESCRIPTION = (
-    f"Run background check sets now, by name, for a number of hours ({ASKED_HOURS:g} unless"
-    f" given, at most {MAX_ASKED_HOURS:g}; 0 stops them), even when the project is idle or a set"
-    " is switched off; it changes no switch."
+    f"Run background check sets now, by name, for a number of hours ({ASKED_LENGTH / HOUR:g}"
+    f" unless given, at most {MAX_ASKED_LENGTH / HOUR:g}; 0 stops them), even when the project is"
+    " idle or a set is switched off; it changes no switch."
 )
 EDIT_DRAFT_DESCRIPTION = (
     "Replace the title and prompt of one of your drafts; it stays a draft in its place."
@@ -513,7 +513,7 @@ def _add_appeal_tools(server: MCPServer, call: ToolCall) -> None:
 
     @server.tool(structured_output=False, description=RUN_BACKGROUND_TESTS_DESCRIPTION)
     async def run_background_tests(
-        sets: list[str], ctx: Context, hours: float = ASKED_HOURS
+        sets: list[str], ctx: Context, hours: float = ASKED_LENGTH / HOUR
     ) -> str:
         return await call(ctx, RUN_BACKGROUND_TESTS, {"sets": sets, "hours": hours})
 

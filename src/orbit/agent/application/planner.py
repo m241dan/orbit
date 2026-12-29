@@ -506,7 +506,7 @@ class PlannerChat:
 
     async def _run_background_tests(self, arguments: dict[str, Any]) -> Reply:
         asked = read_background_ask(arguments)
-        answer = self._desk.ask_background(asked.names, asked.hours)
+        answer = self._desk.ask_background(asked.names, asked.length)
         return Reply(answer.message, is_error=answer.outcome == "refused")
 
     async def _list_drafts(self, arguments: dict[str, Any]) -> Reply:

@@ -27,7 +27,7 @@ from tests.waiting import eventually
 
 FUZZ_OFF = background_set("fuzz", "off")
 MUTATION = background_set("mutation")
-FUZZ_STARTED = word_asked_started(["fuzz"], 8.0)
+FUZZ_STARTED = word_asked_started(["fuzz"], timedelta(hours=8))
 ROUND = timedelta(minutes=10)
 
 
@@ -45,7 +45,7 @@ async def test_a_switched_off_set_asked_for_runs_until_its_hours_are_up() -> Non
     async with started(runs):
         await runs.settle()
         before = len(runs.rounds.rounds)
-        answer = runs.runs.ask(workspace, ["fuzz"], 1.0)
+        answer = runs.runs.ask(workspace, ["fuzz"], timedelta(hours=1))
         await runs.going(1)
         going = runs.rounds.going[0]
         going.begin("A", START)
@@ -58,11 +58,13 @@ async def test_a_switched_off_set_asked_for_runs_until_its_hours_are_up() -> Non
         await runs.kick()
 
     assert before == 0
-    assert answer == AskAnswer(word_ask_accepted(StartAsk(("fuzz",), 1.0)), "accepted")
+    assert answer == AskAnswer(
+        word_ask_accepted(StartAsk(("fuzz",), timedelta(hours=1))), "accepted"
+    )
     assert still_going
     assert len(runs.rounds.rounds) == 1
     assert workspace.notes == [
-        word_asked_started(["fuzz"], 1.0),
+        word_asked_started(["fuzz"], timedelta(hours=1)),
         "Background test fuzz ended: its 1 hours were up.",
     ]
 
@@ -72,7 +74,7 @@ async def test_the_timer_wakes_when_an_asked_run_ends() -> None:
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 2.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=2))
         await runs.going(1)
         await runs.settle()
 
@@ -84,7 +86,7 @@ async def test_an_asked_run_ends_once_its_set_finishes_at_the_branchs_commit() -
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.going(1)
         runs.rounds.going[0].begin("A", START)
         runs.rounds.going[0].end(RoundEnd("finished", "A"))
@@ -101,7 +103,7 @@ async def test_an_asked_run_carries_on_when_its_set_finished_at_a_commit_the_bra
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.going(1)
         runs.rounds.going[0].begin("A", START)
         runs.clock.move_on(RESTART_GAP)
@@ -121,7 +123,7 @@ async def test_an_asked_set_with_more_to_do_takes_turns_with_a_switched_on_one()
         await runs.going(1)
         first = runs.rounds.find_going("a", "mutation")
         first.begin("A", START)
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.settle()
         while_waiting = len(runs.rounds.rounds)
         runs.clock.move_on(ROUND)
@@ -144,15 +146,15 @@ async def test_zero_hours_stops_the_round_going_without_settling_it() -> None:
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.going(1)
         going = runs.rounds.going[0]
         going.begin("A", START)
-        answer = runs.runs.ask(workspace, ["fuzz"], 0.0)
+        answer = runs.runs.ask(workspace, ["fuzz"], timedelta(hours=0))
         await runs.settle()
         stopped = (going.cancelled, list(workspace.notes), workspace.events[-1])
         runs.clock.move_on(RESTART_GAP)
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.going(1)
 
     assert answer == AskAnswer("Stopped fuzz.", "accepted")
@@ -170,7 +172,7 @@ async def test_zero_hours_for_a_set_not_asked_for_says_nothing_in_the_conversati
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        answer = runs.runs.ask(workspace, ["fuzz"], 0.0)
+        answer = runs.runs.ask(workspace, ["fuzz"], timedelta(hours=0))
         await runs.settle()
 
     assert answer.outcome == "accepted"
@@ -184,7 +186,7 @@ async def test_an_asked_round_waits_its_turn_within_the_limit() -> None:
 
     async with started(runs, 1):
         await runs.going(1)
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.settle()
 
     assert runs.rounds.asked() == [("a", "mutation")]
@@ -196,7 +198,7 @@ async def test_a_turned_off_orbit_refuses_every_ask() -> None:
     runs.runs.turn_off()
 
     async with started(runs):
-        answer = runs.runs.ask(workspace, ["fuzz"], 8.0)
+        answer = runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.settle()
 
     assert answer == AskAnswer(BACKGROUND_TESTS_OFF, "refused")
@@ -209,7 +211,7 @@ async def test_an_ask_for_a_set_that_isnt_a_background_one_is_refused() -> None:
     workspace = runs.add("a", FUZZ_OFF, background_set("bench", "none"))
 
     async with started(runs):
-        answer = runs.runs.ask(workspace, ["bench"], 8.0)
+        answer = runs.runs.ask(workspace, ["bench"], timedelta(hours=8))
         await runs.settle()
 
     assert answer == AskAnswer(
@@ -224,7 +226,7 @@ async def test_dropping_the_workspace_ends_its_asks_saying_nothing() -> None:
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.going(1)
         runs.rounds.going[0].begin("A", START)
         await runs.runs.drop("a")
@@ -241,7 +243,7 @@ async def test_closing_ends_the_asks_saying_nothing() -> None:
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.going(1)
         runs.rounds.going[0].begin("A", START)
 
@@ -254,7 +256,7 @@ async def test_cancelling_an_asked_round_ends_its_run() -> None:
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.going(1)
         runs.rounds.going[0].begin("A", START)
         workspace.commit = "B"
@@ -275,7 +277,7 @@ async def test_a_broken_asked_round_ends_its_run() -> None:
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.going(1)
         runs.rounds.going[0].begin("A", START)
         workspace.commit = "B"
@@ -296,9 +298,9 @@ async def test_asking_again_replaces_the_time_left_and_says_so_once_more() -> No
     workspace = idle_fuzz(runs)
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 1.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=1))
         await runs.going(1)
-        runs.runs.ask(workspace, ["fuzz"], 3.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=3))
         await runs.settle()
         runs.clock.move_on(timedelta(hours=1))
         runs.sleep.wake()
@@ -308,9 +310,15 @@ async def test_asking_again_replaces_the_time_left_and_says_so_once_more() -> No
         runs.sleep.wake()
         await runs.settle()
 
-    started_notes = [word_asked_started(["fuzz"], 1.0), word_asked_started(["fuzz"], 3.0)]
+    started_notes = [
+        word_asked_started(["fuzz"], timedelta(hours=1)),
+        word_asked_started(["fuzz"], timedelta(hours=3)),
+    ]
     assert after_one == started_notes
-    assert workspace.notes == [*started_notes, word_asked_ended("fuzz", AskTimeUp(3.0))]
+    assert workspace.notes == [
+        *started_notes,
+        word_asked_ended("fuzz", AskTimeUp(timedelta(hours=3))),
+    ]
 
 
 async def test_an_ask_for_a_set_finished_at_the_branchs_commit_ends_at_once() -> None:
@@ -322,7 +330,7 @@ async def test_an_ask_for_a_set_finished_at_the_branchs_commit_ends_at_once() ->
         runs.rounds.going[0].begin("A", START)
         runs.rounds.going[0].end(RoundEnd("finished", "A"))
         await runs.settle()
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.settle()
 
     assert len(runs.rounds.rounds) == 1
@@ -336,7 +344,7 @@ async def test_an_ask_for_a_workspace_no_longer_listed_is_refused_and_runs_nothi
     async with started(runs):
         await runs.settle()
         runs.workspaces.remove(removed)
-        answer = runs.runs.ask(removed, ["fuzz"], 8.0)
+        answer = runs.runs.ask(removed, ["fuzz"], timedelta(hours=8))
         await runs.settle()
         idle_fuzz(runs)
         await runs.kick()
@@ -352,12 +360,12 @@ async def test_an_ask_while_the_workspace_is_being_dropped_is_refused() -> None:
     workspace.stop_gate = asyncio.Event()
 
     async with started(runs):
-        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         await runs.going(1)
         runs.rounds.going[0].begin("A", START)
         dropping = asyncio.create_task(runs.runs.drop("a"))
         await eventually(lambda: runs.rounds.rounds[0].cancelled)
-        answer = runs.runs.ask(workspace, ["fuzz"], 8.0)
+        answer = runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
         workspace.stop_gate.set()
         await dropping
         runs.clock.move_on(RESTART_GAP)
@@ -375,7 +383,7 @@ async def test_an_ask_after_closing_is_refused() -> None:
     async with started(runs):
         await runs.settle()
 
-    answer = runs.runs.ask(workspace, ["fuzz"], 8.0)
+    answer = runs.runs.ask(workspace, ["fuzz"], timedelta(hours=8))
 
     assert answer == AskAnswer(ORBIT_CLOSING, "refused")
     assert workspace.notes == []
@@ -388,15 +396,15 @@ async def test_an_ask_whose_workspace_left_unannounced_is_forgotten_at_the_next_
     gone.readiness = "read_only"
 
     async with started(runs):
-        runs.runs.ask(gone, ["fuzz"], 8.0)
+        runs.runs.ask(gone, ["fuzz"], timedelta(hours=8))
         await runs.settle()
         runs.workspaces.remove(gone)
         await runs.kick()
         back = runs.add("a", FUZZ_OFF, background_set("mutation", "off"))
-        runs.runs.ask(back, ["mutation"], 2.0)
+        runs.runs.ask(back, ["mutation"], timedelta(hours=2))
         await runs.going(1)
         await runs.settle()
 
     assert runs.rounds.asked() == [("a", "mutation")]
     assert gone.notes == [FUZZ_STARTED]
-    assert back.notes == [word_asked_started(["mutation"], 2.0)]
+    assert back.notes == [word_asked_started(["mutation"], timedelta(hours=2))]
