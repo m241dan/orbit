@@ -1,10 +1,26 @@
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Literal
 
+from orbit.agent.domain.verification import BackgroundSwitch, StepFailed, StepOutcome, StepPassed
 from orbit.protocol import ACTIVE_STATUSES, MANUAL_ORIGIN, PLANNER_ORIGIN, TaskState
 
 IN_USE_WINDOW = timedelta(hours=1)
+
+ROUND_LENGTH = timedelta(minutes=30)
+
+ROUND_OVERTIME = timedelta(minutes=1)
+
+RESTART_GAP = timedelta(minutes=1)
+
+BACKGROUND_SECONDS_VARIABLE = "ORBIT_BACKGROUND_SECONDS"
+
+FINISHED_EXIT = 0
+
+MORE_EXIT = 75
+
+BACKGROUND_AGENT_PREFIX = "background-"
 
 COUNTED_ORIGINS = frozenset({MANUAL_ORIGIN, PLANNER_ORIGIN})
 
@@ -54,3 +70,120 @@ def find_last_use(
     ends = (task.ended_at for task in counted if task.ended_at is not None)
     messages = () if last_message_at is None else (last_message_at,)
     return max((*(end for end in ends if end >= opened_at), *messages), default=None)
+
+
+def name_background_agent(set_name: str) -> str:
+    return f"{BACKGROUND_AGENT_PREFIX}{set_name}"
+
+
+@dataclass(frozen=True)
+class BackgroundTest:
+    workspace_id: str
+    set_name: str
+
+
+RoundEnding = Literal["finished", "more", "broken", "overtime", "stopped"]
+
+RoundSetup = Literal["first_is_setup", "no_setup"]
+
+Asked = Literal["asked", "not_asked"]
+
+Readiness = Literal["ready", "read_only", "halted", "no_habitat"]
+
+BackgroundEnabled = Literal["on", "off"]
+
+SettledWhy = Literal["finished", "broken", "cancelled"]
+
+
+@dataclass(frozen=True)
+class Settled:
+    commit: str
+    why: SettledWhy
+
+
+def classify_round(outcomes: Sequence[StepOutcome], setup: RoundSetup) -> RoundEnding:
+    """How a round whose setup, if ``setup`` says it has one, and steps came out as ``outcomes``,
+    in order up to the first that didn't pass, ended."""
+    unpassed = next(
+        (
+            (index, outcome)
+            for index, outcome in enumerate(outcomes)
+            if not isinstance(outcome, StepPassed)
+        ),
+        None,
+    )
+    if unpassed is None:
+        return "finished"
+    return classify_unpassed(*unpassed, setup)
+
+
+def classify_unpassed(index: int, outcome: StepOutcome, setup: RoundSetup) -> RoundEnding:
+    is_setup = setup == "first_is_setup" and index == 0
+    return "more" if is_more_to_do(outcome) and not is_setup else "broken"
+
+
+def is_more_to_do(outcome: StepOutcome) -> bool:
+    return isinstance(outcome, StepFailed) and outcome.exit_status == MORE_EXIT
+
+
+@dataclass(frozen=True)
+class DueInputs:
+    switch: BackgroundSwitch
+    asked: Asked
+    readiness: Readiness
+    use: UseState
+    settled: Settled | None
+    commit: str
+    enabled: BackgroundEnabled
+
+
+def is_due(inputs: DueInputs) -> bool:
+    return can_run(inputs) and is_wanted(inputs.switch, inputs.asked, inputs.use)
+
+
+def can_run(inputs: DueInputs) -> bool:
+    is_settled = inputs.settled is not None and inputs.settled.commit == inputs.commit
+    return inputs.enabled == "on" and inputs.readiness == "ready" and not is_settled
+
+
+def is_wanted(switch: BackgroundSwitch, asked: Asked, use: UseState) -> bool:
+    if asked == "asked":
+        return switch != "none"
+    return switch == "on" and not isinstance(use, NotInUse)
+
+
+@dataclass(frozen=True)
+class Waiting:
+    test: BackgroundTest
+    since: datetime
+    last_started_at: datetime | None
+
+
+def find_restart_at(last_started_at: datetime | None) -> datetime | None:
+    return None if last_started_at is None else last_started_at + RESTART_GAP
+
+
+def choose_starts(
+    waiting: Sequence[Waiting], running: Collection[BackgroundTest], limit: int, now: datetime
+) -> tuple[BackgroundTest, ...]:
+    """The tests of ``waiting`` to start at ``now``, oldest first, within ``limit`` tests running
+    at once, 0 meaning any number."""
+    startable = sorted(
+        (each for each in waiting if is_startable(each, running, now)),
+        key=lambda each: (each.since, each.test.workspace_id, each.test.set_name),
+    )
+    places = len(startable) if limit == 0 else max(limit - len(running), 0)
+    return tuple(each.test for each in startable[:places])
+
+
+def is_startable(waiting: Waiting, running: Collection[BackgroundTest], now: datetime) -> bool:
+    restart_at = find_restart_at(waiting.last_started_at)
+    return waiting.test not in running and (restart_at is None or restart_at <= now)
+
+
+def word_round_broken(set_name: str, reason: str) -> str:
+    return f"Background test {set_name} is broken: {reason} It waits until the branch moves."
+
+
+def word_round_cancelled(set_name: str) -> str:
+    return f"Background test {set_name} cancelled; it waits until the branch moves."

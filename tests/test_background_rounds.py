@@ -1,0 +1,192 @@
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from orbit.agent.domain.background_tests import (
+    RESTART_GAP,
+    BackgroundTest,
+    DueInputs,
+    NotInUse,
+    Readiness,
+    RecentlyUsed,
+    RoundEnding,
+    RoundSetup,
+    Settled,
+    SettledWhy,
+    Waiting,
+    Working,
+    choose_starts,
+    classify_round,
+    find_restart_at,
+    is_due,
+    name_background_agent,
+    word_round_broken,
+    word_round_cancelled,
+)
+from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome, StepPassed
+
+NOW = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
+
+PASSED = StepPassed("ok")
+
+MORE = StepFailed("more", 75)
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "setup", "expected"),
+    [
+        ((), "no_setup", "finished"),
+        ((PASSED, PASSED), "first_is_setup", "finished"),
+        ((MORE,), "no_setup", "more"),
+        ((StepFailed("bad", 1),), "no_setup", "broken"),
+        ((StepKilled("killed"),), "no_setup", "broken"),
+        ((MORE,), "first_is_setup", "broken"),
+        ((StepFailed("no setup"),), "first_is_setup", "broken"),
+        ((PASSED, MORE), "no_setup", "more"),
+        ((PASSED, MORE), "first_is_setup", "more"),
+    ],
+)
+def test_a_round_ends_by_its_first_unpassed_outcome(
+    outcomes: Sequence[StepOutcome], setup: RoundSetup, expected: RoundEnding
+) -> None:
+    assert classify_round(outcomes, setup) == expected
+
+
+DUE = DueInputs(
+    switch="on",
+    asked="not_asked",
+    readiness="ready",
+    use=Working(),
+    settled=None,
+    commit="new",
+    enabled="on",
+)
+
+
+@pytest.mark.parametrize(
+    ("inputs", "expected"),
+    [
+        (DUE, True),
+        (replace(DUE, use=RecentlyUsed(NOW)), True),
+        (replace(DUE, use=NotInUse()), False),
+        (replace(DUE, switch="off"), False),
+        (replace(DUE, switch="none"), False),
+        (replace(DUE, switch="off", asked="asked", use=NotInUse()), True),
+        (replace(DUE, switch="on", asked="asked", use=NotInUse()), True),
+        (replace(DUE, switch="none", asked="asked"), False),
+        (replace(DUE, settled=Settled("old", "broken")), True),
+        (replace(DUE, enabled="off"), False),
+        (replace(DUE, enabled="off", asked="asked"), False),
+    ],
+)
+def test_a_test_is_due_by_its_switch_ask_and_use(inputs: DueInputs, expected: bool) -> None:
+    assert is_due(inputs) is expected
+
+
+@pytest.mark.parametrize("why", ["finished", "broken", "cancelled"])
+def test_a_test_settled_at_the_current_commit_is_not_due_even_when_asked(why: SettledWhy) -> None:
+    assert not is_due(replace(DUE, asked="asked", settled=Settled("new", why)))
+
+
+@pytest.mark.parametrize("readiness", ["read_only", "halted", "no_habitat"])
+def test_a_workspace_that_is_not_ready_has_nothing_due_even_when_asked(
+    readiness: Readiness,
+) -> None:
+    assert not is_due(replace(DUE, asked="asked", readiness=readiness))
+
+
+FUZZ = BackgroundTest("one", "fuzz")
+
+MUTATION = BackgroundTest("one", "mutation")
+
+SANITIZERS = BackgroundTest("one", "sanitizers")
+
+
+def waiting(test: BackgroundTest, minutes: int, started: int | None = None) -> Waiting:
+    started_at = None if started is None else NOW - timedelta(seconds=started)
+    return Waiting(test, NOW - timedelta(minutes=minutes), started_at)
+
+
+def test_the_two_longest_waiting_start_within_a_limit_of_two() -> None:
+    tests = (waiting(FUZZ, 5), waiting(MUTATION, 20), waiting(SANITIZERS, 10))
+
+    assert choose_starts(tests, (), 2, NOW) == (MUTATION, SANITIZERS)
+
+
+def test_only_the_longest_waiting_starts_beside_one_running_within_two() -> None:
+    tests = (waiting(FUZZ, 5), waiting(MUTATION, 20))
+
+    assert choose_starts(tests, (SANITIZERS,), 2, NOW) == (MUTATION,)
+
+
+def test_nothing_starts_when_more_run_than_the_limit() -> None:
+    assert choose_starts((waiting(FUZZ, 5),), (MUTATION, SANITIZERS), 1, NOW) == ()
+
+
+def test_every_waiting_test_starts_with_no_limit() -> None:
+    tests = tuple(waiting(BackgroundTest(f"w{index}", "fuzz"), index) for index in range(5))
+
+    assert choose_starts(tests, (), 0, NOW) == tuple(
+        BackgroundTest(f"w{index}", "fuzz") for index in reversed(range(5))
+    )
+
+
+def test_a_running_test_never_starts_again() -> None:
+    assert choose_starts((waiting(FUZZ, 5), waiting(MUTATION, 1)), (FUZZ,), 0, NOW) == (MUTATION,)
+
+
+@pytest.mark.parametrize(("started", "expected"), [(30, ()), (61, (FUZZ,)), (60, (FUZZ,))])
+def test_a_test_starts_again_only_after_the_restart_gap(
+    started: int, expected: tuple[BackgroundTest, ...]
+) -> None:
+    assert choose_starts((waiting(FUZZ, 0, started),), (), 1, NOW) == expected
+
+
+def test_a_test_waiting_alone_after_its_round_starts_again_past_the_gap() -> None:
+    assert choose_starts((waiting(FUZZ, 0, 1800),), (), 1, NOW) == (FUZZ,)
+
+
+def test_tests_of_two_projects_interleave_by_how_long_they_waited() -> None:
+    other_fuzz = BackgroundTest("two", "fuzz")
+    other_sanitizers = BackgroundTest("two", "sanitizers")
+    tests = (
+        waiting(FUZZ, 40),
+        waiting(MUTATION, 10),
+        waiting(other_fuzz, 30),
+        waiting(other_sanitizers, 20),
+    )
+
+    assert choose_starts(tests, (), 0, NOW) == (FUZZ, other_fuzz, other_sanitizers, MUTATION)
+
+
+def test_tests_that_waited_as_long_start_by_workspace_then_set() -> None:
+    other_fuzz = BackgroundTest("two", "fuzz")
+    tests = (waiting(other_fuzz, 5), waiting(MUTATION, 5), waiting(FUZZ, 5))
+
+    assert choose_starts(tests, (), 0, NOW) == (FUZZ, MUTATION, other_fuzz)
+
+
+def test_the_restart_is_the_gap_after_the_last_start() -> None:
+    assert find_restart_at(NOW) == NOW + RESTART_GAP
+
+
+def test_a_test_never_started_has_no_restart_time() -> None:
+    assert find_restart_at(None) is None
+
+
+def test_a_background_agent_is_named_for_its_set() -> None:
+    assert name_background_agent("fuzz") == "background-fuzz"
+
+
+def test_a_broken_round_says_why_and_that_it_waits_for_the_branch() -> None:
+    assert word_round_broken("fuzz", "fuzz exited 2.") == (
+        "Background test fuzz is broken: fuzz exited 2. It waits until the branch moves."
+    )
+
+
+def test_a_cancelled_round_says_it_waits_for_the_branch() -> None:
+    assert word_round_cancelled("fuzz") == (
+        "Background test fuzz cancelled; it waits until the branch moves."
+    )
