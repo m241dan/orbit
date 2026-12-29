@@ -15,6 +15,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.set_runs import SetResult
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.proofs import ALREADY_FIXED
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioCommand,
@@ -120,6 +121,9 @@ class SavingFails(FakeStore):
             self.loaded.set()
 
 
+ALREADY_FIXED_TASK = LANDED.model_copy(update={"commit": None, "reason": ALREADY_FIXED})
+
+
 def start_run(tasks: tuple[TaskState, ...] = (LANDED,)) -> ScenarioSetRun[SavingFails]:
     return ScenarioSetRun(SavingFails(), tasks)
 
@@ -161,6 +165,26 @@ async def test_a_scenario_needing_a_task_gone_from_the_board_runs_once_the_rest_
     await run.ended()
 
     assert run.ran == [f"S{scenario_id}"]
+
+
+async def test_a_scenario_whose_only_need_was_already_fixed_runs() -> None:
+    run = start_run(tasks=(ALREADY_FIXED_TASK,))
+    scenario_id = await run.add(SCENARIO)
+
+    assert run.runs.count_ready() == 1
+    assert run.runs.fire("scenarios") is True
+    await run.ended()
+
+    assert run.ran == [f"S{scenario_id}"]
+
+
+async def test_a_scenario_needing_an_already_fixed_task_and_a_pending_one_waits() -> None:
+    pending = TaskState(id="2", task=LANDED.task, status="pending")
+    run = start_run(tasks=(ALREADY_FIXED_TASK, pending))
+    await run.add(replace(SCENARIO, needs=("1", "2")))
+
+    assert run.runs.count_ready() == 0
+    assert run.runs.fire("scenarios") is False
 
 
 async def test_firing_without_set_runs_runs_nothing() -> None:

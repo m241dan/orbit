@@ -3,6 +3,7 @@ from functools import reduce
 
 import pytest
 
+from orbit.agent.domain.proofs import ALREADY_FIXED
 from orbit.agent.domain.scenario_runs import (
     MAX_ASKED_VERSIONS,
     MAX_HELD_FIRES,
@@ -33,6 +34,7 @@ from orbit.agent.domain.scenario_runs import (
     drop_asked_versions,
     find_ready_scenarios,
     find_step_version,
+    has_landed_work,
     hold_confirmations,
     is_confirmed_failure,
     is_confirming,
@@ -124,19 +126,43 @@ def test_ready_scenarios_keep_their_order() -> None:
     assert [stored.id for stored in found] == [2, 1, 5]
 
 
-def task(task_id: str, status: TaskStatus, commit: str | None = None) -> TaskState:
+def task(
+    task_id: str, status: TaskStatus, commit: str | None = None, reason: str = ""
+) -> TaskState:
     spec = TaskSpec(prompt="Do it.")
-    return TaskState(id=task_id, task=spec, status=status, commit=commit)
+    return TaskState(id=task_id, task=spec, status=status, commit=commit, reason=reason)
 
 
-def test_landed_tasks_are_those_completed_with_a_commit() -> None:
+@pytest.mark.parametrize(
+    ("state", "landed"),
+    [
+        (task("1", "completed", "abc123"), True),
+        (task("1", "completed", reason=ALREADY_FIXED), True),
+        (task("1", "completed", reason="Nothing to change."), False),
+        (task("1", "completed"), False),
+        (task("1", "error", reason=ALREADY_FIXED), False),
+        (task("1", "unverified", "abc123"), False),
+        (task("1", "gave_up", "def456"), False),
+        (task("1", "cancelled", "def456"), False),
+        (task("1", "pending"), False),
+        (task("1", "running"), False),
+    ],
+)
+def test_a_task_has_landed_work_once_completed_with_a_commit_or_already_fixed(
+    state: TaskState, landed: bool
+) -> None:
+    assert has_landed_work(state) is landed
+
+
+def test_landed_tasks_are_those_with_landed_work() -> None:
     tasks = (
         task("1", "completed", "abc123"),
         task("2", "completed"),
         task("3", "running"),
         task("4", "gave_up", "def456"),
+        task("5", "completed", reason=ALREADY_FIXED),
     )
-    assert list_landed_tasks(tasks) == {"1"}
+    assert list_landed_tasks(tasks) == {"1", "5"}
 
 
 def test_the_needs_naming_no_task_on_the_board_were_removed() -> None:
