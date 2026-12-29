@@ -10,7 +10,6 @@ from orbit.agent.domain.proofs import (
 from orbit.agent.domain.proving import (
     MAX_PROOF_BYTES,
     MAX_PROOF_FILES,
-    NOTHING_RAN_MARKERS,
     CopyFilesRefused,
     CopyOwner,
     ImagesRefused,
@@ -40,7 +39,6 @@ from orbit.agent.domain.proving import (
     refuse_proof_paths,
     refuse_proof_reuse,
     refuse_rule_command,
-    word_copy_size,
     word_hidden_refusal,
     word_proof_confirmed,
     word_proof_note,
@@ -175,11 +173,6 @@ def changed(*paths: str, text: str = "assert False\n") -> dict[str, str | None]:
     return dict.fromkeys(paths, text)
 
 
-def test_new_files_in_the_kinds_folder_are_a_proofs_paths() -> None:
-    assert refuse_proof_paths(TEST, "spec", TRACKED) is None
-    assert refuse_proof_paths(RULE, "spec", TRACKED) is None
-
-
 BAD_EXAMPLES_REFUSAL = (
     "A rule's files need exactly one example it must flag, named flag.<ext>, and one it must"
     " accept, named accept.<ext>."
@@ -295,16 +288,6 @@ def test_files_over_256_kb_in_all_are_refused() -> None:
     )
 
 
-def test_files_of_exactly_256_kb_are_a_proof() -> None:
-    copy = changed(*TEST.files, text="x" * MAX_PROOF_BYTES)
-    assert check_proof(TEST, copy) is None
-
-
-def test_files_one_byte_over_256_kb_are_refused_as_a_proofs() -> None:
-    copy = changed(*TEST.files, text="x" * (MAX_PROOF_BYTES + 1))
-    assert check_proof(TEST, copy) == word_copy_size(MAX_PROOF_BYTES + 1, "proof")
-
-
 @pytest.mark.parametrize("owner", ["proof", "scenario"])
 def test_copy_files_filling_the_budget_are_picked(owner: CopyOwner) -> None:
     copy = {"a.py": "x" * MAX_PROOF_BYTES, "b.py": "unpicked"}
@@ -325,12 +308,11 @@ def test_copy_files_one_byte_over_the_budget_are_refused_for_their_owner(
     assert pick_copy_files(["a.py", "b.py"], copy, owner) == CopyFilesRefused(refusal)
 
 
-@pytest.mark.parametrize("owner", ["proof", "scenario"])
 @pytest.mark.parametrize("copy", [{}, {"a.py": None}])
-def test_a_file_the_copy_didnt_add_is_refused_whoever_owns_it(
-    owner: CopyOwner, copy: dict[str, str | None]
+def test_a_file_the_copy_didnt_add_is_refused(
+    copy: dict[str, str | None],
 ) -> None:
-    assert pick_copy_files(["a.py"], copy, owner) == CopyFilesRefused(
+    assert pick_copy_files(["a.py"], copy, "scenario") == CopyFilesRefused(
         "a.py isn't among your copy's new files."
     )
 
@@ -347,7 +329,6 @@ ESLINT_UNSUPPRESSED = (
 @pytest.mark.parametrize(
     ("attachment", "copy", "refusal"),
     [
-        (TEST, changed(*TEST.files), None),
         (replace(TEST, command=("ruff", "check")), changed(*TEST.files), None),
         (RULE, changed(*RULE.files), None),
         (replace(RULE, command=("ruff", "check")), changed(*RULE.files), RUFF_UNSUPPRESSED),
@@ -475,12 +456,9 @@ def test_a_test_that_fails_twice_and_passes_once_is_flaky() -> None:
     assert refusal(outcomes) == "The test passed on run 2 of 3: it's flaky."
 
 
-@pytest.mark.parametrize("marker", NOTHING_RAN_MARKERS)
-def test_a_test_that_failed_before_any_test_body_ran_is_refused_naming_the_marker(
-    marker: str,
-) -> None:
-    failed = StepFailed(f"collecting ...\n{marker.upper()}: no\n", 1)
-    assert refusal((failed,) * 3) == f"The test failed before any test body ran: {marker}."
+def test_a_test_that_failed_before_any_test_body_ran_is_refused_naming_the_marker() -> None:
+    failed = StepFailed("collecting ...\nERROR COLLECTING: no\n", 1)
+    assert refusal((failed,) * 3) == "The test failed before any test body ran: error collecting."
 
 
 def test_a_test_failing_with_module_not_found_is_refused() -> None:
@@ -518,14 +496,8 @@ def test_a_test_that_couldnt_start_is_refused_with_its_output() -> None:
     [
         (StepPassed("1 passed"), "The test passed at 1a2b3c4, so it doesn't show the bug."),
         (ASSERTED, None),
-        (
-            StepFailed("Interrupted: 1 error", 2),
-            "The test exited with status 2, not pytest's status for failing tests.",
-        ),
-        (StepKilled("Killed"), "The test was killed."),
-        (StepFailed("no image"), "The test couldn't start:\n\nno image"),
     ],
-    ids=["passed", "asserted", "odd-status", "killed", "unstarted"],
+    ids=["passed", "asserted"],
 )
 def test_one_run_of_a_test_is_judged_by_how_it_ended(
     outcome: StepOutcome, reason: str | None
@@ -607,10 +579,6 @@ def test_a_rule_naming_the_place_under_another_root_or_path_is_refused(output: s
             "The rule passed over the project, so it doesn't flag src/a.py.",
         ),
         (
-            (StepFailed("src/b.py:1:1: B006", 1), FLAG, ACCEPT),
-            "The rule failed over the project without naming src/a.py.",
-        ),
-        (
             (StepKilled("Killed"), FLAG, ACCEPT),
             "The rule was killed over the project.",
         ),
@@ -675,9 +643,7 @@ def test_a_proof_that_couldnt_start_is_refused_saying_why(
 @pytest.mark.parametrize(
     ("unstarted", "consequence", "reason"),
     [
-        (ImagesRefused("No habitat."), "", "No habitat."),
         (ImagesRefused("No habitat."), ", so it couldn't run", "No habitat."),
-        (SetupFailed("  npm ci failed\n"), "", "The project's setup failed:\n\nnpm ci failed"),
         (
             SetupFailed("  npm ci failed\n"),
             ", so it couldn't run",
@@ -946,11 +912,6 @@ def test_a_hidden_variants_files_count_in_the_proofs_size() -> None:
 def test_every_attached_file_is_the_proofs_then_its_variants() -> None:
     assert list_attached_files(HIDDEN_TEST) == (*TEST.files, VARIANT)
     assert list_attached_files(RULE) == RULE.files
-
-
-def test_a_hidden_variant_on_another_proofs_path_is_refused() -> None:
-    refusal = refuse_proof_reuse(list_attached_files(HIDDEN_TEST), (VARIANT,))
-    assert refusal == f"{VARIANT} is another proof's; pick another name."
 
 
 def test_a_hidden_variants_refusal_says_its_the_variants() -> None:

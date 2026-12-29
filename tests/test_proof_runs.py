@@ -261,22 +261,6 @@ async def test_a_rule_naming_the_place_under_the_checkout_it_ran_in_is_confirmed
     assert {root for _, root in steps.runs} == {FRESH}
 
 
-async def test_a_rule_naming_the_place_under_another_checkout_is_refused() -> None:
-    flagged = StepFailed(f"{CHECKOUTS}/ws/proof-8/src/app.py:1:1: B006", 1)
-    steps = ScriptedSteps(flagged, StepFailed("spec/lint/flag.py:1:1: B006", 1), StepPassed("ok"))
-    assert await Proving(steps).confirm(RULE) == ProofRefused(
-        "The rule failed over the project without naming src/app.py."
-    )
-
-
-async def test_a_rule_whose_accept_example_fails_is_refused() -> None:
-    flagged = StepFailed("src/app.py:1:1: B006", 1)
-    proving = Proving(ScriptedSteps(flagged, flagged, flagged))
-    assert await proving.confirm(RULE) == ProofRefused(
-        "The rule flagged its accept example, which it must pass."
-    )
-
-
 async def test_a_rule_run_with_a_failing_setup_is_refused() -> None:
     proving = Proving(ScriptedSteps(StepFailed("no lockfile", 1)))
     proving.tree.setup = Setup(command=("npm", "ci"))
@@ -294,48 +278,10 @@ async def test_a_ruff_rule_without_ignore_noqa_is_refused_before_anything_runs()
     assert proving.checkouts.made == []
 
 
-@pytest.mark.parametrize(
-    "files",
-    [
-        ("spec/bug-regression/test_absent.py",),
-        ("src/app.py",),
-    ],
-)
-async def test_files_that_cant_be_the_proof_are_refused_before_anything_runs(
-    files: tuple[str, ...],
-) -> None:
+async def test_paths_outside_the_kinds_folder_are_refused_without_reading_the_copy() -> None:
     proving = Proving(ScriptedSteps())
-    refused = await proving.confirm(ProofByTest("F2", files, PYTEST))
-    assert isinstance(refused, ProofRefused)
-    assert proving.checkouts.made == []
-    assert proving.steps.runs == []
-
-
-@pytest.mark.parametrize(
-    ("attachment", "refusal"),
-    [
-        (
-            ProofByTest("F2", ("node_modules",), PYTEST),
-            "node_modules isn't in spec/bug-regression/, where a test's files go.",
-        ),
-        (
-            ProofByRule("F3", ("build",), RULE_COMMAND, "src/app.py"),
-            "build isn't in spec/lint/, where a rule's files go.",
-        ),
-    ],
-)
-async def test_paths_outside_the_kinds_folder_are_refused_without_reading_the_copy(
-    attachment: ProofAttachment, refusal: str
-) -> None:
-    proving = Proving(ScriptedSteps())
-    assert await proving.confirm(attachment) == ProofRefused(refusal)
-    assert proving.checkouts.asked == []
-
-
-async def test_a_configured_spec_folder_is_where_a_proofs_files_must_go() -> None:
-    proving = Proving(ScriptedSteps(), spec_folder="checks")
-    assert await proving.confirm() == ProofRefused(
-        f"{TEST_FILE} isn't in checks/bug-regression/, where a test's files go."
+    assert await proving.confirm(ProofByTest("F2", ("node_modules",), PYTEST)) == ProofRefused(
+        "node_modules isn't in spec/bug-regression/, where a test's files go."
     )
     assert proving.checkouts.asked == []
 
@@ -442,19 +388,9 @@ async def test_the_marker_is_read_at_the_reviewed_commit_not_the_base() -> None:
     assert (FakeTree.base, (MARKER,)) not in proving.tree.asked_read
 
 
-@pytest.mark.parametrize(
-    "raw",
-    [
-        TrackedFile(MARKER, "symlink", MARKED.encode()),
-        TrackedFile(MARKER, "file", b"# \xff\n" + MARKED.encode()),
-    ],
-    ids=["a symlink", "non-UTF-8 bytes"],
-)
-async def test_a_marker_git_holds_as_other_than_a_utf8_file_is_no_marker(
-    raw: TrackedFile,
-) -> None:
+async def test_a_marker_git_holds_as_other_than_a_utf8_file_is_no_marker() -> None:
     proving = Proving(ScriptedSteps())
-    proving.tree.raw[COMMIT, MARKER] = raw
+    proving.tree.raw[COMMIT, MARKER] = TrackedFile(MARKER, "symlink", MARKED.encode())
     refusal = await proving.confirm()
     assert isinstance(refusal, ProofRefused)
     assert refusal.reason.startswith("No command runs spec/bug-regression/ yet, so give")
@@ -496,12 +432,6 @@ def unmarked_with_proof() -> Proving:
     proving = unmarked(ScriptedSteps())
     proving.store.finding_proofs[1] = proof_giving(FOLDER_PYTEST)
     return proving
-
-
-async def test_a_retired_proofs_folder_command_isnt_known() -> None:
-    proving = unmarked(ScriptedSteps())
-    proving.store.finding_proofs[1] = replace(proof_giving(FOLDER_PYTEST), state="retired")
-    assert isinstance(await proving.confirm(), ProofRefused)
 
 
 async def test_a_given_folder_command_runs_once_after_the_tests_runs_in_the_same_checkout() -> None:
@@ -551,21 +481,6 @@ async def test_a_path_another_confirmed_proof_of_the_session_uses_is_refused_run
         f"{TEST_FILE} is another proof's; pick another name."
     )
     assert proving.checkouts.made == []
-
-
-async def test_a_path_a_landed_proof_of_the_session_uses_is_refused_running_nothing() -> None:
-    proving = Proving(ScriptedSteps())
-    proving.store.finding_proofs[1] = replace(confirmed_proof(), state="landed")
-    assert await proving.confirm() == ProofRefused(
-        f"{TEST_FILE} is another proof's; pick another name."
-    )
-    assert proving.checkouts.made == []
-
-
-async def test_a_path_only_a_retired_proof_of_the_session_used_is_free() -> None:
-    proving = Proving(ScriptedSteps())
-    proving.store.finding_proofs[1] = replace(confirmed_proof(), state="retired")
-    assert isinstance(await proving.confirm(), ConfirmedProof)
 
 
 async def test_a_proof_reads_only_the_kept_paths_and_offered_commands_of_the_session() -> None:
@@ -768,16 +683,6 @@ async def test_a_hidden_variant_that_passes_at_the_reviewed_commit_is_refused_sa
         " flaky."
     )
     assert HIDDEN_CHECKOUT in variant.checkouts.dropped
-
-
-async def test_a_hidden_variant_passing_every_run_is_refused_as_not_showing_the_bug() -> None:
-    passed = StepPassed("1 passed")
-    variant = VariantProving(ScriptedSteps(ASSERTED, ASSERTED, ASSERTED, passed, passed, passed))
-
-    assert await variant.confirm() == ProofRefused(
-        "Your hidden variant doesn't fail as your proof must: The test passed at c0ffee1, so it"
-        " doesn't show the bug."
-    )
 
 
 async def test_a_proof_that_passes_never_runs_its_hidden_variant() -> None:

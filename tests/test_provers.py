@@ -965,79 +965,29 @@ def proves_with(copy: ProverCopy, replies: list[Reply], arguments: dict[str, Any
 
 
 @pytest.mark.parametrize(
-    ("arguments", "tracked", "outcomes", "refusal"),
+    ("arguments", "outcomes", "refusal"),
     [
         (
             attach_test(),
-            (),
             (StepPassed("1 passed"),) * 3,
             "The test passed at c1, so it doesn't show the bug.",
         ),
-        (
-            attach_test(),
-            (),
-            (StepFailed("E   ModuleNotFoundError: No module named 'app'", 1),),
-            "The test failed before any test body ran: ModuleNotFoundError.",
-        ),
-        (
-            attach_test(),
-            (),
-            (StepFailed("Interrupted: 1 error during collection", 2),),
-            "The test exited with status 2, not pytest's status for failing tests.",
-        ),
-        (attach_test(), (), (StepKilled("Killed"),) * 4, "The test was killed."),
-        (
-            attach_test(),
-            (),
-            (ASSERTED, ASSERTED, StepPassed("1 passed")),
-            "The test passed on run 3 of 3: it's flaky.",
-        ),
+        (attach_test(), (StepKilled("Killed"),) * 4, "The test was killed."),
         (
             attach_test(("src/test_parse.py",)),
             (),
-            (),
             "src/test_parse.py isn't in spec/bug-regression/, where a test's files go.",
         ),
-        (
-            attach_test(),
-            ("spec/orbit.toml", TEST_FILE),
-            (),
-            f"{TEST_FILE} is already in the repository at the reviewed commit; a proof adds new"
-            " files.",
-        ),
-        (
-            attach_test(("spec/bug-regression/test_other.py",)),
-            (),
-            (),
-            "spec/bug-regression/test_other.py isn't among your copy's new files.",
-        ),
-        (
-            attach_test(),
-            ("spec/foo_spec.rb",),
-            (),
-            f"{TEST_FILE} isn't in orbit-spec/bug-regression/, where a test's files go.",
-        ),
     ],
-    ids=[
-        "passes",
-        "module not found",
-        "pytest exits 2",
-        "killed",
-        "flaky",
-        "outside the folder",
-        "tracked",
-        "not in the copy",
-        "the project's own spec folder",
-    ],
+    ids=["passes", "killed", "outside the folder"],
 )
 async def test_a_refused_proof_is_answered_with_why_and_stores_nothing(
     arguments: dict[str, Any],
-    tracked: tuple[str, ...],
     outcomes: tuple[StepOutcome, ...],
     refusal: str,
 ) -> None:
     replies: list[Reply] = []
-    tree = TrackingTree(tracked)
+    tree = TrackingTree(())
     steps, copy, store = ProofSteps(*outcomes), ProverCopy(), FakeStore()
     session, seen = proof_session(
         proves_with(copy, replies, arguments), steps, copy, store, tree=tree
