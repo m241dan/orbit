@@ -8,6 +8,7 @@ from orbit.agent.application.ports import (
     ReadFailed,
     StoreFailed,
 )
+from orbit.agent.application.scenario_tools import note_flaky, note_unrecorded, note_unsaved
 from orbit.agent.application.scenarios import Scenarios, ScenarioTransition
 from orbit.agent.application.set_runs import SetResult, SetRuns
 from orbit.agent.domain.scenario_runs import (
@@ -25,7 +26,6 @@ from orbit.agent.domain.scenario_runs import (
     ScenarioVersion,
     UnfinishedRuns,
     UnfinishedVerdict,
-    UnrecordedReason,
     add_fire,
     ask_confirmations,
     ask_due_confirmations,
@@ -322,7 +322,7 @@ class ScenarioRuns:
         if isinstance(next_step, Ignore):
             return None
         if not is_same_state(step.snapshot, stored):
-            _note_unrecorded(step.scenario_id, CHANGED_VERSION)
+            note_unrecorded(step.scenario_id, CHANGED_VERSION)
             return None
         last_run = _keep_last_run(output, step.snapshot)
         return _Acted(step.scenario_id, last_run, _follow(next_step, stored, step.snapshot))
@@ -335,7 +335,7 @@ class ScenarioRuns:
             return None
         kept = read_recorded_run(result, output, step.confirming)
         if kept.steadiness == "flaky":
-            _note_flaky(step.scenario_id)
+            note_flaky(step.scenario_id)
         confirmed = is_confirmed_failure(recorded, result)
         followed = _Confirmed(step.scenario_id) if confirmed else None
         return _Acted(step.scenario_id, _keep_last_run(kept.output, step.snapshot), followed)
@@ -358,12 +358,12 @@ class ScenarioRuns:
         try:
             changed = await self._scenarios.change(scenario_id, _record_as(snapshot, result))
         except StoreFailed as error:
-            _note_unsaved(scenario_id, error)
+            note_unsaved(scenario_id, error)
             return None
         if isinstance(changed, StoredScenario):
             return changed
         reason = UNKNOWN_SCENARIO if isinstance(changed, ScenarioRefused) else changed.reason
-        _note_unrecorded(scenario_id, reason)
+        note_unrecorded(scenario_id, reason)
         return None
 
     async def _save_outputs(self, outputs: Mapping[int, LastRun | None]) -> None:
@@ -371,7 +371,7 @@ class ScenarioRuns:
             await self._scenarios.save_outputs(outputs)
         except StoreFailed as error:
             for scenario_id in outputs:
-                _note_unsaved(scenario_id, error)
+                note_unsaved(scenario_id, error)
 
 
 @dataclass(frozen=True)
@@ -436,7 +436,7 @@ def _find_snapshot(
 ) -> ScenarioVersion | None:
     snapshot = versions.get(name_scenario(scenario_id))
     if snapshot is None and is_run_result(verdict):
-        _note_unrecorded(scenario_id, UNFIRED_VERSION)
+        note_unrecorded(scenario_id, UNFIRED_VERSION)
     return snapshot
 
 
@@ -454,7 +454,7 @@ def _list_heard_steps(
 
 def _note_gone(step: _HeardStep) -> None:
     if is_run_result(step.verdict):
-        _note_unrecorded(step.scenario_id, UNKNOWN_SCENARIO)
+        note_unrecorded(step.scenario_id, UNKNOWN_SCENARIO)
     return None
 
 
@@ -464,21 +464,3 @@ def _note_unrun(result: SetResult) -> None:
             SpanEventName.SCENARIO_UNRUN,
             {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: verdict},
         )
-
-
-def _note_flaky(scenario_id: int) -> None:
-    current_span().event(SpanEventName.SCENARIO_FLAKY, {AttributeKey.SCENARIO_ID: scenario_id})
-
-
-def _note_unsaved(scenario_id: int, error: StoreFailed) -> None:
-    current_span().event(
-        SpanEventName.SCENARIO_UNSAVED,
-        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)},
-    )
-
-
-def _note_unrecorded(scenario_id: int, reason: UnrecordedReason) -> None:
-    current_span().event(
-        SpanEventName.SCENARIO_UNRECORDED,
-        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_REASON: reason},
-    )

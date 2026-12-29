@@ -7,7 +7,7 @@ import pytest
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
-from orbit.agent.application.ports import ContainerPlace, Merge
+from orbit.agent.application.ports import ContainerPlace, Merge, StorageFailed
 from orbit.agent.application.scenario_writing import (
     InterfaceChanges,
     ScenarioRepairs,
@@ -31,6 +31,7 @@ from orbit.agent.domain.scenarios import (
     StoredScenario,
     retire_scenario,
 )
+from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
 from orbit.execution import ignore_awaited, ignore_change
@@ -43,7 +44,7 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
-from orbit.tracing import SpanEventName
+from orbit.tracing import AttributeKey, SpanEventName
 from tests.agent_fakes import (
     LINT,
     ROLES,
@@ -245,6 +246,11 @@ async def test_a_dispute_the_store_cant_save_is_noted_and_queues_no_writer() -> 
 
     [span] = traced.spans("landing")
     assert [event.name for event in span.events] == [SpanEventName.SCENARIO_UNSAVED]
+    error = StorageFailed("disk full", "orbit.db", "disk full", StorageErrorKind.UNKNOWN)
+    assert dict(span.events[0].attributes or {}) == {
+        AttributeKey.SCENARIO_ID: stored.id,
+        AttributeKey.ERROR_MESSAGE: str(error),
+    }
     assert changing.status(stored.id) == "waiting"
     assert changing.writers() == []
 

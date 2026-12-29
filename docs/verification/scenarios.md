@@ -326,20 +326,22 @@ disputes its scenarios. When the task's
 work lands with at least one such line, before its landing is reported to reviews and triggers,
 the work lane hands them to `InterfaceChanges.hear_landed`
 (`orbit.agent.application.scenario_writing`, wired by the host). For each scenario that isn't
-retired and names the task in its `needs` (`list_affected_scenarios`), it first asks
-`decide_repair` whether a writer can repair it. When the `scenario-writer` role is missing or
+retired and names the task in its `needs` (`list_affected_scenarios`), it hands the scenario to
+`ScenarioRepairs.dispute_and_send`, the one dispute path it shares with the arbiter's `scenario`
+verdict, which first asks `decide_repair` whether a writer can repair it. When the `scenario-writer` role is missing or
 disabled (and the scenario's writes haven't reached the cap), the outcome is `no_writer`: the
 scenario is left as it is, not disputed and with no writer queued, as a run's repair is, and
-the skip is noted on the span current as `orbit.scenario.unrepaired` with `orbit.scenario.id`.
-Otherwise it saves the scenario disputed, so the `scenario-ready` guard and the `scenarios` trigger on that same landing don't run
-it, then sends it back to its writer through `ScenarioRepairs.send_interface_change`, with the usual
+the skip is noted on the span current as `orbit.scenario.unrepaired` with `orbit.scenario.id`
+(`note_unrepaired`), and `dispute_and_send` returns `NoWriter`.
+Otherwise it saves the scenario disputed through the change `InterfaceChanges` passes, so the `scenario-ready` guard and the `scenarios` trigger on that same landing don't run
+it, then sends it back to its writer with the prompt `InterfaceChanges` words, with the usual
 pending-repair and three-write checks and the cap's notice. The writer's prompt,
 `word_interface_repair`, is titled `Repair hidden scenario S<id>: <title>` and says `Task <id>
 changed a declared interface this scenario may call: <lines>. Check that S<id> still binds to the
 declared interface, and save it again.`, tells it to call `read_scenario` for its files and
 command, and gives the scenario's sentence: only the coder's lines, the scenario's id, title and
 sentence, never its files or output. A save leaves the scenario waiting, and `scenario-saved` runs
-it again. A dispute the store can't save is noted on the span current as `orbit.scenario.unsaved`, and
+it again. A dispute the store can't save is noted on the span current as `orbit.scenario.unsaved` (`note_unsaved`, the note `ScenarioRuns` and the arbiter's landed fix use too, beside `record_scenario_call` in `orbit.agent.application.scenario_tools`), and
 that scenario is left as it is, with no writer queued. A summary without the line changes
 nothing.
 
@@ -539,7 +541,8 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
   to fix it: <sentence>` (`word_fix_unstaffed`). Each of the three notices is told once for its
   own kind, so one scenario past both caps tells the owner of each.
 - `scenario`: the scenario is `disputed`, so it isn't run, and goes back to its writer through
-  `ScenarioRepairs.dispute`, as a run that couldn't start does: one `Repair hidden scenario
+  `ScenarioRepairs.dispute_and_send`, disputing it through `act_on_judged`, so a judgement gone
+  stale meanwhile gets the stale reply, as a run that couldn't start does: one `Repair hidden scenario
   S<id>: <title>` task at a time, its prompt (`word_disputed_repair`) saying `The arbiter found
   the scenario wrong: <words>` in place of the harness error, with the same three-write cap and
   notice. Saving its files again leaves it waiting. When the `scenario-writer` role is missing

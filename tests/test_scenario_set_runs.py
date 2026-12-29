@@ -267,7 +267,10 @@ async def test_a_failed_save_skips_its_scenario_and_records_the_others() -> None
 
     unsaved = [e for e in run.set_span().events if e.name == SpanEventName.SCENARIO_UNSAVED]
     assert (run.status(first), run.status(second)) == ("waiting", "passing")
-    assert [dict(e.attributes or {})[AttributeKey.SCENARIO_ID] for e in unsaved] == [first]
+    error = StorageFailed("disk full", "orbit.db", "disk full", StorageErrorKind.UNKNOWN)
+    assert [dict(e.attributes or {}) for e in unsaved] == [
+        {AttributeKey.SCENARIO_ID: first, AttributeKey.ERROR_MESSAGE: str(error)}
+    ]
 
 
 async def test_a_scenario_retired_after_its_run_started_fails_its_step_unstarted() -> None:

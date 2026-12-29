@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
+from orbit.agent.application.scenario_writing import NoWriter, ScenarioRepairs, ScenarioWriting
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import Role
@@ -42,7 +42,9 @@ from orbit.protocol import (
     TaskState,
     TaskStatus,
 )
+from orbit.tracing import AttributeKey, SpanEventName
 from tests.agent_fakes import ROLES
+from tests.telemetry_helpers import Traced
 
 SECRET = "zebra-quartz-marker"
 AT = datetime(2026, 12, 28, 9, 30, tzinfo=UTC)
@@ -386,21 +388,70 @@ def test_a_disputed_repair_prompt_carries_the_arbiters_words_in_place_of_the_har
     )
 
 
-async def test_a_dispute_queues_one_writer_task_holding_the_words_while_it_is_pending() -> None:
+class Disputing:
+    """A change function disputing the scenario it's given, recording each id it changed."""
+
+    def __init__(self, stored: StoredScenario) -> None:
+        self.stored = stored
+        self.changed: list[int] = []
+
+    async def __call__(self, scenario_id: int) -> StoredScenario:
+        self.changed.append(scenario_id)
+        return replace(self.stored, scenario=replace(self.stored.scenario, status="disputed"))
+
+
+def prompt_disputed(stored: StoredScenario) -> str:
+    return word_disputed_repair(stored, f"It is {stored.scenario.status}.")
+
+
+async def test_a_dispute_with_no_writer_is_noted_and_changes_nothing() -> None:
+    repairs, board, published = repairing(with_writer(enabled=False))
+    disputing = Disputing(stored_repair())
+    traced = Traced()
+
+    with traced.telemetry.span("disputing"):
+        sent = await repairs.dispute_and_send(stored_repair(), disputing, prompt_disputed)
+
+    assert sent == NoWriter(3)
+    assert (disputing.changed, board.tasks, published) == ([], (), [])
+    [span] = traced.spans("disputing")
+    assert [event.name for event in span.events] == [SpanEventName.SCENARIO_UNREPAIRED]
+    assert dict(span.events[0].attributes or {}) == {AttributeKey.SCENARIO_ID: 3}
+
+
+async def test_a_dispute_with_a_writer_disputes_and_queues_one_repair_with_the_callers_prompt() -> (
+    None
+):
     repairs, board, _ = repairing(ROLES)
+    disputing = Disputing(stored_repair())
 
-    await repairs.dispute(stored_repair(), "Drive it through the flag.")
-    await repairs.dispute(stored_repair(), "Drive it through the flag.")
+    sent = await repairs.dispute_and_send(stored_repair(), disputing, prompt_disputed)
+    await repairs.dispute_and_send(stored_repair(), disputing, prompt_disputed)
 
+    assert isinstance(sent, StoredScenario)
+    assert sent.scenario.status == "disputed"
+    assert disputing.changed == [3, 3]
     [writer] = board.tasks
     assert (writer.task.role, writer.origin) == (SCENARIO_WRITER, SCENARIO_ORIGIN)
-    assert writer.task.prompt == word_disputed_repair(stored_repair(), "Drive it through the flag.")
+    assert writer.task.prompt == word_disputed_repair(sent, "It is disputed.")
+
+
+async def test_a_dispute_the_change_refuses_returns_its_answer_and_queues_nothing() -> None:
+    repairs, board, _ = repairing(ROLES)
+
+    async def refuse(scenario_id: int) -> str:
+        return f"S{scenario_id} is stale."
+
+    sent = await repairs.dispute_and_send(stored_repair(), refuse, prompt_disputed)
+
+    assert sent == "S3 is stale."
+    assert board.tasks == ()
 
 
 async def test_a_capped_dispute_queues_nothing_and_tells_the_owner_once() -> None:
     repairs, board, published = repairing(ROLES)
 
-    await repairs.dispute(stored_repair(3), "Drive it through the flag.")
+    await repairs.dispute_and_send(stored_repair(3), Disputing(stored_repair(3)), prompt_disputed)
     await repairs.repair(stored_repair(3))
 
     assert board.tasks == ()

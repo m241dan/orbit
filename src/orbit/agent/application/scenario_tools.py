@@ -16,6 +16,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.domain.proving import MAX_PROOF_BYTES, word_copy_size
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.scenario_runs import UnrecordedReason
 from orbit.agent.domain.scenario_tools import (
     NO_COPY,
     NO_SCENARIO_TOOLS,
@@ -39,7 +40,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     word_unknown_scenario,
 )
-from orbit.tracing import AttributeKey, current_span
+from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 ScenarioCallOutcome = Literal[
     "proposed",
@@ -60,6 +61,28 @@ def record_scenario_call(outcome: ScenarioCallOutcome, scenario_id: int | None =
     never its sentence, files or command."""
     named = {} if scenario_id is None else {AttributeKey.SCENARIO_ID: scenario_id}
     current_span().set_attributes({AttributeKey.SCENARIO_OUTCOME: outcome, **named})
+
+
+def note_unsaved(scenario_id: int, error: StoreFailed) -> None:
+    current_span().event(
+        SpanEventName.SCENARIO_UNSAVED,
+        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)},
+    )
+
+
+def note_unrecorded(scenario_id: int, reason: UnrecordedReason) -> None:
+    current_span().event(
+        SpanEventName.SCENARIO_UNRECORDED,
+        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_REASON: reason},
+    )
+
+
+def note_flaky(scenario_id: int) -> None:
+    current_span().event(SpanEventName.SCENARIO_FLAKY, {AttributeKey.SCENARIO_ID: scenario_id})
+
+
+def note_unrepaired(scenario_id: int) -> None:
+    current_span().event(SpanEventName.SCENARIO_UNREPAIRED, {AttributeKey.SCENARIO_ID: scenario_id})
 
 
 def refuse_scenario_call(refusal: str, scenario_id: int | None = None) -> Reply:

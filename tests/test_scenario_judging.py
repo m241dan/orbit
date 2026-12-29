@@ -360,6 +360,10 @@ async def test_a_landed_fix_the_store_cant_reopen_is_noted_and_left_failing() ->
 
     [span] = run.traced.spans("landing")
     assert [event.name for event in span.events] == [SpanEventName.SCENARIO_UNSAVED]
+    assert dict(span.events[0].attributes or {}) == {
+        AttributeKey.SCENARIO_ID: 1,
+        AttributeKey.ERROR_MESSAGE: "disk full",
+    }
     assert run.status(1) == "failing"
 
 

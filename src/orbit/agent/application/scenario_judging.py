@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from typing import Final, Literal, assert_never
 
 from orbit.agent.application.ports import Publish, ReadFailed, Reply, StoreFailed
-from orbit.agent.application.scenario_tools import record_scenario_call
-from orbit.agent.application.scenario_writing import ScenarioRepairs
+from orbit.agent.application.scenario_tools import note_unsaved, record_scenario_call
+from orbit.agent.application.scenario_writing import NoWriter, ScenarioRepairs, queue_triggered
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.roles import Role, role_task
@@ -37,7 +37,7 @@ from orbit.agent.domain.scenario_judging import (
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import word_scenario_unloaded, word_scenario_unsaved
-from orbit.agent.domain.scenario_writing import WriterRole
+from orbit.agent.domain.scenario_writing import WriterRole, word_disputed_repair
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioRefused,
@@ -61,7 +61,6 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
-from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 type _CapKind = Literal["arbiters", "fixes", "unstaffed", "unwritten"]
 
@@ -145,10 +144,7 @@ class ScenarioJudging:
         try:
             await scenarios.change(scenario_id, reopen_fixed)
         except StoreFailed as error:
-            current_span().event(
-                SpanEventName.SCENARIO_UNSAVED,
-                {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)},
-            )
+            note_unsaved(scenario_id, error)
 
     async def judge(self, judgement: ScenarioJudgement) -> Reply:
         """Act on ``judgement``, refused for a scenario the session hasn't or that's retired,
@@ -238,18 +234,24 @@ class ScenarioJudging:
         }
 
     async def _dispute(self, stored: StoredScenario, words: str) -> Reply | None:
-        if self._parts.repairs.decide_repair(stored) == "no_writer":
-            current_span().event(
-                SpanEventName.SCENARIO_UNREPAIRED, {AttributeKey.SCENARIO_ID: stored.id}
-            )
-            message = word_dispute_unstaffed(stored, words)
-            await self._hold("scenario", "unwritten", stored.id, message)
-            return None
-        disputed = await self._change_judged(stored.id, dispute_scenario)
-        if not isinstance(disputed, StoredScenario):
-            return disputed
-        await self._parts.repairs.dispute(disputed, words)
-        return None
+        async def dispute(scenario_id: int) -> StoredScenario | Reply:
+            return await self._change_judged(scenario_id, dispute_scenario)
+
+        def word_prompt(disputed: StoredScenario) -> str:
+            return word_disputed_repair(disputed, words)
+
+        sent = await self._parts.repairs.dispute_and_send(stored, dispute, word_prompt)
+        match sent:
+            case NoWriter():
+                message = word_dispute_unstaffed(stored, words)
+                await self._hold("scenario", "unwritten", stored.id, message)
+                return None
+            case StoredScenario():
+                return None
+            case Reply():
+                return sent
+            case unexpected:
+                assert_never(unexpected)
 
     async def _ask(self, stored: StoredScenario, question: str) -> Reply | None:
         def ask(held: StoredScenario) -> StoredScenario | ScenarioRefused:
@@ -314,8 +316,7 @@ class ScenarioJudging:
         return role if role is not None and role.enabled else None
 
     async def _queue(self, task: TaskSpec, origin: TaskOrigin) -> None:
-        await self._parts.tasks.change(lambda board: board.add_triggered(task, origin))
-        self._parts.kick(task.role)
+        await queue_triggered(self._parts.tasks, self._parts.kick, task, origin)
 
 
 def _reply_stale(stale: JudgementStale) -> Reply:

@@ -1,6 +1,8 @@
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 
 from orbit.agent.application.ports import HeldScenarios, Publish, ReadFailed, StoreFailed
+from orbit.agent.application.scenario_tools import note_unrepaired, note_unsaved
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.proofs import Proof, ProofFiling, StoredProof, is_filed_proof
@@ -17,7 +19,6 @@ from orbit.agent.domain.scenario_writing import (
     is_background_task,
     is_starting_scenario,
     list_affected_scenarios,
-    word_disputed_repair,
     word_interface_repair,
     word_proof_scenario,
     word_proof_scenarios_unread,
@@ -30,11 +31,12 @@ from orbit.protocol import (
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
     Notice,
+    TaskOrigin,
     TaskSpec,
     TaskState,
     extract_title,
 )
-from orbit.tracing import AttributeKey, SpanEventName, current_span
+from orbit.tracing import current_span
 
 
 class ScenarioWriting:
@@ -108,8 +110,14 @@ class ScenarioWriting:
         return role if role is not None and role.enabled else None
 
     async def _queue(self, task: TaskSpec) -> None:
-        await self._tasks.change(lambda board: board.add_triggered(task, SCENARIO_ORIGIN))
-        self._kick(SCENARIO_WRITER)
+        await queue_triggered(self._tasks, self._kick, task, SCENARIO_ORIGIN)
+
+
+async def queue_triggered(
+    tasks: Tasks, kick: Callable[[str], None], task: TaskSpec, origin: TaskOrigin
+) -> None:
+    await tasks.change(lambda board: board.add_triggered(task, origin))
+    kick(task.role)
 
 
 TaskProofs = Callable[[str, Collection[str]], Awaitable[Sequence[StoredProof]]]
@@ -146,32 +154,44 @@ class ProofScenarios:
         return [stored for stored in proofs if is_filed_proof(stored.proof, filing)]
 
 
+@dataclass(frozen=True)
+class NoWriter:
+    """No writer is enabled to repair the scenario ``scenario_id``, so it was left undisputed."""
+
+    scenario_id: int
+
+
 class ScenarioRepairs:
-    """Sends each scenario whose run couldn't start, or that the arbiter disputed, back to its
-    writer through ``writing``, and tells the owner with ``publish``, once per scenario, of one
-    whose writes reached the cap."""
+    """Sends each scenario whose run couldn't start, or that is disputed, back to its writer
+    through ``writing``, and tells the owner with ``publish``, once per scenario, of one whose
+    writes reached the cap."""
 
     def __init__(self, writing: ScenarioWriting, publish: Publish) -> None:
         self._writing = writing
         self._publish = publish
         self._capped: frozenset[int] = frozenset()
 
-    def decide_repair(self, stored: StoredScenario) -> RepairNext:
-        return self._writing.decide_repair(stored)
-
     async def repair(self, stored: StoredScenario) -> None:
         await self._send(stored, word_scenario_repair(stored))
 
-    async def dispute(self, stored: StoredScenario, words: str) -> None:
-        """Send ``stored``, which the arbiter found wrong in ``words``, back to its writer."""
-        await self._send(stored, word_disputed_repair(stored, words))
-
-    async def send_interface_change(
-        self, stored: StoredScenario, task_id: str, changes: Sequence[str]
-    ) -> None:
-        """Send ``stored`` back to its writer, as the task ``task_id`` said in ``changes`` it
-        changed a declared interface."""
-        await self._send(stored, word_interface_repair(stored, task_id, changes))
+    async def dispute_and_send[T](
+        self,
+        stored: StoredScenario,
+        change: Callable[[int], Awaitable[StoredScenario | T]],
+        prompt_for: Callable[[StoredScenario], str],
+    ) -> StoredScenario | T | NoWriter:
+        """Dispute ``stored`` through ``change`` and send it back to its writer with the prompt
+        ``prompt_for`` words for it disputed, returning it disputed or what ``change`` returned
+        instead, which sends nothing. With no writer enabled to repair it, it's noted on the span
+        current and left as it is, returning :class:`NoWriter`."""
+        if self._writing.decide_repair(stored) == "no_writer":
+            note_unrepaired(stored.id)
+            return NoWriter(stored.id)
+        disputed = await change(stored.id)
+        if not isinstance(disputed, StoredScenario):
+            return disputed
+        await self._send(disputed, prompt_for(disputed))
+        return disputed
 
     async def _send(self, stored: StoredScenario, prompt: str) -> None:
         decided = await self._writing.queue_repair(stored, prompt)
@@ -198,23 +218,16 @@ class InterfaceChanges:
     async def _hear_affected(
         self, stored: StoredScenario, task_id: str, changes: Sequence[str]
     ) -> None:
-        if self._repairs.decide_repair(stored) == "no_writer":
-            current_span().event(
-                SpanEventName.SCENARIO_UNREPAIRED, {AttributeKey.SCENARIO_ID: stored.id}
-            )
-            return
-        disputed = await self._dispute(stored.id)
-        if disputed is not None:
-            await self._repairs.send_interface_change(disputed, task_id, changes)
+        def word_prompt(disputed: StoredScenario) -> str:
+            return word_interface_repair(disputed, task_id, changes)
+
+        await self._repairs.dispute_and_send(stored, self._dispute, word_prompt)
 
     async def _dispute(self, scenario_id: int) -> StoredScenario | None:
         try:
             disputed = await self._scenarios.change(scenario_id, dispute_scenario)
         except StoreFailed as error:
-            current_span().event(
-                SpanEventName.SCENARIO_UNSAVED,
-                {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)},
-            )
+            note_unsaved(scenario_id, error)
             return None
         return disputed if isinstance(disputed, StoredScenario) else None
 
