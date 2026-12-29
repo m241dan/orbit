@@ -138,3 +138,27 @@ async def test_the_hosts_scenarios_tell_its_judging_a_held_failure_is_over() -> 
     await host.close()
 
     assert len(roles_of(host, ARBITER)) == 1
+
+
+async def test_the_hosts_scenarios_tell_its_judging_a_failure_ended_in_a_run_is_over() -> None:
+    host, _, _ = session_for(
+        tree=FakeTree(),
+        store=FakeStore(),
+        verification=verified(Steps(), fallback_fixes=0),
+    )
+    added = await host.scenarios.add(replace(SCENARIO, session_id="session-1"))
+    assert isinstance(added, StoredScenario)
+    await host.scenarios.change(added.id, approve_scenario)
+    await host.scenarios.change(added.id, record_failure)
+    judge = host._desk.judge_scenario
+    assert judge is not None
+    await judge(ScenarioJudgement(added.id, "code", WORDS))
+    await host.scenarios.change_many(
+        {added.id: lambda stored: record_scenario_run(stored, "passed")}
+    )
+    await host.scenarios.change(added.id, record_failure)
+
+    await host._scenario_runs._confirmed([added.id])
+    await host.close()
+
+    assert len(roles_of(host, ARBITER)) == 1
