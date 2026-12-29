@@ -60,3 +60,22 @@ async def test_a_counted_task_that_ended_before_the_workspace_opened_doesnt_coun
 
     assert [state.id for state in tasks] == ["t1"]
     assert use == NotInUse()
+
+
+async def test_a_counted_task_ending_after_the_workspace_opened_keeps_it_in_use() -> None:
+    ended_at = START + timedelta(minutes=5)
+    task = TaskState(
+        id="t1",
+        task=TaskSpec(prompt="Add a flag."),
+        origin=MANUAL_ORIGIN,
+        status="completed",
+        ended_at=ended_at,
+    )
+    session, _, _ = session_for(store=store_with(saved("old", task)), clock=lambda: START)
+    await session.open_latest()
+    tasks = board_of(session).tasks
+    use = session.find_use_state()
+    await session.close()
+
+    assert [state.id for state in tasks] == ["t1"]
+    assert use == RecentlyUsed(ended_at + IN_USE_WINDOW)
