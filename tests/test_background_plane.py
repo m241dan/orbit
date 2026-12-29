@@ -258,3 +258,37 @@ async def test_a_round_shows_as_an_agent_from_start_to_end_and_never_in_the_step
     assert events[0] == started
     assert events[-1] == AgentExited(agent_id="background-mutation", reason="finished")
     assert not any(isinstance(event, VerificationChanged) for event in events)
+
+
+def count_commit_reads(host: WorkspaceHost, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    reads: list[str] = []
+
+    async def read() -> str:
+        reads.append(host.workspace_id)
+        return "A"
+
+    monkeypatch.setattr(host, "find_branch_commit", read)
+    return reads
+
+
+async def test_an_event_of_one_workspace_reads_only_its_branch_commit_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps, others = HeldBackground(*HELD), HeldBackground(*HELD)
+    host, other = background_host(steps, monkeypatch), background_host(others, monkeypatch, "b")
+    reads, other_reads = (
+        count_commit_reads(host, monkeypatch),
+        count_commit_reads(other, monkeypatch),
+    )
+    plane = plane_of(host, other)
+    await plane.start()
+    await eventually(lambda: len(steps.started) == 2 and len(others.started) == 2)
+    connection = await joined(plane, host=host)
+    before = (len(reads), len(other_reads))
+
+    await say(connection, "add", AddTask(task=TaskSpec(prompt="Add a flag.")))
+    await eventually(lambda: len(reads) > before[0])
+    assert await quiet_within(1)
+    await plane.close()
+
+    assert len(other_reads) == before[1]

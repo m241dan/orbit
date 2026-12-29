@@ -332,7 +332,7 @@ class ControlPlane:
         host.check_slots = self._checks
         host.container_memory = self._containers
         host.usage_recorded = self._stream.add_usage
-        host.background_changed = self._background.kick
+        host.background_changed = lambda: self._background.kick_for(host.workspace_id)
         host.find_background_agents = self._background.find_agents
         host.cancel_background = self._background.cancel
         host.task_pairs = self._pairs
@@ -611,7 +611,7 @@ class ControlPlane:
         await self._open_latest(host)
         self._hosts[host.workspace_id] = host
         self._start_background(host)
-        self._background.kick()
+        self._background.kick_for(host.workspace_id)
 
     async def _open_latest(self, host: WorkspaceHost) -> None:
         host.catalog_changed = ignore_awaited
@@ -683,7 +683,7 @@ class ControlPlane:
         if self._runner is not None:
             self._runner.observe(host.workspace_id, envelope)
         if can_change_due(envelope.payload):
-            self._background.kick()
+            self._background.kick_for(host.workspace_id)
         host.check_state()
 
     def _start_background(self, host: WorkspaceHost) -> None:

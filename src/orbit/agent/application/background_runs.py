@@ -124,6 +124,23 @@ def _is_unwanted(
     )
 
 
+async def _read_commit(workspace: BackgroundWorkspace) -> str | None:
+    try:
+        return await workspace.find_branch_commit()
+    except TreeFailed:
+        return None
+
+
+async def _read_fresh(stale: Iterable[BackgroundWorkspace]) -> dict[str, str]:
+    workspaces = tuple(stale)
+    read = await asyncio.gather(*(_read_commit(each) for each in workspaces))
+    return {
+        workspace.workspace_id: commit
+        for workspace, commit in zip(workspaces, read, strict=True)
+        if commit is not None
+    }
+
+
 def _drop_workspace[T](
     items: Mapping[BackgroundTest, T], workspace_id: str
 ) -> dict[BackgroundTest, T]:
@@ -133,9 +150,10 @@ def _drop_workspace[T](
 class BackgroundRuns:
     """Keeps the due background tests of every workspace ``workspaces`` lists running, up to the
     number :meth:`cap` allows, one round per test at a time. One owner task, started by
-    :meth:`start`, looks again whenever :meth:`kick` is called and when a test may start again or
-    a workspace stops being in use, which ``sleep`` waits for; what it knows of each test is kept
-    in memory."""
+    :meth:`start`, looks again whenever :meth:`kick` or :meth:`kick_for` is called and when a test
+    may start again or a workspace stops being in use, which ``sleep`` waits for; what it knows of
+    each test, and each workspace's branch commit, is kept in memory, a known commit read again
+    only once :meth:`kick_for` names its workspace."""
 
     def __init__(
         self,
@@ -150,6 +168,8 @@ class BackgroundRuns:
         self._enabled: BackgroundEnabled = "on"
         self._standings: dict[BackgroundTest, Standing] = {}
         self._rounds: dict[BackgroundTest, _Round] = {}
+        self._commits: dict[str, str] = {}
+        self._moved: frozenset[str] = frozenset()
         self._kicked = asyncio.Event()
         self._owner: asyncio.Task[None] | None = None
         self._closed = False
@@ -168,6 +188,11 @@ class BackgroundRuns:
 
     def kick(self) -> None:
         self._kicked.set()
+
+    def kick_for(self, workspace_id: str) -> None:
+        """Look again, reading the branch commit of the workspace ``workspace_id`` afresh."""
+        self._moved = self._moved | {workspace_id}
+        self.kick()
 
     def cap(self, limit: int) -> None:
         """Run at most ``limit`` tests at once, or any number if it's 0."""
@@ -216,6 +241,7 @@ class BackgroundRuns:
         finally:
             self._rounds = _drop_workspace(self._rounds, workspace_id)
             self._standings = _drop_workspace(self._standings, workspace_id)
+            self._moved = self._moved | {workspace_id}
         self.kick()
 
     async def close(self) -> None:
@@ -240,7 +266,11 @@ class BackgroundRuns:
         await self._sleep(wake_at - self._clock())
 
     async def _fill(self) -> datetime | None:
-        commits = await self._read_commits(tuple(_look_at(each) for each in self._workspaces()))
+        moved = self._moved
+        self._moved = frozenset()
+        commits = await self._read_commits(
+            tuple(_look_at(each) for each in self._workspaces()), moved
+        )
         looks = tuple(_look_at(each) for each in self._workspaces())
         now = self._clock()
         due = self._find_due(looks, commits)
@@ -256,17 +286,24 @@ class BackgroundRuns:
         restarts = (find_restart_at(self._find_standing(test).last_started_at) for test in waiting)
         return find_wake_at(now, restarts, (look.use for look in looks))
 
-    async def _read_commits(self, looks: Iterable[_Look]) -> dict[str, str]:
-        read = [(look.workspace, await self._read_commit(look)) for look in looks]
-        return {workspace.workspace_id: commit for workspace, commit in read if commit is not None}
+    async def _read_commits(self, looks: Iterable[_Look], moved: frozenset[str]) -> dict[str, str]:
+        wanted = tuple(look.workspace for look in looks if self._can_any_be_due(look))
+        known = self._find_known(wanted, moved)
+        fresh = await _read_fresh(each for each in wanted if each.workspace_id not in known)
+        self._commits = known | fresh
+        return self._commits
 
-    async def _read_commit(self, look: _Look) -> str | None:
-        if not any(self._can_be_due(look, each) for each in look.sets):
-            return None
-        try:
-            return await look.workspace.find_branch_commit()
-        except TreeFailed:
-            return None
+    def _can_any_be_due(self, look: _Look) -> bool:
+        return any(self._can_be_due(look, each) for each in look.sets)
+
+    def _find_known(
+        self, wanted: Iterable[BackgroundWorkspace], moved: frozenset[str]
+    ) -> dict[str, str]:
+        return {
+            each.workspace_id: self._commits[each.workspace_id]
+            for each in wanted
+            if each.workspace_id in self._commits and each.workspace_id not in moved
+        }
 
     def _can_be_due(self, look: _Look, check_set: CheckSet) -> bool:
         return can_be_due(
@@ -394,7 +431,7 @@ class BackgroundRuns:
         if error is not None:
             context = {"message": "A background round failed", "exception": error, "task": task}
             task.get_loop().call_exception_handler(context)
-        self.kick()
+        self.kick_for(test.workspace_id)
 
     def _find_standing(self, test: BackgroundTest) -> Standing:
         return self._standings.get(test, Standing())

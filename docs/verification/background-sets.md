@@ -157,8 +157,15 @@ a test may start again (`find_restart_at`) or a workspace stops being in use
 do a workspace added or removed, the caps changing, a host's first habitat detection ending and a
 storage halt lifted, and, of a workspace's events, only those that can change the outcome
 (`can_change_due`): a task's or the task list's change (a landing that reloads the checks is
-one), a message, ownership taken or declined, a habitat change and a storage halt's error. A
-branch moved by a commit Orbit didn't land counts from the next of those.
+one), a message, ownership taken or declined, a habitat change and a storage halt's error.
+
+`BackgroundRuns` keeps each workspace's last read branch commit in memory and reads it again only
+when its workspace may have moved: a kick naming the workspace (`kick_for`), which its events,
+its habitat detection ending, a storage halt it lifts, its round ending and its being added give,
+or a workspace not read yet, dropped since, whose last read failed, or that couldn't be due at the
+last look. A kick naming none, such as the caps changing, reads no known commit again. The
+commits a look needs are read together, not one after another. A branch moved by a commit Orbit
+didn't land counts from the next event of that workspace.
 
 Up to `max_background_tests` tests run at once, never two rounds of the same test together; a
 round holds no check slot, and waits for container memory behind everything else. Skipped: a

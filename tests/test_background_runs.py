@@ -210,7 +210,7 @@ async def test_a_test_finished_at_a_commit_starts_again_only_once_the_branch_mov
         await runs.kick()
         at_a = len(runs.rounds.rounds)
         workspace.commit = "B"
-        runs.runs.kick()
+        runs.runs.kick_for("a")
         await runs.going(1)
 
     assert at_a == 1
@@ -230,7 +230,7 @@ async def test_a_broken_round_says_so_once_and_waits_for_the_branch_to_move() ->
         await runs.kick()
         at_a = len(runs.rounds.rounds)
         workspace.commit = "B"
-        runs.runs.kick()
+        runs.runs.kick_for("a")
         await runs.going(1)
 
     assert at_a == 1
@@ -659,7 +659,7 @@ async def test_cancelling_a_rounds_agent_stops_it_until_the_branch_moves() -> No
         await runs.kick()
         at_a = (len(runs.rounds.rounds), runs.runs.find_agents("a"))
         workspace.commit = "B"
-        runs.runs.kick()
+        runs.runs.kick_for("a")
         await runs.going(1)
 
     assert cancelled
@@ -721,3 +721,128 @@ async def test_dropping_a_workspace_exits_its_started_rounds_agents_killed() -> 
     assert workspace.events == [FUZZ_STARTED, fuzz_exited("killed")]
     assert workspace.notes == []
     assert agents == ()
+
+
+async def test_a_kick_naming_a_workspace_reads_only_that_workspaces_commit_again() -> None:
+    runs = Runs()
+    named = runs.add("a", MUTATION)
+    other = runs.add("b", FUZZ)
+
+    async with started(runs):
+        await runs.going(2)
+        await runs.settle()
+        first = (named.commit_reads, other.commit_reads)
+        runs.runs.kick_for("a")
+        await runs.settle()
+
+    assert first == (1, 1)
+    assert (named.commit_reads, other.commit_reads) == (2, 1)
+
+
+async def test_a_kick_naming_no_workspace_reads_no_known_commit_again() -> None:
+    runs = Runs()
+    known = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        await runs.settle()
+        late = runs.add("b", FUZZ)
+        await runs.kick()
+
+    assert (known.commit_reads, late.commit_reads) == (1, 1)
+
+
+async def test_a_dropped_workspace_served_again_has_its_commit_read_afresh() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.rounds.going[0].end(RoundEnd("finished", None))
+        await runs.settle()
+        before = workspace.commit_reads
+        await runs.runs.drop("a")
+        await runs.going(1)
+
+    assert workspace.commit_reads == before + 1
+
+
+async def test_a_commit_that_couldnt_be_read_is_read_again_on_the_next_look() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+    workspace.commit_failure = TreeFailed("fatal: no branch")
+
+    async with started(runs):
+        await runs.settle()
+        workspace.commit_failure = None
+        runs.runs.kick()
+        await runs.going(1)
+
+    assert workspace.commit_reads == 2
+
+
+async def test_a_settled_test_is_due_again_once_a_kick_names_its_moved_workspace() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.rounds.going[0].begin("A", START)
+        runs.clock.move_on(RESTART_GAP)
+        runs.rounds.going[0].end(RoundEnd("finished", "A"))
+        await runs.settle()
+        workspace.commit = "B"
+        await runs.kick()
+        unnamed = len(runs.rounds.rounds)
+        runs.runs.kick_for("a")
+        await runs.going(1)
+
+    assert unnamed == 1
+    assert len(runs.rounds.rounds) == 2
+
+
+async def test_the_commits_of_two_workspaces_are_read_at_once() -> None:
+    runs = Runs()
+    first = runs.add("a", MUTATION)
+    second = runs.add("b", FUZZ)
+    first.commit_gate = asyncio.Event()
+    second.commit_gate = asyncio.Event()
+
+    async with started(runs):
+        await eventually(lambda: (first.commit_reads, second.commit_reads) == (1, 1))
+        first.commit_gate.set()
+        second.commit_gate.set()
+        await runs.going(2)
+
+
+async def test_a_workspace_dropped_mid_read_has_its_commit_read_afresh_when_served_again() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+    workspace.commit_gate = asyncio.Event()
+
+    async with started(runs):
+        await eventually(lambda: workspace.commit_reads == 1)
+        runs.workspaces.remove(workspace)
+        await runs.runs.drop("a")
+        workspace.commit_gate.set()
+        await runs.settle()
+        runs.workspaces.append(workspace)
+        await runs.kick()
+        await runs.going(1)
+
+    assert workspace.commit_reads == 2
+
+
+async def test_a_kick_naming_a_workspace_while_its_commit_is_read_reads_it_again() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+    workspace.commit_gate = asyncio.Event()
+
+    async with started(runs):
+        await eventually(lambda: workspace.commit_reads == 1)
+        runs.runs.kick_for("a")
+        workspace.commit_gate.set()
+        await runs.going(1)
+        await runs.settle()
+
+    assert workspace.commit_reads == 2
