@@ -8,6 +8,7 @@ from orbit.agent.domain.background_tests import (
     RESTART_GAP,
     BackgroundTest,
     Due,
+    DueChange,
     DueInputs,
     NotInUse,
     Readiness,
@@ -24,9 +25,9 @@ from orbit.agent.domain.background_tests import (
     Waiting,
     Working,
     can_be_due,
-    can_change_due,
     choose_starts,
     end_round,
+    find_due_change,
     find_exit_reason,
     find_restart_at,
     find_round_variables,
@@ -60,9 +61,11 @@ from orbit.protocol import (
     OwnershipTaken,
     TaskChanged,
     TaskListChanged,
+    TaskMerged,
     TaskSpec,
     TaskState,
     TurnFinished,
+    Usage,
 )
 
 NOW = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
@@ -407,23 +410,33 @@ def test_the_wake_up_is_the_earliest_restart_or_end_of_use_still_to_come(
 
 TASK = TaskState(id="t1", task=TaskSpec(prompt="Do it."))
 
+RUNNING = TaskState(id="t1", task=TaskSpec(prompt="Do it."), status="running")
+
 
 @pytest.mark.parametrize(
     ("event", "expected"),
     [
-        (TaskChanged(task=TASK), True),
-        (TaskListChanged(changed=(TASK,), order=("t1",)), True),
-        (MessageSent(command_id="c1", agent="planner", text="Go on."), True),
-        (HabitatChanged(workspace_id="ws", state="none", source="repository"), True),
-        (OwnershipTaken(), True),
-        (OwnershipDeclined(), True),
-        (ErrorOccurred(code=STORAGE_FAILED, message="disk full"), True),
-        (ErrorOccurred(code=INTERNAL, message="oops"), False),
-        (Notice(message="Verification steps updated: Tests."), False),
-        (TurnFinished(turn_id="turn-1", reason="completed"), False),
+        (TaskChanged(task=TASK), "branch"),
+        (
+            TaskChanged(task=TASK.model_copy(update={"status": "completed", "commit": "c1"})),
+            "branch",
+        ),
+        (TaskChanged(task=TASK.model_copy(update={"status": "cancelled"})), "branch"),
+        (TaskChanged(task=RUNNING.model_copy(update={"usage": Usage(input_tokens=5)})), "due"),
+        (TaskChanged(task=TASK.model_copy(update={"status": "verifying"})), "due"),
+        (TaskListChanged(changed=(TASK,), order=("t1",)), "branch"),
+        (TaskMerged(task_id="t1", result="merged", commit="c1"), "branch"),
+        (MessageSent(command_id="c1", agent="planner", text="Go on."), "due"),
+        (HabitatChanged(workspace_id="ws", state="none", source="repository"), "due"),
+        (OwnershipTaken(), "due"),
+        (OwnershipDeclined(), "due"),
+        (ErrorOccurred(code=STORAGE_FAILED, message="disk full"), "due"),
+        (ErrorOccurred(code=INTERNAL, message="oops"), "none"),
+        (Notice(message="Verification steps updated: Tests."), "none"),
+        (TurnFinished(turn_id="turn-1", reason="completed"), "none"),
     ],
 )
-def test_only_events_that_can_change_which_tests_are_due_wake_the_runs(
-    event: Event, expected: bool
+def test_only_events_that_may_move_the_branch_have_its_commit_read_again(
+    event: Event, expected: DueChange
 ) -> None:
-    assert can_change_due(event) == expected
+    assert find_due_change(event) == expected

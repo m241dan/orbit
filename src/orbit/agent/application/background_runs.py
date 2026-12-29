@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
-from typing import Protocol
+from typing import Protocol, assert_never
 
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart, TreeFailed
@@ -34,6 +34,7 @@ from orbit.agent.domain.background_tests import (
     close_round,
     end_ask_on,
     find_ask_end,
+    find_due_change,
     find_restart_at,
     find_waiting,
     find_wake_at,
@@ -160,11 +161,12 @@ def _drop_workspace[T](
 class BackgroundRuns:
     """Keeps the due background tests of every workspace ``workspaces`` lists running, up to the
     number :meth:`cap` allows, one round per test at a time. One owner task, started by
-    :meth:`start`, looks again whenever :meth:`kick` or :meth:`kick_for` is called and when a test
-    may start again, a run :meth:`ask` took ends or a workspace stops being in use, which
-    ``sleep`` waits for; what it knows of each test, the runs asked for and each workspace's
-    branch commit, is kept in memory, a known commit read again only once :meth:`kick_for` names
-    its workspace."""
+    :meth:`start`, looks again whenever :meth:`kick`, :meth:`kick_for` or :meth:`hear` is called
+    and when a test may start again, a run :meth:`ask` took ends or a workspace stops being in
+    use, which ``sleep`` waits for; what it knows of each test, the runs asked for and each
+    workspace's branch commit, is kept in memory, a known commit read again only once
+    :meth:`kick_for` names its workspace or :meth:`hear` hears an event of it that may have moved
+    its branch."""
 
     def __init__(
         self,
@@ -205,6 +207,19 @@ class BackgroundRuns:
         """Look again, reading the branch commit of the workspace ``workspace_id`` afresh."""
         self._moved = self._moved | {workspace_id}
         self.kick()
+
+    def hear(self, workspace_id: str, event: Event) -> None:
+        """Look again after the workspace ``workspace_id``'s ``event`` if it can change which
+        tests are due, reading its branch commit afresh only if it may have moved the branch."""
+        match find_due_change(event):
+            case "branch":
+                self.kick_for(workspace_id)
+            case "due":
+                self.kick()
+            case "none":
+                pass
+            case unexpected:
+                assert_never(unexpected)
 
     def cap(self, limit: int) -> None:
         """Run at most ``limit`` tests at once, or any number if it's 0."""

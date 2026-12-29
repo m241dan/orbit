@@ -23,7 +23,11 @@ from orbit.protocol import (
     RunningAgent,
     RunTasks,
     Snapshot,
+    TaskChanged,
+    TaskMerged,
     TaskSpec,
+    TaskState,
+    Usage,
     VerificationChanged,
 )
 from tests.agent_fakes import (
@@ -45,6 +49,7 @@ MUTATION = background_set("mutation")
 FUZZ = background_set("fuzz")
 HELD = ("Mutation", "Fuzz")
 LIMIT = convert_megabytes(4096)
+RUNNING = TaskState(id="t1", task=TaskSpec(prompt="Do it."), status="running")
 
 
 def background_host(
@@ -269,6 +274,30 @@ def count_commit_reads(host: WorkspaceHost, monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(host, "find_branch_commit", read)
     return reads
+
+
+async def test_a_turns_usage_reads_no_branch_commit_but_a_landing_does(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground(*HELD)
+    host = background_host(steps, monkeypatch)
+    reads = count_commit_reads(host, monkeypatch)
+    plane = plane_of(host)
+    await plane.start()
+    await eventually(lambda: len(steps.started) == 2)
+    connection = await joined(plane, host=host)
+    assert await quiet_within(1)
+    before = len(reads)
+
+    host.publish(TaskChanged(task=RUNNING.model_copy(update={"usage": Usage(input_tokens=5)})))
+    await until(connection, of_type(TaskChanged))
+    assert await quiet_within(1)
+    after_usage = len(reads)
+    host.publish(TaskMerged(task_id="t1", result="merged", commit="B"))
+    await eventually(lambda: len(reads) > after_usage)
+    await plane.close()
+
+    assert after_usage == before
 
 
 async def test_an_event_of_one_workspace_reads_only_its_branch_commit_again(

@@ -24,7 +24,15 @@ from orbit.protocol import (
     AgentExited,
     AgentExitReason,
     AgentStarted,
+    Event,
+    MessageSent,
+    Notice,
     RunningAgent,
+    TaskChanged,
+    TaskMerged,
+    TaskSpec,
+    TaskState,
+    Usage,
 )
 from tests.background_fakes import (
     START,
@@ -717,6 +725,69 @@ async def test_a_kick_naming_a_workspace_reads_only_that_workspaces_commit_again
 
     assert first == (1, 1)
     assert (named.commit_reads, other.commit_reads) == (2, 1)
+
+
+RUNNING_TASK = TaskState(id="t1", task=TaskSpec(prompt="Do it."), status="running")
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        TaskChanged(task=RUNNING_TASK.model_copy(update={"usage": Usage(input_tokens=5)})),
+        MessageSent(command_id="c1", agent="planner", text="Go on."),
+    ],
+)
+async def test_a_turns_usage_or_a_message_reads_no_known_commit_again(event: Event) -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        await runs.settle()
+        runs.runs.hear("a", event)
+        await runs.settle()
+
+    assert workspace.commit_reads == 1
+
+
+async def test_a_message_looks_again_without_reading_the_commit() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+    workspace.use = NotInUse()
+
+    async with started(runs):
+        await runs.settle()
+        workspace.use = Working()
+        runs.runs.hear("a", MessageSent(command_id="c1", agent="planner", text="Go on."))
+        await runs.going(1)
+
+
+async def test_a_landing_reads_its_workspaces_commit_again() -> None:
+    runs = Runs()
+    named = runs.add("a", MUTATION)
+    other = runs.add("b", FUZZ)
+
+    async with started(runs):
+        await runs.going(2)
+        await runs.settle()
+        runs.runs.hear("a", TaskMerged(task_id="t1", result="merged", commit="B"))
+        await runs.settle()
+
+    assert (named.commit_reads, other.commit_reads) == (2, 1)
+
+
+async def test_an_event_that_cant_change_which_tests_are_due_doesnt_look_again() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+    workspace.use = NotInUse()
+
+    async with started(runs):
+        await runs.settle()
+        workspace.use = Working()
+        runs.runs.hear("a", Notice(message="Hello."))
+        await runs.settle()
+
+    assert runs.rounds.asked() == []
 
 
 async def test_a_kick_naming_no_workspace_reads_no_known_commit_again() -> None:

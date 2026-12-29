@@ -55,7 +55,7 @@ from orbit.agent.application.task_pairs import NoOpenSession, PairSide, TaskPair
 from orbit.agent.application.usage_monitor import UsageMonitor
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.application.workspace_source import WorkspaceSource, WorkspaceUnavailable
-from orbit.agent.domain.background_tests import BackgroundEnabled, can_change_due
+from orbit.agent.domain.background_tests import BackgroundEnabled
 from orbit.agent.domain.batches import LOCAL_BATCHES
 from orbit.agent.domain.catalog import catalog
 from orbit.agent.domain.command_targets import find_named_task
@@ -683,8 +683,7 @@ class ControlPlane:
         self._stream.observe(host.workspace_id, envelope)
         if self._runner is not None:
             self._runner.observe(host.workspace_id, envelope)
-        if can_change_due(envelope.payload):
-            self._background.kick_for(host.workspace_id)
+        self._background.hear(host.workspace_id, envelope.payload)
         host.check_state()
 
     def _start_background(self, host: WorkspaceHost) -> None:

@@ -200,6 +200,10 @@ show.
 `benchmarks/test_scenario_results.py` times hearing a first `scenarios` run of 300 scenarios,
 each passing, against a store held in memory, so a run whose results were saved or decided one
 scenario at a time would show.
+`benchmarks/test_background_hearing.py` times background tests hearing a turn's usage
+`TaskChanged` in each of four workspaces with boards of 300 tasks, their branches in real
+repositories, through the look that follows, so a turn that read the branch commits again would
+show.
 
 `.orbit/config.toml` runs them as the `bench` set every 10 landings, through `tools/benchmarks.sh`:
 its first run saves the baseline and passes, and each later run fails when a mean is more than 10%

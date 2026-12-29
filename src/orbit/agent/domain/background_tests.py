@@ -27,6 +27,7 @@ from orbit.protocol import (
     OwnershipTaken,
     TaskChanged,
     TaskListChanged,
+    TaskMerged,
     TaskState,
 )
 from orbit.wording import shorten_commit
@@ -389,23 +390,30 @@ def find_wake_at(
     return min(later, default=None)
 
 
-_DUE_CHANGES = (
-    TaskChanged,
-    TaskListChanged,
-    MessageSent,
-    OwnershipTaken,
-    OwnershipDeclined,
-    HabitatChanged,
-)
+DueChange = Literal["none", "due", "branch"]
+
+_DUE_ONLY_CHANGES = (MessageSent, OwnershipTaken, OwnershipDeclined, HabitatChanged)
+
+_BRANCH_CHANGES = (TaskListChanged, TaskMerged)
 
 
-def can_change_due(event: Event) -> bool:
-    """Whether ``event`` can change which background tests are due: a task's or the task list's
-    change, a landing's checks reload included, a message, the read-only state, the habitat, or a
-    storage halt."""
+def find_due_change(event: Event) -> DueChange:
+    """What ``event`` can change of the background tests: ``branch`` when it may also have moved
+    the workspace's branch, as a landing, a task ending or the task list's change (a landing's
+    checks reload included) may; ``due`` when it can change only which tests are due, as a task
+    going or one of its turns, a message, the read-only state, the habitat or a storage halt
+    can; ``none`` otherwise."""
+    if isinstance(event, TaskChanged):
+        return "due" if event.task.status in ACTIVE_STATUSES else "branch"
+    if isinstance(event, _BRANCH_CHANGES):
+        return "branch"
+    return "due" if is_due_only_change(event) else "none"
+
+
+def is_due_only_change(event: Event) -> bool:
     if isinstance(event, ErrorOccurred):
         return event.code == STORAGE_FAILED
-    return isinstance(event, _DUE_CHANGES)
+    return isinstance(event, _DUE_ONLY_CHANGES)
 
 
 def word_round_broken(set_name: str, reason: str) -> str:
