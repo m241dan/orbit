@@ -59,7 +59,7 @@ from orbit.agent.domain.habitats import (
     refuse_confirmation,
     word_record_save_failure,
 )
-from orbit.agent.domain.roles import Role, role_task
+from orbit.agent.domain.roles import Role, find_enabled_role, role_task
 from orbit.agent.domain.spec_folder import refuse_spec_change
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
@@ -181,7 +181,7 @@ class HabitatProposals:
         await self.queue(word_fix_prompt(record.last_failure or ""))
 
     async def queue(self, prompt: str) -> None:
-        role = self._queue.roles().get(HABITAT_BUILDER)
+        role = find_enabled_role(self._queue.roles(), HABITAT_BUILDER)
         if role is None or self._find_task() is not None:
             return
         task = role_task(HABITAT_BUILDER, role, prompt)

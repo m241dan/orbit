@@ -6,6 +6,8 @@ covers:
   - src/orbit/agent/domain/roles.py
   - src/orbit/agent/domain/catalog.py
   - src/orbit/agent/application/review_lane.py
+  - src/orbit/agent/application/merge_holds.py
+  - src/orbit/agent/application/habitat_proposals.py
 ---
 
 # Disabling a role
@@ -17,7 +19,10 @@ shares it.
 Where Orbit asks whether a role can take work, a disabled role counts as a missing one:
 `find_enabled_role` finds a role only when it's configured and enabled, and `read_availability`
 words that as `enabled` or `missing` (`RoleAvailability`), as the coder, the scenario writer, the
-arbiter, the planner's chat and the scenario lane's slots all ask.
+arbiter, the planner's chat and the scenario lane's slots all ask. So a verification set that
+fails with the `coder` disabled holds merges but queues no set fix, as with no `coder` at all, and
+a habitat to create or fix, or a need an agent names, queues no builder task while the
+`habitat-builder` is disabled.
 
 ## Reviews
 

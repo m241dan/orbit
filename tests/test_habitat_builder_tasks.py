@@ -29,6 +29,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalLanded,
     ProposalLandedUnsaved,
     word_blocked,
+    word_fix_prompt,
     word_held,
 )
 from orbit.agent.domain.roles import Role
@@ -226,11 +227,30 @@ async def test_opening_with_a_dockerfile_queues_no_builder_task() -> None:
     assert setup.tasks.board.tasks == ()
 
 
-async def test_without_an_enabled_builder_no_task_is_queued() -> None:
-    setup = set_up("README.md", roles={})
+NO_BUILDER = {name: role for name, role in ROLES.items() if name != HABITAT_BUILDER}
+DISABLED_BUILDER = {
+    **ROLES,
+    HABITAT_BUILDER: ROLES[HABITAT_BUILDER].model_copy(update={"enabled": False}),
+}
+
+
+@pytest.mark.parametrize("roles", [NO_BUILDER, DISABLED_BUILDER], ids=["missing", "disabled"])
+async def test_without_an_enabled_builder_no_task_is_queued(roles: Mapping[str, Role]) -> None:
+    setup = set_up("README.md", roles=roles)
     await setup.proposals.open()
 
     assert (setup.tasks.board.tasks, setup.kicked) == ((), [])
+
+
+@pytest.mark.parametrize("roles", [NO_BUILDER, DISABLED_BUILDER], ids=["missing", "disabled"])
+async def test_without_an_enabled_builder_a_fix_or_need_queues_nothing(
+    roles: Mapping[str, Role],
+) -> None:
+    setup = set_up("Containerfile", roles=roles)
+    await setup.proposals.queue(word_fix_prompt("no such image"))
+    await setup.proposals.add_need("ffmpeg")
+
+    assert (setup.tasks.board.tasks, setup.kicked, setup.published) == ((), [], [])
 
 
 async def test_a_need_joins_the_queued_builder_tasks_prompt() -> None:

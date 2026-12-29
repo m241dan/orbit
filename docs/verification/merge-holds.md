@@ -20,7 +20,8 @@ Task checks never hold merges, nor does a set that only reports.
 
 A coder's task titled `Fix the failing set: mutation` goes to the front of the queue, its origin
 the trigger that ran the set, its prompt listing the subjects of the commits since the set last
-passed (when orbit has seen it pass since it started) and the step's output.
+passed (when orbit has seen it pass since it started) and the step's output. With the `coder`
+missing or disabled, the hold is set and told all the same, but no fix is queued.
 
 A [hidden set](check-sets.md#hidden-output) holds merges only with `holds_merges = true`. Its hold
 keeps no output, and its fix's prompt keeps the title, commit and commits-since parts but, in

@@ -44,7 +44,7 @@ from orbit.agent.domain.merge_holds import (
     word_released,
     word_resumed,
 )
-from orbit.agent.domain.roles import Role, role_task
+from orbit.agent.domain.roles import Role, find_enabled_role, role_task
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -287,7 +287,7 @@ class MergeHolds:
     async def _queue_fix(
         self, hold: Hold, step: VerificationStep, trigger: str, visibility: SetVisibility
     ) -> None:
-        coder = self._parts.roles().get(CODER)
+        coder = find_enabled_role(self._parts.roles(), CODER)
         if coder is None:
             return
         report = word_fix_report(visibility, step, hold.output)

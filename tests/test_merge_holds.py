@@ -156,10 +156,22 @@ async def test_the_fix_lists_no_commits_when_git_cant() -> None:
     assert "Orbit hasn't seen it pass since it started" in holds.prompts()[0]
 
 
-async def test_without_a_coder_no_fix_is_queued() -> None:
-    holds = Holds(roles={})
+NO_CODER = {name: role for name, role in ROLES.items() if name != CODER}
+DISABLED_CODER = {**ROLES, CODER: ROLES[CODER].model_copy(update={"enabled": False})}
+
+
+@pytest.mark.parametrize("roles", [NO_CODER, DISABLED_CODER], ids=["missing", "disabled"])
+async def test_without_an_enabled_coder_no_fix_is_queued(roles: Mapping[str, Role]) -> None:
+    holds = Holds(roles=roles)
     await failed(holds)
     assert holds.holds.held and holds.prompts() == [] and holds.kicked == []
+
+
+async def test_a_disabled_coder_gets_the_notices_a_missing_one_does() -> None:
+    missing, disabled = Holds(roles=NO_CODER), Holds(roles=DISABLED_CODER)
+    await failed(missing)
+    await failed(disabled)
+    assert disabled.notices() == missing.notices() != []
 
 
 async def test_passing_lifts_the_hold_with_a_notice_and_releases_once_none_is_left() -> None:
