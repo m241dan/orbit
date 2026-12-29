@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
 
@@ -13,6 +14,7 @@ from orbit.agent.domain.background_tests import RESTART_GAP, NotInUse, Working, 
 from orbit.agent.domain.memory import Memory, MemoryRank, convert_megabytes
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.protocol import (
+    BACKGROUND_FINISHED,
     BACKGROUND_OFF,
     BACKGROUND_RUNNING,
     BACKGROUND_WAITING,
@@ -447,3 +449,103 @@ async def test_a_round_starting_resends_the_catalog_and_an_event_changing_no_set
     assert shown[0] == {"mutation": BACKGROUND_WAITING}
     assert shown[-1] == RUNNING_SET
     assert find_catalogs(later) == []
+
+
+def count_looks(host: WorkspaceHost, monkeypatch: pytest.MonkeyPatch) -> list[None]:
+    looks: list[None] = []
+
+    def look() -> Working:
+        looks.append(None)
+        return Working()
+
+    monkeypatch.setattr(host, "find_use_state", look)
+    return looks
+
+
+async def look_again(host: WorkspaceHost, looks: list[None]) -> None:
+    before = len(looks)
+    host.kick_background_tests()
+    await eventually(lambda: len(looks) > before)
+    assert await quiet_within(1)
+
+
+async def test_a_look_after_a_round_starts_that_changes_no_set_sends_no_catalog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground("Mutation")
+    host = background_host(steps, monkeypatch)
+    monkeypatch.setattr(host, "find_background_sets", lambda: (MUTATION,))
+    plane = plane_of(host)
+    await plane.start()
+    await eventually(lambda: steps.started == ["Mutation"])
+    connection = await joined(plane, host=host)
+    await until(connection, lambda event: isinstance(event, Catalog))
+    assert await quiet_within(1)
+    taken(connection)
+
+    await look_again(host, count_looks(host, monkeypatch))
+    later = [envelope.payload for envelope in taken(connection)]
+    await plane.close()
+
+    assert find_catalogs(later) == []
+
+
+def until_shown(state: str) -> Callable[[Event], bool]:
+    return lambda event: isinstance(event, Catalog) and find_states(event) == {"mutation": state}
+
+
+async def test_a_look_after_a_set_changed_and_was_shown_sends_no_catalog(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground("Mutation")
+    host = background_host(steps, monkeypatch)
+    monkeypatch.setattr(host, "find_background_sets", lambda: (MUTATION,))
+    parts = PlaneParts(habitat=ROOMY_HABITAT, clock=FakeClock(), sleep=GatedSleep())
+    plane = plane_of(host, parts=parts)
+    await plane.start()
+    await eventually(lambda: steps.started == ["Mutation"])
+    connection = await joined(plane, host=host, read=True)
+
+    steps.released.set()
+    await until(connection, until_shown(BACKGROUND_FINISHED))
+    assert await quiet_within(1)
+    taken(connection)
+    await look_again(host, count_looks(host, monkeypatch))
+    later = [envelope.payload for envelope in taken(connection)]
+    await plane.close()
+
+    assert find_catalogs(later) == []
+
+
+async def test_joining_while_a_look_is_held_after_a_change_still_tells_those_listening(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground("Mutation")
+    host = background_host(steps, monkeypatch)
+    monkeypatch.setattr(host, "find_background_sets", lambda: (MUTATION,))
+    plane = plane_of(host)
+    await plane.start()
+    await eventually(lambda: steps.started == ["Mutation"])
+    connection = await joined(plane, host=host, read=True)
+    steps.released.set()
+    await until(connection, until_shown(BACKGROUND_FINISHED))
+    gate, held, read = asyncio.Event(), list[None](), host.find_branch_commit
+
+    async def read_held() -> str:
+        held.append(None)
+        await gate.wait()
+        return await read()
+
+    monkeypatch.setattr(host, "find_branch_commit", read_held)
+    host.publish(TaskMerged(task_id="t1", result="merged", commit="B"))
+    await until(connection, of_type(TaskMerged))
+    await eventually(lambda: held != [])
+    plane.cap_background_tests(3)
+    await joined(plane, "late", host=host, read=True)
+    gate.set()
+    events = await until(connection, of_type(Catalog))
+    await plane.close()
+
+    [listed] = find_catalogs(events)
+    assert listed.background == BackgroundSettings(enabled=True, max_at_once=3)
+    assert find_states(listed) == {"mutation": BACKGROUND_FINISHED}
