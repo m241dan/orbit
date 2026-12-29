@@ -89,10 +89,14 @@ giving the memory back if that wait ends.
 A limit is held while what the runner can give containers (its `capacity`, read once, the first
 time a limit is held, see [The runner](../habitats/runner.md#the-wire)) less the limits already
 held is at least it; otherwise it waits in one line across every workspace served, with no
-timeout, at one of two ranks (`MemoryRank`, in `orbit.agent.domain.memory`), so coders go first
-when memory is short. Containers ranked `ahead` pass first come, first served, before any ranked
-`behind`, whenever those arrived; those ranked `behind` pass first come, first served among
-themselves, and only while no `ahead` one waits. Within a rank a later one never passes one
+timeout, at one of three ranks (`MemoryRank`, in `orbit.agent.domain.memory`, in order
+`ahead`, `behind`, `last`), so coders go first when memory is short. Containers ranked `ahead`
+pass first come, first served, before any ranked `behind` or `last`, whenever those arrived;
+those ranked `behind` pass first come, first served among themselves, and only while no `ahead`
+one waits; those ranked `last` pass first come, first served among themselves, and only while
+no `ahead` or `behind` one waits. `last` is for background test rounds, which hold their memory
+from `ContainerMemory.hold` directly, holding no check slot; a later task wires them in, and no
+caller uses `last` yet. Within a rank a later one never passes one
 waiting before it, however small, but for a container borrowing from its asker, as below. A
 scenario writer's or an arbiter's turn (`choose_turn_rank`, from the roles in `BEHIND_ROLES`,
 `scenario-writer` and `arbiter`) and a hidden named
@@ -101,10 +105,10 @@ task checks, proofs, setup, the habitat's proof, shown sets and a pair's integra
 `ahead`; each work kind that isn't a turn or a set's run, task checks, a proof, a hidden proof
 variant's run, the tree's setup, the habitat's proof and a pair's integration check (`SeatedWork`),
 gets its rank from `choose_work_rank`, as `ContainerMemory.hold` and `CheckSeat.hold` each require a rank of their caller. A
-`behind` container already running is never stopped when an `ahead` one starts waiting; it only
+`behind` or `last` container already running is never stopped when one ranked before it starts waiting; it only
 gives way to those waiting when its memory is next free. Each holds the same `memory_mb`, so the
 ranks need no setting of their own. `find_passing` (in `orbit.agent.domain.memory`) decides who
-passes, with `count_passing` within each rank. Each limit given back, as a container is removed
+passes, taking the ranks in order with `count_passing` within each. Each limit given back, as a container is removed
 or a run ends however it does, cancellation included, lets the line try again. A limit above the whole capacity passes alone, once nothing else is held, rather
 than waiting forever. With `memory_mb = 0` nothing waits; while the capacity can't be read, as
 when the runner doesn't answer, nothing waits either, an `orbit.habitat.capacity_unread` event is

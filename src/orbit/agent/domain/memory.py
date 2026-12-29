@@ -1,6 +1,6 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Literal, assert_never
+from typing import Literal, assert_never, get_args
 
 from orbit.agent.domain.verification import SetVisibility
 from orbit.protocol import ARBITER, SCENARIO_WRITER
@@ -46,7 +46,9 @@ class MemoryWait:
     needed: Memory
 
 
-MemoryRank = Literal["ahead", "behind"]
+MemoryRank = Literal["ahead", "behind", "last"]
+
+MEMORY_RANKS: tuple[MemoryRank, ...] = get_args(MemoryRank)
 
 SeatedWork = Literal[
     "verify", "proof", "proof_variant", "tree_setup", "habitat_proof", "pair_integration"
@@ -104,13 +106,20 @@ def count_pod_memory(limits: Iterable[Memory | None]) -> Memory | None:
 
 
 def find_passing(capacity: Memory, reserved: Memory, line: Sequence[MemoryNeed]) -> tuple[int, ...]:
-    ahead = _find_ranked(line, "ahead")
-    behind = _find_ranked(line, "behind")
-    passing = ahead[: count_passing(capacity, reserved, [line[at].limit for at in ahead])]
-    if len(passing) < len(ahead):
+    return _find_passing_from(capacity, reserved, line, MEMORY_RANKS)
+
+
+def _find_passing_from(
+    capacity: Memory, reserved: Memory, line: Sequence[MemoryNeed], ranks: Sequence[MemoryRank]
+) -> tuple[int, ...]:
+    if not ranks:
+        return ()
+    ranked = _find_ranked(line, ranks[0])
+    passing = ranked[: count_passing(capacity, reserved, [line[at].limit for at in ranked])]
+    if len(passing) < len(ranked):
         return passing
-    taken = sum((line[at].limit for at in ahead), reserved)
-    return (*ahead, *behind[: count_passing(capacity, taken, [line[at].limit for at in behind])])
+    taken = sum((line[at].limit for at in ranked), reserved)
+    return (*ranked, *_find_passing_from(capacity, taken, line, ranks[1:]))
 
 
 def _find_ranked(line: Sequence[MemoryNeed], rank: MemoryRank) -> tuple[int, ...]:

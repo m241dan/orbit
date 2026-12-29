@@ -521,6 +521,49 @@ async def test_a_waiting_scenario_writer_cancelled_leaves_the_line_holding_nothi
     await whole.remove()
 
 
+async def test_a_last_hold_asked_first_passes_after_a_behind_and_an_ahead_one_asked_later() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    held = await started(memory, "t1")
+    last = await waiting(memory, "r", rank="last")
+    writer = await waiting(memory, "w", rank="behind")
+    coder = await waiting(memory, "c")
+
+    await held.remove()
+    await asyncio.wait_for(coder.started.wait(), 5)
+    assert memory.find_waits("a", "s") == (wait_of("r", 0), wait_of("w", 0))
+    await coder.remove()
+    await asyncio.wait_for(writer.started.wait(), 5)
+    assert memory.find_waits("a", "s") == (wait_of("r", 0),)
+    await writer.remove()
+    await asyncio.wait_for(last.started.wait(), 5)
+    await last.remove()
+
+
+async def test_a_running_last_container_isnt_stopped_when_a_coder_starts_waiting() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    last = await started(memory, "r", rank="last")
+    coder = await waiting(memory, "c")
+
+    assert last.task is not None
+    assert not last.task.done()
+    await last.remove()
+    await asyncio.wait_for(coder.started.wait(), 5)
+    await coder.remove()
+
+
+async def test_a_waiting_last_container_cancelled_leaves_the_line_holding_nothing() -> None:
+    memory = ContainerMemory(FakeCapacity(LIMIT).find)
+    first = await started(memory, "t1")
+    last = await waiting(memory, "r", rank="last")
+
+    await cancelled(last)
+
+    assert memory.find_waits("a", "s") == ()
+    await first.remove()
+    whole = await started(memory, "t2")
+    await whole.remove()
+
+
 async def test_dropping_a_member_ends_the_waits_of_both_ranks() -> None:
     memory = ContainerMemory(FakeCapacity(LIMIT).find)
     first = await started(memory, "t1")

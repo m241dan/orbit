@@ -128,9 +128,17 @@ def test_a_container_needing_no_memory_passes_at_once_even_past_the_capacity() -
         (4096, [("ahead", 8192), ("ahead", 1024), ("behind", 1024)], ()),
         (0, [("behind", 4096), ("ahead", 2048), ("ahead", 2048)], (1, 2, 0)),
         (0, [], ()),
+        (4096, [("last", 4096), ("ahead", 4096), ("behind", 4096)], (1,)),
+        (0, [("last", 4096), ("ahead", 4096), ("behind", 4096)], (1, 2)),
+        (8192, [("last", 4096), ("behind", 4096)], ()),
+        (4096, [("last", 4096), ("last", 4096)], (0,)),
+        (0, [("last", 4096), ("last", 4096), ("last", 4096)], (0, 1)),
+        (4096, [("behind", 8192), ("last", 4096)], ()),
+        (4096, [("last", 4096)], (0,)),
+        (4096, [("last", 8192), ("last", 1024)], ()),
     ],
 )
-def test_ahead_waiters_pass_in_order_first_and_behind_ones_only_once_none_ahead_waits(
+def test_each_rank_passes_in_order_only_once_none_of_a_rank_before_it_waits(
     reserved: int, line: list[tuple[MemoryRank, int]], passing: tuple[int, ...]
 ) -> None:
     needs = [MemoryNeed(_mb(limit), rank) for rank, limit in line]
@@ -149,9 +157,15 @@ def test_ahead_waiters_pass_in_order_first_and_behind_ones_only_once_none_ahead_
         (4096, [("behind", 8192)], "behind", 0, False),
         (4096, [("behind", 8192)], "ahead", 0, True),
         (4096, [("behind", 8192), ("ahead", 8192)], "ahead", 0, False),
+        (8192, [("ahead", 4096), ("behind", 4096)], "last", 4096, True),
+        (4096, [], "last", 0, True),
+        (8192, [], "last", 0, False),
+        (4096, [("behind", 8192)], "last", 0, False),
+        (4096, [("ahead", 8192)], "last", 0, False),
+        (4096, [("last", 8192)], "behind", 0, True),
     ],
 )
-def test_a_behind_container_passes_at_once_only_when_its_asker_holds_or_none_ahead_waits(
+def test_a_lower_ranked_container_passes_at_once_only_when_its_asker_holds_or_none_above_waits(
     reserved: int, line: list[tuple[MemoryRank, int]], rank: MemoryRank, held: int, passes: bool
 ) -> None:
     needs = [MemoryNeed(_mb(limit), each) for each, limit in line]

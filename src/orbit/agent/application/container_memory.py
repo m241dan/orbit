@@ -40,10 +40,10 @@ class _Waiter:
 class ContainerMemory:
     """A gate that lets a container start while the runner's capacity, less the limits held,
     covers its limit, or at once when its asker holds memory, holding the others in line: those
-    ranked ahead first-come, first-served, and those ranked behind in turn only while none ahead
-    waits; without ``find_capacity`` every container passes. ``changed``
-    is called whenever a container starts or stops waiting, or the memory the waiting are shown
-    free changes."""
+    ranked ahead first-come, first-served, those ranked behind in turn only while none ahead
+    waits, and those ranked last only while none ahead or behind waits; without
+    ``find_capacity`` every container passes. ``changed`` is called whenever a container starts
+    or stops waiting, or the memory the waiting are shown free changes."""
 
     def __init__(
         self, find_capacity: FindCapacity | None = None, changed: Callable[[], None] = ignore_change
