@@ -33,6 +33,7 @@ HARNESS_ERROR = (
 )
 
 MAX_WRITE_ATTEMPTS: Final = 3
+INTERFACE_CHANGE: Final = "Interface changed:"
 
 type RepairNext = Literal["queue", "going", "capped"]
 
@@ -70,6 +71,23 @@ def find_phase_lines(
         stored
         for stored in scenarios
         if not is_retired(stored) and any(need in task_ids for need in stored.scenario.needs)
+    )
+
+
+def list_affected_scenarios(
+    scenarios: Sequence[StoredScenario], task_id: str
+) -> tuple[StoredScenario, ...]:
+    return find_phase_lines(scenarios, (task_id,))
+
+
+def find_interface_changes(summary: str) -> tuple[str, ...]:
+    """What each line of ``summary`` that starts with :data:`INTERFACE_CHANGE`, after any
+    leading spaces, says changed; a line saying nothing after it is left out."""
+    return tuple(
+        change
+        for line in summary.splitlines()
+        if (stripped := line.lstrip()).startswith(INTERFACE_CHANGE)
+        and (change := stripped.removeprefix(INTERFACE_CHANGE).strip())
     )
 
 
@@ -160,6 +178,24 @@ def _word_repair(stored: StoredScenario, cause: str) -> str:
             " output, fix them, and call save_scenario again.",
             f"Sentence: {scenario.sentence}",
             f"Interface: {scenario.interface}",
+        )
+    )
+
+
+def word_interface_repair(stored: StoredScenario, task_id: str, changes: Sequence[str]) -> str:
+    """The writer's prompt to check ``stored`` against the declared interface the task
+    ``task_id`` said it changed in ``changes``; it carries only those, the scenario's id, title
+    and sentence, never its files nor its output."""
+    scenario = stored.scenario
+    name = name_scenario(stored.id)
+    said = "; ".join(change.rstrip(".") for change in changes)
+    return "\n\n".join(
+        (
+            f"{_word_repair_head(stored.id)} {scenario.title}",
+            f"Task {task_id} changed a declared interface this scenario may call: {said}. Check"
+            f" that {name} still binds to the declared interface, and save it again. Call"
+            f" read_scenario with id {stored.id} for its files and command.",
+            f"Sentence: {scenario.sentence}",
         )
     )
 

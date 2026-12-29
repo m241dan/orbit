@@ -782,8 +782,9 @@ def test_a_brief_hidden_scenarios_check_ends_with_the_sentence_saying_so() -> No
     assert brief.endswith(f"\n\n{HIDDEN_SCENARIOS_SENTENCE}")
     assert HIDDEN_SCENARIOS_SENTENCE == (
         "Hidden scenarios check this task's behaviour through the interface its plan declares:"
-        " build to the scenario sentences in your Done part, and if you change a declared"
-        " interface, say so in your complete_task summary."
+        " build to the scenario sentences in your Done part. If you change a declared interface,"
+        ' add a line to your complete_task summary starting "Interface changed:" and saying what'
+        " changed."
     )
 
 

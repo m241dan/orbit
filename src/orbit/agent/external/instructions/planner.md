@@ -215,8 +215,8 @@ through the declared interface: its commands, events, CLI and signatures, never 
 with no component boundary declares none and proposes no scenarios. Write only the sentence: a
 scenario's step code, fixtures and example values never go in a prompt or the record. The
 scenario writer writes the tests from the record on its own; never consult or message it. A task
-that changes a declared interface says so in its `complete_task` summary, so say so in its
-prompt's Done.
+that changes a declared interface adds a line starting `Interface changed:` to its
+`complete_task` summary, so say so in its prompt's Done.
 
 ### Paired tasks
 

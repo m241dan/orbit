@@ -2016,6 +2016,7 @@ def beside_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> Beside:
         "waits": waits_for(),
         "ready": lambda role: True,
         "appeals": appeals_for(desk, tasks),
+        "interfaces": ignore_awaited,
     }
     return Beside(**{**made, **given})
 

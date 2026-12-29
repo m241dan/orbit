@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, and how its files and last output stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -277,10 +277,35 @@ When some scenario of the session that isn't retired names a task in its `needs`
 (`find_scenario_check`, `orbit.agent.domain.agent_task`, over the scenarios the desk's
 `held_scenarios` gives, which the host wires to its `Scenarios`), the task's `get_task` brief ends
 with one sentence: `Hidden scenarios check this task's behaviour through the interface its plan
-declares: build to the scenario sentences in your Done part, and if you change a declared
-interface, say so in your complete_task summary.` It's read as the brief is built; with no such
-scenario, the brief is as before. The coder never sees a scenario's title, files or command from
-orbit, only the sentences its Done part cites.
+declares: build to the scenario sentences in your Done part. If you change a declared interface,
+add a line to your complete_task summary starting "Interface changed:" and saying what changed.`
+(`INTERFACE_CHANGE`, `orbit.agent.domain.scenario_writing`, holds the line's start). It's read as
+the brief is built; with no such scenario, the brief is as before. The coder never sees a
+scenario's title, files or command from orbit, only the sentences its Done part cites.
+
+### When a task changes a declared interface
+
+The work lane reads the summaries a task completed with as its work is committed to land
+(`find_interface_changes`, `orbit.agent.domain.scenario_writing`): the text after
+`Interface changed:` on each line starting with it, case-sensitive and after any leading spaces,
+a line saying nothing after it left out. The commit message keeps only the summary's first line,
+so the lines are held in memory, by task, until the work lands or ends unlanded. When the task's
+work lands with at least one such line, before its landing is reported to reviews and triggers,
+the work lane hands them to `InterfaceChanges.hear_landed`
+(`orbit.agent.application.scenario_writing`, wired by the host). For each scenario that isn't
+retired and names the task in its `needs` (`list_affected_scenarios`), it saves the scenario
+disputed, so the `scenario-ready` guard and the `scenarios` trigger on that same landing don't run
+it, then sends it back to its writer through `ScenarioRepairs.send_interface_change`, with the usual
+pending-repair and three-write checks and the cap's notice. The writer's prompt,
+`word_interface_repair`, is titled `Repair hidden scenario S<id>: <title>` and says `Task <id>
+changed a declared interface this scenario may call: <lines>. Check that S<id> still binds to the
+declared interface, and save it again.`, tells it to call `read_scenario` for its files and
+command, and gives the scenario's sentence: only the coder's lines, the scenario's id, title and
+sentence, never its files or output. A save leaves the scenario waiting, and `scenario-saved` runs
+it again. A dispute the store can't save is noted on the span current as `orbit.scenario.unsaved`, and
+that scenario is left as it is, with no writer queued. A summary without the line changes
+nothing. Work landed after a restart, waiting or parked since before it, has lost its summaries,
+and so its lines.
 
 ## Running them
 

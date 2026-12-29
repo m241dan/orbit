@@ -80,8 +80,9 @@ returns.`; every other agent's brief is as above.
 
 When a scenario of the session that isn't retired names the task in its `needs`, the brief ends
 with one more sentence: `Hidden scenarios check this task's behaviour through the interface its
-plan declares: build to the scenario sentences in your Done part, and if you change a declared
-interface, say so in your complete_task summary.` (see
+plan declares: build to the scenario sentences in your Done part. If you change a declared
+interface, add a line to your complete_task summary starting "Interface changed:" and saying what
+changed.` (see
 [What the coder is told](../verification/scenarios.md#what-the-coder-is-told)).
 
 ## Edge cases

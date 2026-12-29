@@ -1,6 +1,7 @@
 from collections.abc import Callable, Mapping, Sequence
 
-from orbit.agent.application.ports import HeldScenarios, Publish
+from orbit.agent.application.ports import HeldScenarios, Publish, StoreFailed
+from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.roles import Role, role_task
 from orbit.agent.domain.scenario_writing import (
@@ -11,12 +12,14 @@ from orbit.agent.domain.scenario_writing import (
     find_plan_records,
     find_plan_texts,
     is_background_task,
+    list_affected_scenarios,
     word_disputed_repair,
+    word_interface_repair,
     word_repair_capped,
     word_scenario_repair,
     word_writer_prompt,
 )
-from orbit.agent.domain.scenarios import StoredScenario
+from orbit.agent.domain.scenarios import StoredScenario, dispute_scenario
 from orbit.protocol import (
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
@@ -25,6 +28,7 @@ from orbit.protocol import (
     TaskState,
     extract_title,
 )
+from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 
 class ScenarioWriting:
@@ -100,12 +104,47 @@ class ScenarioRepairs:
         """Send ``stored``, which the arbiter found wrong in ``words``, back to its writer."""
         await self._send(stored, word_disputed_repair(stored, words))
 
+    async def send_interface_change(
+        self, stored: StoredScenario, task_id: str, changes: Sequence[str]
+    ) -> None:
+        """Send ``stored`` back to its writer, as the task ``task_id`` said in ``changes`` it
+        changed a declared interface."""
+        await self._send(stored, word_interface_repair(stored, task_id, changes))
+
     async def _send(self, stored: StoredScenario, prompt: str) -> None:
         decided = await self._writing.queue_repair(stored, prompt)
         if decided != "capped" or stored.id in self._capped:
             return
         self._capped = self._capped | {stored.id}
         await self._publish(Notice(message=word_repair_capped(stored)))
+
+
+class InterfaceChanges:
+    """Disputes each scenario of ``scenarios`` that isn't retired and needs a task that said it
+    changed a declared interface, so the triggers its landing fires don't run it, and sends it
+    back to its writer through ``repairs``. A dispute whose save fails is noted on the span
+    current, and that scenario left as it is."""
+
+    def __init__(self, scenarios: Scenarios, repairs: ScenarioRepairs) -> None:
+        self._scenarios = scenarios
+        self._repairs = repairs
+
+    async def hear_landed(self, state: TaskState, changes: Sequence[str]) -> None:
+        for stored in list_affected_scenarios(self._scenarios.stored, state.id):
+            disputed = await self._dispute(stored.id)
+            if disputed is not None:
+                await self._repairs.send_interface_change(disputed, state.id, changes)
+
+    async def _dispute(self, scenario_id: int) -> StoredScenario | None:
+        try:
+            disputed = await self._scenarios.change(scenario_id, dispute_scenario)
+        except StoreFailed as error:
+            current_span().event(
+                SpanEventName.SCENARIO_UNSAVED,
+                {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.ERROR_MESSAGE: str(error)},
+            )
+            return None
+        return disputed if isinstance(disputed, StoredScenario) else None
 
 
 def _hold_plan(states: Sequence[TaskState], scenarios: Sequence[StoredScenario]) -> HeldPlan:

@@ -5,7 +5,7 @@ from typing import Any, Literal, assert_never
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.proofs import Proof, word_carried_proofs
-from orbit.agent.domain.scenario_writing import find_phase_lines
+from orbit.agent.domain.scenario_writing import INTERFACE_CHANGE, find_phase_lines
 from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.tools import (
@@ -150,8 +150,8 @@ SELF_CHECK_SENTENCE = (
 
 HIDDEN_SCENARIOS_SENTENCE = (
     "Hidden scenarios check this task's behaviour through the interface its plan declares: build"
-    " to the scenario sentences in your Done part, and if you change a declared interface, say so"
-    " in your complete_task summary."
+    " to the scenario sentences in your Done part. If you change a declared interface, add a line"
+    f' to your complete_task summary starting "{INTERFACE_CHANGE}" and saying what changed.'
 )
 
 

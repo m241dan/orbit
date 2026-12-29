@@ -92,7 +92,11 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_judging import JudgingParts, ScenarioJudging
 from orbit.agent.application.scenario_runs import ScenarioRunParts, ScenarioRuns
 from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
-from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
+from orbit.agent.application.scenario_writing import (
+    InterfaceChanges,
+    ScenarioRepairs,
+    ScenarioWriting,
+)
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.schedules import (
     FiredTimes,
@@ -466,6 +470,7 @@ class WorkspaceHost:
 
     def _make_scenario_judging(self) -> ScenarioJudging:
         self._repairs = ScenarioRepairs(self._writing, self._events.put)
+        self._interfaces = InterfaceChanges(self._scenarios, self._repairs)
         judging = ScenarioJudging(
             JudgingParts(
                 self._tasks,
@@ -1191,6 +1196,7 @@ class WorkspaceHost:
             self._waits,
             self._is_habitat_ready,
             self._appeals,
+            self._interfaces.hear_landed,
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
 

@@ -113,6 +113,7 @@ from orbit.agent.domain.proofs import (
     word_landed_unlisted,
 )
 from orbit.agent.domain.roles import Workspace
+from orbit.agent.domain.scenario_writing import find_interface_changes
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.spec_folder import (
     AddedSpecCommands,
@@ -154,6 +155,10 @@ RunEnd = Literal[
 
 Seating = Literal["seated", "unneeded", "dropped"]
 
+type HearInterfaceChanges = Callable[[TaskState, tuple[str, ...]], Awaitable[None]]
+"""Hears the declared interface changes the agent of the task that ended as the state given
+said it made, as its work lands, before the landing's reviews and triggers."""
+
 
 @dataclass(frozen=True)
 class Beside:
@@ -173,6 +178,7 @@ class Beside:
     waits: HabitatWaits
     ready: Callable[[str], bool]
     appeals: Appeals
+    interfaces: HearInterfaceChanges
 
 
 type _Landable = SavedWaiting | SavedParked
@@ -211,6 +217,7 @@ class WorkLane:
         self._habitats = beside.habitats
         self._waits = beside.waits
         self._appeals = beside.appeals
+        self._interfaces = beside.interfaces
         self._waiting_in_tree: list[SavedWaiting] = []
         self._parked_by_side: dict[str, SavedParked] = {}
         self._stacked: list[tuple[TaskState, str | None]] = []
@@ -220,6 +227,7 @@ class WorkLane:
         self._holds_coder_slot = False
         self._merged_commit_by_task: dict[str, str] = {}
         self._fixes_landed: set[str] = set()
+        self._interface_changes: dict[str, tuple[str, ...]] = {}
         self._proven: set[str] = set()
         self._head_at_start: dict[str, str] = {}
         self._fallbacks = FallbackFixes()
@@ -245,6 +253,7 @@ class WorkLane:
         self._stopped_at = None
         self._merged_commit_by_task.clear()
         self._fixes_landed.clear()
+        self._interface_changes.clear()
         self._proven.clear()
         self._head_at_start.clear()
         self._waiting_in_tree = list(waiting)
@@ -536,15 +545,23 @@ class WorkLane:
     ) -> None:
         if commit is not None:
             await self._report_landed(state, commit, current_span())
-        elif self._review is not None and not self._is_held(state.id):
-            await self._review.ended(state, stop)
+        elif not self._is_held(state.id):
+            await self._report_ended(state, stop)
         self._triggers.run(await self._triggers.finished(state))
+
+    async def _report_ended(self, state: TaskState, stop: RuntimeStop | None) -> None:
+        self._interface_changes.pop(state.id, None)
+        if self._review is not None:
+            await self._review.ended(state, stop)
 
     def _is_held(self, task_id: str) -> bool:
         parked = (each.state.id for each in self._parked_by_side.values())
         return task_id in (*self.waiting_to_merge, *parked)
 
     async def _report_landed(self, state: TaskState, commit: str, span: Span) -> None:
+        changes = self._interface_changes.pop(state.id, ())
+        if changes:
+            await self._interfaces(state, changes)
         if self._review is not None:
             await self._review.landed(state, commit, span)
         else:
@@ -713,6 +730,7 @@ class WorkLane:
         self, tree: CoderTree, state: TaskState, outcome: Outcome, place: RunPlace
     ) -> Outcome:
         message = _message(state, outcome)
+        self._note_interface_changes(state.id, outcome.summaries)
         pairing = await self._desk.pairs.find_pairing(state.id)
         if pairing is not None:
             await self._hold_for_pair(state, message, pairing)
@@ -727,6 +745,13 @@ class WorkLane:
             return _fail_rebased(landing.failure)
         self._landed_fix(state, landing)
         return outcome
+
+    def _note_interface_changes(self, task_id: str, summaries: Sequence[str]) -> None:
+        changes = find_interface_changes("\n".join(summaries))
+        if changes:
+            self._interface_changes[task_id] = changes
+        else:
+            self._interface_changes.pop(task_id, None)
 
     async def _put_spec_copy(
         self, tree: CoderTree, mounts: RunMounts, state: TaskState, root: str
@@ -1020,6 +1045,7 @@ class WorkLane:
         await self._tasks.note_merge(merge)
 
     async def _report_unlanded(self, state: TaskState) -> None:
+        self._interface_changes.pop(state.id, None)
         if self._review is not None:
             await self._review.ended(state)
 
