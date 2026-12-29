@@ -24,7 +24,7 @@ def _closing_parts(source: FakeSource, changing: asyncio.Lock) -> ServedParts:
         coders=CoderSlots(),
         checks=CheckSlots(),
         containers=ContainerMemory(),
-        drop_background=ignore_awaited,
+        drop_background_tests=ignore_awaited,
         clones=Clones(ignore_change),
         browsing=None,
         serve=ignore_change,

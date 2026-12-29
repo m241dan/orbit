@@ -212,7 +212,7 @@ class Held:
     roster: FakeRoster = field(default_factory=lambda: FakeRoster({}))
     tool_calls: FakeHeldCalls = field(default_factory=lambda: FakeHeldCalls())
     scenarios: tuple[ScenarioChanged, ...] = ()
-    background: tuple[RunningAgent, ...] = ()
+    background_test_agents: tuple[RunningAgent, ...] = ()
 
     def activity(self) -> Activity:
         parts = ActivityParts(
@@ -248,7 +248,7 @@ class Held:
             FakeViews(),
             self.tool_calls,
             lambda: self.scenarios,
-            lambda: self.background,
+            lambda: self.background_test_agents,
             self.sets,
         )
 
@@ -346,7 +346,9 @@ async def test_the_agents_running_are_listed_the_sets_runs_first() -> None:
 
 async def test_background_rounds_are_listed_after_the_sets_runs_and_before_the_desks() -> None:
     held = Held(
-        sets=FakeSets(agents=(SET_AGENT,)), desk=FakeDesk((CODER_AGENT,)), background=(ROUND_AGENT,)
+        sets=FakeSets(agents=(SET_AGENT,)),
+        desk=FakeDesk((CODER_AGENT,)),
+        background_test_agents=(ROUND_AGENT,),
     )
     assert (await held.snapshot()).agents == (SET_AGENT, ROUND_AGENT, CODER_AGENT)
 

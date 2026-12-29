@@ -357,7 +357,7 @@ async def test_cancelling_an_agent_not_running_is_refused() -> None:
 
 async def test_cancelling_a_background_rounds_agent_cancels_the_round() -> None:
     background = FakeBackground(frozenset({"background-fuzz"}))
-    parts = replace(parts_for(Recorded()), cancel_background=background.cancel)
+    parts = replace(parts_for(Recorded()), cancel_background_test=background.cancel)
 
     await WorkCommands(parts).handle(CancelAgent(agent_id="background-fuzz"), COMMAND_ID)
 
@@ -366,7 +366,7 @@ async def test_cancelling_a_background_rounds_agent_cancels_the_round() -> None:
 
 async def test_cancelling_an_agent_no_background_round_holds_is_refused_as_before() -> None:
     background = FakeBackground(frozenset({"background-fuzz"}))
-    parts = replace(parts_for(Recorded()), cancel_background=background.cancel)
+    parts = replace(parts_for(Recorded()), cancel_background_test=background.cancel)
 
     code, message = await refusal(WorkCommands(parts), CancelAgent(agent_id="agent-9"))
 

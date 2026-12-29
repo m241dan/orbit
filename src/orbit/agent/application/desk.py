@@ -173,11 +173,11 @@ async def _offer_no_appeal(task_id: str) -> bool:
     return False
 
 
-def _ask_no_background(names: Sequence[str], length: AskLength) -> AskAnswer:
+def _ask_no_background_tests(names: Sequence[str], length: AskLength) -> AskAnswer:
     return BACKGROUND_OFF_ANSWER
 
 
-AskBackground = Callable[[Sequence[str], AskLength], AskAnswer]
+AskBackgroundTests = Callable[[Sequence[str], AskLength], AskAnswer]
 """Run the workspace's background sets of these names for this long, as the planner's
 ``run_background_tests`` call asks; or say why it's refused."""
 
@@ -377,7 +377,7 @@ class AgentDesk:
         self.judge_scenario: JudgeScenario | None = None
         self.held_scenarios: HeldScenarios = _hold_no_scenarios
         self.answer_finish_goal: Callable[[], FinishAnswer] = _finish_unheld
-        self.ask_background: AskBackground = _ask_no_background
+        self.ask_background_tests: AskBackgroundTests = _ask_no_background_tests
         self.prover_job: Callable[[str], ProverJob] = _prove_findings
         self._appealing: set[str] = set()
         self.completion_refusal: Callable[[str], str | None] = _refuse_nothing

@@ -141,7 +141,7 @@ class CommandParts:
     scenario_approved: Callable[[StoredScenario], Awaitable[None]]
     answer_scenario: Callable[[int, str, Role], Awaitable[ScenarioRefused | None]]
     message_heard: Callable[[datetime], None]
-    cancel_background: Callable[[str], bool]
+    cancel_background_test: Callable[[str], bool]
 
 
 class WorkCommands:
@@ -498,7 +498,7 @@ class WorkCommands:
         sets = self._parts.sets
         if sets is not None and sets.cancel(agent_id):
             return
-        if self._parts.cancel_background(agent_id):
+        if self._parts.cancel_background_test(agent_id):
             return
         agent = self._parts.desk.find(agent_id)
         if agent is None:

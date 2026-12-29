@@ -260,7 +260,9 @@ class ControlPlane:
         self._coders = CoderSlots(changed=self._check_states)
         self._checks = CheckSlots(changed=self._check_states)
         self._containers = ContainerMemory(parts.habitat.container_capacity, self._check_states)
-        self._background = BackgroundRuns(lambda: self._hosts.values(), parts.clock, parts.sleep)
+        self._background_tests = BackgroundRuns(
+            lambda: self._hosts.values(), parts.clock, parts.sleep
+        )
         self._pairs = self._make_pairs(parts)
         self._habitat = parts.habitat
         self._orbit_id = parts.orbit_id
@@ -310,7 +312,7 @@ class ControlPlane:
             coders=self._coders,
             checks=self._checks,
             containers=self._containers,
-            drop_background=self._background.drop,
+            drop_background_tests=self._background_tests.drop,
             clones=self._clones,
             browsing=self._browsing,
             serve=self._serve,
@@ -332,10 +334,10 @@ class ControlPlane:
         host.check_slots = self._checks
         host.container_memory = self._containers
         host.usage_recorded = self._stream.add_usage
-        host.background_changed = lambda: self._background.kick_for(host.workspace_id)
-        host.find_background_agents = self._background.find_agents
-        host.cancel_background = self._background.cancel
-        host.ask_background = self._background.ask
+        host.kick_background_tests = lambda: self._background_tests.kick_for(host.workspace_id)
+        host.find_background_test_agents = self._background_tests.find_agents
+        host.cancel_background_test = self._background_tests.cancel
+        host.ask_background_tests = self._background_tests.ask
         host.task_pairs = self._pairs
 
     def _reserve(self, seq: int) -> None:
@@ -366,15 +368,15 @@ class ControlPlane:
     def cap_background_tests(self, limit: int) -> None:
         """Run at most ``limit`` background tests at once across the workspaces served, or any
         number if it's 0."""
-        self._background.cap(limit)
+        self._background_tests.cap(limit)
 
     def turn_off_background_tests(self) -> None:
         """Start no background round in any workspace; rounds going finish."""
-        self._background.turn_off()
+        self._background_tests.turn_off()
 
     @property
     def background_tests(self) -> BackgroundEnabled:
-        return self._background.enabled
+        return self._background_tests.enabled
 
     def _check_states(self) -> None:
         for host in self._hosts.values():
@@ -606,13 +608,13 @@ class ControlPlane:
             await self._pairs.reopen(self._hosts)
         if self._runner is not None:
             self._runner.start()
-        self._background.start()
+        self._background_tests.start()
 
     async def _begin(self, host: WorkspaceHost) -> None:
         await self._open_latest(host)
         self._hosts[host.workspace_id] = host
         self._start_background(host)
-        self._background.kick_for(host.workspace_id)
+        self._background_tests.kick_for(host.workspace_id)
 
     async def _open_latest(self, host: WorkspaceHost) -> None:
         host.catalog_changed = ignore_awaited
@@ -683,7 +685,7 @@ class ControlPlane:
         self._stream.observe(host.workspace_id, envelope)
         if self._runner is not None:
             self._runner.observe(host.workspace_id, envelope)
-        self._background.hear(host.workspace_id, envelope.payload)
+        self._background_tests.hear(host.workspace_id, envelope.payload)
         host.check_state()
 
     def _start_background(self, host: WorkspaceHost) -> None:
@@ -706,7 +708,12 @@ class ControlPlane:
         close is cancelled."""
         self._closing = True
         await close_all(
-            [self._close_runner, self._background.close, self._clones.close, self._close_served]
+            [
+                self._close_runner,
+                self._background_tests.close,
+                self._clones.close,
+                self._close_served,
+            ]
         )
 
     async def _close_runner(self) -> None:

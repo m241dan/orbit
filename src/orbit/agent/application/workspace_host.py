@@ -329,15 +329,15 @@ def _find_no_usage() -> UsageChanged | None:
     return None
 
 
-def _find_no_background_agents(_workspace_id: str) -> tuple[RunningAgent, ...]:
+def _find_no_background_test_agents(_workspace_id: str) -> tuple[RunningAgent, ...]:
     return ()
 
 
-def _cancel_no_background(_workspace_id: str, _agent_id: str) -> bool:
+def _cancel_no_background_test(_workspace_id: str, _agent_id: str) -> bool:
     return False
 
 
-def _ask_no_background(
+def _ask_no_background_tests(
     _workspace: BackgroundWorkspace, _names: Sequence[str], _length: AskLength
 ) -> AskAnswer:
     return BACKGROUND_OFF_ANSWER
@@ -405,13 +405,13 @@ class WorkspaceHost:
     started."""
 
     task_pairs: TaskPairs | None = None
-    background_changed: Callable[[], None] = staticmethod(ignore_change)
-    find_background_agents: Callable[[str], tuple[RunningAgent, ...]] = staticmethod(
-        _find_no_background_agents
+    kick_background_tests: Callable[[], None] = staticmethod(ignore_change)
+    find_background_test_agents: Callable[[str], tuple[RunningAgent, ...]] = staticmethod(
+        _find_no_background_test_agents
     )
-    cancel_background: Callable[[str, str], bool] = staticmethod(_cancel_no_background)
-    ask_background: Callable[[BackgroundWorkspace, Sequence[str], AskLength], AskAnswer] = (
-        staticmethod(_ask_no_background)
+    cancel_background_test: Callable[[str, str], bool] = staticmethod(_cancel_no_background_test)
+    ask_background_tests: Callable[[BackgroundWorkspace, Sequence[str], AskLength], AskAnswer] = (
+        staticmethod(_ask_no_background_tests)
     )
 
     def __init__(self, parts: HostParts) -> None:
@@ -850,7 +850,9 @@ class WorkspaceHost:
         )
         desk.held_scenarios = lambda: self._scenarios.stored
         desk.answer_finish_goal = lambda: self._autopilot.answer_finish_goal()
-        desk.ask_background = lambda names, length: self.ask_background(self, names, length)
+        desk.ask_background_tests = lambda names, length: self.ask_background_tests(
+            self, names, length
+        )
         self._events.find_agent = desk.describe
         return desk
 
@@ -1073,7 +1075,7 @@ class WorkspaceHost:
             self._views,
             self._tool_calls,
             lambda: self._scenarios.snapshot,
-            lambda: self.find_background_agents(self._workspace_id),
+            lambda: self.find_background_test_agents(self._workspace_id),
             self._sets,
         )
         return SessionSnapshots(parts)
@@ -1162,7 +1164,7 @@ class WorkspaceHost:
             self._judging.queue_arbiter,
             self._judging.answer,
             self._hear_message,
-            lambda agent_id: self.cancel_background(self._workspace_id, agent_id),
+            lambda agent_id: self.cancel_background_test(self._workspace_id, agent_id),
         )
         return WorkCommands(parts)
 
@@ -1641,7 +1643,7 @@ class WorkspaceHost:
         self._check_modes(command)
         if isinstance(command, ResumeStorage):
             await self._resume.resume()
-            self.background_changed()
+            self.kick_background_tests()
             return HANDLED
         if isinstance(command, Attach):
             await self._views.attach(connection, command.session)
@@ -1972,7 +1974,7 @@ class WorkspaceHost:
 
     def _end_detection(self, detection: HabitatDetection) -> None:
         detection.stop_waiting()
-        self.background_changed()
+        self.kick_background_tests()
 
     async def _open_habitat(self, detection: HabitatDetection) -> None:
         proposals = self._proposals

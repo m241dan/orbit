@@ -253,7 +253,7 @@ async def test_a_round_shows_as_an_agent_from_start_to_end_and_never_in_the_step
     connection = await joined(plane, host=host, read=True)
 
     monkeypatch.setattr(host, "find_use_state", Working)
-    host.background_changed()
+    host.kick_background_tests()
     await eventually(lambda: steps.started == ["Mutation"])
     steps.released.set()
     events = await until(connection, of_type(AgentExited))

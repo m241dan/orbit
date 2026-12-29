@@ -83,7 +83,7 @@ class ServedParts:
     coders: CoderSlots
     checks: CheckSlots
     containers: ContainerMemory
-    drop_background: Callable[[str], Awaitable[None]]
+    drop_background_tests: Callable[[str], Awaitable[None]]
     clones: Clones
     browsing: Browsing | None
     serve: Callable[[WorkspaceHost], None]
@@ -238,6 +238,6 @@ class ServedSet:
         self._parts.checks.drop(host.workspace_id)
         self._parts.containers.drop(host.workspace_id)
         try:
-            await self._parts.drop_background(host.workspace_id)
+            await self._parts.drop_background_tests(host.workspace_id)
         finally:
             await host.close()

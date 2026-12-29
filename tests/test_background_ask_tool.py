@@ -82,7 +82,7 @@ async def test_the_planner_asking_for_a_switched_off_set_starts_its_round(
 
     events = await plan(host, "Fuzz it overnight.")
     await eventually(lambda: steps.started == ["Fuzz"])
-    agents = host.find_background_agents("a")
+    agents = host.find_background_test_agents("a")
     await plane.close()
 
     assert replies == [Reply(word_ask_accepted(StartAsk(("fuzz",), timedelta(hours=8))))]
@@ -191,4 +191,4 @@ async def test_another_conversational_role_granted_the_tool_cant_use_it() -> Non
 def test_a_host_no_plane_serves_refuses_as_when_turned_off() -> None:
     host, _, _ = session_for(sets=(FUZZ_OFF,))
 
-    assert host.ask_background(host, ["fuzz"], timedelta(hours=1)) == BACKGROUND_OFF_ANSWER
+    assert host.ask_background_tests(host, ["fuzz"], timedelta(hours=1)) == BACKGROUND_OFF_ANSWER
