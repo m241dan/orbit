@@ -198,13 +198,13 @@ def test_the_file_exporter_writes_metric_exemplar_ids_in_hex_naming_their_span(
 
 
 def test_metrics_are_exported_every_metrics_interval(tmp_path: Path) -> None:
-    settings = TelemetrySettings(exporter="file", metrics_interval_s=1)
+    settings = TelemetrySettings.model_construct(exporter="file", metrics_interval_s=0.3)
     telemetry = start_telemetry(settings, _run(tmp_path))
     with telemetry.span("orbit.task"):
         pass
 
     directory = tmp_path / "state" / "telemetry"
-    eventually_sync(lambda: _metric_lines(directory), poll=0.05)
+    eventually_sync(lambda: _metric_lines(directory))
     exported = _metric_lines(directory)
     telemetry.close()
 

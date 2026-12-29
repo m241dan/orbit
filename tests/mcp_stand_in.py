@@ -1,7 +1,8 @@
 """A tiny MCP server over stdio, speaking newline-delimited JSON-RPC and offering its tools two to a
 page, but ``picture``, ``hang up`` and ``malformed``, which it doesn't list. Its first argument, if
 any, is its mode: ``hang-up``, ``refuse-list``, ``malformed-list``, ``garbage``, or ``silent``,
-which writes its pid to the file its second argument names and never answers."""
+which writes its pid to the file its second argument names and never answers. A call to ``slow``
+writes the file ``slow-called`` in its directory and never answers."""
 
 import json
 import os
@@ -14,6 +15,7 @@ from typing import Any
 MODE = sys.argv[1] if len(sys.argv) > 1 else ""
 PROTOCOL_VERSION = "2025-06-18"
 PAGE_SIZE = 2
+SLOW_CALLED = "slow-called"
 OBJECT = {"type": "object", "properties": {"number": {"type": "integer"}}}
 TOOLS = [
     {"name": "get_issue", "description": "Get an issue.", "inputSchema": OBJECT},
@@ -61,6 +63,7 @@ def oops(arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 def slow(arguments: dict[str, Any]) -> dict[str, Any]:
+    Path(SLOW_CALLED).write_text("")
     time.sleep(3600)
     return text("too late")
 

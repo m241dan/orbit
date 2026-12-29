@@ -16,26 +16,33 @@ from orbit.agent.application.ports import (
     UpstreamSession,
 )
 from orbit.agent.domain.mcp_servers import McpServer
-from orbit.agent.external import mcp_client, mcp_stdio
+from orbit.agent.external import mcp_client, mcp_http, mcp_stdio
+from orbit.agent.external.mcp_client import ClientConnection
 from orbit.agent.external.mcp_connectors import TransportConnector
-from orbit.agent.external.mcp_http import HttpConnector
-from orbit.agent.external.mcp_stdio import StdioConnector
+from orbit.agent.external.mcp_http import HttpConnector, HttpSession
+from orbit.agent.external.mcp_stdio import StdioConnector, StdioSession
 from orbit.agent.external.processes import process_alive
 from tests.mcp_fakes import STAND_IN_TOOLS, FakeConnector
 from tests.mcp_http_stand_in import HttpStandIn, served
+from tests.mcp_stand_in import SLOW_CALLED
 from tests.process_checks import drop_shell_variables
-from tests.waiting import eventually, pause_for
+from tests.waiting import eventually
 
 STAND_IN = str(Path(__file__).with_name("mcp_stand_in.py"))
 ENVIRON = {"PATH": "/usr/bin:/bin", "HOME": "/home/me", "SECRET": "leaked", "USER": "me"}
 AUTHORIZATION = {"Authorization": "Bearer secret"}
+STAND_IN_COMMAND = (sys.executable, "-I", STAND_IN)
+SHORT_TIMEOUT = timedelta(seconds=0.4)
 
 type Connect = Callable[[Path, Mapping[str, str]], Awaitable[UpstreamSession]]
 """Connects to the stand-in in a directory, with its own variables, and its headers."""
 
+type Reached = Callable[[Path], bool]
+"""Whether a call to ``slow``, on the session opened in a directory, has reached its server."""
+
 
 def stand_in(*mode: str, timeout: int = 300) -> McpServer:
-    return McpServer(command=(sys.executable, "-I", STAND_IN, *mode), timeout_seconds=timeout)
+    return McpServer(command=(*STAND_IN_COMMAND, *mode), timeout_seconds=timeout)
 
 
 @pytest.fixture
@@ -55,23 +62,28 @@ def _path() -> str:
     return os.environ["PATH"]
 
 
-async def _transport(kind: str, stack: AsyncExitStack) -> tuple[McpConnector, McpServer]:
+def _watch_fake_slow_calls(connector: FakeConnector) -> Reached:
+    return lambda cwd: any(session.waiting.is_set() for session in connector.sessions)
+
+
+async def _transport(kind: str, stack: AsyncExitStack) -> tuple[McpConnector, McpServer, Reached]:
     """The stand-in reached over HTTP is served until ``stack`` closes."""
     if kind == "stdio":
-        return stdio_connector(), stand_in()
+        return stdio_connector(), stand_in(), lambda cwd: (cwd / SLOW_CALLED).exists()
+    fake = FakeConnector()
     if kind == "fake":
-        return FakeConnector(), stand_in()
+        return fake, stand_in(), _watch_fake_slow_calls(fake)
     if kind == "fake-url":
-        return FakeConnector(), McpServer(url="http://127.0.0.1:1/mcp")
+        return fake, McpServer(url="http://127.0.0.1:1/mcp"), _watch_fake_slow_calls(fake)
     http = await stack.enter_async_context(served(HttpStandIn()))
-    return HttpConnector(), McpServer(url=http.url)
+    return HttpConnector(), McpServer(url=http.url), lambda cwd: http.slow_called.is_set()
 
 
 @asynccontextmanager
-async def connecting(kind: str) -> AsyncIterator[Connect]:
+async def connecting(kind: str) -> AsyncIterator[tuple[Connect, Reached]]:
     """Close every session as the block ends."""
     async with AsyncExitStack() as stack:
-        connector, server = await _transport(kind, stack)
+        connector, server, reached = await _transport(kind, stack)
         sessions: list[UpstreamSession] = []
 
         async def opened(cwd: Path, given: Mapping[str, str]) -> UpstreamSession:
@@ -81,7 +93,7 @@ async def connecting(kind: str) -> AsyncIterator[Connect]:
             return session
 
         try:
-            yield opened
+            yield opened, reached
         finally:
             for session in sessions:
                 await session.close()
@@ -89,19 +101,25 @@ async def connecting(kind: str) -> AsyncIterator[Connect]:
 
 @pytest.fixture(params=["stdio", "http", "fake"])
 async def connect(request: pytest.FixtureRequest) -> AsyncIterator[Connect]:
-    async with connecting(request.param) as opened:
+    async with connecting(request.param) as (opened, _):
         yield opened
+
+
+@pytest.fixture(params=["stdio", "http", "fake"])
+async def watched(request: pytest.FixtureRequest) -> AsyncIterator[tuple[Connect, Reached]]:
+    async with connecting(request.param) as connected:
+        yield connected
 
 
 @pytest.fixture(params=["stdio", "fake"])
 async def start(request: pytest.FixtureRequest) -> AsyncIterator[Connect]:
-    async with connecting(request.param) as opened:
+    async with connecting(request.param) as (opened, _):
         yield opened
 
 
 @pytest.fixture(params=["http", "fake-url"])
 async def reach(request: pytest.FixtureRequest) -> AsyncIterator[Connect]:
-    async with connecting(request.param) as opened:
+    async with connecting(request.param) as (opened, _):
         yield opened
 
 
@@ -159,10 +177,13 @@ async def test_a_closed_session_fails_its_calls(connect: Connect, tmp_path: Path
         await session.call_tool("get_issue", {"number": 1})
 
 
-async def test_a_call_cancelled_is_cancelled(connect: Connect, tmp_path: Path) -> None:
+async def test_a_call_cancelled_is_cancelled(
+    watched: tuple[Connect, Reached], tmp_path: Path
+) -> None:
+    connect, reached = watched
     session = await connect(tmp_path, {})
     calling = asyncio.ensure_future(session.call_tool("slow", {}))
-    await pause_for(0.2, why="the call reaches the server, which doesn't say so")
+    await eventually(lambda: reached(tmp_path))
     calling.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(calling, 5)
@@ -247,9 +268,10 @@ async def test_a_server_that_hangs_up_on_a_call_dropped_the_connection(tmp_path:
 
 
 async def test_a_call_unanswered_within_the_timeout_fails(tmp_path: Path) -> None:
-    session = await open_stand_in(stand_in(timeout=1), tmp_path)
+    session = StdioSession(STAND_IN_COMMAND, str(tmp_path), {"PATH": _path()}, SHORT_TIMEOUT)
+    await session.start()
     try:
-        with pytest.raises(UpstreamFailed, match=r"^it didn't answer within 1 seconds$"):
+        with pytest.raises(UpstreamFailed, match=r"^it didn't answer within 0.4 seconds$"):
             await session.call_tool("slow", {})
     finally:
         await session.close()
@@ -392,14 +414,42 @@ async def test_a_server_that_stops_fails_the_calls_after() -> None:
             await session.close()
 
 
-async def test_a_call_unanswered_within_the_timeout_fails_over_http() -> None:
+async def test_a_call_unanswered_within_the_timeout_fails_over_http(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(mcp_http, "BACKSTOP", timedelta(seconds=0.1))
     async with served(HttpStandIn()) as http:
-        session = await open_http(McpServer(url=http.url, timeout_seconds=1))
+        session = HttpSession(http.url, {}, SHORT_TIMEOUT)
+        await session.start()
         try:
-            with pytest.raises(UpstreamFailed, match=r"^it didn't answer within 1 seconds$"):
+            with pytest.raises(UpstreamFailed, match=r"^it didn't answer within 0.4 seconds$"):
                 await session.call_tool("slow", {})
         finally:
             await session.close()
+
+
+def record_timeouts(monkeypatch: pytest.MonkeyPatch) -> list[timedelta]:
+    timeouts: list[timedelta] = []
+    initialise = ClientConnection.__init__
+
+    def recording(self: ClientConnection, timeout: timedelta) -> None:
+        timeouts.append(timeout)
+        initialise(self, timeout)
+
+    monkeypatch.setattr(ClientConnection, "__init__", recording)
+    return timeouts
+
+
+async def test_each_session_is_given_its_servers_timeout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    timeouts = record_timeouts(monkeypatch)
+    started = await open_stand_in(stand_in(timeout=7), tmp_path)
+    await started.close()
+    async with served(HttpStandIn()) as http:
+        reached = await open_http(McpServer(url=http.url, timeout_seconds=7))
+        await reached.close()
+    assert timeouts == [timedelta(seconds=7), timedelta(seconds=7)]
 
 
 async def test_a_server_that_drops_initialising_dropped_the_connection() -> None:

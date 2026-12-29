@@ -618,14 +618,27 @@ def test_running_blocking_past_the_timeout_kills_the_program_and_raises(tmp_path
     assert time.monotonic() - started < 10
 
 
+def record_launches(monkeypatch: pytest.MonkeyPatch) -> list[subprocess.Popen[bytes]]:
+    launched: list[subprocess.Popen[bytes]] = []
+
+    class Recording(subprocess.Popen[bytes]):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__(*args, **kwargs)
+            launched.append(self)
+
+    monkeypatch.setattr(subprocess, "Popen", Recording)
+    return launched
+
+
 def test_running_blocking_past_a_timedelta_timeout_leaves_the_program_killed(
-    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    pid_file = tmp_path / "pid"
-    script = f"echo $$ > {pid_file}; exec sleep 30"
+    launched = record_launches(monkeypatch)
     with pytest.raises(subprocess.TimeoutExpired):
-        run_first_to_kill(("sh", "-c", script), cwd=tmp_path, timeout=timedelta(seconds=1))
-    assert not process_alive(int(pid_file.read_text()))
+        run_first_to_kill(("sleep", "30"), cwd=tmp_path, timeout=timedelta(milliseconds=100))
+    [process] = launched
+    assert process.returncode == -signal.SIGKILL
+    assert not process_alive(process.pid)
 
 
 async def test_stopping_the_group_leaves_what_left_it(tmp_path: Path) -> None:

@@ -1,7 +1,8 @@
 """A tiny MCP server over streamable HTTP on a loopback port, offering its tools two to a page, the
 stdio stand-in's unless given others. With a token, a request without it as its bearer token is
 answered with HTTP 401 and one with another token with 403; with ``drop_initialize``, ``initialize``
-gets an event stream that ends without an answer."""
+gets an event stream that ends without an answer. A call to ``slow`` sets ``slow_called`` and waits
+until the stand-in stops."""
 
 import asyncio
 import json
@@ -46,6 +47,7 @@ class HttpStandIn:
         self.drop_initialize = False
         self.headers: list[dict[str, str]] = []
         self.port = 0
+        self.slow_called = asyncio.Event()
         self._release = asyncio.Event()
         self._server: EmbeddedServer | None = None
         self._serving: asyncio.Task[None] | None = None
@@ -139,6 +141,7 @@ class HttpStandIn:
         if name == "fail":
             return Response("it broke", status_code=500)
         if name == "slow":
+            self.slow_called.set()
             await self._release.wait()
             return self._result_response(id_, text("slow, at last"))
         if name == "whoami":

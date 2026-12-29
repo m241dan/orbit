@@ -1001,7 +1001,14 @@ class StackRun:
     written: str
 
 
-def run_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str]) -> StackRun:
+def run_stack(
+    tmp_path: Path,
+    env_file: str | None,
+    environment: dict[str, str],
+    tools_added: Mapping[str, str] | None = None,
+) -> StackRun:
+    """Run the smoke script's stack check with stand-in tools, and ``tools_added``, by name, in
+    its ``bin/``, each logging in ``$STANDIN_LOGS``."""
     deploy = tmp_path / "repo" / "deploy"
     deploy.mkdir(parents=True)
     shutil.copy(SMOKE, deploy / "smoke.sh")
@@ -1011,15 +1018,15 @@ def run_stack(tmp_path: Path, env_file: str | None, environment: dict[str, str])
     tools.mkdir()
     logs = tmp_path / "logs"
     logs.mkdir()
-    (tools / "podman").write_text(STANDIN_PODMAN)
-    (tools / "podman-compose").write_text(STANDIN_COMPOSE)
-    (tools / "curl").write_text(
+    curl = (
         "#!/bin/sh\nfor arg; do last=$arg; done\n"
         f'echo "$last" >> {shlex.quote(str(logs / "curl.log"))}\n'
         'echo \'{"control_plane": "wss://orbit:7433/"}\'\n'
     )
-    for tool in ("podman", "podman-compose", "curl"):
-        (tools / tool).chmod(0o755)
+    stand_ins = {"podman": STANDIN_PODMAN, "podman-compose": STANDIN_COMPOSE, "curl": curl}
+    for name, script in {**stand_ins, **(tools_added or {})}.items():
+        (tools / name).write_text(script)
+        (tools / name).chmod(0o755)
     path = f"{tools}{os.pathsep}{os.environ['PATH']}"
     unset = {"ORBIT_WEB_PORT", "ORBIT_PROJECTS", "SMOKE_REPOSITORY", "SMOKE_TASK_TIMEOUT"}
     clean = {name: value for name, value in os.environ.items() if name not in unset}
@@ -1857,12 +1864,18 @@ def test_the_smoke_stack_check_fails_when_its_batch_cant_be_deleted(tmp_path: Pa
     assert re.search(r"couldn't delete the batch smoke-\d+", ran.errors)
 
 
+TIMED_OUT = '#!/bin/sh\necho "$@" >> "$STANDIN_LOGS/timeout.log"\nexit 124\n'
+"""A stand-in ``timeout`` whose time runs out at once, logging its arguments."""
+
+
 def test_the_smoke_stack_check_stops_waiting_for_the_task_at_its_timeout(tmp_path: Path) -> None:
     ran = run_stack(
-        tmp_path, None, {**SMOKE_PROJECTS, "STANDIN_HANG": "20", "SMOKE_TASK_TIMEOUT": "1"}
+        tmp_path, None, {**SMOKE_PROJECTS, "SMOKE_TASK_TIMEOUT": "1"}, {"timeout": TIMED_OUT}
     )
     assert ran.status == 1
     assert "didn't land within 1 seconds (SMOKE_TASK_TIMEOUT)" in ran.errors
+    [limited] = (tmp_path / "logs" / "timeout.log").read_text().splitlines()
+    assert limited.startswith("1 podman-compose exec -T orbit orbit batch start ")
 
 
 def test_the_smoke_stack_check_refuses_a_timeout_that_isnt_whole_seconds(tmp_path: Path) -> None:
