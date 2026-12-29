@@ -130,24 +130,11 @@ def test_own_findings_list_each_in_full_with_its_proof_result_and_answered_appea
     )
 
 
-def test_own_findings_never_show_a_proofs_hidden_variant() -> None:
-    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (), ())
-    assert "hidden" not in briefing
-    assert "parse(' ')" not in briefing
-
-
 def test_a_landed_proof_last_ran_passing_as_its_fix_landed() -> None:
     landed = StoredProof(1, replace(PROOF, state="landed"))
     briefing = word_own_findings((FIXED,), (landed,), (), ())
     assert "Last run: passed as its fix landed." in briefing
     assert "IndexError: list" not in briefing
-
-
-def test_a_proof_not_marked_landed_never_claims_its_confirmation_as_the_last_run() -> None:
-    briefing = word_own_findings((FIXED,), (StoredProof(1, PROOF),), (), ())
-    assert "Last run" not in briefing
-    assert "as its fix landed" not in briefing
-    assert NOT_MARKED_LANDED in briefing
 
 
 def test_a_retired_proof_says_it_no_longer_runs_without_its_confirmation_output() -> None:

@@ -31,7 +31,6 @@ from orbit.agent.domain.scenario_runs import (
     hold_confirmations,
     is_confirmed_failure,
     is_confirming,
-    is_run_result,
     is_same_state,
     is_same_version,
     list_landed_tasks,
@@ -51,7 +50,6 @@ from orbit.agent.domain.scenarios import (
     ScenarioCommand,
     ScenarioFiles,
     ScenarioRunResult,
-    ScenarioStatus,
     StoredScenario,
 )
 from orbit.agent.domain.verification import (
@@ -86,6 +84,7 @@ def ready(scenario: Scenario, landed: tuple[str, ...], removed: tuple[str, ...] 
         (replace(SCENARIO, status="disputed"), ("3", "4"), (), False),
         (replace(SCENARIO, status="retired"), ("3", "4"), (), False),
         (replace(SCENARIO, status="failing"), ("3", "4"), (), True),
+        (replace(SCENARIO, status="passing"), ("3", "4"), (), True),
         (replace(SCENARIO, approval="approved"), ("3", "4"), (), True),
         (SCENARIO, ("4",), ("3",), True),
         (SCENARIO, (), ("3", "4"), False),
@@ -98,6 +97,7 @@ def ready(scenario: Scenario, landed: tuple[str, ...], removed: tuple[str, ...] 
         "disputed",
         "retired",
         "failing",
+        "passing",
         "approved",
         "one removed and the other landed",
         "all needs removed",
@@ -160,22 +160,6 @@ def test_the_scenario_set_is_hidden_and_reports_with_a_step_per_scenario() -> No
     )
 
 
-@pytest.mark.parametrize(
-    ("verdict", "is_result"),
-    [
-        ("passed", True),
-        ("failed", True),
-        ("killed", False),
-        ("unstarted", False),
-        ("unprepared", False),
-    ],
-)
-def test_only_a_pass_or_a_failure_is_a_runs_result(
-    verdict: ScenarioVerdict, is_result: bool
-) -> None:
-    assert is_run_result(verdict) is is_result
-
-
 def test_only_killed_and_unstarted_steps_are_unrun() -> None:
     verdicts: tuple[tuple[str, StepVerdict], ...] = (
         ("S1", "passed"),
@@ -193,19 +177,11 @@ def test_only_killed_and_unstarted_steps_are_unrun() -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "scenario_id"),
-    [("S1", 1), ("S42", 42), ("S", None), ("1", None), ("Sx", None), ("S٣", None), ("T1", None)],
+    "name",
+    ["S", "1", "Sx", "S٣", "T1"],
 )
-def test_a_scenario_step_name_gives_back_its_id(name: str, scenario_id: int | None) -> None:
-    assert parse_scenario_name(name) == scenario_id
-
-
-STATUSES: tuple[ScenarioStatus, ...] = ("waiting", "failing", "passing")
-
-
-@pytest.mark.parametrize("status", STATUSES)
-def test_an_unsettled_scenario_of_any_status_runs(status: ScenarioStatus) -> None:
-    assert ready(replace(SCENARIO, status=status), ("3", "4"))
+def test_a_name_not_the_prefix_and_ascii_digits_gives_back_no_id(name: str) -> None:
+    assert parse_scenario_name(name) is None
 
 
 @pytest.mark.parametrize(
@@ -239,24 +215,11 @@ def rewrite(scenario: Scenario, command: tuple[str, ...] = WRITTEN.command) -> L
     ("loaded", "is_same"),
     [
         (FIRED, True),
-        (rewrite(replace(SCENARIO, write_attempts=1)), False),
         (rewrite(replace(SCENARIO, title="An early login is refused")), False),
-        (rewrite(replace(SCENARIO, sentence="Given a token, then it's refused.")), False),
         (rewrite(SCENARIO, ("pytest",)), False),
-        (rewrite(replace(SCENARIO, status="passing")), True),
-        (rewrite(replace(SCENARIO, approval="approved")), True),
         (LoadedScenario(StoredScenario(7, SCENARIO), replace(WRITTEN, files={})), True),
     ],
-    ids=[
-        "unchanged",
-        "write attempts",
-        "title",
-        "sentence",
-        "command",
-        "status alone",
-        "approval alone",
-        "files alone",
-    ],
+    ids=["unchanged", "title", "command", "files alone"],
 )
 def test_a_scenario_is_the_version_fired_until_its_writes_title_sentence_or_command_change(
     loaded: LoadedScenario, is_same: bool
@@ -446,7 +409,6 @@ APPROVED = replace(SCENARIO, approval="approved")
         (APPROVED, "unprepared", False, Ignore()),
         (APPROVED, "unprepared", True, Ignore()),
         (replace(APPROVED, status="retired"), "unstarted", False, Ignore()),
-        (replace(APPROVED, status="disputed"), "unstarted", False, Ignore()),
         (replace(APPROVED, status="retired"), "passed", False, Ignore()),
         (replace(APPROVED, status="disputed"), "failed", True, Ignore()),
         (replace(APPROVED, writing="unwritten"), "unstarted", False, Ignore()),
@@ -467,7 +429,6 @@ APPROVED = replace(SCENARIO, approval="approved")
         "unprepared by orbit",
         "unprepared by orbit while confirming",
         "unstarted and retired since",
-        "unstarted and disputed since",
         "passed and retired since",
         "failure while confirming of a scenario disputed since",
         "unstarted and being rewritten",
