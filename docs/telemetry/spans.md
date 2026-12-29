@@ -99,6 +99,10 @@ span: it goes to log records tied to spans by trace and span id (see
 - Each run of a named set is one span, `orbit.check_set`, starting its own trace: the workspace, the set
   (`orbit.verify.set`), how it came out and the step that failed, with each step it ran a child
   `orbit.verify.step` (see [Check spans](check-spans.md)).
+- Each read of a background set's findings folder after a round, with the report of its new
+  problems, is one span, `orbit.background.findings`, starting its own trace: the workspace and
+  the set (`orbit.verify.set`); a folder that can't be listed or a store that fails marks it
+  failed (see [Background sets](../verification/background-sets.md#reading-findings)).
 - Each detection of a workspace's habitat, as it opens, is one span,
   `orbit.habitat.detection`, starting its own trace: the workspace, the record's source
   (`orbit.habitat.source`) and state (`orbit.habitat.state`), and whether it changed

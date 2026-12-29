@@ -261,7 +261,7 @@ class ControlPlane:
         self._checks = CheckSlots(changed=self._check_states)
         self._containers = ContainerMemory(parts.habitat.container_capacity, self._check_states)
         self._background_tests = BackgroundRuns(
-            lambda: self._hosts.values(), parts.clock, parts.sleep
+            lambda: self._hosts.values(), parts.clock, parts.sleep, parts.telemetry
         )
         self._pairs = self._make_pairs(parts)
         self._habitat = parts.habitat

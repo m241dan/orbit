@@ -296,8 +296,11 @@ one is an empty read. Orbit notes the skipped names to the workspace once
 (`word_findings_skipped`, listing at most ten and how many more, with the file contract), and
 again only when they change (`find_skipped_notice`, against the names last noted for that test,
 kept in memory and replaced by every read, so names that come back after a clean read are noted
-again). A folder that exists but can't be listed (`FindingsUnread`) notes nothing and is
-recorded as an error on the current span. `BackgroundRuns` holds the latest read of each test
+again). Each read and the report after it run in an `orbit.background.findings` span of their
+own, starting its own trace with the workspace and the set (`orbit.verify.set`), whether the round
+ended or was cancelled. A folder that exists but can't be listed (`FindingsUnread`) notes nothing
+and is recorded as an error on that span, `Couldn't read the findings of <set>: …`, which the
+plane's telemetry exports. `BackgroundRuns` holds the latest read of each test
 (`find_findings`), and reports its new problems from it, as [Reporting findings](#reporting-findings)
 says.
 
@@ -356,7 +359,8 @@ and report going at a time, a round's end that comes meanwhile reading again aft
 problem goes out once even when both happen. A workspace no longer served tries nothing, and
 dropping it cancels its reads and forgets its pending reports. The store's keys outlast a
 restart, so a marked problem stays quiet and a pending one goes out after the first round that
-follows. A store failure (`StoreFailed`) is recorded as an error on the current span and leaves
+follows. A store failure (`StoreFailed`) is recorded as an error on the read's
+`orbit.background.findings` span and leaves
 nothing marked; the next round tries again.
 
 A project routes a set's problems to a lens with a `set_finished` trigger of its own, such as:

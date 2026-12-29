@@ -16,6 +16,7 @@ class SpanName:
     CONSULTATION: Final = "orbit.consultation"
     REVIEW: Final = "orbit.review"
     CHECK_SET: Final = "orbit.check_set"
+    BACKGROUND_FINDINGS: Final = "orbit.background.findings"
     HABITAT_DETECTION: Final = "orbit.habitat.detection"
     HABITAT_BUILD: Final = "orbit.habitat.build"
     HABITAT_PRUNE: Final = "orbit.habitat.prune"

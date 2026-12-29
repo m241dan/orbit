@@ -30,6 +30,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol import Event
+from orbit.tracing import NoTelemetry, Telemetry
 from tests.agent_fakes import FakeBackgroundFindings
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
@@ -278,15 +279,18 @@ class HeldBackground:
 
 class Runs:
     """Background runs over :attr:`workspaces`, their rounds held in :attr:`rounds`, on
-    :attr:`clock`, sleeping through :attr:`sleep`, the findings reported kept in :attr:`store`."""
+    :attr:`clock`, sleeping through :attr:`sleep`, the findings reported kept in :attr:`store`,
+    recording on ``telemetry``."""
 
-    def __init__(self) -> None:
+    def __init__(self, telemetry: Telemetry | None = None) -> None:
         self.rounds = FakeRounds()
         self.clock = FakeClock()
         self.sleep = GatedSleep()
         self.workspaces: list[FakeWorkspace] = []
         self.store = FakeBackgroundFindings()
-        self.runs = BackgroundRuns(lambda: self.workspaces, self.clock, self.sleep)
+        self.runs = BackgroundRuns(
+            lambda: self.workspaces, self.clock, self.sleep, telemetry or NoTelemetry()
+        )
 
     def add(self, workspace_id: str, *sets: CheckSet) -> FakeWorkspace:
         workspace = FakeWorkspace(workspace_id, self.rounds, *sets, store=self.store)

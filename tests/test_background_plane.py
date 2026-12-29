@@ -3,9 +3,10 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
 
 import pytest
+from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
-from orbit.agent.application.ports import StoreFailed
+from orbit.agent.application.ports import FindingsUnread, StoreFailed
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.background_tests import RESTART_GAP, NotInUse, Working, word_round_cancelled
@@ -31,6 +32,7 @@ from orbit.protocol import (
     Usage,
     VerificationChanged,
 )
+from orbit.tracing import SpanName
 from tests.agent_fakes import (
     ROOMY_HABITAT,
     STEP,
@@ -44,6 +46,7 @@ from tests.background_fakes import FakeClock, GatedSleep, HeldBackground, backgr
 from tests.connection_helpers import joined, say, until
 from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource, idle, welcomed
+from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 MUTATION = background_set("mutation")
@@ -264,6 +267,32 @@ async def test_a_round_shows_as_an_agent_from_start_to_end_and_never_in_the_step
     assert events[0] == started
     assert events[-1] == AgentExited(agent_id="background-mutation", reason="finished")
     assert not any(isinstance(event, VerificationChanged) for event in events)
+
+
+async def test_a_rounds_unlistable_findings_are_an_error_on_the_planes_telemetry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    traced = Traced()
+    steps = HeldBackground("Mutation")
+    host = background_host(steps, monkeypatch)
+    monkeypatch.setattr(host, "find_background_sets", lambda: (MUTATION,))
+    reads: list[str] = []
+
+    async def read_unlistable(set_name: str) -> None:
+        reads.append(set_name)
+        raise FindingsUnread("Permission denied")
+
+    monkeypatch.setattr(host, "read_findings", read_unlistable)
+    plane = plane_of(host, parts=PlaneParts(habitat=ROOMY_HABITAT, telemetry=traced.telemetry))
+    await plane.start()
+    await eventually(lambda: steps.started == ["Mutation"])
+    steps.released.set()
+    await eventually(lambda: reads == ["mutation"])
+    await plane.close()
+
+    [span] = traced.spans(SpanName.BACKGROUND_FINDINGS)
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.status.description == "Couldn't read the findings of mutation: Permission denied"
 
 
 def count_commit_reads(host: WorkspaceHost, monkeypatch: pytest.MonkeyPatch) -> list[str]:

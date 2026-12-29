@@ -1,6 +1,7 @@
 import asyncio
 
 import pytest
+from opentelemetry.trace import StatusCode
 
 from orbit.agent.application.ports import FindingsUnread, RoundEnd
 from orbit.agent.domain.background_findings import (
@@ -9,13 +10,17 @@ from orbit.agent.domain.background_findings import (
     word_findings_skipped,
 )
 from orbit.agent.domain.background_tests import RESTART_GAP, BackgroundTest, RoundEnding
+from orbit.tracing import AttributeKey, SpanName
 from tests.background_fakes import START, FakeWorkspace, Runs, background_set, started
+from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 FUZZ = background_set("fuzz")
 FUZZ_TEST = BackgroundTest("a", "fuzz")
 NULL_DEREF = FindingFile("null-deref", "Null deref", "Null deref\n")
 SKIPPING_TXT = FindingsRead((NULL_DEREF,), ("a.txt",), "whole")
+UNLISTABLE = FindingsUnread("Couldn't list findings: Permission denied")
+UNREAD_ERROR = "Couldn't read the findings of fuzz: Couldn't list findings: Permission denied"
 
 
 async def run_round(runs: Runs, end: RoundEnd) -> None:
@@ -156,6 +161,47 @@ async def test_findings_that_cant_be_listed_add_no_notice_and_hold_nothing() -> 
     assert workspace.findings_reads == ["fuzz"]
     assert workspace.notes == []
     assert held is None
+
+
+async def test_findings_that_cant_be_listed_are_an_error_on_the_reads_own_span() -> None:
+    traced = Traced()
+    runs = Runs(traced.telemetry)
+    workspace = runs.add("a", FUZZ)
+    workspace.findings_failure = UNLISTABLE
+
+    async with started(runs):
+        await runs.going(1)
+        going = runs.rounds.going[0]
+        going.begin("A", START)
+        going.end(RoundEnd("more", "A"))
+        await eventually(lambda: workspace.findings_reads == ["fuzz"])
+
+    [span] = traced.spans(SpanName.BACKGROUND_FINDINGS)
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.status.description == UNREAD_ERROR
+    assert span.parent is None
+    assert dict(span.attributes or {}) == {
+        AttributeKey.WORKSPACE_ID: "a",
+        AttributeKey.VERIFY_SET: "fuzz",
+    }
+
+
+async def test_findings_of_a_cancelled_round_that_cant_be_listed_are_an_error_on_a_span() -> None:
+    traced = Traced()
+    runs = Runs(traced.telemetry)
+    workspace = runs.add("a", FUZZ)
+    workspace.findings_failure = UNLISTABLE
+
+    async with started(runs):
+        await runs.going(1)
+        going = runs.rounds.going[0]
+        going.begin("A", START)
+        runs.runs.cancel("a", "background-fuzz")
+        await eventually(lambda: going.cancelled and workspace.findings_reads == ["fuzz"])
+
+    [span] = traced.spans(SpanName.BACKGROUND_FINDINGS)
+    assert span.status.status_code == StatusCode.ERROR
+    assert span.status.description == UNREAD_ERROR
 
 
 async def test_closing_the_runs_cancels_a_pending_findings_read() -> None:

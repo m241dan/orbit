@@ -85,7 +85,16 @@ from orbit.protocol import (
     TaskListChanged,
     TaskState,
 )
-from orbit.tracing import current_span, no_span
+from orbit.tracing import (
+    AttributeKey,
+    NoTelemetry,
+    SpanName,
+    Telemetry,
+    current_span,
+    no_span,
+)
+
+_NO_TELEMETRY = NoTelemetry()
 
 
 class BackgroundWorkspace(Protocol):
@@ -244,18 +253,21 @@ class BackgroundRuns:
     only once :meth:`kick_for` names its workspace or :meth:`hear` hears an event of it that may
     have moved its branch, and a workspace looked at again only once :meth:`kick` names none,
     :meth:`kick_for` or :meth:`hear` names it, or its time came. After every started round it reads
-    the set's findings and reports the new ones, one read at a time per test; a report no trigger
-    took is tried again after the next round or once :meth:`hear` hears a review's task settle."""
+    the set's findings and reports the new ones, one read at a time per test, each in a span of its
+    own on ``telemetry``; a report no trigger took is tried again after the next round or once
+    :meth:`hear` hears a review's task settle."""
 
     def __init__(
         self,
         workspaces: Callable[[], Iterable[BackgroundWorkspace]],
         clock: Clock,
         sleep: Sleep,
+        telemetry: Telemetry = _NO_TELEMETRY,
     ) -> None:
         self._workspaces = workspaces
         self._clock = clock
         self._sleep = sleep
+        self._telemetry = telemetry
         self._limit = 0
         self._enabled: BackgroundEnabled = "on"
         self._standings: dict[BackgroundTest, Standing] = {}
@@ -717,6 +729,16 @@ class BackgroundRuns:
             self._start_findings_read(test, workspace, commit, "round")
 
     async def _read_findings(
+        self, test: BackgroundTest, workspace: BackgroundWorkspace, commit: str
+    ) -> None:
+        attributes = {
+            AttributeKey.WORKSPACE_ID: test.workspace_id,
+            AttributeKey.VERIFY_SET: test.set_name,
+        }
+        with no_span(), self._telemetry.span(SpanName.BACKGROUND_FINDINGS, attributes):
+            await self._read_and_report(test, workspace, commit)
+
+    async def _read_and_report(
         self, test: BackgroundTest, workspace: BackgroundWorkspace, commit: str
     ) -> None:
         try:
