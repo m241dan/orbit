@@ -5,6 +5,7 @@ description: The orbit.check_set span of each run of a named set and of each bac
 covers:
   - src/orbit/agent/application/set_trace.py
   - src/orbit/agent/application/background_runs.py
+  - src/orbit/agent/application/background_findings_reads.py
   - src/orbit/agent/application/scenario_runs.py
 ---
 

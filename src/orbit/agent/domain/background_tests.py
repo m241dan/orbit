@@ -123,6 +123,12 @@ class BackgroundTest:
     set_name: str
 
 
+def drop_workspace_tests[T](
+    items: Mapping[BackgroundTest, T], workspace_id: str
+) -> dict[BackgroundTest, T]:
+    return {test: item for test, item in items.items() if test.workspace_id != workspace_id}
+
+
 RoundEnding = Literal["finished", "more", "broken", "overtime", "stopped"]
 
 RoundSetup = Literal["first_is_setup", "no_setup"]

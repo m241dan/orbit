@@ -375,3 +375,18 @@ async def test_closing_the_runs_ends_the_span_of_a_round_whose_report_waits_behi
     assert waiting == [[], []]
     assert workspace.findings_reads == ["fuzz"]
     assert [list(span.ends) for span in round_spans(telemetry)[:2]] == [[None], [None]]
+
+
+def test_ending_every_round_span_ends_each_open_one_once_with_no_new_findings() -> None:
+    telemetry = RecordingTelemetry()
+    traces = RoundTraces(telemetry)
+    ended = traces.start(BackgroundTest("a", "fuzz"), "not_asked", START)
+    traces.end(ended, 2)
+    traces.start(BackgroundTest("b", "fuzz"), "not_asked", START)
+
+    traces.end_every()
+
+    assert [
+        (len(span.ends), span.attributes[AttributeKey.BACKGROUND_NEW_FINDINGS])
+        for span in round_spans(telemetry)
+    ] == [(1, 2), (1, 0)]

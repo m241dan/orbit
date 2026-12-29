@@ -8,6 +8,7 @@ covers:
   - src/orbit/agent/domain/background_tests.py
   - src/orbit/agent/application/background_place.py
   - src/orbit/agent/application/background_runs.py
+  - src/orbit/agent/application/background_findings_reads.py
   - src/orbit/agent/domain/checker_agents.py
   - src/orbit/agent/domain/background_findings.py
   - src/orbit/headless/status_report.py
@@ -276,7 +277,10 @@ what the steps wrote.
 A background tool writes each problem it finds to `/work/.orbit-kept/findings/<key>.md`, in its
 set's kept folder (`kept-<set>/findings` on the host, `FINDINGS_FOLDER`). After every round that
 started, however it ended (finished, more, broken, overtime, stopped, or cancelled from the agents
-pane, by a halt or by a close), `BackgroundRuns` reads that folder through its workspace's
+pane, by a halt or by a close), `BackgroundRuns` hands it to its `FindingsReads` (in
+`orbit.agent.application.background_findings_reads`, which owns the reads, the reads waiting,
+the held reports, the latest reads and the skipped names noted, and is all `BackgroundRuns`
+asks about findings), which reads that folder through its workspace's
 `read_findings(set)`, the `ReadFindings` port: the host finds the kept folder with the
 `Checkouts` port's `keep_directory` (`KeptFindings`) and reads it with `read_findings_folder`
 off the event loop; a workspace that isn't a git repository has no findings. A cancelled round's
@@ -310,8 +314,8 @@ ended or was cancelled; the round's own `orbit.check_set` span stays open until 
 recording how many new findings it raised (see
 [Check spans](../telemetry/check-spans.md#background-rounds)). A folder that exists but can't be
 listed (`FindingsUnread`) notes nothing and is recorded as an error on that span, `Couldn't read the findings of <set>: …`, which the
-plane's telemetry exports. `BackgroundRuns` holds the latest read of each test
-(`find_findings`), and reports its new problems from it, as [Reporting findings](#reporting-findings)
+plane's telemetry exports. `FindingsReads` holds the latest read of each test
+(`find_findings`, which `BackgroundRuns` answers from it), and reports its new problems from it, as [Reporting findings](#reporting-findings)
 says.
 
 ## What's remembered
@@ -329,7 +333,7 @@ its rows, as it does every table keyed by workspace, and its kept folders, which
 
 ## Reporting findings
 
-After each read, `BackgroundRuns` reports the test's new problems through its workspace's
+After each read, `FindingsReads` reports the test's new problems through its workspace's
 `findings_reporter` (`count_report` in `orbit.agent.application.background_reports`):
 
 1. It lists the set's reported keys and, with `choose_report`, forgets those whose files are
@@ -380,7 +384,10 @@ or removed, as when you delete it, before it reached one, which `hear` sees as
 whichever comes first. Each test has at most one read
 and report going at a time, a round's end that comes meanwhile reading again after it, so a
 problem goes out once even when both happen. A workspace no longer served tries nothing, and
-dropping it cancels its reads and forgets its pending reports. The store's keys outlast a
+dropping it cancels its reads, ending the spans of those waiting, and forgets its pending
+reports, latest reads and skipped names noted (`FindingsReads.drop`); closing the runs stops
+the rounds first and then the reads (`FindingsReads.close`), and a read asked for after that
+reads nothing. The store's keys outlast a
 restart, so a marked problem stays quiet and a pending one goes out after the first round that
 follows. A store failure (`StoreFailed`) is recorded as an error on the read's
 `orbit.background.findings` span. A failure before `set_finished` is raised leaves nothing
