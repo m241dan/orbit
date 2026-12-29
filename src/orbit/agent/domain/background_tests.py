@@ -29,6 +29,7 @@ from orbit.protocol import (
     TaskListChanged,
     TaskMerged,
     TaskState,
+    TaskStatus,
 )
 from orbit.wording import shorten_commit
 
@@ -425,13 +426,46 @@ def find_due_change(event: Event) -> DueChange:
     """What ``event`` can change of the background tests: ``branch`` when it may also have moved
     the workspace's branch, as a landing, a task ending, the task list's change (a landing's
     checks reload included) or the habitat's change (a landed proposal included) may; ``due``
-    when it can change only which tests are due, as a task going or one of its turns, a message,
-    the read-only state or a storage halt can; ``none`` otherwise."""
+    when it can change only which tests are due, as a task going, a message, the read-only state
+    or a storage halt can; ``none`` otherwise."""
     if isinstance(event, TaskChanged):
-        return "due" if event.task.status in ACTIVE_STATUSES else "branch"
+        return _find_task_due_change(event.task)
     if isinstance(event, _BRANCH_CHANGES):
         return "branch"
     return "due" if is_due_only_change(event) else "none"
+
+
+def _find_task_due_change(task: TaskState) -> DueChange:
+    return "due" if task.status in ACTIVE_STATUSES else "branch"
+
+
+@dataclass(frozen=True)
+class TaskMark:
+    status: TaskStatus
+    ended_at: datetime | None
+
+
+def mark_task(task: TaskState) -> TaskMark:
+    return TaskMark(task.status, task.ended_at)
+
+
+def find_task_change(previous: TaskMark | None, task: TaskState) -> DueChange:
+    """What ``task``'s change can change of the background tests: ``none`` when it keeps the
+    status and end ``previous`` marked, as a turn's usage does, and otherwise what
+    :func:`find_due_change` says of it."""
+    if previous == mark_task(task):
+        return "none"
+    return _find_task_due_change(task)
+
+
+def is_look_stale(
+    looked_at: datetime, now: datetime, use: UseState, times: Iterable[datetime | None]
+) -> bool:
+    """Whether a look at a workspace at ``looked_at``, which found ``use``, needs taking again at
+    ``now`` without an event: its recent use ran out, or one of ``times``, when one of its tests
+    may start again or a run asked for ends, came since."""
+    ends = (use.until,) if isinstance(use, RecentlyUsed) else ()
+    return any(at is not None and looked_at < at <= now for at in (*ends, *times))
 
 
 def is_due_only_change(event: Event) -> bool:

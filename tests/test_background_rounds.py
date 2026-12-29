@@ -23,6 +23,7 @@ from orbit.agent.domain.background_tests import (
     SettledWhy,
     Standing,
     StorageState,
+    TaskMark,
     UseState,
     Waiting,
     Working,
@@ -36,11 +37,14 @@ from orbit.agent.domain.background_tests import (
     find_readiness,
     find_restart_at,
     find_round_variables,
+    find_task_change,
     find_waiting,
     find_wake_at,
     is_due,
+    is_look_stale,
     is_round_unwanted,
     judge_round,
+    mark_task,
     name_background_agent,
     note_due,
     start_round,
@@ -482,3 +486,68 @@ def test_only_events_that_may_move_the_branch_have_its_commit_read_again(
     event: Event, expected: DueChange
 ) -> None:
     assert find_due_change(event) == expected
+
+
+ENDED = NOW - timedelta(minutes=5)
+
+
+@pytest.mark.parametrize(
+    ("previous", "task", "expected"),
+    [
+        (None, RUNNING, "due"),
+        (None, TASK, "branch"),
+        (
+            TaskMark("running", None),
+            RUNNING.model_copy(update={"usage": Usage(input_tokens=5)}),
+            "none",
+        ),
+        (TaskMark("running", None), RUNNING.model_copy(update={"status": "verifying"}), "due"),
+        (
+            TaskMark("running", None),
+            RUNNING.model_copy(update={"status": "completed", "ended_at": ENDED}),
+            "branch",
+        ),
+        (
+            TaskMark("completed", ENDED),
+            RUNNING.model_copy(update={"status": "completed", "ended_at": ENDED}),
+            "none",
+        ),
+        (
+            TaskMark("completed", ENDED - timedelta(minutes=1)),
+            RUNNING.model_copy(update={"status": "completed", "ended_at": ENDED}),
+            "branch",
+        ),
+    ],
+)
+def test_a_task_change_keeping_its_status_and_end_changes_no_test(
+    previous: TaskMark | None, task: TaskState, expected: DueChange
+) -> None:
+    assert find_task_change(previous, task) == expected
+
+
+def test_a_task_is_marked_by_its_status_and_end() -> None:
+    ended = TASK.model_copy(update={"status": "completed", "ended_at": ENDED})
+
+    assert mark_task(ended) == TaskMark("completed", ENDED)
+
+
+LOOKED_AT = NOW - timedelta(minutes=10)
+
+
+@pytest.mark.parametrize(
+    ("use", "times", "expected"),
+    [
+        (Working(), (), False),
+        (NotInUse(), (None,), False),
+        (RecentlyUsed(NOW), (), True),
+        (RecentlyUsed(NOW + timedelta(seconds=1)), (), False),
+        (Working(), (NOW - timedelta(minutes=1),), True),
+        (Working(), (LOOKED_AT,), False),
+        (Working(), (LOOKED_AT - timedelta(minutes=1),), False),
+        (Working(), (NOW + timedelta(minutes=1),), False),
+    ],
+)
+def test_a_look_is_taken_again_once_its_use_runs_out_or_a_time_comes_since(
+    use: UseState, times: Sequence[datetime | None], expected: bool
+) -> None:
+    assert is_look_stale(LOOKED_AT, NOW, use, times) is expected

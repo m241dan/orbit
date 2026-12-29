@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
-from typing import Protocol, assert_never
+from typing import Literal, Protocol, assert_never
 
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart, TreeFailed
@@ -19,6 +19,7 @@ from orbit.agent.domain.background_tests import (
     BackgroundEnabled,
     BackgroundTest,
     CancelledBy,
+    DueChange,
     DueInputs,
     Readiness,
     RoundCancelled,
@@ -29,6 +30,7 @@ from orbit.agent.domain.background_tests import (
     Standing,
     StartAsk,
     StopAsk,
+    TaskMark,
     UseState,
     Waiting,
     ask_run,
@@ -40,10 +42,13 @@ from orbit.agent.domain.background_tests import (
     find_ask_end,
     find_due_change,
     find_restart_at,
+    find_task_change,
     find_waiting,
     find_wake_at,
     is_due,
+    is_look_stale,
     is_round_unwanted,
+    mark_task,
     name_background_agent,
     note_due,
     start_round,
@@ -62,6 +67,8 @@ from orbit.protocol import (
     AgentStarted,
     Event,
     RunningAgent,
+    TaskChanged,
+    TaskListChanged,
 )
 from orbit.tracing import no_span
 
@@ -120,15 +127,37 @@ class _Look:
     sets: tuple[CheckSet, ...]
     readiness: Readiness
     use: UseState
+    at: datetime
 
 
-def _look_at(workspace: BackgroundWorkspace) -> _Look:
+def _look_at(workspace: BackgroundWorkspace, now: datetime) -> _Look:
     return _Look(
         workspace,
         workspace.find_background_sets(),
         workspace.find_background_readiness(),
         workspace.find_use_state(),
+        now,
     )
+
+
+_LookScope = Literal["all", "named"]
+
+
+@dataclass(frozen=True)
+class _LookAgain:
+    scope: _LookScope
+    named: frozenset[str] = frozenset()
+
+
+def _is_named(look: _Look, again: _LookAgain) -> bool:
+    return again.scope == "all" or look.workspace.workspace_id in again.named
+
+
+def _note_listed(marks: dict[str, TaskMark], event: TaskListChanged) -> None:
+    for task in event.changed:
+        marks[task.id] = mark_task(task)
+    for task_id in event.removed:
+        marks.pop(task_id, None)
 
 
 def _is_unwanted(
@@ -172,10 +201,11 @@ class BackgroundRuns:
     number :meth:`cap` allows, one round per test at a time. One owner task, started by
     :meth:`start`, looks again whenever :meth:`kick`, :meth:`kick_for` or :meth:`hear` is called
     and when a test may start again, a run :meth:`ask` took ends or a workspace stops being in
-    use, which ``sleep`` waits for; what it knows of each test, the runs asked for and each
-    workspace's branch commit, is kept in memory, a known commit read again only once
-    :meth:`kick_for` names its workspace or :meth:`hear` hears an event of it that may have moved
-    its branch."""
+    use, which ``sleep`` waits for; what it knows of each test, the runs asked for, each
+    workspace's branch commit and its last look are kept in memory, a known commit read again
+    only once :meth:`kick_for` names its workspace or :meth:`hear` hears an event of it that may
+    have moved its branch, and a workspace looked at again only once :meth:`kick` names none,
+    :meth:`kick_for` or :meth:`hear` names it, or its time came."""
 
     def __init__(
         self,
@@ -193,6 +223,9 @@ class BackgroundRuns:
         self._rounds: dict[BackgroundTest, _Round] = {}
         self._commits: dict[str, str] = {}
         self._moved: frozenset[str] = frozenset()
+        self._look_again = _LookAgain("all")
+        self._looks: dict[str, _Look] = {}
+        self._marks: dict[str, dict[str, TaskMark]] = {}
         self._dropping: frozenset[str] = frozenset()
         self._kicked = asyncio.Event()
         self._owner: asyncio.Task[None] | None = None
@@ -211,25 +244,48 @@ class BackgroundRuns:
         self.kick()
 
     def kick(self) -> None:
+        """Look again at every workspace."""
+        self._look_again = _LookAgain("all")
         self._kicked.set()
 
     def kick_for(self, workspace_id: str) -> None:
-        """Look again, reading the branch commit of the workspace ``workspace_id`` afresh."""
+        """Look again at the workspace ``workspace_id``, reading its branch commit afresh."""
         self._moved = self._moved | {workspace_id}
-        self.kick()
+        self._name_look(workspace_id)
 
     def hear(self, workspace_id: str, event: Event) -> None:
-        """Look again after the workspace ``workspace_id``'s ``event`` if it can change which
-        tests are due, reading its branch commit afresh only if it may have moved the branch."""
-        match find_due_change(event):
+        """Look again at the workspace ``workspace_id`` after its ``event`` if it can change
+        which tests are due, reading its branch commit afresh only if it may have moved the
+        branch."""
+        match self._find_change(workspace_id, event):
             case "branch":
                 self.kick_for(workspace_id)
             case "due":
-                self.kick()
+                self._name_look(workspace_id)
             case "none":
                 pass
             case unexpected:
                 assert_never(unexpected)
+
+    def _find_change(self, workspace_id: str, event: Event) -> DueChange:
+        marks = self._marks.setdefault(workspace_id, {})
+        match event:
+            case TaskChanged(task=task):
+                previous = marks.get(task.id)
+                marks[task.id] = mark_task(task)
+                return find_task_change(previous, task)
+            case TaskListChanged():
+                _note_listed(marks, event)
+        return find_due_change(event)
+
+    def _name_look(self, workspace_id: str) -> None:
+        again = self._look_again
+        self._look_again = replace(again, named=again.named | {workspace_id})
+        self._kicked.set()
+
+    def _kick_moved(self, workspace_id: str) -> None:
+        self._moved = self._moved | {workspace_id}
+        self.kick()
 
     def cap(self, limit: int) -> None:
         """Run at most ``limit`` tests at once, or any number if it's 0."""
@@ -267,7 +323,7 @@ class BackgroundRuns:
                 )
             case unexpected:
                 assert_never(unexpected)
-        self.kick_for(workspace.workspace_id)
+        self._kick_moved(workspace.workspace_id)
         return AskAnswer(word_ask_accepted(decision), "accepted")
 
     def _find_serving(self, workspace_id: str) -> Serving:
@@ -338,8 +394,8 @@ class BackgroundRuns:
             self._dropping = self._dropping - {workspace_id}
             self._rounds = _drop_workspace(self._rounds, workspace_id)
             self._standings = _drop_workspace(self._standings, workspace_id)
-            self._moved = self._moved | {workspace_id}
-        self.kick()
+            self._marks.pop(workspace_id, None)
+        self._kick_moved(workspace_id)
 
     async def close(self) -> None:
         """Stop the owner task and every round, each round's place stopping what it runs."""
@@ -365,10 +421,9 @@ class BackgroundRuns:
     async def _fill(self) -> datetime | None:
         moved = self._moved
         self._moved = frozenset()
-        commits = await self._read_commits(
-            tuple(_look_at(each) for each in self._workspaces()), moved
-        )
-        looks = tuple(_look_at(each) for each in self._workspaces())
+        again = self._choose_looks(self._take_look_again())
+        commits = await self._read_commits(self._look(again), moved)
+        looks = self._look(again)
         now = self._clock()
         self._end_asks(looks, commits, now)
         due = self._find_due(looks, commits)
@@ -376,6 +431,45 @@ class BackgroundRuns:
         self._note_waiting(due, now)
         self._start_chosen(due, now)
         return self._find_wake_at(due, looks, now)
+
+    def _take_look_again(self) -> _LookAgain:
+        again = self._look_again
+        self._look_again = _LookAgain("named")
+        return again
+
+    def _choose_looks(self, again: _LookAgain) -> _LookAgain:
+        now = self._clock()
+        timed = frozenset(
+            workspace_id
+            for workspace_id, look in self._looks.items()
+            if is_look_stale(look.at, now, look.use, self._find_times(workspace_id))
+        )
+        return replace(again, named=again.named | timed)
+
+    def _find_times(self, workspace_id: str) -> tuple[datetime | None, ...]:
+        restarts = (
+            find_restart_at(standing.last_started_at)
+            for test, standing in self._standings.items()
+            if test.workspace_id == workspace_id
+        )
+        deadlines = (
+            asked.until for test, asked in self._asks.items() if test.workspace_id == workspace_id
+        )
+        return (*restarts, *deadlines)
+
+    def _look(self, again: _LookAgain) -> tuple[_Look, ...]:
+        now = self._clock()
+        looks = tuple(self._look_or_keep(each, again, now) for each in self._workspaces())
+        self._looks = {look.workspace.workspace_id: look for look in looks}
+        return looks
+
+    def _look_or_keep(
+        self, workspace: BackgroundWorkspace, again: _LookAgain, now: datetime
+    ) -> _Look:
+        kept = self._looks.get(workspace.workspace_id)
+        if kept is None or kept.workspace is not workspace or _is_named(kept, again):
+            return _look_at(workspace, now)
+        return kept
 
     def _end_asks(self, looks: Iterable[_Look], commits: Mapping[str, str], now: datetime) -> None:
         workspaces = {look.workspace.workspace_id: look.workspace for look in looks}
@@ -541,7 +635,7 @@ class BackgroundRuns:
         if error is not None:
             context = {"message": "A background round failed", "exception": error, "task": task}
             task.get_loop().call_exception_handler(context)
-        self.kick_for(test.workspace_id)
+        self._kick_moved(test.workspace_id)
 
     def _find_standing(self, test: BackgroundTest) -> Standing:
         return self._standings.get(test, Standing())

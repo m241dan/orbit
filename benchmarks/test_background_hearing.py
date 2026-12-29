@@ -11,13 +11,22 @@ from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart
 from orbit.agent.domain.background_tests import Readiness, UseState, find_use_state
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.agent.external.git_tree import GitCoderTree
-from orbit.protocol import PLANNER_ORIGIN, Event, TaskChanged, TaskSpec, TaskState, Usage
+from orbit.protocol import (
+    PLANNER_ORIGIN,
+    Event,
+    MessageSent,
+    TaskChanged,
+    TaskSpec,
+    TaskState,
+    Usage,
+)
 
 WORKSPACES = 4
 TASKS = 300
 NOW = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
 OPENED = NOW - timedelta(hours=2)
 MUTATION = CheckSet("mutation", (VerificationStep("Mutation", ("mutate",)),), background="on")
+MESSAGE = MessageSent(command_id="c1", agent="planner", text="Go on.")
 RUNNING = TaskState(
     id="0", task=TaskSpec(prompt="Add the parser."), status="running", origin=PLANNER_ORIGIN
 )
@@ -94,11 +103,12 @@ async def _looked(workspace: _Workspace, looks: int) -> None:
         await asyncio.sleep(0)
 
 
-async def _hear(runs: BackgroundRuns, workspaces: list[_Workspace], event: Event) -> None:
+async def _hear(runs: BackgroundRuns, workspaces: list[_Workspace], usage: Event) -> None:
     last = workspaces[-1]
     looks = last.looks + 2
     for each in workspaces:
-        runs.hear(each.workspace_id, event)
+        runs.hear(each.workspace_id, usage)
+    runs.hear(last.workspace_id, MESSAGE)
     await asyncio.wait_for(_looked(last, looks), 5)
 
 
@@ -106,7 +116,7 @@ async def _sleep(length: timedelta) -> None:
     await asyncio.Event().wait()
 
 
-def test_hearing_a_turns_usage_in_every_workspace(
+def test_hearing_a_turns_usage_in_every_workspace_and_a_message_in_one(
     benchmark: BenchmarkFixture, tmp_path: Path
 ) -> None:
     workspaces = [
@@ -120,6 +130,7 @@ def test_hearing_a_turns_usage_in_every_workspace(
     async def start() -> None:
         runs.start()
         await asyncio.wait_for(_looked(workspaces[-1], 2), 5)
+        await _hear(runs, workspaces, TaskChanged(task=RUNNING))
 
     try:
         loop.run_until_complete(start())
@@ -128,4 +139,4 @@ def test_hearing_a_turns_usage_in_every_workspace(
         loop.run_until_complete(runs.close())
         loop.close()
 
-    assert all(each.looks > 2 for each in workspaces)
+    assert workspaces[0].looks < workspaces[-1].looks

@@ -29,6 +29,7 @@ from orbit.protocol import (
     Notice,
     RunningAgent,
     TaskChanged,
+    TaskListChanged,
     TaskMerged,
     TaskSpec,
     TaskState,
@@ -760,6 +761,145 @@ async def test_a_message_looks_again_without_reading_the_commit() -> None:
         workspace.use = Working()
         runs.runs.hear("a", MessageSent(command_id="c1", agent="planner", text="Go on."))
         await runs.going(1)
+
+
+MESSAGE = MessageSent(command_id="c1", agent="planner", text="Go on.")
+
+
+async def test_a_due_change_heard_for_one_workspace_doesnt_look_at_another() -> None:
+    runs = Runs()
+    heard = runs.add("a", MUTATION)
+    other = runs.add("b", FUZZ)
+
+    async with started(runs):
+        await runs.going(2)
+        await runs.settle()
+        looks = (heard.use_looks, other.use_looks)
+        runs.runs.hear("a", MESSAGE)
+        await runs.settle()
+
+    assert (heard.use_looks, other.use_looks) == (looks[0] + 2, looks[1])
+
+
+async def test_a_kick_naming_no_workspace_looks_at_every_workspace() -> None:
+    runs = Runs()
+    first = runs.add("a", MUTATION)
+    second = runs.add("b", FUZZ)
+
+    async with started(runs):
+        await runs.going(2)
+        await runs.settle()
+        looks = (first.use_looks, second.use_looks)
+        await runs.kick()
+
+    assert (first.use_looks, second.use_looks) == (looks[0] + 2, looks[1] + 2)
+
+
+async def test_a_turns_usage_looks_at_nothing_while_a_change_of_status_looks_again() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.runs.hear("a", TaskChanged(task=RUNNING_TASK))
+        await runs.settle()
+        before = workspace.use_looks
+        runs.runs.hear(
+            "a", TaskChanged(task=RUNNING_TASK.model_copy(update={"usage": Usage(input_tokens=5)}))
+        )
+        await runs.settle()
+        after_usage = workspace.use_looks
+        runs.runs.hear(
+            "a", TaskChanged(task=RUNNING_TASK.model_copy(update={"status": "verifying"}))
+        )
+        await runs.settle()
+
+    assert (after_usage, workspace.use_looks) == (before, before + 2)
+
+
+async def test_a_task_changed_back_after_the_list_changed_it_looks_again() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+    stopped = RUNNING_TASK.model_copy(update={"status": "pending"})
+
+    async with started(runs):
+        await runs.going(1)
+        runs.runs.hear("a", TaskChanged(task=RUNNING_TASK))
+        runs.runs.hear("a", TaskListChanged(changed=(stopped,), order=("t1",)))
+        await runs.settle()
+        before = workspace.use_looks
+        runs.runs.hear("a", TaskChanged(task=RUNNING_TASK))
+        await runs.settle()
+
+    assert workspace.use_looks == before + 2
+
+
+async def test_a_task_removed_from_the_list_looks_again_when_heard_of_anew() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.runs.hear("a", TaskChanged(task=RUNNING_TASK))
+        runs.runs.hear("a", TaskListChanged(removed=("t1",), order=()))
+        await runs.settle()
+        before = workspace.use_looks
+        runs.runs.hear("a", TaskChanged(task=RUNNING_TASK))
+        await runs.settle()
+
+    assert workspace.use_looks == before + 2
+
+
+async def test_a_workspaces_recent_use_running_out_looks_at_it_again_without_an_event() -> None:
+    runs = Runs()
+    ending = runs.add("a", background_set("mutation", "off"))
+    other = runs.add("b", FUZZ)
+    ending.use = RecentlyUsed(START + timedelta(minutes=20))
+
+    async with started(runs):
+        await runs.going(1)
+        await runs.settle()
+        looks = (ending.use_looks, other.use_looks)
+        runs.clock.move_on(timedelta(minutes=20))
+        ending.use = NotInUse()
+        runs.sleep.wake()
+        await runs.settle()
+
+    assert (ending.use_looks, other.use_looks) == (looks[0] + 2, looks[1])
+
+
+async def test_a_workspace_whose_test_may_start_again_is_looked_at_again_without_an_event() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.rounds.going[0].begin("A", START)
+        runs.rounds.going[0].end(RoundEnd("more", "A"))
+        await runs.settle()
+        before = workspace.use_looks
+        runs.clock.move_on(RESTART_GAP)
+        runs.sleep.wake()
+        await runs.going(1)
+
+    assert workspace.use_looks == before + 2
+
+
+async def test_a_dropped_workspace_forgets_the_tasks_it_heard_of() -> None:
+    runs = Runs()
+    workspace = runs.add("a", MUTATION)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.runs.hear("a", TaskChanged(task=RUNNING_TASK))
+        await runs.settle()
+        await runs.runs.drop("a")
+        await runs.settle()
+        before = workspace.use_looks
+        runs.runs.hear("a", TaskChanged(task=RUNNING_TASK))
+        await runs.settle()
+
+    assert workspace.use_looks == before + 2
 
 
 async def test_a_landing_reads_its_workspaces_commit_again() -> None:

@@ -172,9 +172,18 @@ detection ending, a storage halt it lifts, its round ending and its being added 
 events, only those `find_due_change` says may have moved the branch (`branch`): a landing, a task
 list change (a landing that reloads the checks is one), a habitat change (landing a habitat
 proposal moves the branch, and publishes only that) and a change to a task that isn't running or
-verifying, such as one ending. A change to a running or verifying task, as every turn's usage is,
-a message, the read-only state and a storage halt (`due`) only look again, reading no known
-commit. A commit is also read for a workspace not read yet, dropped since, whose last read
+verifying, such as one ending. A change to a running or verifying task, a message, the read-only
+state and a storage halt (`due`) only look again, reading no known commit. A task's change that
+keeps the status and end the workspace's last event of that task carried, as a turn's usage does,
+wakes nothing (`find_task_change`, from the `TaskMark` `BackgroundRuns` keeps per task it heard of,
+noted from `TaskChanged` and `TaskListChanged` alike and forgotten when its workspace is dropped).
+
+A look reuses each workspace's last one and looks again only at the workspaces that were heard
+of or named by a kick, those it hasn't seen, and those whose time came since its last look
+(`is_look_stale`): its recent use ran out, one of its tests may start again or a run asked for
+ends. A kick naming none, as the caps changing, turning off, an ask, a drop and a round ending
+give, looks at every workspace again. Of the workspaces it looks at, it looks once before reading
+the commits and again after. A commit is also read for a workspace not read yet, dropped since, whose last read
 failed, or that couldn't be due at the last look. A kick naming none, such as the caps changing,
 reads no known commit again. The commits a look needs are read together, not one after another. A
 branch moved by a commit Orbit didn't land counts from the next event of that workspace that may

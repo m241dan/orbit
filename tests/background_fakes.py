@@ -140,11 +140,11 @@ class FakeRounds:
 
 class FakeWorkspace:
     """A served workspace with check sets :attr:`sets`, of which the background ones are those
-    :func:`find_background_sets` keeps, :attr:`readiness`, :attr:`use`, its
-    branch at :attr:`commit`, read only once :attr:`commit_gate` is set if there is one, its
-    rounds run by ``rounds``, a cancelled one stopping only once :attr:`stop_gate` is set if
-    there is one, its notices in :attr:`notes` and the events it publishes in
-    :attr:`events`."""
+    :func:`find_background_sets` keeps, :attr:`readiness`, :attr:`use`, each look at it counted
+    in :attr:`use_looks`, its branch at :attr:`commit`, read only once :attr:`commit_gate` is
+    set if there is one, its rounds run by ``rounds``, a cancelled one stopping only once
+    :attr:`stop_gate` is set if there is one, its notices in :attr:`notes` and the events it
+    publishes in :attr:`events`."""
 
     def __init__(self, workspace_id: str, rounds: FakeRounds, *sets: CheckSet) -> None:
         self._workspace_id = workspace_id
@@ -152,6 +152,7 @@ class FakeWorkspace:
         self.sets = sets
         self.readiness: Readiness = "ready"
         self.use: UseState = Working()
+        self.use_looks = 0
         self.commit = "A"
         self.commit_failure: TreeFailed | None = None
         self.commit_reads = 0
@@ -171,6 +172,7 @@ class FakeWorkspace:
         return self.readiness
 
     def find_use_state(self) -> UseState:
+        self.use_looks += 1
         return self.use
 
     async def find_branch_commit(self) -> str:
