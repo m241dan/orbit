@@ -3,6 +3,7 @@ from typing import Any
 
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.background_tests import BackgroundTest
 from orbit.agent.domain.merge_pass import NOT_BLOCKING
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.triggers import SetOutcome, Trigger
@@ -377,6 +378,15 @@ def test_a_hosts_findings_reporter_keeps_its_keys_in_the_given_store_up_to_lens_
 
     assert reporter.store is store
     assert reporter.find_lens_findings() == 3
+
+
+def test_a_hosts_findings_reporter_keeps_held_unmarked_keys_between_reads() -> None:
+    session, _, _ = session_for()
+    test = BackgroundTest("a", "fuzz")
+
+    session.findings_reporter.unmarked.hold(test, {"a"})
+
+    assert session.findings_reporter.unmarked.find(test) == {"a"}
 
 
 async def test_an_ordinary_sets_blocking_finding_from_a_blocking_lens_stays_blocking() -> None:
