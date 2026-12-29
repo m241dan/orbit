@@ -2349,37 +2349,20 @@ def _telemetry_literals_in(tree: ast.Module) -> list[str]:
     ]
 
 
-def _telemetry_modules(root: Path) -> list[str]:
-    return sorted(
-        path.relative_to(root).as_posix()
-        for path in root.rglob("*.py")
-        if path.relative_to(root).as_posix() != TELEMETRY_VOCABULARY
-    )
-
-
-def _spelled_in(literals_by_module: Iterable[tuple[str, Sequence[str]]]) -> list[str]:
+def _spelled_names(literals_by_module: Iterable[tuple[str, Sequence[str]]]) -> list[str]:
     return [
         f"{module}: {literal}"
-        for module, literals in literals_by_module
+        for module, literals in sorted(literals_by_module, key=lambda pair: pair[0])
+        if module != TELEMETRY_VOCABULARY
         for literal in literals
         if (module, literal) not in NOT_TELEMETRY_NAMES
     ]
 
 
-def _spelled_names(root: Path) -> list[str]:
-    return _spelled_in(
-        (module, _telemetry_literals((root / module).read_text()))
-        for module in _telemetry_modules(root)
-    )
-
-
 def _source_spelled_names() -> list[str]:
-    modules = sorted(
+    return _spelled_names(
         (found.path.relative_to(SOURCE).as_posix(), found.telemetry_literals)
         for found in _source_findings()
-    )
-    return _spelled_in(
-        (module, literals) for module, literals in modules if module != TELEMETRY_VOCABULARY
     )
 
 
@@ -2397,7 +2380,13 @@ def test_a_telemetry_name_spelled_in_any_module_is_found(tmp_path: Path) -> None
     )
     (tmp_path / "agent" / "external").mkdir(parents=True)
     (tmp_path / "agent" / "external" / "sqlite_store.py").write_text('DATABASE = "orbit.db"\n')
-    assert _spelled_names(tmp_path) == ["agent/application/batches.py: orbit.workspace.id"]
+    literals_by_module = [
+        (path.relative_to(tmp_path).as_posix(), _telemetry_literals(path.read_text()))
+        for path in tmp_path.rglob("*.py")
+    ]
+    assert _spelled_names(literals_by_module) == [
+        "agent/application/batches.py: orbit.workspace.id"
+    ]
 
 
 OUTCOME_VALUES = frozenset({"accepted", "refused"})
@@ -2617,10 +2606,6 @@ def _no_op_source_files() -> list[Path]:
     return [path for top in NO_OP_SOURCES for path in sorted((ROOT / top).rglob("*.py"))]
 
 
-def _lambda_none_callbacks(source: str) -> list[int]:
-    return _lambda_none_callbacks_in(_parse_marked(source, LAMBDA_MARK))
-
-
 def _lambda_none_callbacks_in(tree: ast.Module) -> list[int]:
     lambdas = [node for node in ast.walk(tree) if isinstance(node, ast.Lambda)]
     return sorted({node.lineno for node in lambdas if _is_lambda_none(node)})
@@ -2646,7 +2631,7 @@ def test_no_callback_is_a_lambda_returning_none() -> None:
     )
 
 
-def test_lambda_none_callbacks_are_found_however_they_are_written() -> None:
+def test_lambda_none_callbacks_are_found_however_they_are_written(tmp_path: Path) -> None:
     source = (
         "class Watcher:\n"
         "    moved: Callable[[], None] = lambda: None\n"
@@ -2670,7 +2655,22 @@ def test_lambda_none_callbacks_are_found_however_they_are_written() -> None:
         "parts = (telemetry, lambda role, why: None)\n"
         "kept = lambda *_: None\n"
     )
-    assert _lambda_none_callbacks(source) == [2, 4, 5, 8, 9, 15, 16, 17, 18, 19, 20, 21]
+    path = tmp_path / "watcher.py"
+    path.write_text(source)
+    found = _find_no_op_findings(tmp_path, path)
+    assert found.lambda_none_callbacks == [2, 4, 5, 8, 9, 15, 16, 17, 18, 19, 20, 21]
+
+
+def test_a_module_without_the_lambda_mark_reports_no_lambda_callbacks(tmp_path: Path) -> None:
+    path = tmp_path / "plain.py"
+    path.write_text("def watch() -> None:\n    pass\n")
+    assert _find_no_op_findings(tmp_path, path).lambda_none_callbacks == []
+
+
+def test_a_marked_module_reports_its_lambda_callback(tmp_path: Path) -> None:
+    path = tmp_path / "kept.py"
+    path.write_text("x = lambda: None\n")
+    assert _find_no_op_findings(tmp_path, path).lambda_none_callbacks == [1]
 
 
 ALLOWED_NO_OP_COPIES = {
@@ -2721,14 +2721,6 @@ def _no_op_copies_in(tree: ast.Module) -> list[tuple[str, int]]:
     return [(node.name, node.lineno) for node in _functions(tree) if _is_no_op(node)]
 
 
-def _unallowed_no_op_copies(relative: str, source: str) -> list[tuple[str, int]]:
-    return _unallowed_in(relative, _no_op_copies(source))
-
-
-def _unallowed_in(relative: str, copies: Iterable[tuple[str, int]]) -> list[tuple[str, int]]:
-    return [(name, line) for name, line in copies if (relative, name) not in ALLOWED_NO_OP_COPIES]
-
-
 @dataclass(frozen=True)
 class NoOpSourceFindings:
     relative: str
@@ -2736,11 +2728,19 @@ class NoOpSourceFindings:
     no_op_copies: list[tuple[str, int]]
 
 
-def _find_no_op_findings(path: Path) -> NoOpSourceFindings:
+def _unallowed_in(found: NoOpSourceFindings) -> list[tuple[str, int]]:
+    return [
+        (name, line)
+        for name, line in found.no_op_copies
+        if (found.relative, name) not in ALLOWED_NO_OP_COPIES
+    ]
+
+
+def _find_no_op_findings(root: Path, path: Path) -> NoOpSourceFindings:
     source = path.read_text()
     tree = ast.parse(source, filename=str(path))
     return NoOpSourceFindings(
-        relative=path.relative_to(ROOT).as_posix(),
+        relative=path.relative_to(root).as_posix(),
         lambda_none_callbacks=(
             _lambda_none_callbacks_in(tree) if _is_marked(source, LAMBDA_MARK) else []
         ),
@@ -2750,14 +2750,14 @@ def _find_no_op_findings(path: Path) -> NoOpSourceFindings:
 
 @cache
 def _no_op_source_findings() -> tuple[NoOpSourceFindings, ...]:
-    return tuple(_find_no_op_findings(path) for path in _no_op_source_files())
+    return tuple(_find_no_op_findings(ROOT, path) for path in _no_op_source_files())
 
 
 def test_no_module_keeps_its_own_copy_of_the_no_op_callback() -> None:
     copies = [
         f"{found.relative}:{line} {name}"
         for found in _no_op_source_findings()
-        for name, line in _unallowed_in(found.relative, found.no_op_copies)
+        for name, line in _unallowed_in(found)
     ]
     assert not copies, (
         f"{', '.join(copies)} define a function that does nothing; "
@@ -2804,12 +2804,15 @@ def test_no_op_copies_are_functions_with_empty_bodies_returning_none() -> None:
     ]
 
 
-def test_an_allowed_no_op_copy_is_reported_only_outside_its_own_module() -> None:
-    source = "def _refuse_nothing(task_id: str) -> None: ...\n"
-    assert _unallowed_no_op_copies("src/orbit/agent/application/desk.py", source) == []
-    assert _unallowed_no_op_copies("src/orbit/agent/application/lane.py", source) == [
-        ("_refuse_nothing", 1)
-    ]
+def test_an_allowed_no_op_copy_is_reported_only_outside_its_own_module(tmp_path: Path) -> None:
+    application = tmp_path / "src" / "orbit" / "agent" / "application"
+    application.mkdir(parents=True)
+    desk = application / "desk.py"
+    lane = application / "lane.py"
+    for path in (desk, lane):
+        path.write_text("def _refuse_nothing(task_id: str) -> None: ...\n")
+    assert _unallowed_in(_find_no_op_findings(tmp_path, desk)) == []
+    assert _unallowed_in(_find_no_op_findings(tmp_path, lane)) == [("_refuse_nothing", 1)]
 
 
 CLI = SOURCE / "cli"
