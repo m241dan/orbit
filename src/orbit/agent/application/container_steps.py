@@ -61,9 +61,9 @@ VariantSteps = Mapping[str, HiddenVariant]
 
 @dataclass(frozen=True)
 class AddedVariables:
-    """The variables a runner's containers get beside the run's: ``changed_since`` as
-    :data:`CHANGED_SINCE_VARIABLE` when it's given, sealed containers included, and ``others``
-    in unsealed containers alone."""
+    """The variables a runner's unsealed containers get beside the run's: ``changed_since`` as
+    :data:`CHANGED_SINCE_VARIABLE` when it's given, and ``others``; a sealed container gets its
+    image's own variables alone."""
 
     changed_since: str | None = None
     others: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))

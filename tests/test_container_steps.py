@@ -306,6 +306,32 @@ async def test_a_step_told_what_changed_since_gets_it_beside_the_sites_variables
     assert dict(spec.env) == {**PROXIED, CHANGED_SINCE_VARIABLE: "tree-1"}
 
 
+BACKGROUND_ADDED = AddedVariables(changed_since="tree-1", others={"X": "1"})
+
+
+async def test_a_sealed_step_gets_its_images_variables_alone_and_none_of_the_added() -> None:
+    runtime = FakeBuildRuntime()
+    sealed = DigestSteps("sha256:a", (), "sealed", {"V": "v"})
+    run = images_of(runtime).make_runner(PlacedSteps(), sealed, added=BACKGROUND_ADDED)
+
+    await run(LINT, CHECKOUT)
+
+    [(_, spec)] = runtime.started
+    assert dict(spec.env) == {"V": "v"}
+
+
+async def test_an_unsealed_step_gets_the_other_added_variables_beside_what_changed_since() -> None:
+    runtime = FakeBuildRuntime()
+    run = images_of(runtime).make_runner(
+        PlacedSteps(), DigestSteps("sha256:a"), added=BACKGROUND_ADDED
+    )
+
+    await run(LINT, CHECKOUT)
+
+    [(_, spec)] = runtime.started
+    assert dict(spec.env) == {"X": "1", CHANGED_SINCE_VARIABLE: "tree-1"}
+
+
 async def test_a_step_told_nothing_changed_since_gets_no_such_variable() -> None:
     runtime = FakeBuildRuntime()
     run = images_of(runtime).make_runner(PlacedSteps(), DigestSteps("sha256:a"))

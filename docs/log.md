@@ -2,6 +2,7 @@
 
 ## 2026-12-29
 
+- Tests pin that a sealed step container gets its image's own variables alone, neither `ORBIT_CHANGED_SINCE` nor `AddedVariables.others`, and an unsealed one both; `AddedVariables`' docstring and the Verification steps concept no longer say a sealed container carries `ORBIT_CHANGED_SINCE`, which it never did ([Verification steps](verification/steps.md)).
 - A background round's ending and reason come from one Domain function, `judge_round` in `orbit.agent.domain.background_tests`, which finds the first unpassed outcome once and returns a `RoundJudgement`; it replaces `classify_round` and `find_round_reason`, and `MachinePlace` builds its `RoundEnd` from it. Endings and reasons are unchanged ([Background sets](verification/background-sets.md#the-tool-contract)).
 - The Background sets concept's description and its line in the verification index now name when a workspace is in use, the tool contract (round length and exit codes), where a round runs and how rounds take turns, so a search for those finds it ([Background sets](verification/background-sets.md)).
 - `word_round_broken` ends the reason with exactly one full stop, whether or not it had one, so a killed step's reason no longer runs into "It waits until the branch moves." ([Background sets](verification/background-sets.md#the-tool-contract)).
