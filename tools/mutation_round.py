@@ -5,6 +5,7 @@ import re
 import signal
 import subprocess
 import sys
+import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -56,20 +57,10 @@ from tools.background_round import (  # noqa: E402
     write_finding,
 )
 
-DOMAIN_MODULES = (
+HEADLESS_RULES_CONTRACT = "Headless rules do no I/O"
+OTHER_DOMAIN_MODULES = (
     "orbit.agent.domain",
     "orbit.protocol",
-    "orbit.headless.overview_progress",
-    "orbit.headless.overview_policy",
-    "orbit.headless.bundle_progress",
-    "orbit.headless.task_landing",
-    "orbit.headless.batch_status",
-    "orbit.headless.batch_progress",
-    "orbit.headless.habitat_progress",
-    "orbit.headless.exchange_progress",
-    "orbit.headless.status_progress",
-    "orbit.headless.status_report",
-    "orbit.headless.drive_progress",
     "orbit.tracing.redaction",
     "orbit.web.rules",
     "orbit.web.closes",
@@ -196,8 +187,21 @@ class GitFailed(Exception):
     pass
 
 
-def is_domain_module(module: str) -> bool:
-    return any(module == domain or module.startswith(f"{domain}.") for domain in DOMAIN_MODULES)
+def list_headless_rules(pyproject: str) -> tuple[str, ...]:
+    contracts = tomllib.loads(pyproject)["tool"]["importlinter"]["contracts"]
+    headless = next(each for each in contracts if each["name"] == HEADLESS_RULES_CONTRACT)
+    return tuple(headless["source_modules"])
+
+
+def list_domain_modules(pyproject: str) -> tuple[str, ...]:
+    return OTHER_DOMAIN_MODULES + list_headless_rules(pyproject)
+
+
+DOMAIN_MODULES = list_domain_modules((ROOT / "pyproject.toml").read_text())
+
+
+def is_domain_module(module: str, domain_modules: Sequence[str]) -> bool:
+    return any(module == domain or module.startswith(f"{domain}.") for domain in domain_modules)
 
 
 def is_domain_path(path: str) -> bool:
@@ -206,7 +210,7 @@ def is_domain_path(path: str) -> bool:
         module is not None
         and path.startswith("src/")
         and all(part.isidentifier() for part in module.split("."))
-        and is_domain_module(module)
+        and is_domain_module(module, DOMAIN_MODULES)
     )
 
 

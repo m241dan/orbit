@@ -34,7 +34,7 @@ SAMPLE_CONFIG = (
     'asyncio_default_fixture_loop_scope = "function"\n'
 )
 TITLE = "Failing input: tests/test_planted.py::test_halve_never_raises"
-EXAMPLE_LINE = re.compile(r"^@example\(value=-?\d+\)$", re.MULTILINE)
+EXAMPLE_LINE = re.compile(r"^@example\(value=-?\d[\d_]*\)$", re.MULTILINE)
 ENVIRON = {**os.environ, "ORBIT_BACKGROUND_SECONDS": "15"}
 
 

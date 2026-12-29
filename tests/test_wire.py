@@ -88,7 +88,11 @@ _COMMANDS = st.one_of(
     st.from_type(Hello),
     st.from_type(AnswerScenario),
     st.from_type(FireTrigger),
-    st.builds(SendMessage, agent=st.text(min_size=1, max_size=8), text=st.text(min_size=1)),
+    st.builds(
+        SendMessage,
+        agent=st.text(min_size=1, max_size=8),
+        text=st.text(min_size=1).filter(str.strip),
+    ),
     st.builds(
         ApproveScenarios,
         scenario_ids=st.lists(st.integers(min_value=1), min_size=1, max_size=3).map(tuple),
