@@ -46,9 +46,13 @@ change most of a layer's files at once into steps that each leave the checks pas
 
 Each task's prompt lists every user of a rule the task changes, each reader, caller and concept
 found by searching the code, for the coder to confirm and change; names the layer that owns each
-new rule, from the project's map of code types; and gives its Done a row for each failure path
-that applies (refusal, failure partway, cancel, restart, a second call at once) and for each
-setting or part the task wires in ("setting X, given a non-default value, reaches Y"). The
+new rule, from the project's map of code types; names, for each path the task adds or changes
+that runs often (on every event, agent turn, draw or run's results), how often it runs and over
+how many items at the most, with its work kept in proportion to what changed; and gives its Done
+a row for each failure path that applies (refusal, failure partway, cancel, restart, a second
+call at once), for each setting or part the task wires in ("setting X, given a non-default
+value, reaches Y"), and for each such frequent path, a benchmark at its largest size in the
+project's benchmark set, beside the existing one for that path when there is one. The
 [learning from reviews plan](../plans/00104-feature-learning-from-reviews.md) records why.
 Its Done also cites the sentence of each hidden scenario the task helps deliver: after proposing a
 phase's tasks, the planner proposes one Given/When/Then line per behaviour reachable through the

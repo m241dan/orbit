@@ -169,14 +169,20 @@ given. Every other prompt has four parts:
   confirm the list and change each one.
 - **Change**: what to do, with the decision lines from the requirements that bear on it,
   copied as agreed, and the edge cases it must handle. Name the layer that owns each new rule,
-  from the project's map of code types.
+  from the project's map of code types. For each path the task adds or changes that runs often,
+  such as on every event, every agent turn, every draw or every run's results, say how often it
+  runs and over how many items at the most (workspaces, tasks on a board, scenarios up to
+  `MAX_LIVE_SCENARIOS`), and that its work stays in proportion to what changed: only the
+  workspaces or items an event names, lookups by key, and one store call per batch.
 - **Keep**: what must stay as it is.
 - **Done**: the behaviours tests must pin down, each as a concrete example where one exists
   ("given X, Y happens"), the decided edge cases included; the coder chooses test names and
   files to match the project's style. Add a row for each failure path that applies: refusal,
   failure partway, cancel, restart, and a second call at once, each with its outcome. Add a row
   for each setting or part the task wires in, in the form 'setting X, given a non-default
-  value, reaches Y'. Cite, word for word, the sentence of each scenario the task helps deliver.
+  value, reaches Y'. Add a row for each such path: a benchmark at its largest size, in the
+  project's benchmark set (`benchmarks/`, `web/bench/`), beside the existing one for that path
+  when there is one. Cite, word for word, the sentence of each scenario the task helps deliver.
 
 Give each task the skills its coder needs with propose_task's `skills`, chosen from the
 catalogue under Skills you can give tasks: the language skill for the code it changes, the kind
