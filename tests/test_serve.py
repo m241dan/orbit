@@ -722,55 +722,38 @@ def test_a_run_file_naming_this_process_is_stale_and_replaced(
     assert not RunFile(state).path.exists()
 
 
-def test_a_workspace_whose_directory_is_gone_is_not_served(
-    state: Path, config_dir: Path, tmp_path: Path
-) -> None:
-    [gone] = _workspace_dirs(tmp_path, "gone")
-    served(Frontend(state, config_dir), "--port", "0", added=(str(gone),))
-    shutil.rmtree(gone)
-
-    output = served(Frontend(state, config_dir), "--port", "0")
-    assert f"Warning: The workspace {gone} is gone, so it isn't served." in output
-    assert str(gone) not in output.splitlines()[-4]
-
-
 def _break_config(root: Path) -> None:
     (root / ".orbit").mkdir(exist_ok=True)
     (root / ".orbit" / "config.toml").write_text("not = [toml\n")
 
 
-def test_a_workspace_flagged_before_with_an_invalid_config_is_skipped_with_a_warning(
+@pytest.mark.usefixtures("no_git_identity")
+def test_flagged_workspaces_gone_invalid_outside_git_or_without_identity_warn_and_the_fine_serves(
     state: Path, config_dir: Path, tmp_path: Path
 ) -> None:
-    broken, fine = _workspace_dirs(tmp_path, "broken", "fine")
-    served(Frontend(state, config_dir), "--port", "0", added=(str(broken), str(fine)))
+    fine, gone, broken, was, anonymous = _workspace_dirs(
+        tmp_path, "fine", "gone", "broken", "was", "anonymous"
+    )
+    added = tuple(str(root) for root in (fine, gone, broken, was, anonymous))
+    served(Frontend(state, config_dir), "--port", "0", added=added)
+    shutil.rmtree(gone)
     _break_config(broken)
+    shutil.rmtree(was / ".git")
+    subprocess.run(["git", "config", "--unset", "user.email"], cwd=anonymous, check=True)
 
     frontend = Frontend(state, config_dir)
     output = served(frontend, "--port", "0", added=())
 
+    assert f"Warning: The workspace {gone} is gone, so it isn't served." in output
     assert f"Warning: The workspace {broken} isn't served: Invalid orbit configuration" in output
+    assert (
+        f"Warning: The workspace {was} isn't served: {word_plain(was)} Or run orbit db forget"
+        f" {was} to drop its records."
+    ) in output
+    assert f"Warning: The workspace {anonymous} isn't served: Git has no identity" in output
     [catalog] = [e for e in frontend.events if isinstance(e, Catalog)]
     assert [w.path for w in catalog.workspaces] == [str(fine)]
     assert f": {fine} as its owner. Frontends" in output
-
-
-def test_a_workspace_flagged_before_that_git_has_no_identity_for_is_skipped_with_a_warning(
-    no_identity: Path, state: Path, config_dir: Path, tmp_path: Path
-) -> None:
-    [fine] = _workspace_dirs(tmp_path, "fine")
-    added = (str(no_identity), str(fine))
-    email = ["git", "config", "user.email", "t@example.com"]
-    subprocess.run(email, cwd=no_identity, check=True)
-    served(Frontend(state, config_dir), "--port", "0", added=added)
-    subprocess.run(["git", "config", "--unset", "user.email"], cwd=no_identity, check=True)
-
-    frontend = Frontend(state, config_dir)
-    output = served(frontend, "--port", "0", added=())
-
-    assert f"Warning: The workspace {no_identity} isn't served: Git has no identity" in output
-    [catalog] = [e for e in frontend.events if isinstance(e, Catalog)]
-    assert [w.path for w in catalog.workspaces] == [str(fine)]
 
 
 def test_serve_refuses_a_runtime_it_doesnt_know_naming_those_it_does() -> None:
@@ -1585,21 +1568,6 @@ def test_a_frontend_adding_a_directory_outside_git_is_refused_and_serves_nothing
     with database(state) as connection:
         rows = connection.execute("SELECT path FROM workspaces").fetchall()
     assert rows == [(str(Path.cwd()),)]
-
-
-def test_a_workspace_flagged_before_thats_outside_git_now_is_skipped_saying_how_to_drop_it(
-    state: Path, config_dir: Path, tmp_path: Path
-) -> None:
-    [was] = _workspace_dirs(tmp_path, "was")
-    served(Frontend(state, config_dir), "--port", "0", added=(str(was),))
-    shutil.rmtree(was / ".git")
-
-    output = served(Frontend(state, config_dir, greet=welcomed), "--port", "0", added=())
-
-    assert (
-        f"Warning: The workspace {was} isn't served: {word_plain(was)} Or run orbit db forget"
-        f" {was} to drop its records."
-    ) in output
 
 
 def test_serve_refuses_an_invalid_server_setting(config_dir: Path) -> None:

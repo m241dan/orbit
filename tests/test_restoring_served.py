@@ -1,5 +1,6 @@
 import asyncio
 import shutil
+import subprocess
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -111,6 +112,26 @@ def test_a_workspace_flagged_before_that_cant_be_served_is_skipped_with_a_warnin
     assert list_roots(restored) == [fine]
     [warning] = restored.warnings
     assert warning.startswith(f"The workspace {broken} isn't served: Invalid orbit configuration")
+
+
+@pytest.mark.usefixtures("no_git_identity")
+def test_a_workspace_flagged_before_that_git_has_no_identity_for_is_skipped_with_a_warning(
+    opened: SqliteStore, tmp_path: Path
+) -> None:
+    anonymous, fine = make_directories(tmp_path, "anonymous", "fine")
+    flag_earlier(opened, tmp_path, anonymous, fine)
+    subprocess.run(["git", "config", "--unset", "user.email"], cwd=anonymous, check=True)
+    configuring = Configuring(tmp_path / "config", worktree=True)
+    source = ServedWorkspaces(
+        opened, build_no_host, Cloner(tmp_path / "clones"), configuring=configuring
+    )
+
+    restored = source.flag_and_restore()
+    source.let_go()
+
+    assert list_roots(restored) == [fine]
+    [warning] = restored.warnings
+    assert warning.startswith(f"The workspace {anonymous} isn't served: Git has no identity")
 
 
 def test_a_workspace_flagged_before_thats_no_repository_now_is_skipped_saying_how_to_drop_it(
