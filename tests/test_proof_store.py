@@ -179,6 +179,7 @@ async def test_proofs_of_proven_findings_filed_before_a_restart_are_given_their_
         ("batch-4", "F2", None),
     ]
     assert storing.store.proof_task_writes == 1
+    assert storing.given == []
 
 
 async def test_a_task_being_given_its_proofs_after_a_restart_is_read_once_they_are() -> None:
@@ -208,6 +209,7 @@ async def test_retrying_gives_filed_proofs_their_tasks_while_the_session_is_halt
     assert await retry.retry() is None
     assert [proof.task for proof in storing.store.finding_proofs.values()] == ["9"]
     assert storing.store.proof_task_writes == 1
+    assert storing.given == []
 
 
 async def test_a_retry_whose_write_still_fails_returns_the_error_without_halting_again() -> None:
