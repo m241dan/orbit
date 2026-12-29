@@ -180,7 +180,8 @@ so a snapshot regenerated with a dropped bracket can't pass.
 
 Property-based tests use Hypothesis, with no example database: `tests/conftest.py` loads a
 profile without one, so a run never replays examples an earlier one saved, and the tests leave the
-database to that profile, so the fuzz round's plugin can give them one. Most run at its default example count; those over
+database to that profile, so the fuzz round's plugin can give them one; `tests/test_fuzz_round_runs.py`
+checks that an ordinary run has no database and that the plugin's profile wins over a conftest's. Most run at its default example count; those over
 the untrusted text orbit reads run 50 examples each, so they stay quick among the unit tests:
 `tests/test_wire.py` decodes any text or JSON as a command or an event, which gives a model, `None`
 for an unknown event type, or a `ProtocolError`, and decodes an encoded command or event to the
