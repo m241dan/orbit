@@ -33,12 +33,16 @@ def _contract(name: str) -> dict[str, Any]:
     return next(contract for contract in contracts if contract["name"] == name)
 
 
+def _is_marked(source: str, mark: re.Pattern[str]) -> bool:
+    """Whether ``mark`` finds something in ``source``, read as Python reads names, in their NFKC
+    form."""
+    return mark.search(unicodedata.normalize("NFKC", source)) is not None
+
+
 def _parse_marked(source: str, mark: re.Pattern[str]) -> ast.Module:
     """``source`` parsed, or an empty module, for speed, where ``mark`` finds nothing in it.
-    ``mark`` must match every source its caller would report. It reads names as Python does, in
-    their NFKC form."""
-    is_marked = mark.search(unicodedata.normalize("NFKC", source)) is not None
-    return ast.parse(source if is_marked else "")
+    ``mark`` must match every source its caller would report."""
+    return ast.parse(source if _is_marked(source, mark) else "")
 
 
 def _imported(node: ast.AST) -> list[str]:
@@ -482,7 +486,10 @@ def _function_scopes(tree: ast.AST) -> list[ast.FunctionDef | ast.AsyncFunctionD
 
 
 def _literal_span_attribute_keys(source: str) -> list[int]:
-    tree = ast.parse(source)
+    return _literal_span_attribute_keys_in(ast.parse(source))
+
+
+def _literal_span_attribute_keys_in(tree: ast.Module) -> list[int]:
     direct = _literal_keys_in(_span_attribute_values(tree))
     named = [
         line
@@ -492,11 +499,32 @@ def _literal_span_attribute_keys(source: str) -> list[int]:
     return sorted({*direct, *named})
 
 
+def _record_parses(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    parsed: list[str] = []
+    parse = ast.parse
+
+    def parse_recorded(source: str, filename: str = "<unknown>", *rest: Any) -> ast.Module:
+        parsed.append(filename)
+        tree: ast.Module = parse(source, filename, *rest)
+        return tree
+
+    monkeypatch.setattr(ast, "parse", parse_recorded)
+    return parsed
+
+
+def test_the_source_contracts_parse_each_source_file_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    _source_findings.cache_clear()
+    parsed = _record_parses(monkeypatch)
+    test_no_span_attribute_key_is_a_string_literal()
+    test_no_cli_module_but_its_errors_exits_1_or_2_by_hand()
+    assert sorted(parsed) == sorted(str(path) for path in SOURCE.rglob("*.py"))
+
+
 def test_no_span_attribute_key_is_a_string_literal() -> None:
     literal = [
-        f"{path.relative_to(ROOT)}:{line}"
-        for path in sorted((ROOT / "src" / "orbit").rglob("*.py"))
-        for line in _literal_span_attribute_keys(path.read_text())
+        f"{found.path.relative_to(ROOT)}:{line}"
+        for found in _source_findings()
+        for line in found.literal_span_attribute_keys
     ]
     assert not literal, (
         f"{', '.join(literal)} key a span event's or span's attribute with a string literal; "
@@ -1170,7 +1198,10 @@ def _formatted_parts(tree: ast.AST) -> set[int]:
 
 
 def _ellipsis_marks(source: str) -> list[int]:
-    tree = ast.parse(source)
+    return _ellipsis_marks_in(ast.parse(source))
+
+
+def _ellipsis_marks_in(tree: ast.Module) -> list[int]:
     formatted = _formatted_parts(tree)
     marks = (node for node in ast.walk(tree) if isinstance(node, ast.Constant))
     return sorted(
@@ -1180,10 +1211,10 @@ def _ellipsis_marks(source: str) -> list[int]:
 
 def test_no_module_but_the_shared_wording_spells_the_ellipsis_mark() -> None:
     spelling = [
-        f"{path.relative_to(SOURCE)}:{line}"
-        for path in sorted(SOURCE.rglob("*.py"))
-        if path != SOURCE / "wording.py"
-        for line in _ellipsis_marks(path.read_text())
+        f"{found.path.relative_to(SOURCE)}:{line}"
+        for found in _source_findings()
+        if found.path != SOURCE / "wording.py"
+        for line in found.ellipsis_marks
     ]
     assert not spelling, f"{', '.join(spelling)} spell the cut mark; use orbit.wording.ELLIPSIS"
 
@@ -1477,12 +1508,13 @@ def _is_allowed_plural(module: str, line: str) -> bool:
     return any(module == allowed and part in line for allowed, part in INFLECTING_PLURALS)
 
 
-def _source_plurals() -> list[tuple[str, str]]:
-    return [
+@cache
+def _source_plurals() -> tuple[tuple[str, str], ...]:
+    return tuple(
         (path.relative_to(SOURCE).as_posix(), line)
         for path in sorted(SOURCE.rglob("*.py"))
         for line in _hand_written_plurals(path.read_text())
-    ]
+    )
 
 
 def test_no_module_pluralises_by_hand_unless_it_inflects_more_than_a_noun() -> None:
@@ -1588,9 +1620,13 @@ def _is_orbit_import(node: ast.AST) -> TypeIs[ast.ImportFrom]:
 
 
 def _private_imports(source: str) -> list[tuple[str, str]]:
+    return _private_imports_in(ast.parse(source))
+
+
+def _private_imports_in(tree: ast.Module) -> list[tuple[str, str]]:
     return [
         (node.module or "", alias.name)
-        for node in ast.walk(ast.parse(source))
+        for node in ast.walk(tree)
         if _is_orbit_import(node)
         for alias in node.names
         if _is_private(alias.name)
@@ -1600,9 +1636,9 @@ def _private_imports(source: str) -> list[tuple[str, str]]:
 @cache
 def _source_private_imports() -> tuple[tuple[str, str, str], ...]:
     return tuple(
-        (path.relative_to(SOURCE).as_posix(), module, name)
-        for path in sorted(SOURCE.rglob("*.py"))
-        for module, name in _private_imports(path.read_text())
+        (found.path.relative_to(SOURCE).as_posix(), module, name)
+        for found in _source_findings()
+        for module, name in found.private_imports
     )
 
 
@@ -1727,15 +1763,23 @@ def _qualified_functions(
 
 
 def _chosen_function_names(source: str) -> set[str]:
+    return _chosen_function_names_in(ast.parse(source))
+
+
+def _chosen_function_names_in(tree: ast.Module) -> set[str]:
     return {
         qualname
-        for qualname, node in _qualified_functions(ast.parse(source), "")
+        for qualname, node in _qualified_functions(tree, "")
         if not _is_named_by_its_caller(node)
     }
 
 
 def _module_function_names(source: str, module: str) -> set[str]:
-    return {f"{module}:{qualname}" for qualname in _chosen_function_names(source)}
+    return _module_function_names_in(ast.parse(source), module)
+
+
+def _module_function_names_in(tree: ast.Module, module: str) -> set[str]:
+    return {f"{module}:{qualname}" for qualname in _chosen_function_names_in(tree)}
 
 
 def _bare_name(key: str) -> str:
@@ -1767,13 +1811,8 @@ def _module_name(path: Path) -> str:
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
-@cache
 def _source_function_names() -> frozenset[str]:
-    return frozenset(
-        key
-        for path in SOURCE.rglob("*.py")
-        for key in _module_function_names(path.read_text(), _module_name(path))
-    )
+    return frozenset(key for found in _source_findings() for key in found.function_names)
 
 
 def test_every_function_orbit_names_starts_with_a_verb_unless_the_baseline_lists_it() -> None:
@@ -1945,19 +1984,20 @@ def _web_noun_keys(source: str, path: str, verbs: frozenset[str]) -> list[tuple[
     return [(number, f"{path}:{name}") for number, name in _web_noun_names(source, verbs)]
 
 
-def _web_noun_names_in_use(verbs: frozenset[str]) -> list[tuple[int, str]]:
-    return [
+@cache
+def _web_noun_names_in_use(verbs: frozenset[str]) -> tuple[tuple[int, str], ...]:
+    return tuple(
         found
         for path in _web_sources()
         for found in _web_noun_keys(path.read_text(), path.relative_to(WEB).as_posix(), verbs)
-    ]
+    )
 
 
-def _web_misnamed(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
+def _web_misnamed(found: Sequence[tuple[int, str]], baseline: set[str]) -> list[str]:
     return [f"{key} (line {number})" for number, key in found if key not in baseline]
 
 
-def _web_stale(found: list[tuple[int, str]], baseline: set[str]) -> list[str]:
+def _web_stale(found: Sequence[tuple[int, str]], baseline: set[str]) -> list[str]:
     return sorted(baseline - {key for _, key in found})
 
 
@@ -2294,7 +2334,10 @@ def _instrument_names(tree: ast.AST) -> set[int]:
 
 
 def _telemetry_literals(source: str) -> list[str]:
-    tree = ast.parse(source)
+    return _telemetry_literals_in(ast.parse(source))
+
+
+def _telemetry_literals_in(tree: ast.Module) -> list[str]:
     instruments = _instrument_names(tree)
     return [
         node.value
@@ -2314,17 +2357,34 @@ def _telemetry_modules(root: Path) -> list[str]:
     )
 
 
-def _spelled_names(root: Path) -> list[str]:
+def _spelled_in(literals_by_module: Iterable[tuple[str, Sequence[str]]]) -> list[str]:
     return [
         f"{module}: {literal}"
-        for module in _telemetry_modules(root)
-        for literal in _telemetry_literals((root / module).read_text())
+        for module, literals in literals_by_module
+        for literal in literals
         if (module, literal) not in NOT_TELEMETRY_NAMES
     ]
 
 
+def _spelled_names(root: Path) -> list[str]:
+    return _spelled_in(
+        (module, _telemetry_literals((root / module).read_text()))
+        for module in _telemetry_modules(root)
+    )
+
+
+def _source_spelled_names() -> list[str]:
+    modules = sorted(
+        (found.path.relative_to(SOURCE).as_posix(), found.telemetry_literals)
+        for found in _source_findings()
+    )
+    return _spelled_in(
+        (module, literals) for module, literals in modules if module != TELEMETRY_VOCABULARY
+    )
+
+
 def test_no_module_spells_a_span_name_or_attribute_key_as_a_literal() -> None:
-    literals = _spelled_names(SOURCE)
+    literals = _source_spelled_names()
     assert not literals, f"{'; '.join(literals)}; take them from orbit.tracing.names"
 
 
@@ -2490,13 +2550,14 @@ def _inline_argument_reads(source: str) -> list[str]:
     return [line for line in source.splitlines() if INLINE_ARGUMENT_READ.search(line)]
 
 
-def _source_inline_argument_reads() -> list[tuple[str, str]]:
-    return [
+@cache
+def _source_inline_argument_reads() -> tuple[tuple[str, str], ...]:
+    return tuple(
         (path.relative_to(DOMAIN).as_posix(), line)
         for path in sorted(DOMAIN.rglob("*.py"))
         if path != DOMAIN / "tool_arguments.py"
         for line in _inline_argument_reads(path.read_text())
-    ]
+    )
 
 
 def _is_allowed_argument_read(module: str, line: str) -> bool:
@@ -2557,16 +2618,27 @@ def _no_op_source_files() -> list[Path]:
 
 
 def _lambda_none_callbacks(source: str) -> list[int]:
-    tree = _parse_marked(source, LAMBDA_MARK)
+    return _lambda_none_callbacks_in(_parse_marked(source, LAMBDA_MARK))
+
+
+def _lambda_none_callbacks_in(tree: ast.Module) -> list[int]:
     lambdas = [node for node in ast.walk(tree) if isinstance(node, ast.Lambda)]
     return sorted({node.lineno for node in lambdas if _is_lambda_none(node)})
 
 
+def test_the_no_op_contracts_parse_each_python_file_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    _no_op_source_findings.cache_clear()
+    parsed = _record_parses(monkeypatch)
+    test_no_callback_is_a_lambda_returning_none()
+    test_no_module_keeps_its_own_copy_of_the_no_op_callback()
+    assert sorted(parsed) == sorted(str(path) for path in _no_op_source_files())
+
+
 def test_no_callback_is_a_lambda_returning_none() -> None:
     found = [
-        f"{path.relative_to(ROOT)}:{line}"
-        for path in _no_op_source_files()
-        for line in _lambda_none_callbacks(path.read_text())
+        f"{found.relative}:{line}"
+        for found in _no_op_source_findings()
+        for line in found.lambda_none_callbacks
     ]
     assert not found, (
         f"{', '.join(found)} write a lambda returning None; use orbit.execution.ignore_change, "
@@ -2642,23 +2714,50 @@ def _functions(node: ast.AST) -> Iterator[ast.FunctionDef | ast.AsyncFunctionDef
 
 
 def _no_op_copies(source: str) -> list[tuple[str, int]]:
-    return [(node.name, node.lineno) for node in _functions(ast.parse(source)) if _is_no_op(node)]
+    return _no_op_copies_in(ast.parse(source))
+
+
+def _no_op_copies_in(tree: ast.Module) -> list[tuple[str, int]]:
+    return [(node.name, node.lineno) for node in _functions(tree) if _is_no_op(node)]
 
 
 def _unallowed_no_op_copies(relative: str, source: str) -> list[tuple[str, int]]:
-    return [
-        (name, line)
-        for name, line in _no_op_copies(source)
-        if (relative, name) not in ALLOWED_NO_OP_COPIES
-    ]
+    return _unallowed_in(relative, _no_op_copies(source))
+
+
+def _unallowed_in(relative: str, copies: Iterable[tuple[str, int]]) -> list[tuple[str, int]]:
+    return [(name, line) for name, line in copies if (relative, name) not in ALLOWED_NO_OP_COPIES]
+
+
+@dataclass(frozen=True)
+class NoOpSourceFindings:
+    relative: str
+    lambda_none_callbacks: list[int]
+    no_op_copies: list[tuple[str, int]]
+
+
+def _find_no_op_findings(path: Path) -> NoOpSourceFindings:
+    source = path.read_text()
+    tree = ast.parse(source, filename=str(path))
+    return NoOpSourceFindings(
+        relative=path.relative_to(ROOT).as_posix(),
+        lambda_none_callbacks=(
+            _lambda_none_callbacks_in(tree) if _is_marked(source, LAMBDA_MARK) else []
+        ),
+        no_op_copies=_no_op_copies_in(tree),
+    )
+
+
+@cache
+def _no_op_source_findings() -> tuple[NoOpSourceFindings, ...]:
+    return tuple(_find_no_op_findings(path) for path in _no_op_source_files())
 
 
 def test_no_module_keeps_its_own_copy_of_the_no_op_callback() -> None:
     copies = [
-        f"{relative}:{line} {name}"
-        for path in _no_op_source_files()
-        for relative in [path.relative_to(ROOT).as_posix()]
-        for name, line in _unallowed_no_op_copies(relative, path.read_text())
+        f"{found.relative}:{line} {name}"
+        for found in _no_op_source_findings()
+        for name, line in _unallowed_in(found.relative, found.no_op_copies)
     ]
     assert not copies, (
         f"{', '.join(copies)} define a function that does nothing; "
@@ -2732,16 +2831,49 @@ def _is_refusal_exit(node: ast.Raise) -> bool:
 
 
 def _hand_written_refusals(source: str) -> list[int]:
-    raises = [node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Raise)]
+    return _hand_written_refusals_in(ast.parse(source))
+
+
+def _hand_written_refusals_in(tree: ast.Module) -> list[int]:
+    raises = [node for node in ast.walk(tree) if isinstance(node, ast.Raise)]
     return sorted(node.lineno for node in raises if _is_refusal_exit(node))
+
+
+@dataclass(frozen=True)
+class SourceFindings:
+    path: Path
+    literal_span_attribute_keys: list[int]
+    ellipsis_marks: list[int]
+    private_imports: list[tuple[str, str]]
+    function_names: set[str]
+    telemetry_literals: list[str]
+    hand_written_refusals: list[int]
+
+
+def _find_source_findings(path: Path) -> SourceFindings:
+    tree = ast.parse(path.read_text(), filename=str(path))
+    return SourceFindings(
+        path=path,
+        literal_span_attribute_keys=_literal_span_attribute_keys_in(tree),
+        ellipsis_marks=_ellipsis_marks_in(tree),
+        private_imports=_private_imports_in(tree),
+        function_names=_module_function_names_in(tree, _module_name(path)),
+        telemetry_literals=_telemetry_literals_in(tree),
+        hand_written_refusals=_hand_written_refusals_in(tree),
+    )
+
+
+@cache
+def _source_findings() -> tuple[SourceFindings, ...]:
+    return tuple(_find_source_findings(path) for path in sorted(SOURCE.rglob("*.py")))
 
 
 def test_no_cli_module_but_its_errors_exits_1_or_2_by_hand() -> None:
     refusals = [
-        f"{path.relative_to(SOURCE)}:{line}"
-        for path in sorted(CLI.rglob("*.py"))
-        if path != CLI_ERRORS
-        for line in _hand_written_refusals(path.read_text())
+        f"{found.path.relative_to(SOURCE)}:{line}"
+        for found in _source_findings()
+        if found.path.is_relative_to(CLI) and found.path != CLI_ERRORS
+        for line in found.hand_written_refusals
     ]
     assert not refusals, (
         f"{', '.join(refusals)} exit with status 1 or 2 by hand; "
