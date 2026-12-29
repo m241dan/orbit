@@ -50,7 +50,7 @@ class SetTracing:
                 span.set_attributes({AttributeKey.VERIFY_RESULT: "cancelled"})
                 raise
 
-    def steps(self, run_step: RunStep) -> RunStep:
+    def trace_steps(self, run_step: RunStep) -> RunStep:
         return traced_steps(self.telemetry, current_span(), run_step)
 
 
@@ -72,7 +72,7 @@ def _measure_round(trace: RoundTrace, start: RoundStart | None, ended_at: dateti
     }
 
 
-def _word_outcome(outcome: RoundOutcome) -> Attributes:
+def _find_outcome_attributes(outcome: RoundOutcome) -> Attributes:
     match outcome:
         case RoundEnded(ending=ending):
             return {AttributeKey.BACKGROUND_ENDING: ending}
@@ -113,7 +113,9 @@ class RoundTraces:
     ) -> None:
         """Record how the round of ``trace`` that started at ``start``, if it did, ended at
         ``at``, a broken one's reason as the span's error."""
-        trace.span.set_attributes({**_measure_round(trace, start, at), **_word_outcome(outcome)})
+        trace.span.set_attributes(
+            {**_measure_round(trace, start, at), **_find_outcome_attributes(outcome)}
+        )
         if isinstance(outcome, RoundEnded) and outcome.ending == "broken":
             trace.span.error(cut_span_text(outcome.reason))
 

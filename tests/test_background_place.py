@@ -140,7 +140,7 @@ async def test_a_round_whose_steps_pass_finishes_on_the_base_commit_started_once
 
 async def test_a_rounds_steps_are_traced_as_children_of_the_span_current_as_it_runs() -> None:
     traced = Traced()
-    place = Place(Steps(True, True), trace_steps=SetTracing(traced.telemetry, "ws").steps)
+    place = Place(Steps(True, True), trace_steps=SetTracing(traced.telemetry, "ws").trace_steps)
 
     with traced.telemetry.span("round"):
         await place.run()

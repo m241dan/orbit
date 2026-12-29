@@ -153,8 +153,8 @@ def _show_agent(test: BackgroundTest) -> RunningAgent:
     )
 
 
-def _is_running_agent(test: BackgroundTest, each: _Round, workspace_id: str) -> bool:
-    return test.workspace_id == workspace_id and each.start is not None and not each.task.done()
+def _is_running_agent(test: BackgroundTest, round_: _Round, workspace_id: str) -> bool:
+    return test.workspace_id == workspace_id and round_.start is not None and not round_.task.done()
 
 
 @dataclass(frozen=True)
@@ -207,12 +207,12 @@ def _note_listed(marks: dict[str, TaskMark], event: TaskListChanged) -> None:
 
 def _is_unwanted(
     test: BackgroundTest,
-    each: _Round,
+    round_: _Round,
     due: Mapping[BackgroundTest, object],
     readiness: Readiness | None,
 ) -> bool:
     return is_round_unwanted(
-        "waiting" if each.start is None else "started",
+        "waiting" if round_.start is None else "started",
         "due" if test in due else "not_due",
         readiness,
     )
@@ -235,7 +235,7 @@ async def _read_fresh(stale: Iterable[BackgroundWorkspace]) -> dict[str, str]:
     }
 
 
-def _find_review_settled(marks: Mapping[str, TaskMark], event: Event) -> bool:
+def _has_review_settled(marks: Mapping[str, TaskMark], event: Event) -> bool:
     match event:
         case TaskChanged(task=task):
             return has_any_review_settled(marks, (task,), ())
@@ -329,7 +329,7 @@ class BackgroundRuns:
         which tests are due, reading its branch commit afresh only if it may have moved the
         branch; a review's task settling there, or removed before it settled, retries the findings
         reports guards held back."""
-        settled = _find_review_settled(self._marks.get(workspace_id, {}), event)
+        settled = _has_review_settled(self._marks.get(workspace_id, {}), event)
         match self._find_change(workspace_id, event):
             case "branch":
                 self.kick_for(workspace_id)
@@ -429,9 +429,9 @@ class BackgroundRuns:
     def _stop_asks(self, workspace: BackgroundWorkspace, tests: Sequence[BackgroundTest]) -> None:
         for test in tests:
             self._end_ask(test, workspace, AskStopped())
-            each = self._rounds.get(test)
-            if each is not None:
-                each.task.cancel()
+            running = self._rounds.get(test)
+            if running is not None:
+                running.task.cancel()
 
     def _end_ask(self, test: BackgroundTest, workspace: BackgroundWorkspace, why: AskEnd) -> None:
         if self._asks.pop(test, None) is not None:
@@ -460,10 +460,10 @@ class BackgroundRuns:
         return show_background_set(check_set, inputs, self._asks.get(test))
 
     def _find_round_shown(self, test: BackgroundTest) -> RoundShown:
-        each = self._rounds.get(test)
-        if each is None or each.task.done():
+        running = self._rounds.get(test)
+        if running is None or running.task.done():
             return "none"
-        return "waiting" if each.start is None else "started"
+        return "waiting" if running.start is None else "started"
 
     def find_agents(self, workspace_id: str) -> tuple[RunningAgent, ...]:
         """The agents the started rounds of the workspace ``workspace_id`` show as."""
@@ -743,11 +743,11 @@ class BackgroundRuns:
     def _close_round(
         self, test: BackgroundTest, workspace: BackgroundWorkspace, outcome: RoundOutcome
     ) -> None:
-        each = self._rounds[test]
-        start = each.start
+        closed = self._rounds[test]
+        start = closed.start
         started_on = None if start is None else start.commit
         now = self._clock()
-        self._traces.close_round(each.trace, outcome, start, now)
+        self._traces.close_round(closed.trace, outcome, start, now)
         closing = close_round(self._find_standing(test), outcome, started_on, test.set_name, now)
         self._standings[test] = closing.standing
         if closing.exit_reason is not None:
@@ -759,9 +759,9 @@ class BackgroundRuns:
         if ask_end is not None:
             self._end_ask(test, workspace, ask_end)
         if start is None:
-            self._traces.end(each.trace, 0)
+            self._traces.end(closed.trace, 0)
         else:
-            self._start_findings_read(test, _Read(workspace, start.commit, each.trace), "round")
+            self._start_findings_read(test, _Read(workspace, start.commit, closed.trace), "round")
 
     def _start_findings_read(self, test: BackgroundTest, read: _Read, why: _ReadWhy) -> None:
         if test.workspace_id in self._dropping:

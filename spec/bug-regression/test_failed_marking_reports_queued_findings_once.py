@@ -22,9 +22,9 @@ async def test_findings_whose_task_was_queued_but_marking_failed_go_out_only_onc
 
     reporter = FindingsReporter(store, finish_set, lambda: 10)
     store.failing_key = "a"
-    first = await count_report(reporter, FUZZ_TEST, READ, "C1", lambda: START)
+    first_report = await count_report(reporter, FUZZ_TEST, READ, "C1", lambda: START)
     store.failing_key = None
     await count_report(reporter, FUZZ_TEST, READ, "C1", lambda: START)
 
-    assert first.end == "failed"
+    assert first_report.end == "failed"
     assert len(finished) == 1

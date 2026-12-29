@@ -352,7 +352,7 @@ class SetRun:
     def _make_runner(self, image: StepImage, mode: MountMode, env: RunEnv) -> RunStep:
         site = self._site
         runner = site.images.make_runner(site.run_step, image, mode, env)
-        return retry_kills(self._tracing.steps(runner), site.seat.alone, site.publish)
+        return retry_kills(self._tracing.trace_steps(runner), site.seat.alone, site.publish)
 
     async def _cancel_running(self) -> None:
         cancelled = self._progress.cancel_running()

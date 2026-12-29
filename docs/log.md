@@ -2,6 +2,7 @@
 
 ## 2026-12-29
 
+- Background rounds and set tracing use clearer names, with behaviour unchanged: `BackgroundRuns`' single rounds are `running`, `round_` or `closed` instead of `each`, `_find_review_settled` is `_has_review_settled`, `_word_outcome` is `_find_outcome_attributes`, and `SetTracing.steps` is `SetTracing.trace_steps`, matching the `trace_steps` that `MachinePlace` takes.
 - `report_findings`, a wrapper only tests called, is gone: `count_report` in `orbit.agent.application.background_reports` is the one way to report a background test's findings, as `BackgroundRuns` already did, and its endings are unchanged ([Background sets](verification/background-sets.md#reporting-findings)).
 - `BackgroundRuns` decides whether a workspace is served in one place, `_find_serving`, which gives the `Serving` value with the workspace when it is served, so an ask and a settled review's retry of held-back reports agree: neither acts once closed, while the workspace is dropping or once it's no longer listed; behaviour is unchanged ([Background sets](verification/background-sets.md)).
 - A hidden scenario whose need completed as already fixed, its proofs passing at the base with no commit, now runs: `has_landed_work` counts a task completed with a commit or with the reason `ALREADY_FIXED` as landed, and `list_landed_tasks` uses it; other completed tasks with no commit still don't count. The scenario confirmations and fixed needs plan is done ([plan](plans/00115-bugfix-scenario-confirmations-and-fixed-needs.md), [Hidden scenarios](verification/scenarios.md)).
