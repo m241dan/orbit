@@ -670,6 +670,28 @@ async def test_cancelling_a_rounds_agent_stops_it_until_the_branch_moves() -> No
     assert len(runs.rounds.rounds) == 2
 
 
+async def test_a_cancelled_round_stays_off_at_the_commit_it_started_on() -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+
+    async with started(runs):
+        await runs.going(1)
+        workspace.commit = "B"
+        runs.rounds.going[0].begin("B", START)
+        runs.runs.cancel("a", "background-fuzz")
+        await runs.settle()
+        runs.clock.move_on(RESTART_GAP)
+        runs.runs.kick_for("a")
+        await runs.settle()
+        at_b = len(runs.rounds.rounds)
+        workspace.commit = "C"
+        runs.runs.kick_for("a")
+        await runs.going(1)
+
+    assert at_b == 1
+    assert len(runs.rounds.rounds) == 2
+
+
 async def test_a_cancelled_round_lets_the_next_waiting_test_start_in_its_place() -> None:
     runs = Runs()
     runs.add("a", FUZZ, MUTATION)
