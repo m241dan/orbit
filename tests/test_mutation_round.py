@@ -37,12 +37,16 @@ from tools.mutation_round import (
     Ran,
     RoundFinished,
     RoundMore,
+    Shown,
+    ShownFile,
     Stopped,
     Survivor,
     build_graph,
     find_exit_code,
     find_function_source,
+    find_shown,
     find_step_timeout,
+    fingerprint_file,
     finish_progress,
     has_functions,
     is_domain_module,
@@ -61,12 +65,14 @@ from tools.mutation_round import (
     name_function,
     number_mutant,
     order_by_change,
+    parse_blobs,
     parse_last_changes,
     parse_mutants,
     pick_file_tests,
     pick_findings,
     record_first_runs,
     record_reruns,
+    record_shown,
     start_progress,
     strip_show_heading,
     word_change,
@@ -78,8 +84,10 @@ from tools.mutation_round import (
 
 READS = ["pyproject.toml"]
 
-COMMIT = "a" * 40
-OTHER_COMMIT = "b" * 40
+FINGERPRINT = "a" * 64
+OTHER_FINGERPRINT = "b" * 64
+OTHER_PATH = "src/orbit/agent/domain/other.py"
+ADULT_SHOWN = Shown(key="adult", diff=ADULT_DIFF)
 
 
 def make_candidate(name: str = ADULT_MUTANT, line: int = 2, key: str = "adult") -> Candidate:
@@ -87,14 +95,14 @@ def make_candidate(name: str = ADULT_MUTANT, line: int = 2, key: str = "adult") 
 
 
 def survive(progress: Progress, candidate: Candidate, runs: int) -> Progress:
-    first = record_first_runs(progress, RULES_PATH, frozenset({candidate.key}), COMMIT)
+    first = record_first_runs(progress, RULES_PATH, frozenset({candidate.key}), FINGERPRINT)
     return repeat_reruns(first, (frozenset({candidate.key}),) * (runs - 1))
 
 
 def repeat_reruns(progress: Progress, reruns: tuple[frozenset[str], ...]) -> Progress:
     if not reruns:
         return progress
-    rerun = record_reruns(progress, reruns[0], reruns[0], COMMIT)
+    rerun = record_reruns(progress, reruns[0], reruns[0], FINGERPRINT)
     return repeat_reruns(rerun, reruns[1:])
 
 
@@ -379,54 +387,56 @@ def test_mutmut_s_show_heading_is_left_out_of_the_diff(output: str, diff: str) -
 @pytest.mark.parametrize("runs", [1, 2])
 def test_a_mutant_surviving_fewer_than_three_runs_is_not_reported(runs: int) -> None:
     candidate = make_candidate()
-    progress = survive(Progress(commit=COMMIT), candidate, runs)
-    assert pick_findings(progress, [candidate], COMMIT) == ()
-    assert list_reruns(progress, [candidate], COMMIT) == (candidate,)
+    progress = survive(Progress(), candidate, runs)
+    assert pick_findings(progress, [candidate], FINGERPRINT) == ()
+    assert list_reruns(progress, [candidate], FINGERPRINT) == (candidate,)
 
 
 def test_a_mutant_surviving_three_runs_is_reported_and_not_run_again() -> None:
     candidate = make_candidate()
-    progress = survive(Progress(commit=COMMIT), candidate, 3)
-    assert pick_findings(progress, [candidate], COMMIT) == (candidate,)
-    assert list_reruns(progress, [candidate], COMMIT) == ()
+    progress = survive(Progress(), candidate, 3)
+    assert pick_findings(progress, [candidate], FINGERPRINT) == (candidate,)
+    assert list_reruns(progress, [candidate], FINGERPRINT) == ()
 
 
-def test_a_reported_mutant_runs_again_once_on_a_new_commit_and_is_reported_after() -> None:
+def test_a_reported_mutant_runs_again_once_at_a_new_fingerprint_and_is_reported_after() -> None:
     candidate = make_candidate()
-    progress = survive(Progress(commit=COMMIT), candidate, 3)
-    assert pick_findings(progress, [candidate], OTHER_COMMIT) == ()
-    assert list_reruns(progress, [candidate], OTHER_COMMIT) == (candidate,)
-    rerun = record_reruns(progress, frozenset({"adult"}), frozenset({"adult"}), OTHER_COMMIT)
-    assert rerun.survivors["adult"] == Survivor(path=RULES_PATH, runs=3, commit=OTHER_COMMIT)
-    assert pick_findings(rerun, [candidate], OTHER_COMMIT) == (candidate,)
+    progress = survive(Progress(), candidate, 3)
+    assert pick_findings(progress, [candidate], OTHER_FINGERPRINT) == ()
+    assert list_reruns(progress, [candidate], OTHER_FINGERPRINT) == (candidate,)
+    rerun = record_reruns(progress, frozenset({"adult"}), frozenset({"adult"}), OTHER_FINGERPRINT)
+    assert rerun.survivors["adult"] == Survivor(
+        path=RULES_PATH, runs=3, fingerprint=OTHER_FINGERPRINT
+    )
+    assert pick_findings(rerun, [candidate], OTHER_FINGERPRINT) == (candidate,)
 
 
 def test_a_mutant_killed_on_a_rerun_is_forgotten() -> None:
     candidate = make_candidate()
-    progress = survive(Progress(commit=COMMIT), candidate, 2)
-    killed = record_reruns(progress, frozenset({"adult"}), frozenset(), COMMIT)
+    progress = survive(Progress(), candidate, 2)
+    killed = record_reruns(progress, frozenset({"adult"}), frozenset(), FINGERPRINT)
     assert killed.survivors == {}
 
 
 def test_a_first_survival_is_counted_once_however_often_it_is_seen() -> None:
-    progress = record_first_runs(Progress(), RULES_PATH, frozenset({"adult"}), COMMIT)
-    again = record_first_runs(progress, RULES_PATH, frozenset({"adult"}), COMMIT)
+    progress = record_first_runs(Progress(), RULES_PATH, frozenset({"adult"}), FINGERPRINT)
+    again = record_first_runs(progress, RULES_PATH, frozenset({"adult"}), FINGERPRINT)
     assert again.survivors["adult"].runs == 1
 
 
 def test_a_file_s_survivors_no_longer_surviving_are_dropped_but_not_another_file_s() -> None:
-    other = Survivor(path="src/orbit/agent/domain/other.py", runs=2, commit=COMMIT)
-    mine = Survivor(path=RULES_PATH, runs=2, commit=COMMIT)
+    other = Survivor(path="src/orbit/agent/domain/other.py", runs=2, fingerprint=FINGERPRINT)
+    mine = Survivor(path=RULES_PATH, runs=2, fingerprint=FINGERPRINT)
     progress = Progress(survivors={"other": other, "gone": mine})
-    recorded = record_first_runs(progress, RULES_PATH, frozenset({"new"}), COMMIT)
+    recorded = record_first_runs(progress, RULES_PATH, frozenset({"new"}), FINGERPRINT)
     assert recorded.survivors == {
         "other": other,
-        "new": Survivor(path=RULES_PATH, runs=1, commit=COMMIT),
+        "new": Survivor(path=RULES_PATH, runs=1, fingerprint=FINGERPRINT),
     }
 
 
 def test_a_survivor_unknown_to_the_progress_is_not_run_again() -> None:
-    assert list_reruns(Progress(), [make_candidate()], COMMIT) == ()
+    assert list_reruns(Progress(), [make_candidate()], FINGERPRINT) == ()
 
 
 def test_two_survivors_on_one_line_give_one_finding_the_first_mutant() -> None:
@@ -435,63 +445,151 @@ def test_two_survivors_on_one_line_give_one_finding_the_first_mutant() -> None:
     later = make_candidate(f"{RULES_MODULE}.x_is_adult__mutmut_3", 5, "later")
     progress = Progress(
         survivors={
-            key: Survivor(path=RULES_PATH, runs=3, commit=COMMIT)
+            key: Survivor(path=RULES_PATH, runs=3, fingerprint=FINGERPRINT)
             for key in ("first", "second", "later")
         }
     )
-    assert pick_findings(progress, [second, later, first], COMMIT) == (first, later)
+    assert pick_findings(progress, [second, later, first], FINGERPRINT) == (first, later)
 
 
 def test_two_survivors_with_one_key_give_one_finding() -> None:
     first = make_candidate(f"{RULES_MODULE}.x_is_adult__mutmut_1", 2, "same")
     second = make_candidate(f"{RULES_MODULE}.x_is_adult__mutmut_2", 3, "same")
-    progress = Progress(survivors={"same": Survivor(path=RULES_PATH, runs=3, commit=COMMIT)})
-    assert pick_findings(progress, [first, second], COMMIT) == (first,)
-
-
-def test_a_new_commit_starts_the_files_over_but_keeps_survivors_and_findings() -> None:
-    survivor = Survivor(path=RULES_PATH, runs=3, commit=COMMIT)
     progress = Progress(
-        commit=COMMIT,
-        done=(RULES_PATH,),
+        survivors={"same": Survivor(path=RULES_PATH, runs=3, fingerprint=FINGERPRINT)}
+    )
+    assert pick_findings(progress, [first, second], FINGERPRINT) == (first,)
+
+
+def test_a_file_whose_fingerprint_changed_is_no_longer_done_but_keeps_its_survivors() -> None:
+    survivor = Survivor(path=RULES_PATH, runs=3, fingerprint=FINGERPRINT)
+    progress = Progress(
+        done={RULES_PATH: FINGERPRINT, OTHER_PATH: FINGERPRINT},
+        shown={
+            RULES_PATH: ShownFile(fingerprint=FINGERPRINT, mutants={ADULT_MUTANT: ADULT_SHOWN}),
+            OTHER_PATH: ShownFile(fingerprint=FINGERPRINT, mutants={ADULT_MUTANT: ADULT_SHOWN}),
+        },
         survivors={"adult": survivor},
         findings={RULES_PATH: ("adult",)},
     )
-    assert start_progress(progress, OTHER_COMMIT, [RULES_PATH]) == Progress(
-        commit=OTHER_COMMIT, survivors={"adult": survivor}, findings={RULES_PATH: ("adult",)}
+    started = start_progress(progress, {RULES_PATH: OTHER_FINGERPRINT, OTHER_PATH: FINGERPRINT})
+    assert started == Progress(
+        done={OTHER_PATH: FINGERPRINT},
+        shown={OTHER_PATH: progress.shown[OTHER_PATH]},
+        survivors={"adult": survivor},
+        findings={RULES_PATH: ("adult",)},
     )
-    assert start_progress(progress, COMMIT, [RULES_PATH]) == progress
+    assert start_progress(progress, {RULES_PATH: FINGERPRINT, OTHER_PATH: FINGERPRINT}) == progress
 
 
 def test_a_gone_file_s_survivors_and_findings_are_dropped_and_its_findings_listed() -> None:
     gone = "src/orbit/agent/domain/gone.py"
     progress = Progress(
-        commit=COMMIT,
-        survivors={"old": Survivor(path=gone, runs=3, commit=COMMIT)},
+        done={gone: FINGERPRINT},
+        survivors={"old": Survivor(path=gone, runs=3, fingerprint=FINGERPRINT)},
         findings={gone: ("old",), RULES_PATH: ("adult",)},
     )
-    assert start_progress(progress, COMMIT, [RULES_PATH]) == Progress(
-        commit=COMMIT, findings={RULES_PATH: ("adult",)}
+    assert start_progress(progress, {RULES_PATH: FINGERPRINT}) == Progress(
+        findings={RULES_PATH: ("adult",)}
     )
     assert list_gone_findings(progress, [RULES_PATH]) == ("old",)
 
 
-def test_a_finished_file_is_done_with_its_findings_and_drops_its_other_survivors() -> None:
-    kept = Survivor(path=RULES_PATH, runs=1, commit=COMMIT)
-    other = Survivor(path="src/orbit/agent/domain/o.py", runs=1, commit=COMMIT)
+def test_a_finished_file_is_done_at_its_fingerprint_and_drops_its_shown_and_other_survivors() -> (
+    None
+):
+    kept = Survivor(path=RULES_PATH, runs=1, fingerprint=FINGERPRINT)
+    other = Survivor(path=OTHER_PATH, runs=1, fingerprint=FINGERPRINT)
+    other_shown = ShownFile(fingerprint=FINGERPRINT)
     progress = Progress(
-        commit=COMMIT,
+        done={OTHER_PATH: FINGERPRINT},
+        shown={RULES_PATH: ShownFile(fingerprint=FINGERPRINT), OTHER_PATH: other_shown},
         survivors={"kept": kept, "dropped": kept, "other": other},
         findings={RULES_PATH: ("old", "kept")},
     )
-    finished = finish_progress(progress, RULES_PATH, ("kept",), frozenset({"kept"}))
+    finished = finish_progress(progress, RULES_PATH, FINGERPRINT, ("kept",), frozenset({"kept"}))
     assert finished == Progress(
-        commit=COMMIT,
-        done=(RULES_PATH,),
+        done={OTHER_PATH: FINGERPRINT, RULES_PATH: FINGERPRINT},
+        shown={OTHER_PATH: other_shown},
         survivors={"kept": kept, "other": other},
         findings={RULES_PATH: ("kept",)},
     )
     assert list_stale_findings(progress, RULES_PATH, ("kept",)) == ("old",)
+
+
+def test_a_shown_survivor_is_found_at_its_file_s_fingerprint_only() -> None:
+    progress = record_shown(Progress(), RULES_PATH, FINGERPRINT, make_candidate())
+    assert find_shown(progress, RULES_PATH, FINGERPRINT, ADULT_MUTANT) == ADULT_SHOWN
+    assert find_shown(progress, RULES_PATH, OTHER_FINGERPRINT, ADULT_MUTANT) is None
+    assert find_shown(progress, OTHER_PATH, FINGERPRINT, ADULT_MUTANT) is None
+    assert find_shown(progress, RULES_PATH, FINGERPRINT, "other") is None
+
+
+def test_showing_at_a_new_fingerprint_forgets_the_mutants_shown_at_the_old_one() -> None:
+    second = make_candidate(f"{RULES_MODULE}.x_is_adult__mutmut_2", 2, "second")
+    first = record_shown(Progress(), RULES_PATH, FINGERPRINT, make_candidate())
+    same = record_shown(first, RULES_PATH, FINGERPRINT, second)
+    moved = record_shown(first, RULES_PATH, OTHER_FINGERPRINT, second)
+    assert set(same.shown[RULES_PATH].mutants) == {ADULT_MUTANT, second.mutant.name}
+    assert set(moved.shown[RULES_PATH].mutants) == {second.mutant.name}
+
+
+def test_git_s_tree_gives_each_module_s_blob() -> None:
+    tree = (
+        "100644 blob aaa\tsrc/orbit/agent/domain/rules.py\0"
+        "100644 blob bbb\ttests/test_rules.py\0"
+        "100644 blob ccc\tsrc/orbit/agent/domain/notes.md\0"
+    )
+    assert parse_blobs(tree) == {RULES_MODULE: "aaa", RULES_TEST: "bbb"}
+
+
+FINGERPRINT_TREE = make_tree(
+    {
+        RULES_TEST: frozenset({RULES_MODULE, "tests.helpers"}),
+        "tests.helpers": frozenset(),
+        "tests.test_other": frozenset({"orbit.agent.domain.other"}),
+        "tests.conftest": frozenset({"tests.fixtures"}),
+    }
+)
+FINGERPRINT_BLOBS = {
+    RULES_MODULE: "1",
+    RULES_TEST: "2",
+    "tests.helpers": "3",
+    "tests.test_other": "4",
+    "orbit.agent.domain.other": "5",
+    "tests.conftest": "6",
+    "tests.fixtures": "7",
+}
+
+
+@pytest.mark.parametrize(
+    ("module", "changes"),
+    [
+        (RULES_MODULE, True),
+        (RULES_TEST, True),
+        ("tests.helpers", True),
+        ("tests.conftest", True),
+        ("tests.fixtures", True),
+        ("tests.test_other", False),
+        ("orbit.agent.domain.other", False),
+    ],
+)
+def test_a_file_s_fingerprint_changes_with_the_modules_its_tests_reach_alone(
+    module: str, changes: bool
+) -> None:
+    graph = build_graph(FINGERPRINT_TREE)
+    before = fingerprint_file(graph, RULES_PATH, FINGERPRINT_BLOBS)
+    after = fingerprint_file(graph, RULES_PATH, FINGERPRINT_BLOBS | {module: "changed"})
+    assert (before != after) is changes
+
+
+def test_a_new_test_reaching_a_file_changes_its_fingerprint() -> None:
+    graph = build_graph(FINGERPRINT_TREE)
+    added = build_graph(
+        make_tree({**FINGERPRINT_TREE.imports, "tests.test_more": frozenset({RULES_MODULE})})
+    )
+    blobs = FINGERPRINT_BLOBS | {"tests.test_more": "8"}
+    assert fingerprint_file(graph, RULES_PATH, blobs) != fingerprint_file(added, RULES_PATH, blobs)
 
 
 def test_a_finding_holds_the_title_the_change_the_tests_and_the_function() -> None:
@@ -590,8 +688,8 @@ def test_mutmut_stopping_for_want_of_tests_is_told_apart(
 @pytest.mark.parametrize(
     ("outcome", "code"),
     [
-        (RoundFinished(COMMIT, 3), 0),
-        (RoundMore(COMMIT, 1, 3), 75),
+        (RoundFinished(FINGERPRINT, 3), 0),
+        (RoundMore(FINGERPRINT, 1, 3), 75),
         (Broken("mutmut run exited 1."), 1),
     ],
 )
@@ -604,9 +702,9 @@ def test_the_round_exits_finished_more_or_broken(
 @pytest.mark.parametrize(
     ("outcome", "words"),
     [
-        (RoundFinished(COMMIT, 3), "Mutated all 3 Domain files at aaaaaaa."),
+        (RoundFinished(FINGERPRINT, 3), "Mutated all 3 Domain files at aaaaaaa."),
         (
-            RoundMore(COMMIT, 1, 3),
+            RoundMore(FINGERPRINT, 1, 3),
             "Time's up: 1 of 3 Domain files mutated at aaaaaaa; the next round carries on.",
         ),
         (

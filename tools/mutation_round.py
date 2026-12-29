@@ -1,4 +1,5 @@
 import ast
+import hashlib
 import math
 import os
 import re
@@ -28,6 +29,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools.affected_tests import (  # noqa: E402
+    CONFTEST,
     Edges,
     TestTree,
     build_dependencies,
@@ -85,6 +87,7 @@ TOKEN = re.compile(r"\w+|[^\w\s]+")
 SAFE_ROOT = re.compile(r"[\w.-]+")
 CHANGE_MARK = re.compile(r"^@(\d+)$", re.MULTILINE)
 CHANGE_FORMAT = "--format=@%ct"
+TREE_FOLDERS = ("src", "tests")
 MUTMUT_RUN = ("run", "--max-children", "1")
 PYTEST_ARGUMENTS = ("-n", "0")
 INTERRUPT = Stopping(signal.SIGINT, timedelta(seconds=10))
@@ -125,14 +128,28 @@ class Survivor(BaseModel):
 
     path: str
     runs: int
-    commit: str
+    fingerprint: str
+
+
+class Shown(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    key: str
+    diff: str
+
+
+class ShownFile(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    fingerprint: str
+    mutants: dict[str, Shown] = {}
 
 
 class Progress(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    commit: str = ""
-    done: tuple[str, ...] = ()
+    done: dict[str, str] = {}
+    shown: dict[str, ShownFile] = {}
     survivors: dict[str, Survivor] = {}
     findings: dict[str, tuple[str, ...]] = {}
 
@@ -249,6 +266,24 @@ def pick_file_tests(graph: Graph, path: str) -> tuple[str, ...]:
         return ()
     reached = walk_edges(graph.importers, frozenset({module}))
     return tuple(sorted(reached & graph.test_modules))
+
+
+def parse_blobs(tree: str) -> dict[str, str]:
+    entries = (entry.partition("\t") for entry in tree.split("\0") if entry)
+    paths = ((path, details.split()[-1]) for details, _, path in entries)
+    return {module: blob for path, blob in paths if (module := module_for_path(path)) is not None}
+
+
+def list_reached_modules(graph: Graph, path: str) -> frozenset[str]:
+    tests = walk_edges(graph.dependencies, frozenset({*pick_file_tests(graph, path), CONFTEST}))
+    module = module_for_path(path)
+    return tests if module is None else tests | {module}
+
+
+def fingerprint_file(graph: Graph, path: str, blobs: Mapping[str, str]) -> str:
+    reached = sorted(list_reached_modules(graph, path) & blobs.keys())
+    lines = "\n".join(f"{module} {blobs[module]}" for module in reached)
+    return hashlib.sha256(lines.encode()).hexdigest()
 
 
 def list_read_roots(graph: Graph, tests: Iterable[str]) -> tuple[str, ...]:
@@ -400,16 +435,28 @@ def find_function_source(source: str, function: str, line: int) -> str | None:
     return None if found is None else ast.get_source_segment(source, found)
 
 
-def start_progress(progress: Progress, commit: str, paths: Sequence[str]) -> Progress:
-    kept = frozenset(paths)
+def start_progress(progress: Progress, fingerprints: Mapping[str, str]) -> Progress:
+    kept = frozenset(fingerprints)
     return Progress(
-        commit=commit,
-        done=progress.done if progress.commit == commit else (),
+        done=keep_current_done(progress.done, fingerprints),
+        shown=keep_current_shown(progress.shown, fingerprints),
         survivors={
             key: survivor for key, survivor in progress.survivors.items() if survivor.path in kept
         },
         findings={path: keys for path, keys in progress.findings.items() if path in kept},
     )
+
+
+def keep_current_done(done: Mapping[str, str], fingerprints: Mapping[str, str]) -> dict[str, str]:
+    return {path: each for path, each in done.items() if fingerprints.get(path) == each}
+
+
+def keep_current_shown(
+    shown: Mapping[str, ShownFile], fingerprints: Mapping[str, str]
+) -> dict[str, ShownFile]:
+    return {
+        path: each for path, each in shown.items() if fingerprints.get(path) == each.fingerprint
+    }
 
 
 def list_gone_findings(progress: Progress, paths: Sequence[str]) -> tuple[str, ...]:
@@ -419,48 +466,67 @@ def list_gone_findings(progress: Progress, paths: Sequence[str]) -> tuple[str, .
     )
 
 
+def find_shown(progress: Progress, path: str, fingerprint: str, mutant: str) -> Shown | None:
+    shown = progress.shown.get(path)
+    if shown is None or shown.fingerprint != fingerprint:
+        return None
+    return shown.mutants.get(mutant)
+
+
+def record_shown(progress: Progress, path: str, fingerprint: str, candidate: Candidate) -> Progress:
+    known = progress.shown.get(path)
+    mutants = {} if known is None or known.fingerprint != fingerprint else known.mutants
+    shown = Shown(key=candidate.key, diff=candidate.diff)
+    file = ShownFile(fingerprint=fingerprint, mutants=mutants | {candidate.mutant.name: shown})
+    return progress.model_copy(update={"shown": progress.shown | {path: file}})
+
+
 def record_first_runs(
-    progress: Progress, path: str, surviving: frozenset[str], commit: str
+    progress: Progress, path: str, surviving: frozenset[str], fingerprint: str
 ) -> Progress:
     others = {key: each for key, each in progress.survivors.items() if each.path != path}
-    first = Survivor(path=path, runs=1, commit=commit)
+    first = Survivor(path=path, runs=1, fingerprint=fingerprint)
     mine = {key: progress.survivors.get(key, first) for key in sorted(surviving)}
     return progress.model_copy(update={"survivors": others | mine})
 
 
-def is_rerun_due(survivor: Survivor, commit: str) -> bool:
-    return survivor.runs < REPORT_AFTER_RUNS or survivor.commit != commit
+def is_rerun_due(survivor: Survivor, fingerprint: str) -> bool:
+    return survivor.runs < REPORT_AFTER_RUNS or survivor.fingerprint != fingerprint
 
 
 def list_reruns(
-    progress: Progress, candidates: Sequence[Candidate], commit: str
+    progress: Progress, candidates: Sequence[Candidate], fingerprint: str
 ) -> tuple[Candidate, ...]:
     return tuple(
         candidate
         for candidate in candidates
         if candidate.key in progress.survivors
-        and is_rerun_due(progress.survivors[candidate.key], commit)
+        and is_rerun_due(progress.survivors[candidate.key], fingerprint)
     )
 
 
 def record_reruns(
-    progress: Progress, rerun: frozenset[str], surviving: frozenset[str], commit: str
+    progress: Progress, rerun: frozenset[str], surviving: frozenset[str], fingerprint: str
 ) -> Progress:
     survivors = {
-        key: count_rerun(survivor, commit) if key in rerun else survivor
+        key: count_rerun(survivor, fingerprint) if key in rerun else survivor
         for key, survivor in progress.survivors.items()
         if key not in rerun - surviving
     }
     return progress.model_copy(update={"survivors": survivors})
 
 
-def count_rerun(survivor: Survivor, commit: str) -> Survivor:
+def count_rerun(survivor: Survivor, fingerprint: str) -> Survivor:
     runs = min(survivor.runs + 1, REPORT_AFTER_RUNS)
-    return survivor.model_copy(update={"runs": runs, "commit": commit})
+    return survivor.model_copy(update={"runs": runs, "fingerprint": fingerprint})
 
 
-def is_reportable(survivor: Survivor | None, commit: str) -> bool:
-    return survivor is not None and survivor.runs >= REPORT_AFTER_RUNS and survivor.commit == commit
+def is_reportable(survivor: Survivor | None, fingerprint: str) -> bool:
+    return (
+        survivor is not None
+        and survivor.runs >= REPORT_AFTER_RUNS
+        and survivor.fingerprint == fingerprint
+    )
 
 
 def keep_first[T](items: Sequence[T], name: Callable[[T], object]) -> tuple[T, ...]:
@@ -468,10 +534,14 @@ def keep_first[T](items: Sequence[T], name: Callable[[T], object]) -> tuple[T, .
 
 
 def pick_findings(
-    progress: Progress, candidates: Sequence[Candidate], commit: str
+    progress: Progress, candidates: Sequence[Candidate], fingerprint: str
 ) -> tuple[Candidate, ...]:
     reportable = sorted(
-        (each for each in candidates if is_reportable(progress.survivors.get(each.key), commit)),
+        (
+            each
+            for each in candidates
+            if is_reportable(progress.survivors.get(each.key), fingerprint)
+        ),
         key=lambda each: (each.mutant.line, number_mutant(each.mutant.name)),
     )
     one_per_line = sorted(
@@ -483,7 +553,11 @@ def pick_findings(
 
 
 def finish_progress(
-    progress: Progress, path: str, reported: Sequence[str], surviving: frozenset[str]
+    progress: Progress,
+    path: str,
+    fingerprint: str,
+    reported: Sequence[str],
+    surviving: frozenset[str],
 ) -> Progress:
     survivors = {
         key: each
@@ -492,7 +566,8 @@ def finish_progress(
     }
     return progress.model_copy(
         update={
-            "done": (*progress.done, path),
+            "done": progress.done | {path: fingerprint},
+            "shown": {each: shown for each, shown in progress.shown.items() if each != path},
             "survivors": survivors,
             "findings": progress.findings | {path: tuple(reported)},
         }
@@ -556,6 +631,10 @@ def read_git(root: Path, *args: str) -> str:
         first_line = next(iter(result.stderr.splitlines()), "")
         raise GitFailed(f"git {args[0]} failed: {first_line}")
     return result.stdout
+
+
+def read_blobs(root: Path, commit: str) -> dict[str, str]:
+    return parse_blobs(read_git(root, "ls-tree", "-r", "-z", commit, "--", *TREE_FOLDERS))
 
 
 def list_source_paths(root: Path) -> tuple[str, ...]:
@@ -631,6 +710,7 @@ class Round:
     deadline: timedelta
     commit: str
     graph: Graph
+    fingerprints: Mapping[str, str]
 
     @property
     def stage(self) -> Path:
@@ -653,21 +733,36 @@ def run_mutmut(round_: Round, step: str, arguments: Sequence[str]) -> MutmutOutc
 
 
 def describe_survivors(
-    round_: Round, survivors: Sequence[Mutant]
+    round_: Round, path: str, survivors: Sequence[Mutant]
 ) -> tuple[Candidate, ...] | Stopped | Broken:
     candidates: list[Candidate] = []
     for mutant in survivors:
-        shown = run_mutmut(round_, "show", ["show", mutant.name])
-        if not isinstance(shown, Ran):
-            return shown
-        diff = strip_show_heading(shown.output)
-        key = make_key(name_function(mutant.name), list_change_lines(diff))
-        candidates.append(Candidate(mutant, key, diff))
+        described = describe_survivor(round_, path, mutant)
+        if not isinstance(described, Candidate):
+            return described
+        candidates.append(described)
     return tuple(candidates)
 
 
+def describe_survivor(round_: Round, path: str, mutant: Mutant) -> Candidate | Stopped | Broken:
+    fingerprint = round_.fingerprints[path]
+    known = find_shown(load_progress(round_.stage), path, fingerprint, mutant.name)
+    if known is not None:
+        return Candidate(mutant, known.key, known.diff)
+    shown = run_mutmut(round_, "show", ["show", mutant.name])
+    if not isinstance(shown, Ran):
+        return shown
+    diff = strip_show_heading(shown.output)
+    candidate = Candidate(
+        mutant, make_key(name_function(mutant.name), list_change_lines(diff)), diff
+    )
+    progress = load_progress(round_.stage)
+    save_progress(round_.stage, record_shown(progress, path, fingerprint, candidate))
+    return candidate
+
+
 def rerun_survivors(round_: Round, path: str, candidates: Sequence[Candidate]) -> FileOutcome:
-    reruns = list_reruns(load_progress(round_.stage), candidates, round_.commit)
+    reruns = list_reruns(load_progress(round_.stage), candidates, round_.fingerprints[path])
     if not reruns:
         return FileDone()
     outcome = run_mutmut(
@@ -684,14 +779,16 @@ def count_reruns(round_: Round, path: str, reruns: Sequence[Candidate]) -> None:
     surviving = frozenset(each.key for each in reruns if is_surviving(codes.get(each.mutant.name)))
     rerun = frozenset(each.key for each in reruns)
     progress = load_progress(round_.stage)
-    save_progress(round_.stage, record_reruns(progress, rerun, surviving, round_.commit))
+    fingerprint = round_.fingerprints[path]
+    save_progress(round_.stage, record_reruns(progress, rerun, surviving, fingerprint))
 
 
 def report_file(
     round_: Round, path: str, candidates: Sequence[Candidate], tests: Sequence[str]
 ) -> FileDone:
     progress = load_progress(round_.stage)
-    reported = pick_findings(progress, candidates, round_.commit)
+    fingerprint = round_.fingerprints[path]
+    reported = pick_findings(progress, candidates, fingerprint)
     source = (round_.root / path).read_text(encoding="utf-8")
     for candidate in reported:
         function = name_function(candidate.mutant.name)
@@ -704,7 +801,7 @@ def report_file(
     keys = tuple(candidate.key for candidate in reported)
     delete_findings(round_.findings, list_stale_findings(progress, path, keys))
     surviving = frozenset(candidate.key for candidate in candidates)
-    save_progress(round_.stage, finish_progress(progress, path, keys, surviving))
+    save_progress(round_.stage, finish_progress(progress, path, fingerprint, keys, surviving))
     print(f"{path}: {len(keys)} surviving mutants reported.", flush=True)
     return FileDone()
 
@@ -728,12 +825,13 @@ def mutate_file(round_: Round, path: str) -> FileOutcome:
 
 def check_survivors(round_: Round, path: str, tests: Sequence[str]) -> FileOutcome:
     survivors = [each for each in read_mutants(round_.stage, path) if is_surviving(each.exit_code)]
-    candidates = describe_survivors(round_, survivors)
+    candidates = describe_survivors(round_, path, survivors)
     if not isinstance(candidates, tuple):
         return candidates
     surviving = frozenset(candidate.key for candidate in candidates)
     progress = load_progress(round_.stage)
-    save_progress(round_.stage, record_first_runs(progress, path, surviving, round_.commit))
+    fingerprint = round_.fingerprints[path]
+    save_progress(round_.stage, record_first_runs(progress, path, surviving, fingerprint))
     outcome = rerun_survivors(round_, path, candidates)
     if not isinstance(outcome, FileDone):
         return outcome
@@ -756,12 +854,14 @@ def run_round(root: Path, kept: Path, ports: Ports, deadline: timedelta) -> Roun
     commit = read_git(root, "rev-parse", "HEAD").strip()
     domain = list_domain_paths(list_source_paths(root))
     paths = order_by_change(domain, read_last_changes(root, domain))
+    graph = build_graph(ports.read_tree(root))
+    blobs = read_blobs(root, commit)
+    fingerprints = {path: fingerprint_file(graph, path, blobs) for path in paths}
     stage = kept / MUTATION_FOLDER
     progress = load_progress(stage)
     delete_findings(kept / FINDINGS_FOLDER, list_gone_findings(progress, paths))
-    save_progress(stage, start_progress(progress, commit, paths))
-    graph = build_graph(ports.read_tree(root))
-    return mutate_files(Round(root, kept, ports, deadline, commit, graph), paths)
+    save_progress(stage, start_progress(progress, fingerprints))
+    return mutate_files(Round(root, kept, ports, deadline, commit, graph, fingerprints), paths)
 
 
 def run_round_unless_git_fails(

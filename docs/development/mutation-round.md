@@ -39,6 +39,18 @@ only the test modules that import it, directly or through others, from
 `tools/affected_tests.py`'s import graph (`read_tree`, `build_dependencies`, `turn_edges`,
 `walk_edges`), and copies in the top folders those tests' `READS` name.
 
+### When a file is redone
+
+Each file is done at a fingerprint of what its result depends on (`fingerprint_file`): the git
+blob ids, from one `git ls-tree` of the commit the round started at, of the file itself and of every module its picked tests
+and `tests/conftest.py` reach in the import graph, test modules, test helpers and the sources
+they import alike. `mutation/progress.json` records each done file with its fingerprint, and a
+round skips a file whose fingerprint is unchanged (`start_progress`), so a commit that changes
+neither the file nor anything its tests reach, such as a docs change, runs no mutmut for the files
+already done, and the round carries on from the file it stopped on. A commit that changes the
+file, one of its tests or a module they import, or adds or removes a test reaching it, gives the
+file a new fingerprint, and the file is mutated again.
+
 ### How it runs mutmut
 
 mutmut (3.10 or later, a dev dependency) reads its settings from the folder it runs in, so the
@@ -59,10 +71,14 @@ round killed partway loses at most the mutant it was on, and the next round carr
 A mutant that survives (or that no test reaches) is shown with `mutmut show` and keyed by its
 function's full name and its change (the diff's removed and added lines) as a short hash: lowercase
 letters, digits and dashes, at most 64 (`make_key`), the same however far the code moves, never
-mutmut's mutant number. The round counts each survivor's runs in `mutation/progress.json`: its
-first `mutmut run` is one, and it runs the survivors again by name until each has survived three
-runs at this commit or is killed (`record_first_runs`, `record_reruns`). A survivor already
-reported runs once more on each new commit.
+mutmut's mutant number. Each survivor's key and diff are kept in `mutation/progress.json` under
+its file's fingerprint (`record_shown`), so a file whose round was cut short is carried on without
+a second `mutmut show`; they're dropped once the file is done or its fingerprint changes. The
+round counts each survivor's runs there too: its first `mutmut run` is one, and it runs the
+survivors again by name until each has survived three runs, the last at its file's current
+fingerprint, or is killed (`record_first_runs`, `record_reruns`). Each run records the fingerprint
+it ran at, so the runs count across commits, and a survivor already reported runs once more only
+when its file's fingerprint changes.
 
 A mutant is reported once it has survived three runs, at most one per source line (the lowest
 mutant number) and one per key (`pick_findings`). Each finding is
@@ -79,7 +95,7 @@ call only with at least 20 seconds (`MIN_STEP`) left before a 10-second reserve 
 call's timeout ends at that reserve, and a call past it is interrupted, its whole process group,
 and killed 10 seconds later if it hasn't stopped. It exits:
 
-- 0 when every Domain file is done for this commit;
+- 0 when every Domain file is done at its current fingerprint;
 - 75 when there's more to do, its time having run out;
 - 1 with a message when `ORBIT_BACKGROUND_SECONDS` isn't a whole number, git can't read the
   checkout, or mutmut fails, as when a file's tests fail unmutated, naming the file and the end of

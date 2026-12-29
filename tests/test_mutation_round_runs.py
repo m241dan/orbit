@@ -19,6 +19,7 @@ from tests.mutation_fakes import (
     PlannedMutant,
     commit_all,
     make_project,
+    make_tree,
     write_files,
 )
 from tests.waiting import eventually_sync
@@ -49,6 +50,7 @@ from tools.mutation_round import (
     run_command,
 )
 
+ZONES_MODULE = "orbit.agent.domain.zones"
 BUDGET = timedelta(minutes=30)
 ENVIRON = {"ORBIT_BACKGROUND_SECONDS": str(int(BUDGET.total_seconds()))}
 ADULT_KEY = make_key("orbit.agent.domain.rules.is_adult", list_change_lines(ADULT_DIFF))
@@ -150,7 +152,7 @@ def test_a_round_whose_time_ends_on_a_rerun_carries_on_from_the_runs_counted(
     assert load_progress(tmp_path / "kept" / "mutation").survivors[ADULT_KEY].runs == 2
     mutmut.results = {}
     assert run_round(project, mutmut, tmp_path / "kept") == 0
-    assert mutmut.commands[4:] == [list(MUTMUT_RUN), SHOW, RERUN]
+    assert mutmut.commands[4:] == [list(MUTMUT_RUN), RERUN]
 
 
 def test_mutmut_timing_out_on_a_file_ends_the_round_with_more(
@@ -201,7 +203,7 @@ def test_files_without_tests_or_functions_are_done_without_running_mutmut(
     )
     assert main([str(tmp_path / "kept")], ENVIRON, project, ports) == 0
     assert mutmut.commands == []
-    assert load_progress(tmp_path / "kept" / "mutation").done == (
+    assert tuple(load_progress(tmp_path / "kept" / "mutation").done) == (
         "src/orbit/agent/domain/__init__.py",
         "src/orbit/agent/domain/constants.py",
         RULES_PATH,
@@ -213,6 +215,80 @@ def test_a_finished_commit_runs_nothing_more(project: Path, tmp_path: Path) -> N
     run_round(project, mutmut, tmp_path / "kept")
     assert run_round(project, mutmut, tmp_path / "kept") == 0
     assert mutmut.commands == [list(MUTMUT_RUN)]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [{"docs/notes.md": "Notes.\n"}, {"tests/test_unrelated.py": "def test_it() -> None: ...\n"}],
+)
+def test_a_commit_changing_nothing_a_done_file_depends_on_runs_no_mutmut(
+    project: Path, tmp_path: Path, files: dict[str, str]
+) -> None:
+    mutmut = plan(0)
+    run_round(project, mutmut, tmp_path / "kept")
+    write_files(project, files)
+    commit_all(project, "elsewhere")
+    assert run_round(project, mutmut, tmp_path / "kept") == 0
+    assert mutmut.commands == [list(MUTMUT_RUN), SHOW, RERUN, RERUN]
+    assert list_findings(tmp_path / "kept") == [f"{ADULT_KEY}.md"]
+
+
+def test_a_commit_changing_the_domain_file_mutates_it_again(project: Path, tmp_path: Path) -> None:
+    mutmut = plan(0)
+    run_round(project, mutmut, tmp_path / "kept")
+    write_files(project, {RULES_PATH: RULES + "\n\nLIMIT = 3\n"})
+    commit_all(project, "change the rules")
+    assert run_round(project, mutmut, tmp_path / "kept") == 0
+    assert mutmut.commands[4:] == [list(MUTMUT_RUN), SHOW, RERUN]
+
+
+def test_a_round_after_an_unrelated_commit_carries_on_from_the_file_it_stopped_on(
+    tmp_path: Path,
+) -> None:
+    zones = "src/orbit/agent/domain/zones.py"
+    project = make_project(tmp_path / "project", {RULES_PATH: RULES})
+    commit_at(project, 1000, "--amend")
+    write_files(project, {zones: "def zone() -> int:\n    return 1\n"})
+    commit_at(project, 2000)
+    mutmut = plan(0)
+    mutmut.results = {1: TimedOut()}
+    tree = make_tree({**RULES_TREE.imports, "tests.test_zones": frozenset({ZONES_MODULE})})
+    ports = Ports(run=mutmut, clock=mutmut.clock, read_tree=lambda root: tree, mutmut="mm")
+    assert main([str(tmp_path / "kept")], ENVIRON, project, ports) == 75
+    assert zones in load_progress(tmp_path / "kept" / "mutation").done
+    write_files(project, {"docs/notes.md": "Notes.\n"})
+    commit_at(project, 3000)
+    assert main([str(tmp_path / "kept")], ENVIRON, project, ports) == 0
+    assert mutmut.commands[2:] == [list(MUTMUT_RUN), SHOW, RERUN, RERUN]
+
+
+def test_an_unchanged_file_s_survivors_are_reported_without_showing_them_again(
+    project: Path, tmp_path: Path
+) -> None:
+    mutmut = plan(0)
+    mutmut.results = {2: TimedOut()}
+    assert run_round(project, mutmut, tmp_path / "kept") == 75
+    write_files(project, {"docs/notes.md": "Notes.\n"})
+    commit_all(project, "docs")
+    assert run_round(project, mutmut, tmp_path / "kept") == 0
+    assert mutmut.commands[3:] == [list(MUTMUT_RUN), RERUN, RERUN]
+    assert list_findings(tmp_path / "kept") == [f"{ADULT_KEY}.md"]
+
+
+def test_a_survivor_is_reported_once_its_third_run_is_at_its_file_s_new_fingerprint(
+    project: Path, tmp_path: Path
+) -> None:
+    mutmut = plan(0)
+    mutmut.results = {3: TimedOut()}
+    assert run_round(project, mutmut, tmp_path / "kept") == 75
+    write_files(project, {RULES_PATH: RULES + "\n\nLIMIT = 3\n"})
+    commit_all(project, "change the rules")
+    mutmut.results = {}
+    assert run_round(project, mutmut, tmp_path / "kept") == 0
+    assert mutmut.commands[4:] == [list(MUTMUT_RUN), SHOW, RERUN]
+    survivor = load_progress(tmp_path / "kept" / "mutation").survivors[ADULT_KEY]
+    assert survivor.runs == 3
+    assert list_findings(tmp_path / "kept") == [f"{ADULT_KEY}.md"]
 
 
 def test_a_finding_whose_mutant_is_killed_on_a_new_commit_is_deleted(
@@ -280,7 +356,7 @@ def test_files_are_mutated_most_recently_changed_first(tmp_path: Path) -> None:
     write_files(project, {zones: "LIMIT = 3\n"})
     commit_at(project, 2000)
     run_round(project, plan(1), tmp_path / "kept")
-    assert load_progress(tmp_path / "kept" / "mutation").done == (
+    assert tuple(load_progress(tmp_path / "kept" / "mutation").done) == (
         zones,
         "src/orbit/agent/domain/__init__.py",
         RULES_PATH,
