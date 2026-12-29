@@ -11,14 +11,14 @@ covers:
 # Merge holds
 
 A [set](check-sets.md) with `holds_merges = true` failing holds merges into your branch, with a
-notice: `Merges held: mutation failed on 1a2b3c4. A fix is queued first.` A blocking finding a merge
+notice: `Merges held: benchmarks failed on 1a2b3c4. A fix is queued first.` A blocking finding a merge
 pass files holds merges too, until its fix is reviewed, and a proven one until its lens verifies
 the fix (see [Blocking findings](../reviews/blocking-findings.md)).
 Task checks never hold merges, nor does a set that only reports.
 
 ## The fix
 
-A coder's task titled `Fix the failing set: mutation` goes to the front of the queue, its origin
+A coder's task titled `Fix the failing set: benchmarks` goes to the front of the queue, its origin
 the trigger that ran the set, its prompt listing the subjects of the commits since the set last
 passed (when orbit has seen it pass since it started) and the step's output. With the `coder`
 missing or disabled, the hold is set and told all the same, but no fix is queued.
@@ -39,12 +39,12 @@ committed in the coder's checkout and waits there instead of merging, in order, 
 yet, as a commit is reviewed once it lands; a task's commit lands only once it does. Frontends see
 the holds and the waiting tasks in the session's state (`merge_holds` and `waiting_to_merge`; see
 [Session state](../protocol/session-state.md)): the task list's title reads `Task list · merges held:
-mutation failed` (several sets joined with `, `, and `· held` after it while the list is held), and
+benchmarks failed` (several sets joined with `, `, and `· held` after it while the list is held), and
 a waiting task's row ends its details line with ` · waiting to merge`.
 
 The fix lands despite the hold, together with the work stacked beneath it, the tasks that finished
 before it started; work that finishes after it keeps waiting. Once the fix lands, the set runs again
-on the new commit: passing lifts its hold (`Merges resumed: mutation passed.`), and once no hold is
+on the new commit: passing lifts its hold (`Merges resumed: benchmarks passed.`), and once no hold is
 left the waiting work lands, in order, a conflict handled as any merge's (see
 [How work lands](../tasks/landing.md)). Waiting work that doesn't land stays in the tree, and each
 piece is told of with a `TaskMerged` before the session's state stops listing it in
@@ -80,7 +80,7 @@ pair's integration check lifts it, and no release does.
 Failing again queues another fix, up to `fallback_fixes` fixes in all (the setting that caps a
 task's [fallback fixes](fixes.md#falling-back)), and so does a fix that ends
 without landing (it gives up, its merge conflicts, or it fails verification and the fixes carrying
-on from it run out), the set's last failure handed on; past that the hold stays, with `mutation
+on from it run out), the set's last failure handed on; past that the hold stays, with `benchmarks
 still fails after 3 fixes; merges stay held. Release with ctrl+f or fix it yourself.` A fix that
 ends in error, or that you stop or a crash cuts short, is left to run again, so it queues no other
 fix, and none is queued for its set while it waits. A commit of yours that makes the set pass lifts
@@ -102,9 +102,9 @@ landing nothing.
 ## Releasing a hold by hand
 
 To release a hold by hand, say a set that's flaky, press `ctrl+f`, shown in the footer only while
-a set or a blocking finding holds merges, a pair's hold not counting: it asks `Release the merge hold? mutation hasn't passed.` (or `the finding from
+a set or a blocking finding holds merges, a pair's hold not counting: it asks `Release the merge hold? benchmarks hasn't passed.` (or `the finding from
 bugs-reviewer isn't fixed.` for a blocking finding's hold), `y` releases and `n`/`esc` cancels.
-Releasing lifts every hold, with the notice `Merges resumed by hand; mutation hasn't passed.`, and
+Releasing lifts every hold, with the notice `Merges resumed by hand; benchmarks hasn't passed.`, and
 the waiting work lands, in order, as when a hold lifts by itself; the title goes back to `Task
 list`. The set isn't fixed by it: the next time it runs and fails, a new hold starts, with its
 notice and a fix of its own. Frontends send `ReleaseHold`, which is refused with `Merges aren't
