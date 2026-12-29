@@ -1,7 +1,8 @@
 import asyncio
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from contextlib import AbstractAsyncContextManager
 from ipaddress import IPv4Network
 from pathlib import Path
 from typing import Any
@@ -19,14 +20,16 @@ from orbit.agent.domain.runner_networks import (
     GatewayTarget,
     build_allow_write_arguments,
 )
+from orbit.agent.external import podman_runner
 from orbit.agent.external.podman_runner import (
     ContainerRefused,
     PodmanFailed,
     PodmanRunner,
     RunnerSettings,
 )
+from orbit.agent.external.processes import spawned
 from tests.podman_calls import fake_podman_command, read_calls, write_scenario
-from tests.waiting import eventually, never_awaited
+from tests.waiting import eventually, take_turns
 
 RUNNER_ID = "r1"
 IMAGE = "localhost/orbit:latest"
@@ -627,7 +630,24 @@ async def test_removing_a_run_network_no_workspace_names_is_refused_touching_not
     assert read_calls(scenario) == []
 
 
-async def test_removing_a_run_network_waits_for_the_gateway_being_readied(tmp_path: Path) -> None:
+class SeenSpawns:
+    """Podman's processes started for the runner, each command noted as it's asked for."""
+
+    def __init__(self) -> None:
+        self.commands: list[tuple[str, ...]] = []
+
+    def spawned(
+        self, command: Sequence[str], **options: Any
+    ) -> AbstractAsyncContextManager[asyncio.subprocess.Process]:
+        self.commands.append(tuple(command))
+        return spawned(command, **options)
+
+
+async def test_removing_a_run_network_waits_for_the_gateway_being_readied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = SeenSpawns()
+    monkeypatch.setattr(podman_runner, "spawned", seen.spawned)
     gate = tmp_path / "gate"
     runner, scenario = make_runner(tmp_path, {"gates": {"network create": str(gate)}})
     Path(f"{scenario}.networks").write_text(json.dumps([PODMAN_DEFAULT, RUN_W0]))
@@ -637,10 +657,8 @@ async def test_removing_a_run_network_waits_for_the_gateway_being_readied(tmp_pa
     await eventually(Path(f"{gate}.claimed").exists)
     removing = asyncio.create_task(runner.remove_network("w0"))
 
-    async def is_removing() -> bool:
-        return any(call[-1] == "network=orbit-run-r1-w0" for call in read_calls(scenario))
-
-    await never_awaited(is_removing, window=0.3)
+    await take_turns()
+    assert not any(command[-1] == "network=orbit-run-r1-w0" for command in seen.commands)
     gate.touch()
     await readying
     assert await removing is Removal.REMOVED

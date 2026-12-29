@@ -32,11 +32,11 @@ from orbit.agent.external.git_tree import (
     set_up_tree,
 )
 from orbit.agent.external.repository import find_git_common_dir
+from orbit.agent.external.worktree_locks import find_worktree_lock
 from orbit.protocol import TaskSpec
 from tests.git_repo import commit_file, git, init_repo
-from tests.loop_quiet import quiet_within
 from tests.os_errors import DENIED, deny
-from tests.waiting import eventually
+from tests.waiting import eventually, take_turns
 
 
 def log(cwd: Path, ref: str = "HEAD") -> list[str]:
@@ -1283,12 +1283,18 @@ async def test_two_sessions_can_copy_one_commit_at_once(repo: Path) -> None:
 
 class HeldAdd:
     """Git, but for the first ``git worktree add``, held until :meth:`release`; records the
-    ``git worktree`` commands run, each as it starts."""
+    ``git worktree`` commands run, each as it starts, and counts the lookups of the worktree lock
+    each takes first."""
 
     def __init__(self) -> None:
         self.started: list[tuple[str, ...]] = []
+        self.locking = 0
         self.holding = asyncio.Event()
         self._gate = asyncio.Event()
+
+    def find_lock(self, common_dir: Path) -> asyncio.Lock:
+        self.locking += 1
+        return find_worktree_lock(common_dir)
 
     async def git(self, cwd: Path | str, *args: str) -> GitResult:
         if args[:1] == ("worktree",):
@@ -1309,7 +1315,13 @@ class HeldAdd:
 def held_add(monkeypatch: pytest.MonkeyPatch) -> HeldAdd:
     held = HeldAdd()
     monkeypatch.setattr(git_tree, "git", held.git)
+    monkeypatch.setattr(git_tree, "find_worktree_lock", held.find_lock)
     return held
+
+
+async def wait_for_the_lock(held: HeldAdd, lookups: int) -> None:
+    await eventually(lambda: held.locking == lookups)
+    await take_turns()
 
 
 async def test_a_second_tree_s_copy_waits_for_one_held_mid_add(
@@ -1320,8 +1332,7 @@ async def test_a_second_tree_s_copy_waits_for_one_held_mid_add(
     taking = asyncio.ensure_future(first.copy("HEAD"))
     await eventually(held.holding.is_set)
     waiting = asyncio.ensure_future(second.copy("HEAD"))
-    await eventually(lambda: len(copy_dirs(repo)) == 2)
-    await quiet_within(0.5)
+    await wait_for_the_lock(held, 2)
     assert held.count("add") == 1 and not waiting.done()
 
     held.release()
@@ -1340,7 +1351,7 @@ async def test_a_drop_waits_for_an_add_held_on_the_same_repository(
     taking = asyncio.ensure_future(taker.copy("HEAD"))
     await eventually(held.holding.is_set)
     dropping = asyncio.ensure_future(dropper.drop_copy(dropped))
-    await quiet_within(0.5)
+    await wait_for_the_lock(held, 2)
     assert held.count("remove") == 0 and not dropping.done()
 
     held.release()
@@ -1357,7 +1368,7 @@ async def test_a_clone_loss_worktree_list_waits_for_an_add_held_on_the_same_repo
     taking = asyncio.ensure_future(GitCoderTree(str(repo)).copy("HEAD"))
     await eventually(held.holding.is_set)
     checking = asyncio.ensure_future(clone_loss(repo))
-    await quiet_within(0.5)
+    await wait_for_the_lock(held, 2)
     assert held.count("list") == 0 and not checking.done()
 
     held.release()

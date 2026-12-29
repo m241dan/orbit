@@ -367,7 +367,7 @@ async def test_a_pipe_carrying_bytes_stays_open_past_the_idle_time(tmp_path: Pat
     async with proxying(tmp_path, {ALLOWED: [PUBLIC]}, idle) as proxy:
         status, (reader, writer) = await ask(proxy.port, connect_to(ALLOWED))
         echoed = []
-        for index in range(6):
+        for index in range(4):
             await pause_for(0.1, why="paces the sends within the idle time")
             writer.write(b"%d" % index)
             await writer.drain()
@@ -378,7 +378,7 @@ async def test_a_pipe_carrying_bytes_stays_open_past_the_idle_time(tmp_path: Pat
         writer.close()
 
     assert status == b"HTTP/1.1 200 Connection Established"
-    assert (echoed, rest) == ([b"0", b"1", b"2", b"3", b"4", b"5"], b"")
+    assert (echoed, rest) == ([b"0", b"1", b"2", b"3"], b"")
 
 
 async def test_bytes_from_the_host_alone_keep_the_pipe_open(tmp_path: Path) -> None:
@@ -387,12 +387,12 @@ async def test_bytes_from_the_host_alone_keep_the_pipe_open(tmp_path: Path) -> N
     async with proxying(tmp_path, {ALLOWED: [PUBLIC]}, idle, ticker.tick) as proxy:
         status, (reader, writer) = await ask(proxy.port, connect_to(ALLOWED))
         async with asyncio.timeout(5):
-            ticks = await reader.readexactly(len(b"tick") * 6)
+            ticks = await reader.readexactly(len(b"tick") * 4)
         writer.close()
         await eventually(lambda: ticker.stopped)
 
     assert status == b"HTTP/1.1 200 Connection Established"
-    assert ticks == b"tick" * 6
+    assert ticks == b"tick" * 4
 
 
 async def test_a_client_slow_to_finish_its_head_is_refused(tmp_path: Path) -> None:

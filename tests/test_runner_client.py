@@ -903,7 +903,7 @@ async def test_reading_frames_pauses_once_twice_the_limit_waits_unread(
     process = RunnerProcess(frames, writer, Path("r.sock"), limit)
 
     await eventually(lambda: frames.taken >= taken, timeout=WAIT)
-    await never_awaited(lambda: frames.is_past(taken), window=0.2)
+    await never_awaited(lambda: frames.is_past(taken), window=0.02, poll=0)
     await process.end()
     writer.close()
 

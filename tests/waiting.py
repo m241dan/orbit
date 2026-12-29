@@ -69,6 +69,12 @@ async def take_a_while() -> None:
     await asyncio.sleep(0)
 
 
+async def take_turns(count: int = 5) -> None:
+    """Give the event loop ``count`` turns, for whatever is ready to run to go as far as it can."""
+    for _ in range(count):
+        await asyncio.sleep(0)
+
+
 async def await_ended(turn: asyncio.Task[object] | None) -> None:
     """Wait until ``turn`` is done and its done-callbacks have run."""
     assert turn is not None

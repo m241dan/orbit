@@ -2,6 +2,7 @@ import asyncio
 import fcntl
 import os
 import sqlite3
+import threading
 from contextlib import closing
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from orbit.agent.domain.mounts import (
 from orbit.agent.external import identity_homes
 from orbit.agent.external.identity_homes import IdentityHomes
 from tests.file_modes import read_mode
-from tests.waiting import never_awaited
+from tests.waiting import eventually, take_turns
 
 KIRO_FILES = ("data.sqlite3", "data.sqlite3-wal", "data.sqlite3-shm")
 
@@ -204,9 +205,25 @@ async def test_racing_prepares_all_succeed_with_the_layout_owner_only(
     assert (Path(roots[0]) / runtime / ".seeded").exists()
 
 
+class SeenFlock:
+    """``fcntl`` as identity homes use it, noting when an exclusive ``flock`` begins."""
+
+    LOCK_EX = fcntl.LOCK_EX
+
+    def __init__(self) -> None:
+        self.locking = threading.Event()
+
+    def flock(self, descriptor: int, operation: int) -> None:
+        if operation == fcntl.LOCK_EX:
+            self.locking.set()
+        fcntl.flock(descriptor, operation)
+
+
 async def test_a_seeding_waits_for_the_lock_and_then_finds_the_state_seeded(
-    state: Path, own_home: Path
+    state: Path, own_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    seen = SeenFlock()
+    monkeypatch.setattr(identity_homes, "fcntl", seen)
     kiro = state / "homes" / "orbit-agent" / "kiro"
     kiro.mkdir(mode=0o700, parents=True)
     descriptor = os.open(kiro / ".seeding", os.O_RDWR | os.O_CREAT, 0o600)
@@ -216,10 +233,9 @@ async def test_a_seeding_waits_for_the_lock_and_then_finds_the_state_seeded(
             IdentityHomes(state, own_home).prepare("orbit-agent", "kiro")
         )
 
-        async def is_prepared() -> bool:
-            return preparing.done()
-
-        await never_awaited(is_prepared, window=0.5)
+        await eventually(seen.locking.is_set)
+        await take_turns()
+        assert not preparing.done()
         make_kiro_database(kiro / "kiro-cli-db", "seeded meanwhile")
         (kiro / ".seeded").touch(mode=0o600)
     finally:
