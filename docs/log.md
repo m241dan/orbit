@@ -2,6 +2,7 @@
 
 ## 2026-12-29
 
+- Planned constant background testing: background check sets a project switches on, run in rounds while it's in use or when asked, each problem reported once; built in four phases ([plan](plans/00114-feature-constant-background-testing.md)).
 - Orbit's own tests skill now asks for table cases at the Domain layer with one wired case above, no real waits, and one real process per boundary, so the unit tests stay fast; the faster unit tests plan is done ([plan](plans/00113-refactor-faster-unit-tests.md)).
 - Whether the workspace can take an appeal or queue a repair asks `find_enabled_role` too: `WorkspaceHost`'s planner and prover readiness and its repair queueing no longer test membership and `disabled_roles` by hand, and the repair task is built from the enabled prover it found. A missing or disabled planner refuses appeals, and a missing or disabled prover, or a lane without repairs, refuses repairs, as before ([Disabling a role](configuration/enabled.md)).
 - The two types named `ScenarioVerdict` go by what they hold: the arbiter's verdict (`code`, `scenario` or `unclear`) is `ArbiterVerdict` in `orbit.agent.domain.scenario_judging`, beside `ArbiterNext`, and how a scenario's step came out in a run is `RunVerdict` in `orbit.agent.domain.scenario_runs`, beside `UnfinishedVerdict`. Their values, replies and telemetry are unchanged ([Hidden scenarios](verification/scenarios.md)).
