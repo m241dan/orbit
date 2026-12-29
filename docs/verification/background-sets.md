@@ -12,6 +12,7 @@ covers:
   - src/orbit/agent/domain/background_findings.py
   - src/orbit/agent/external/findings_folder.py
   - src/orbit/agent/application/kept_findings.py
+  - src/orbit/agent/external/sqlite_background_findings.py
 ---
 
 # Background sets
@@ -296,6 +297,18 @@ again only when they change (`find_skipped_notice`, against the names last noted
 kept in memory). A folder that exists but can't be listed (`FindingsUnread`) notes nothing and is
 recorded as an error on the current span. `BackgroundRuns` holds the latest read of each test
 (`find_findings`); nothing is reported from it yet.
+
+## What's remembered
+
+A `background_findings` table in the [SQLite store](../storage/sqlite-store.md) remembers each
+key a set reported: its workspace, its set, the key, and when it was first reported, through the
+`BackgroundFindingStore` port that `SqliteStore` implements. `list_reported_findings` gives a
+set's reported keys; `mark_findings_reported` records keys, keeping the first time of one already
+there; `forget_findings` deletes keys, skipping those not there. Each write is all or nothing.
+A key is to be forgotten once its file is gone, so a problem that comes back is reported again,
+while a dismissed one stays quiet; nothing marks or forgets keys yet. Purging a workspace deletes
+its rows, as it does every table keyed by workspace, and its kept folders, which live under
+`checkouts/<workspace>`.
 
 ## Asking for a run
 

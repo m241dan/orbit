@@ -1511,6 +1511,32 @@ class SessionStore(EventLog, Protocol):
         ...
 
 
+class BackgroundFindingStore(Protocol):
+    """The keys of the problems each background set of each workspace has reported, so each is
+    reported once."""
+
+    async def list_reported_findings(self, workspace_id: str, set_name: str) -> frozenset[str]:
+        """The keys reported for the set ``set_name`` of the workspace ``workspace_id``. Raises
+        :class:`ReadFailed`, a :class:`StoreFailed`, when they can't be read."""
+        ...
+
+    async def mark_findings_reported(
+        self, workspace_id: str, set_name: str, keys: Collection[str], at: datetime
+    ) -> None:
+        """Record ``keys`` reported for the set ``set_name`` of the workspace ``workspace_id`` at
+        ``at``, keeping the first time of a key already recorded. Raises :class:`StoreFailed`, a
+        :class:`StorageFailed` when the database failed, when it can't, recording none of them."""
+        ...
+
+    async def forget_findings(
+        self, workspace_id: str, set_name: str, keys: Collection[str]
+    ) -> None:
+        """Forget ``keys`` for the set ``set_name`` of the workspace ``workspace_id``, skipping
+        those not recorded. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the
+        database failed, when it can't, forgetting none of them."""
+        ...
+
+
 class UsageLedger(Protocol):
     async def record(self, row: UsageRow) -> None:
         """Record ``row``; raises :class:`StoreFailed`, a :class:`StorageFailed` when the

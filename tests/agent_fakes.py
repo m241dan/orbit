@@ -1466,6 +1466,42 @@ class FakeStore:
             raise StorageFailed(failure, "orbit.db", failure, StorageErrorKind.UNKNOWN)
 
 
+class FakeBackgroundFindings:
+    """The keys each background set reported, with when, kept in memory. A write naming
+    ``failing_key`` raises :class:`StorageFailed`, as the database's do, keeping nothing."""
+
+    def __init__(self) -> None:
+        self.reported: dict[tuple[str, str], dict[str, datetime]] = {}
+        self.failing_key: str | None = None
+
+    async def list_reported_findings(self, workspace_id: str, set_name: str) -> frozenset[str]:
+        await asyncio.sleep(0)
+        return frozenset(self.reported.get((workspace_id, set_name), {}))
+
+    async def mark_findings_reported(
+        self, workspace_id: str, set_name: str, keys: Collection[str], at: datetime
+    ) -> None:
+        await take_a_while()
+        self._fail_on(keys)
+        kept = self.reported.get((workspace_id, set_name), {})
+        self.reported[(workspace_id, set_name)] = {**dict.fromkeys(keys, at), **kept}
+
+    async def forget_findings(
+        self, workspace_id: str, set_name: str, keys: Collection[str]
+    ) -> None:
+        await take_a_while()
+        self._fail_on(keys)
+        kept = self.reported.get((workspace_id, set_name), {})
+        self.reported[(workspace_id, set_name)] = {
+            key: at for key, at in kept.items() if key not in keys
+        }
+
+    def _fail_on(self, keys: Collection[str]) -> None:
+        if self.failing_key in keys:
+            message = f"Couldn't write the key {self.failing_key}"
+            raise StorageFailed(message, "orbit.db", message, StorageErrorKind.UNKNOWN)
+
+
 STEP = VerificationStep(name="Unit tests", command=("pytest",))
 
 

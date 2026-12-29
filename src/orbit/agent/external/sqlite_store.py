@@ -43,6 +43,7 @@ from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record,
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
 from orbit.agent.external import (
+    sqlite_background_findings,
     sqlite_batches,
     sqlite_habitats,
     sqlite_log,
@@ -174,6 +175,25 @@ class SqliteStore:
         await self.run_or_raise(
             message, self.on_connection(sqlite_batches.delete), name, write=True
         )
+
+    async def list_reported_findings(self, workspace_id: str, set_name: str) -> frozenset[str]:
+        message = f"Couldn't list the findings the set {set_name} reported in"
+        function = self.on_connection(sqlite_background_findings.list_reported)
+        return await self.run_or_raise(message, function, workspace_id, set_name)
+
+    async def mark_findings_reported(
+        self, workspace_id: str, set_name: str, keys: Collection[str], at: datetime
+    ) -> None:
+        message = f"Couldn't mark the findings of the set {set_name} reported in"
+        function = self.on_connection(sqlite_background_findings.mark_reported)
+        await self.run_or_raise(message, function, workspace_id, set_name, keys, at, write=True)
+
+    async def forget_findings(
+        self, workspace_id: str, set_name: str, keys: Collection[str]
+    ) -> None:
+        message = f"Couldn't forget the findings of the set {set_name} in"
+        function = self.on_connection(sqlite_background_findings.forget)
+        await self.run_or_raise(message, function, workspace_id, set_name, keys, write=True)
 
     async def save_pair(self, pair: TaskPair) -> None:
         message = f"Couldn't save the pair {pair.id} to"

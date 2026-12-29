@@ -58,6 +58,24 @@ async def test_a_workspace_with_no_mirror_or_checkouts_is_purged_as_before(
     assert not (state / "mirrors").exists() and not (state / "checkouts").exists()
 
 
+async def test_purging_deletes_the_workspaces_kept_folders_leaving_anothers(
+    store: SqliteStore, state: Path, repo: Path, tmp_path: Path
+) -> None:
+    workspace_id = await registered(store, repo)
+    other = tmp_path / "other"
+    other.mkdir()
+    other_id = await registered(store, other)
+    for each in (workspace_id, other_id):
+        findings = state / "checkouts" / each / "kept-fuzz" / "findings"
+        findings.mkdir(parents=True)
+        (findings / "crash.md").write_text("found\n")
+
+    await purge_workspace(store, workspace_id)
+
+    assert not (state / "checkouts" / workspace_id).exists()
+    assert (state / "checkouts" / other_id / "kept-fuzz" / "findings" / "crash.md").is_file()
+
+
 @pytest.mark.parametrize(
     ("change", "loss"),
     [

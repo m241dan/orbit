@@ -344,6 +344,15 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     ("ALTER TABLE scenarios ADD COLUMN last_output TEXT",),
     ("ALTER TABLE scenarios ADD COLUMN question TEXT",),
     ("ALTER TABLE scenarios ADD COLUMN last_seed TEXT",),
+    (
+        """CREATE TABLE background_findings (
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            set_name TEXT NOT NULL,
+            key TEXT NOT NULL,
+            reported_at TEXT NOT NULL,
+            PRIMARY KEY (workspace_id, set_name, key)
+        )""",
+    ),
 )
 
 

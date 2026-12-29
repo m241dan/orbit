@@ -104,6 +104,7 @@ async def test_a_workspace_purged_and_added_again_numbers_its_reports_from_1(
 
 
 KEYED = {
+    "background_findings",
     "events",
     "logs",
     "sessions",
