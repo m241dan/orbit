@@ -169,3 +169,9 @@ command approving scenarios' titles, came within version 7 too, which an older b
 know. So did `ScenarioChanged`'s `question`, defaulting to none, which a frontend that doesn't
 know it ignores, and `AnswerScenario`, the command answering it, which an older backend doesn't
 know either.
+
+The Catalog's background test state came within version 7: each `WorkspaceEntry`'s
+`background_sets`, its `BackgroundSetEntry`s, defaulting to empty, and the Catalog's `background`,
+its `BackgroundSettings`, defaulting to none, with `BackgroundSetState` an open set; an older
+frontend ignores the fields, and a newer frontend joined to an older backend shows no background
+sets (see [The handshake](handshake.md#welcome-and-the-catalog)).
