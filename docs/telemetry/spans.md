@@ -98,7 +98,10 @@ span: it goes to log records tied to spans by trace and span id (see
   never its arguments or result (see [Agent spans](agent-spans.md)).
 - Each run of a named set is one span, `orbit.check_set`, starting its own trace: the workspace, the set
   (`orbit.verify.set`), how it came out and the step that failed, with each step it ran a child
-  `orbit.verify.step` (see [Check spans](check-spans.md)).
+  `orbit.verify.step` (see [Check spans](check-spans.md)). Each background round is one too,
+  from its request to the end of its findings report, marked `orbit.verify.background`, with how
+  long it waited and ran, why it ended and how many new problems it reported (see
+  [Check spans](check-spans.md#background-rounds)).
 - Each read of a background set's findings folder after a round, with the report of its new
   problems, is one span, `orbit.background.findings`, starting its own trace: the workspace and
   the set (`orbit.verify.set`); a folder that can't be listed or a store that fails marks it

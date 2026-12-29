@@ -1,9 +1,10 @@
 ---
 type: concept
 title: Check spans
-description: The orbit.check_set span of each run of a named set; the startup check's orbit.startup_check span is gone with it.
+description: The orbit.check_set span of each run of a named set and of each background round; the startup check's orbit.startup_check span is gone with it.
 covers:
   - src/orbit/agent/application/set_trace.py
+  - src/orbit/agent/application/background_runs.py
   - src/orbit/agent/application/scenario_runs.py
 ---
 
@@ -34,6 +35,31 @@ The result and the failed step are recorded together once the run has added its 
 failure, so a run cancelled before then is just `cancelled`, with no failed step. A run that
 couldn't run, as when git couldn't find the base's latest commit or make its checkout, has no
 result, but the span's error status with the error's message, and an `exception` event.
+
+## Background rounds
+
+Each round of a [background set](../verification/background-sets.md) records an `orbit.check_set`
+span too, started with no current span, so it's a root whatever kicked the runs, and covering the
+round from its request, before its wait for memory, through its run to the end of the findings
+report after it; a round whose report waits behind another read keeps its span open until then.
+The span is current while the round goes, so each step it runs, the tree's setup first, is an
+`orbit.verify.step` child, as for a set's run. It has the workspace and the set, as above, no
+`orbit.verify.result` or `orbit.verify.failed_step`, and:
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `orbit.verify.background` | bool | Always true: the run was a background round. |
+| `orbit.background.asked` | bool | Whether the round ran for a planner's ask (`run_background_tests`). |
+| `orbit.background.wait_seconds` | double | From the round's request until it started, holding its memory; absent if it never started. |
+| `orbit.background.run_seconds` | double | From the round's start until it ended; absent if it never started. |
+| `orbit.background.ending` | string | Why it ended: `finished`, `more`, `broken`, `overtime` or `stopped` as the round said, `cancelled`, or `raised` when it failed on a bug. |
+| `orbit.background.cancelled_by` | string | Who cancelled it: `user` from the agents pane, `orbit` otherwise (the set no longer due, a storage halt, a workspace dropped, closing); absent unless cancelled. |
+| `orbit.background.new_findings` | int | How many new findings its report raised through a trigger that queued a task for them; 0 when there were none, the report was held back, the read failed or was cancelled, or a later round's report replaced its own before it ran. |
+
+A broken round's reason, and a raised round's error, is the span's error, redacted and cut to
+4 KB as `cut_span_text` says (see [Redacting and cutting telemetry text](redaction.md#cutting)).
+The findings themselves never go on the span: their read and report have their own
+`orbit.background.findings` span, starting its own trace.
 
 A run of Orbit's own `scenarios` set adds an event for each scenario it couldn't record, and for
 each whose confirming run passed (see

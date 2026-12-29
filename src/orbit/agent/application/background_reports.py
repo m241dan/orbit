@@ -17,6 +17,15 @@ from orbit.tracing import current_span
 ReportEnd = Literal["quiet", "reported", "held", "failed"]
 
 
+@dataclass(frozen=True)
+class ReportDone:
+    """How a report ended, and how many new findings it raised through a trigger that queued a
+    task for them."""
+
+    end: ReportEnd
+    new_findings: int = 0
+
+
 class UnmarkedFindings:
     """The keys of each test a trigger queued a task for that the store didn't mark, as when
     marking them failed or was cancelled, to mark before the test's next report."""
@@ -50,21 +59,33 @@ class FindingsReporter:
 async def report_findings(
     reporter: FindingsReporter, test: BackgroundTest, read: FindingsRead, commit: str, clock: Clock
 ) -> ReportEnd:
+    """Report as :func:`count_report` does, saying only how the report ended."""
+    done = await count_report(reporter, test, read, commit, clock)
+    return done.end
+
+
+async def count_report(
+    reporter: FindingsReporter, test: BackgroundTest, read: FindingsRead, commit: str, clock: Clock
+) -> ReportDone:
     """Forget the reported keys of ``test`` that ``read`` no longer holds and report its new
     findings at ``commit``, marking them reported only once a trigger queued a task for them, and
     first marking those queued before that it couldn't mark, never raising them again: ``held``
     when none did, ``quiet`` when there was nothing new, and ``failed``, with the error
-    on the current span, when the store failed."""
+    on the current span, when the store failed, counting those it raised before that."""
     try:
         return await _report(reporter, test, read, commit, clock)
     except StoreFailed as error:
-        current_span().error(f"Couldn't report the findings of {test.set_name}: {error}", error)
-        return "failed"
+        _note_failed(test, error)
+        return ReportDone("failed")
+
+
+def _note_failed(test: BackgroundTest, error: StoreFailed) -> None:
+    current_span().error(f"Couldn't report the findings of {test.set_name}: {error}", error)
 
 
 async def _report(
     reporter: FindingsReporter, test: BackgroundTest, read: FindingsRead, commit: str, clock: Clock
-) -> ReportEnd:
+) -> ReportDone:
     store = reporter.store
     await _mark_unmarked(reporter, test, clock)
     reported = await store.list_reported_findings(test.workspace_id, test.set_name)
@@ -72,14 +93,18 @@ async def _report(
     if report.gone:
         await store.forget_findings(test.workspace_id, test.set_name, report.gone)
     if not report.new:
-        return "quiet"
+        return ReportDone("quiet")
     outcome = SetOutcome(
         test.set_name, commit, report=word_findings_report(test.set_name, report.new)
     )
     if not await reporter.finish_set(outcome):
-        return "held"
-    await _mark_queued(reporter, test, [each.key for each in report.new], clock)
-    return "reported"
+        return ReportDone("held")
+    try:
+        await _mark_queued(reporter, test, [each.key for each in report.new], clock)
+    except StoreFailed as error:
+        _note_failed(test, error)
+        return ReportDone("failed", len(report.new))
+    return ReportDone("reported", len(report.new))
 
 
 async def _mark_unmarked(reporter: FindingsReporter, test: BackgroundTest, clock: Clock) -> None:

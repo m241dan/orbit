@@ -23,6 +23,7 @@ from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import Notice
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
+from orbit.tracing import AttributeKey, SpanName
 from tests.agent_fakes import (
     NO_TREE,
     START,
@@ -40,6 +41,7 @@ from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.local_runtime import LocalRuntime
 from tests.memory_fakes import RankedMemory
 from tests.round_fakes import FakeSleep, Starts
+from tests.telemetry_helpers import Traced
 
 SKIPPING = FindingsRead((), ("a.txt",), "whole")
 REQUEST = RoundRequest(
@@ -67,6 +69,26 @@ async def test_a_round_starts_while_another_run_holds_the_only_check_slot() -> N
     assert starts.heard == [RoundStart("base", START)]
     assert (steps.runs, taken) == (["Smoke"], 1)
     assert sleep.lengths == [REQUEST.length + ROUND_OVERTIME]
+
+
+async def test_a_hosts_round_traces_its_steps_under_the_span_current_as_it_runs() -> None:
+    traced = Traced()
+    session, _, _ = session_for(
+        verification=Verification(Steps(True)), sleep=FakeSleep(), telemetry=traced.telemetry
+    )
+    session.start_background()
+    await detection_of(session).wait_detected()
+
+    with traced.telemetry.span("round"):
+        await session.run_background_round(REQUEST, Starts())
+    await session.close()
+
+    [parent] = traced.spans("round")
+    [step] = traced.spans(SpanName.VERIFY_STEP)
+    assert parent.context is not None
+    assert step.parent is not None
+    assert step.parent.span_id == parent.context.span_id
+    assert (step.attributes or {})[AttributeKey.VERIFY_STEP_NAME] == "Smoke"
 
 
 async def test_a_round_in_a_workspace_that_isnt_a_repository_is_broken_unstarted() -> None:

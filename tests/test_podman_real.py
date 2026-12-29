@@ -724,6 +724,7 @@ async def test_a_background_round_cancelled_midway_leaves_no_container_and_keeps
             None,
             lambda: START,
             wait_forever,
+            lambda run_step: run_step,
         )
         running = asyncio.create_task(place.run(request, ignore_change))
         await eventually(lambda: (kept / "found").exists() or running.done(), timeout=60)

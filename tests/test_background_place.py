@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Callable
 from datetime import timedelta
 
 import pytest
@@ -11,10 +12,12 @@ from orbit.agent.application.ports import (
     RoundEnd,
     RoundRequest,
     RoundStart,
+    RunStep,
     StepRunner,
     TreeFailed,
 )
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.background_tests import BACKGROUND_SECONDS_VARIABLE, ROUND_OVERTIME
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.memory import Memory, convert_megabytes
@@ -24,12 +27,14 @@ from orbit.agent.domain.verification import (
     StepKilled,
     VerificationStep,
 )
+from orbit.tracing import AttributeKey, SpanName
 from tests.agent_fakes import START, FakeTree, Steps
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
 from tests.memory_fakes import RankedMemory
 from tests.round_fakes import CountingTree, FakeSleep, HeldSteps, Starts
+from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 SMOKE = VerificationStep("Smoke", ("smoke",))
@@ -42,6 +47,10 @@ AGENT = "background-fast"
 LIMIT = convert_megabytes(4096)
 
 
+def untraced(run_step: RunStep) -> RunStep:
+    return run_step
+
+
 async def find_capacity() -> Memory:
     return convert_megabytes(8192)
 
@@ -49,13 +58,15 @@ async def find_capacity() -> Memory:
 class Place:
     """A machine place over ``tree`` running steps by ``steps`` in containers of the proven
     habitat, recorded in :attr:`runtime`, with checkouts in :attr:`checkouts`, memory from
-    :attr:`memory` and its overtime timed by :attr:`sleep`."""
+    :attr:`memory` and its overtime timed by :attr:`sleep`, its steps' runners wrapped by
+    ``trace_steps``."""
 
     def __init__(
         self,
         steps: StepRunner,
         tree: FakeTree | None = None,
         memory: ContainerMemory = UNLIMITED,
+        trace_steps: Callable[[RunStep], RunStep] = untraced,
     ) -> None:
         self.tree = tree or FakeTree()
         self.runtime = LocalRuntime()
@@ -79,6 +90,7 @@ class Place:
             LIMIT,
             lambda: START,
             self.sleep,
+            trace_steps,
         )
 
     async def run(self, request: RoundRequest = REQUEST) -> RoundEnd:
@@ -124,6 +136,24 @@ async def test_a_round_whose_steps_pass_finishes_on_the_base_commit_started_once
     assert place.starts.heard == [RoundStart("base", START)]
     assert steps.runs == ["Smoke", "Soak"]
     assert (place.checkouts.made, place.checkouts.dropped) == ([(CHECKOUT, "base")], [CHECKOUT])
+
+
+async def test_a_rounds_steps_are_traced_as_children_of_the_span_current_as_it_runs() -> None:
+    traced = Traced()
+    place = Place(Steps(True, True), trace_steps=SetTracing(traced.telemetry, "ws").steps)
+
+    with traced.telemetry.span("round"):
+        await place.run()
+
+    [parent] = traced.spans("round")
+    assert parent.context is not None
+    steps = traced.spans(SpanName.VERIFY_STEP)
+    assert [(span.attributes or {})[AttributeKey.VERIFY_STEP_NAME] for span in steps] == [
+        "Smoke",
+        "Soak",
+    ]
+    assert {span.parent.span_id for span in steps if span.parent} == {parent.context.span_id}
+    assert all(span.parent is not None for span in steps)
 
 
 async def test_a_round_runs_in_the_sets_kept_folder() -> None:

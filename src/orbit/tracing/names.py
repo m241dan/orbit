@@ -115,6 +115,14 @@ class AttributeKey:
     VERIFY_SET: Final = "orbit.verify.set"
     VERIFY_STEP_NAME: Final = "orbit.verify.step.name"
     VERIFY_STEP_RESULT: Final = "orbit.verify.step.result"
+    VERIFY_BACKGROUND: Final = "orbit.verify.background"
+
+    BACKGROUND_WAIT_SECONDS: Final = "orbit.background.wait_seconds"
+    BACKGROUND_RUN_SECONDS: Final = "orbit.background.run_seconds"
+    BACKGROUND_ENDING: Final = "orbit.background.ending"
+    BACKGROUND_CANCELLED_BY: Final = "orbit.background.cancelled_by"
+    BACKGROUND_NEW_FINDINGS: Final = "orbit.background.new_findings"
+    BACKGROUND_ASKED: Final = "orbit.background.asked"
 
     HABITAT_SOURCE: Final = "orbit.habitat.source"
     HABITAT_STATE: Final = "orbit.habitat.state"

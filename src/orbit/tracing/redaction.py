@@ -20,6 +20,10 @@ _EDGE_TRIES = 8
 
 LONGEST_ID = 256
 
+LONGEST_SPAN_TEXT = 4 * 1024
+
+_SPAN_TEXT_LIMIT = "span text limit"
+
 _SHORTEST_SECRET = 8
 
 _TOKEN_START = r"(?:(?<![A-Za-z0-9_-])|(?<=\\[nrt\"'])|(?<=%[0-9A-Fa-f]{2}))"
@@ -284,6 +288,12 @@ def _prepare_text(text: str, preparing: _Preparing) -> str:
     return (
         sliced if sliced is not None else cut_text(redact_text(text, secrets), limit_bytes, setting)
     )
+
+
+def cut_span_text(text: str) -> str:
+    """``text`` redacted and cut to :data:`LONGEST_SPAN_TEXT` bytes as :func:`prepare_body` cuts a
+    string, for a span's error, which no log record's field limit reaches."""
+    return _prepare_text(text, _Preparing(LONGEST_SPAN_TEXT, {}, _SPAN_TEXT_LIMIT))
 
 
 def _mark_cycle(value: object) -> str:

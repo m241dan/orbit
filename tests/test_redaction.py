@@ -8,9 +8,11 @@ import pytest
 
 from orbit.tracing import (
     LARGEST_RECORD,
+    LONGEST_SPAN_TEXT,
     Attributes,
     PreparedRecord,
     RecordName,
+    cut_span_text,
     cut_text,
     prepare_body,
     prepare_record,
@@ -332,6 +334,26 @@ def test_cut_text_drops_a_character_split_at_the_cut_and_names_the_size(
     text: str, limit_bytes: int, expected: str
 ) -> None:
     assert cut_text(text, limit_bytes, "s") == expected
+
+
+def test_cut_span_text_keeps_the_ends_of_a_long_text_around_a_marker_naming_the_span_limit() -> (
+    None
+):
+    half = LONGEST_SPAN_TEXT // 2
+    text = "h" * LONGEST_SPAN_TEXT + "t" * LONGEST_SPAN_TEXT
+
+    cut = cut_span_text(text)
+
+    assert cut == "h" * half + "\n… 4 KB cut by orbit's span text limit …\n" + "t" * half
+
+
+@pytest.mark.parametrize("text", ["", "short", "x" * LONGEST_SPAN_TEXT])
+def test_cut_span_text_keeps_a_text_within_the_limit_whole(text: str) -> None:
+    assert cut_span_text(text) == text
+
+
+def test_cut_span_text_redacts_the_secrets_a_text_shows() -> None:
+    assert cut_span_text(f"token {GITHUB_TOKEN} leaked") == "token [redacted:github-token] leaked"
 
 
 def test_prepare_body_redacts_and_cuts_nested_strings_and_leaves_keys_and_other_values() -> None:

@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -32,7 +32,15 @@ from orbit.agent.domain.verification import (
 )
 from orbit.execution import ignore_awaited
 from orbit.protocol import Event
-from orbit.tracing import NoTelemetry, Telemetry
+from orbit.tracing import (
+    Attributes,
+    AttributeValue,
+    NoSpan,
+    NoTelemetry,
+    Span,
+    Telemetry,
+    current_span,
+)
 from tests.agent_fakes import FakeBackgroundFindings
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
@@ -116,12 +124,15 @@ class HeldRound:
 
 class FakeRounds:
     """A :data:`~orbit.agent.application.ports.RunRound` for any workspace, holding each round in
-    :attr:`rounds` until the test begins and ends it."""
+    :attr:`rounds` until the test begins and ends it, the span current as each runs noted in
+    :attr:`current_spans`."""
 
     def __init__(self) -> None:
         self.rounds: list[HeldRound] = []
+        self.current_spans: list[Span] = []
 
     async def run(self, request: RoundRequest, started: Callable[[RoundStart], None]) -> RoundEnd:
+        self.current_spans.append(current_span())
         held = HeldRound(request, started)
         self.rounds.append(held)
         try:
@@ -277,6 +288,46 @@ class HeldBackground:
             self.cancelled.append(step.name)
             raise
         return StepPassed("done")
+
+
+@dataclass(frozen=True, eq=False)
+class RecordedSpan(NoSpan):
+    """A span called ``name``, started while ``parent`` was current, noting the attributes set on
+    it, the message of each error and how many times it ended."""
+
+    parent: Span
+    attributes: dict[str, AttributeValue]
+    errors: list[str] = field(default_factory=list)
+    ends: list[None] = field(default_factory=list)
+
+    def set(self, **attributes: AttributeValue) -> None:
+        self.attributes.update(attributes)
+
+    def set_attributes(self, attributes: Attributes) -> None:
+        self.attributes.update(attributes)
+
+    def error(self, message: str, exception: BaseException | None = None) -> None:
+        self.errors.append(message)
+
+    def end(self) -> None:
+        self.ends.append(None)
+
+
+class RecordingTelemetry(NoTelemetry):
+    """Telemetry noting each span it starts in :attr:`started`, as it starts."""
+
+    def __init__(self) -> None:
+        self.started: list[RecordedSpan] = []
+
+    def start(
+        self, name: str, attributes: Attributes | None = None, links: Sequence[Span] = ()
+    ) -> RecordedSpan:
+        span = RecordedSpan(name, current_span(), dict(attributes or {}))
+        self.started.append(span)
+        return span
+
+    def named(self, name: str) -> list[RecordedSpan]:
+        return [span for span in self.started if span.name == name]
 
 
 class Runs:

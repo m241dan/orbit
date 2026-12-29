@@ -8,7 +8,7 @@ from typing import Literal, Protocol, assert_never
 from orbit.agent.application.background_reports import (
     FindingsReporter,
     ReportEnd,
-    report_findings,
+    count_report,
 )
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import (
@@ -18,6 +18,7 @@ from orbit.agent.application.ports import (
     RoundStart,
     TreeFailed,
 )
+from orbit.agent.application.set_trace import RoundTrace, RoundTraces
 from orbit.agent.domain.background_findings import FindingsRead, find_skipped_notice
 from orbit.agent.domain.background_tests import (
     ROUND_LENGTH,
@@ -92,14 +93,11 @@ from orbit.protocol import (
 )
 from orbit.tracing import (
     AttributeKey,
-    NoTelemetry,
     SpanName,
     Telemetry,
     current_span,
     no_span,
 )
-
-_NO_TELEMETRY = NoTelemetry()
 
 
 class BackgroundWorkspace(Protocol):
@@ -140,6 +138,7 @@ class BackgroundWorkspace(Protocol):
 class _Round:
     task: asyncio.Task[None]
     commit: str
+    trace: RoundTrace
     start: RoundStart | None = None
     cancelled_by: CancelledBy = "orbit"
 
@@ -180,6 +179,13 @@ def _look_at(workspace: BackgroundWorkspace, now: datetime) -> _Look:
 _LookScope = Literal["all", "named"]
 
 _ReadWhy = Literal["round", "retry"]
+
+
+@dataclass(frozen=True)
+class _Read:
+    workspace: BackgroundWorkspace
+    commit: str
+    trace: RoundTrace | None
 
 
 @dataclass(frozen=True)
@@ -255,7 +261,8 @@ class BackgroundRuns:
     have moved its branch, and a workspace looked at again only once :meth:`kick` names none,
     :meth:`kick_for` or :meth:`hear` names it, or its time came. After every started round it reads
     the set's findings and reports the new ones, one read at a time per test, each in a span of its
-    own on ``telemetry``; a report no trigger took is tried again after the next round or once
+    own on ``telemetry``, where each round has a span from its request to the end of its report; a
+    report no trigger took is tried again after the next round or once
     :meth:`hear` hears a review's task settle. After every look, and once a round starts, it
     awaits ``changed``, whose errors end the owner task, so the sets' entries can be shown
     afresh."""
@@ -265,7 +272,7 @@ class BackgroundRuns:
         workspaces: Callable[[], Iterable[BackgroundWorkspace]],
         clock: Clock,
         sleep: Sleep,
-        telemetry: Telemetry = _NO_TELEMETRY,
+        telemetry: Telemetry,
         *,
         changed: Callable[[], Awaitable[None]] = ignore_awaited,
     ) -> None:
@@ -274,6 +281,7 @@ class BackgroundRuns:
         self._clock = clock
         self._sleep = sleep
         self._telemetry = telemetry
+        self._traces = RoundTraces(telemetry)
         self._limit = 0
         self._enabled: BackgroundEnabled = "on"
         self._standings: dict[BackgroundTest, Standing] = {}
@@ -288,7 +296,7 @@ class BackgroundRuns:
         self._kicked = asyncio.Event()
         self._owner: asyncio.Task[None] | None = None
         self._reads: KeyedJobs[BackgroundTest, None] = KeyedJobs(self._end_read)
-        self._read_again: dict[BackgroundTest, tuple[BackgroundWorkspace, str]] = {}
+        self._read_again: dict[BackgroundTest, _Read] = {}
         self._held: dict[BackgroundTest, str] = {}
         self._findings: dict[BackgroundTest, FindingsRead] = {}
         self._skipped_noted: dict[BackgroundTest, tuple[str, ...]] = {}
@@ -340,7 +348,7 @@ class BackgroundRuns:
             return
         for test, commit in tuple(self._held.items()):
             if test.workspace_id == workspace_id:
-                self._start_findings_read(test, workspace, commit, "retry")
+                self._start_findings_read(test, _Read(workspace, commit, None), "retry")
 
     def _find_served(self, workspace_id: str) -> BackgroundWorkspace | None:
         if self._closed or workspace_id in self._dropping:
@@ -509,6 +517,7 @@ class BackgroundRuns:
             self._held = _drop_workspace(self._held, workspace_id)
             self._read_again = _drop_workspace(self._read_again, workspace_id)
             self._cancel_reads(workspace_id)
+            self._traces.end_workspace(workspace_id)
             self._marks.pop(workspace_id, None)
         self._kick_moved(workspace_id)
 
@@ -523,11 +532,14 @@ class BackgroundRuns:
 
     async def close(self) -> None:
         """Stop the owner task, every round, each round's place stopping what it runs, and then
-        every findings read still pending."""
+        every findings read still pending, ending the rounds' spans."""
         self._closed = True
         owner = () if self._owner is None else (self._owner,)
-        await stop_all((*owner, *(each.task for each in self._rounds.values())))
-        await self._reads.close()
+        try:
+            await stop_all((*owner, *(each.task for each in self._rounds.values())))
+            await self._reads.close()
+        finally:
+            self._traces.end_every()
 
     async def _run(self) -> None:
         while True:
@@ -709,9 +721,11 @@ class BackgroundRuns:
         self, test: BackgroundTest, workspace: BackgroundWorkspace, check_set: CheckSet, commit: str
     ) -> None:
         request = RoundRequest(test.workspace_id, test.set_name, check_set.steps, ROUND_LENGTH)
-        with no_span():
+        asked = self._find_asked(test.workspace_id, test.set_name)
+        trace = self._traces.start(test, asked, self._clock())
+        with trace.span.use():
             task = asyncio.create_task(self._run_round(test, workspace, request, commit))
-        self._rounds[test] = _Round(task, commit)
+        self._rounds[test] = _Round(task, commit, trace)
         task.add_done_callback(partial(self._forget_round, test))
 
     async def _run_round(
@@ -727,7 +741,8 @@ class BackgroundRuns:
         except asyncio.CancelledError:
             self._close_round(test, workspace, RoundCancelled(self._rounds[test].cancelled_by))
             raise
-        except Exception:
+        except Exception as error:
+            self._traces.record_raise(self._rounds[test].trace, error)
             self._close_round(test, workspace, RoundRaised())
             raise
         self._close_round(test, workspace, RoundEnded(end.ending, end.commit or commit, end.reason))
@@ -735,11 +750,12 @@ class BackgroundRuns:
     def _close_round(
         self, test: BackgroundTest, workspace: BackgroundWorkspace, outcome: RoundOutcome
     ) -> None:
-        start = self._rounds[test].start
+        each = self._rounds[test]
+        start = each.start
         started_on = None if start is None else start.commit
-        closing = close_round(
-            self._find_standing(test), outcome, started_on, test.set_name, self._clock()
-        )
+        now = self._clock()
+        self._traces.close_round(each.trace, outcome, start, now)
+        closing = close_round(self._find_standing(test), outcome, started_on, test.set_name, now)
         self._standings[test] = closing.standing
         if closing.exit_reason is not None:
             agent_id = name_background_agent(test.set_name)
@@ -749,51 +765,65 @@ class BackgroundRuns:
         ask_end = end_ask_on(outcome, started_on)
         if ask_end is not None:
             self._end_ask(test, workspace, ask_end)
-        if start is not None:
-            self._start_findings_read(test, workspace, start.commit, "round")
+        if start is None:
+            self._traces.end(each.trace, 0)
+        else:
+            self._start_findings_read(test, _Read(workspace, start.commit, each.trace), "round")
 
-    def _start_findings_read(
-        self, test: BackgroundTest, workspace: BackgroundWorkspace, commit: str, why: _ReadWhy
-    ) -> None:
+    def _start_findings_read(self, test: BackgroundTest, read: _Read, why: _ReadWhy) -> None:
         if test.workspace_id in self._dropping:
+            self._end_trace(read, 0)
             return
-        if self._reads.start(test, partial(self._read_findings, test, workspace, commit)):
+        if not self._reads.start(test, partial(self._read_findings, test, read)):
+            self._queue_read(test, read, why)
+
+    def _queue_read(self, test: BackgroundTest, read: _Read, why: _ReadWhy) -> None:
+        replaced = self._read_again.get(test)
+        if why == "retry" and replaced is not None:
             return
-        if why == "round" or test not in self._read_again:
-            self._read_again[test] = (workspace, commit)
+        if replaced is not None:
+            self._end_trace(replaced, 0)
+        self._read_again[test] = read
+
+    def _end_trace(self, read: _Read, new_findings: int) -> None:
+        if read.trace is not None:
+            self._traces.end(read.trace, new_findings)
 
     def _end_read(self, test: BackgroundTest, _result: None) -> None:
         again = self._read_again.pop(test, None)
         if again is not None:
-            workspace, commit = again
-            self._start_findings_read(test, workspace, commit, "round")
+            self._start_findings_read(test, again, "round")
 
-    async def _read_findings(
-        self, test: BackgroundTest, workspace: BackgroundWorkspace, commit: str
-    ) -> None:
+    async def _read_findings(self, test: BackgroundTest, read: _Read) -> None:
         attributes = {
             AttributeKey.WORKSPACE_ID: test.workspace_id,
             AttributeKey.VERIFY_SET: test.set_name,
         }
-        with no_span(), self._telemetry.span(SpanName.BACKGROUND_FINDINGS, attributes):
-            await self._read_and_report(test, workspace, commit)
+        try:
+            with no_span(), self._telemetry.span(SpanName.BACKGROUND_FINDINGS, attributes):
+                new_findings = await self._read_and_report(test, read.workspace, read.commit)
+        except BaseException:
+            self._end_trace(read, 0)
+            raise
+        self._end_trace(read, new_findings)
 
     async def _read_and_report(
         self, test: BackgroundTest, workspace: BackgroundWorkspace, commit: str
-    ) -> None:
+    ) -> int:
         try:
             read = await workspace.read_findings(test.set_name)
         except FindingsUnread as error:
             current_span().error(f"Couldn't read the findings of {test.set_name}: {error}", error)
-            return
+            return 0
         self._findings[test] = read
         last_noted = self._skipped_noted.get(test, ())
         notice = find_skipped_notice(test.set_name, read.skipped, last_noted)
         self._skipped_noted[test] = read.skipped
         if notice is not None:
             workspace.note(notice)
-        end = await report_findings(workspace.findings_reporter, test, read, commit, self._clock)
-        self._note_report_end(test, commit, end)
+        done = await count_report(workspace.findings_reporter, test, read, commit, self._clock)
+        self._note_report_end(test, commit, done.end)
+        return done.new_findings
 
     def _note_report_end(self, test: BackgroundTest, commit: str, end: ReportEnd) -> None:
         if end == "held":
@@ -813,7 +843,9 @@ class BackgroundRuns:
         )
 
     def _forget_round(self, test: BackgroundTest, task: asyncio.Task[None]) -> None:
-        self._rounds.pop(test, None)
+        gone = self._rounds.pop(test, None)
+        if gone is not None and gone.start is None:
+            self._traces.end_unrun(gone.trace, gone.cancelled_by, self._clock())
         error = None if task.cancelled() else task.exception()
         if error is not None:
             context = {"message": "A background round failed", "exception": error, "task": task}

@@ -2,7 +2,12 @@ import asyncio
 import contextlib
 from dataclasses import dataclass, field
 
-from orbit.agent.application.background_reports import FindingsReporter, report_findings
+from orbit.agent.application.background_reports import (
+    FindingsReporter,
+    ReportDone,
+    count_report,
+    report_findings,
+)
 from orbit.agent.domain.background_findings import FindingFile, FindingsRead, word_findings_report
 from orbit.agent.domain.background_tests import BackgroundTest
 from orbit.agent.domain.triggers import SetOutcome
@@ -27,6 +32,7 @@ def failed_with(*findings: FindingFile) -> SetOutcome:
 class Lane:
     store: FakeBackgroundFindings = field(default_factory=FakeBackgroundFindings)
     finished: list[SetOutcome] = field(default_factory=list)
+    queues: bool = True
     reporter: FindingsReporter = field(init=False)
 
     def __post_init__(self) -> None:
@@ -34,10 +40,10 @@ class Lane:
 
     async def finish_set(self, outcome: SetOutcome) -> bool:
         self.finished.append(outcome)
-        return True
+        return self.queues
 
-    async def report(self, read: FindingsRead) -> str:
-        return await report_findings(self.reporter, FUZZ_TEST, read, "A", lambda: START)
+    async def report(self, read: FindingsRead) -> ReportDone:
+        return await count_report(self.reporter, FUZZ_TEST, read, "A", lambda: START)
 
     @property
     def reported(self) -> frozenset[str]:
@@ -53,7 +59,11 @@ async def test_findings_queued_while_the_store_keeps_failing_are_raised_once() -
     lane.store.failing_key = None
     third = await lane.report(read_of(A))
 
-    assert (first, second, third) == ("failed", "failed", "quiet")
+    assert (first, second, third) == (
+        ReportDone("failed", 1),
+        ReportDone("failed"),
+        ReportDone("quiet"),
+    )
     assert lane.finished == [failed_with(A)]
     assert lane.reported == {"a"}
 
@@ -73,6 +83,24 @@ async def test_findings_whose_marking_is_cancelled_are_not_raised_by_the_next_re
 
     assert first.cancelled()
     assert unmarked == frozenset()
-    assert end == "reported"
+    assert end == ReportDone("reported", 1)
     assert lane.finished == [failed_with(A), failed_with(B)]
     assert lane.reported == {"a", "b"}
+
+
+async def test_a_report_no_trigger_took_is_held_with_no_new_findings_counted() -> None:
+    lane = Lane(queues=False)
+
+    end = await lane.report(read_of(A, B))
+
+    assert end == ReportDone("held")
+    assert lane.finished == [failed_with(A, B)]
+    assert lane.reported == frozenset()
+
+
+async def test_report_findings_says_only_how_the_report_ended() -> None:
+    lane = Lane()
+
+    end = await report_findings(lane.reporter, FUZZ_TEST, read_of(A), "A", lambda: START)
+
+    assert end == "reported"

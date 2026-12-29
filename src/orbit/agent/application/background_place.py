@@ -43,7 +43,8 @@ from orbit.execution.sleeping import Sleep
 class MachinePlace:
     """The place that runs background rounds on this machine, in containers from the proven
     habitat image, holding their memory from ``containers`` at the ``last`` rank, within
-    ``limit``, and no check slot; ``sleep`` times a round's overtime."""
+    ``limit``, and no check slot; ``sleep`` times a round's overtime, and ``trace_steps`` wraps
+    each runner of a round's steps as the round's span is current."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -52,6 +53,7 @@ class MachinePlace:
     limit: Memory | None
     clock: Clock
     sleep: Sleep
+    trace_steps: Callable[[RunStep], RunStep]
 
     async def run(self, request: RoundRequest, started: Callable[[RoundStart], None]) -> RoundEnd:
         """Run a round as :data:`~orbit.agent.application.ports.RunRound` says."""
@@ -96,7 +98,7 @@ class MachinePlace:
         self, request: RoundRequest, image: StepImage, mode: MountMode, env: RunEnv
     ) -> RunStep:
         added = AddedVariables(others=find_round_variables(request.length))
-        return self.images.make_runner(self.run_step, image, mode, env, added)
+        return self.trace_steps(self.images.make_runner(self.run_step, image, mode, env, added))
 
 
 async def _run_steps(request: RoundRequest, steps: CheckoutSteps) -> tuple[StepOutcome, ...]:

@@ -58,6 +58,11 @@ end rather than garbling it. The cut, its marker and its size wording come from 
 `keep_ends` and `join_ends`, which `cut_text` and the slice cut under [Bodies](#bodies) both use,
 as the store's `tool_output_kb` cut does, so the two markers have the same shape.
 
+`cut_span_text(text)` makes text safe for a span's error, which no log record's limit reaches: it
+redacts and cuts `text` as a body's string is (see [Bodies](#bodies)), to `LONGEST_SPAN_TEXT`
+(4 KB), its marker naming orbit's `span text limit`. A background round's broken reason goes on
+its span that way (see [Check spans](check-spans.md#background-rounds)).
+
 ## Bodies
 
 `prepare_body(value, limit_bytes, secrets, setting)` takes a JSON-able value and redacts, then

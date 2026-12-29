@@ -21,7 +21,9 @@ from orbit.tracing.port import (
 )
 from orbit.tracing.redaction import (
     LARGEST_RECORD,
+    LONGEST_SPAN_TEXT,
     PreparedRecord,
+    cut_span_text,
     cut_text,
     prepare_body,
     prepare_record,
@@ -30,6 +32,7 @@ from orbit.tracing.redaction import (
 
 __all__ = [
     "LARGEST_RECORD",
+    "LONGEST_SPAN_TEXT",
     "AttributeKey",
     "AttributeValue",
     "Attributes",
@@ -49,6 +52,7 @@ __all__ = [
     "SpanName",
     "Telemetry",
     "current_span",
+    "cut_span_text",
     "cut_text",
     "drop_unknown",
     "no_span",

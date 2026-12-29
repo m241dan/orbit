@@ -22,6 +22,7 @@ from orbit.protocol import (
     TaskState,
     Usage,
 )
+from orbit.tracing import NoTelemetry
 
 WORKSPACES = 4
 TASKS = 300
@@ -134,7 +135,7 @@ def test_hearing_a_turns_usage_in_every_workspace_and_a_message_in_one(
     ]
     usage = TaskChanged(task=RUNNING.model_copy(update={"usage": Usage(input_tokens=5)}))
     loop = asyncio.new_event_loop()
-    runs = BackgroundRuns(lambda: workspaces, lambda: NOW, _sleep)
+    runs = BackgroundRuns(lambda: workspaces, lambda: NOW, _sleep, NoTelemetry())
 
     async def start() -> None:
         runs.start()

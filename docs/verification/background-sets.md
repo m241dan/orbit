@@ -299,8 +299,10 @@ again only when they change (`find_skipped_notice`, against the names last noted
 kept in memory and replaced by every read, so names that come back after a clean read are noted
 again). Each read and the report after it run in an `orbit.background.findings` span of their
 own, starting its own trace with the workspace and the set (`orbit.verify.set`), whether the round
-ended or was cancelled. A folder that exists but can't be listed (`FindingsUnread`) notes nothing
-and is recorded as an error on that span, `Couldn't read the findings of <set>: …`, which the
+ended or was cancelled; the round's own `orbit.check_set` span stays open until that report ends,
+recording how many new findings it raised (see
+[Check spans](../telemetry/check-spans.md#background-rounds)). A folder that exists but can't be
+listed (`FindingsUnread`) notes nothing and is recorded as an error on that span, `Couldn't read the findings of <set>: …`, which the
 plane's telemetry exports. `BackgroundRuns` holds the latest read of each test
 (`find_findings`), and reports its new problems from it, as [Reporting findings](#reporting-findings)
 says.

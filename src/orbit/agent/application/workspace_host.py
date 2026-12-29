@@ -1360,6 +1360,7 @@ class WorkspaceHost:
             self._images.memory,
             parts.clock,
             parts.sleep,
+            SetTracing(self.telemetry, self._workspace_id).steps,
         )
 
     async def run_background_round(

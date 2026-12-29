@@ -3,6 +3,7 @@ from datetime import timedelta
 from orbit.agent.application.background_runs import BackgroundRuns
 from orbit.agent.application.ports import RoundEnd
 from orbit.agent.domain.background_tests import ROUND_LENGTH
+from orbit.tracing import NoTelemetry
 from tests.background_fakes import (
     START,
     FakeClock,
@@ -18,7 +19,7 @@ async def test_a_test_that_finished_on_a_moved_branch_waits_behind_one_that_wait
     rounds = FakeRounds()
     clock = FakeClock()
     workspace = FakeWorkspace("a", rounds, background_set("set0"), background_set("set1"))
-    runs = BackgroundRuns(lambda: [workspace], clock, GatedSleep())
+    runs = BackgroundRuns(lambda: [workspace], clock, GatedSleep(), NoTelemetry())
     runs.cap(1)
     runs.start()
     try:
