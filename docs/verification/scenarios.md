@@ -523,8 +523,11 @@ heard. One that can't get a result stops auto with the outcome `scenarios_stuck`
 why (`find_stuck_scenarios`, in `orbit.agent.domain.autopilot`): it covers a task the goal
 delivered that ended without landing; its question waits for the owner's answer; it's `failing` after `fallback_fixes` fixes with no arbiter or fix going; it isn't
 passing after `MAX_WRITE_ATTEMPTS` writes with no repair going; it has no files with no
-writer's task going; or no task is left unsettled to land or save a scenario and so start its
-run, as after a step killed or unprepared, whose verdict leaves the scenario as it was. A title approved after the goal ended queues its fix as an ordinary task,
+writer's task going; or its last run's step was killed or unprepared, whose verdict leaves the
+scenario as it was, with no writer, repair, arbiter or fix going. `ScenarioRuns` notes that run as
+it hears it (`ScenarioRuns.unfinished`, from `note_unfinished_run` and `find_unfinished_runs`),
+until the scenario's run fires again or its status or version changes; the note lives in memory,
+so a restart forgets it. A title approved after the goal ended queues its fix as an ordinary task,
 and the goal isn't opened again.
 
 ## Seeds

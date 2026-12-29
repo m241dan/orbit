@@ -9,6 +9,7 @@ from orbit.agent.domain.scenarios import (
     Scenario,
     ScenarioCommand,
     ScenarioRunResult,
+    ScenarioStatus,
     StoredScenario,
     record_scenario_run,
 )
@@ -389,6 +390,65 @@ def _decide_failure(stored: StoredScenario, confirming: bool) -> RunNext:
     if confirming or stored.scenario.status == FAILING_SCENARIO:
         return Record("failed")
     return Confirm()
+
+
+type UnfinishedVerdict = Literal["killed", "unprepared"]
+"""How a scenario's step came out without a result or a repair: killed after its retries, or
+unprepared by orbit."""
+
+
+@dataclass(frozen=True)
+class UnfinishedRun:
+    """A scenario's run of ``snapshot`` whose step came out ``verdict`` while the scenario was
+    ``status``."""
+
+    verdict: UnfinishedVerdict
+    status: ScenarioStatus
+    snapshot: ScenarioVersion
+
+
+type UnfinishedRuns = Mapping[int, UnfinishedRun]
+
+
+def note_unfinished_run(
+    runs: UnfinishedRuns,
+    stored: StoredScenario,
+    verdict: ScenarioVerdict,
+    snapshot: ScenarioVersion,
+) -> UnfinishedRuns:
+    """The ``runs`` once ``stored``'s step, of a run of ``snapshot``, came out ``verdict``: noted
+    as ``stored``'s unfinished run when it was killed or unprepared while ``stored`` may run and is
+    still that version, and ``stored``'s note dropped otherwise."""
+    kept = drop_unfinished_runs(runs, (stored.id,))
+    match verdict:
+        case "killed" | "unprepared" if can_run_scenario(stored) and is_same_state(
+            snapshot, stored
+        ):
+            return {**kept, stored.id: UnfinishedRun(verdict, stored.scenario.status, snapshot)}
+        case _:
+            return kept
+
+
+def drop_unfinished_runs(runs: UnfinishedRuns, scenario_ids: Collection[int]) -> UnfinishedRuns:
+    return {
+        scenario_id: run for scenario_id, run in runs.items() if scenario_id not in scenario_ids
+    }
+
+
+def find_unfinished_runs(
+    runs: UnfinishedRuns, scenarios: Sequence[StoredScenario]
+) -> Mapping[int, UnfinishedVerdict]:
+    """How the unfinished run ``runs`` notes of each of ``scenarios`` came out, by id, for those
+    still the status and version they were when it did."""
+    return {
+        stored.id: run.verdict
+        for stored in scenarios
+        if (run := runs.get(stored.id)) is not None and _is_unchanged_since(run, stored)
+    }
+
+
+def _is_unchanged_since(run: UnfinishedRun, stored: StoredScenario) -> bool:
+    return stored.scenario.status == run.status and is_same_state(run.snapshot, stored)
 
 
 def is_confirmed_failure(stored: StoredScenario, result: ScenarioRunResult) -> bool:

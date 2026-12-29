@@ -1,10 +1,12 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, Literal
+from types import MappingProxyType
+from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.batches import ENDED_UNDONE_STATUSES
 from orbit.agent.domain.scenario_judging import is_fixing, is_judging
+from orbit.agent.domain.scenario_runs import UnfinishedVerdict
 from orbit.agent.domain.scenario_writing import (
     MAX_WRITE_ATTEMPTS,
     is_background_task,
@@ -251,11 +253,25 @@ NEVER_WRITTEN = "was never written"
 
 UNWRITABLE = f"couldn't be written in {MAX_WRITE_ATTEMPTS} tries"
 
-UNRUN = "has no run going or due, and no task left that would start one"
+KILLED_RUN = "had its run killed, with no run going or due"
+
+UNPREPARED_RUN = "couldn't have its run prepared, with no run going or due"
+
+NO_UNFINISHED: Mapping[int, UnfinishedVerdict] = MappingProxyType({})
 
 
 def word_unlanded(task_id: str) -> str:
     return f"covers task {task_id}, which didn't land"
+
+
+def word_unfinished(verdict: UnfinishedVerdict) -> str:
+    match verdict:
+        case "killed":
+            return KILLED_RUN
+        case "unprepared":
+            return UNPREPARED_RUN
+        case unexpected:
+            assert_never(unexpected)
 
 
 def find_stuck_scenarios(
@@ -263,23 +279,27 @@ def find_stuck_scenarios(
     tasks: Sequence[TaskState],
     fix_cap: int,
     delivered: Collection[str],
+    unfinished: Mapping[int, UnfinishedVerdict] = NO_UNFINISHED,
 ) -> tuple[tuple[int, str], ...]:
     """Each of ``goal_scenarios``, none of which a run is going or due for, that can't get a
     result, by id, with the reason: one covers a task the goal ``delivered`` that ended without
     landing, waits for the owner's answer, still fails after ``fix_cap`` fixes, couldn't be
-    written in :data:`MAX_WRITE_ATTEMPTS` tries, or was never written, with none of ``tasks``
-    going for it, or none of ``tasks`` is left unsettled to land or save it and so start its
-    run, as after a run killed or unprepared."""
+    written in :data:`MAX_WRITE_ATTEMPTS` tries, was never written, or its last run came out as
+    ``unfinished`` says, killed or unprepared, with none of ``tasks`` going for it."""
     unlanded = _find_unlanded(delivered, tasks)
     found = (
-        (stored.id, _find_stuck_reason(stored, tasks, fix_cap, unlanded))
+        (stored.id, _find_stuck_reason(stored, tasks, fix_cap, unlanded, unfinished))
         for stored in goal_scenarios
     )
     return tuple((scenario_id, reason) for scenario_id, reason in found if reason is not None)
 
 
 def _find_stuck_reason(
-    stored: StoredScenario, tasks: Sequence[TaskState], fix_cap: int, unlanded: Collection[str]
+    stored: StoredScenario,
+    tasks: Sequence[TaskState],
+    fix_cap: int,
+    unlanded: Collection[str],
+    unfinished: Mapping[int, UnfinishedVerdict],
 ) -> str | None:
     scenario = stored.scenario
     missing = _find_unlanded_need(stored, unlanded)
@@ -291,17 +311,27 @@ def _find_stuck_reason(
         return f"still fails after {counted(scenario.fix_attempts, 'fix', 'fixes')}"
     if _is_out_of_writes(stored, tasks):
         return UNWRITABLE
-    return _find_unstarted_reason(stored, tasks)
+    return _find_unstarted_reason(stored, tasks, unfinished.get(stored.id))
 
 
-def _find_unstarted_reason(stored: StoredScenario, tasks: Sequence[TaskState]) -> str | None:
+def _find_unstarted_reason(
+    stored: StoredScenario, tasks: Sequence[TaskState], unfinished: UnfinishedVerdict | None
+) -> str | None:
     if _is_never_written(stored, tasks):
         return NEVER_WRITTEN
-    return UNRUN if _is_left_unrun(tasks) else None
+    if unfinished is None or _is_pursued(stored, tasks):
+        return None
+    return word_unfinished(unfinished)
 
 
-def _is_left_unrun(tasks: Sequence[TaskState]) -> bool:
-    return not any(task.status in UNSETTLED_STATUSES for task in tasks)
+def _is_pursued(stored: StoredScenario, tasks: Sequence[TaskState]) -> bool:
+    return any(
+        _is_writing(task)
+        or is_repairing(task, stored.id)
+        or is_judging(task, stored.id)
+        or is_fixing(task, stored.id)
+        for task in tasks
+    )
 
 
 def _is_out_of_fixes(stored: StoredScenario, tasks: Sequence[TaskState], fix_cap: int) -> bool:
@@ -335,12 +365,13 @@ def word_stuck(goal_scenarios: Sequence[StoredScenario], stuck: Sequence[tuple[i
 @dataclass(frozen=True)
 class ScenarioFacts:
     """What holds a goal marked done open: the session's ``scenarios``, the fixes each may take,
-    ``fix_cap``, and the ids of those a run is going or due for, ``running``, which aren't stuck
-    while it is."""
+    ``fix_cap``, the ids of those a run is going or due for, ``running``, which aren't stuck
+    while it is, and how the last run of those it came out unfinished for did, ``unfinished``."""
 
     scenarios: tuple[StoredScenario, ...]
     fix_cap: int
     running: frozenset[int] = frozenset()
+    unfinished: Mapping[int, UnfinishedVerdict] = NO_UNFINISHED
 
 
 NO_SCENARIOS = ScenarioFacts((), 0)
@@ -541,7 +572,7 @@ def _decide_end(
     if not waiting:
         return end
     unrun = [stored for stored in waiting if stored.id not in held.running]
-    stuck = find_stuck_scenarios(unrun, tasks, held.fix_cap, goal.delivered)
+    stuck = find_stuck_scenarios(unrun, tasks, held.fix_cap, goal.delivered, held.unfinished)
     if not stuck:
         return None
     return stop_auto("scenarios_stuck", goal, end.phases, word_stuck(unrun, stuck))

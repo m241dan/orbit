@@ -208,9 +208,14 @@ auto instead of holding the goal without end (`find_stuck_scenarios`):
   `still fails after 3 fixes`;
 - it doesn't pass after three writes, with no repair going: `couldn't be written in 3 tries`;
 - it has no files, with no `scenario-writer` task going: `was never written`;
-- no task is left unsettled whose landing or saved scenario would start its run, as after its
-  only run was killed or orbit couldn't prepare it, which records nothing and starts no fix:
-  `has no run going or due, and no task left that would start one`.
+- its last run's step was killed after its retries, or orbit couldn't prepare it, which records
+  no result and starts no fix, and it hasn't changed or been fired again since, with no writer,
+  repair, arbiter or fix going for it: `had its run killed, with no run going or due` or
+  `couldn't have its run prepared, with no run going or due`. `ScenarioRuns` notes such a run
+  as it hears it (`ScenarioRuns.unfinished`, `note_unfinished_run`), and drops the note as the
+  scenario's run fires again or once its status or version changes. A scenario merely waiting
+  between steps, its failure just confirmed and its arbiter not yet queued, or reopened as its
+  fix lands and its rerun not yet fired, isn't stuck.
 
 Orbit then says `Auto stopped: approved scenarios can't pass: S1 (A late login is refused) still
 fails after 3 fixes. Send a message to carry on.` and publishes `AutoEnded` with the outcome

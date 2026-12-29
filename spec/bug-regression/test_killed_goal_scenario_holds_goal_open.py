@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from orbit.agent.application.autopilot import Autopilot
 from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.scenario_runs import Ignore, decide_run
+from orbit.agent.domain.scenario_runs import Ignore, UnfinishedVerdict, decide_run
 from orbit.agent.domain.scenarios import WRITTEN_SCENARIO, StoredScenario
 from orbit.protocol import (
     APPROVED_SCENARIO,
@@ -36,6 +36,7 @@ class Held:
     board: TaskBoard = field(default_factory=TaskBoard)
     scenarios: list[StoredScenario] = field(default_factory=list)
     running: frozenset[int] = frozenset()
+    unfinished: dict[int, UnfinishedVerdict] = field(default_factory=dict)
     announced: list[Event] = field(default_factory=list)
     woken: list[str] = field(default_factory=list)
 
@@ -55,6 +56,7 @@ class Held:
             scenarios=lambda: self.scenarios,
             fix_cap=lambda: 3,
             running=lambda: self.running,
+            unfinished=lambda: self.unfinished,
         )
         return Autopilot(parts)
 
@@ -80,6 +82,7 @@ async def test_a_goal_scenario_whose_step_is_killed_doesnt_hold_the_goal_open_fo
     autopilot.note_scenarios()
     assert decide_run(stored, "killed", confirming=False) == Ignore()
     held.running = frozenset()
+    held.unfinished = {1: "killed"}
     autopilot.note_scenarios()
     autopilot.note_idle()
     ended = [event for event in held.announced if isinstance(event, AutoEnded)]

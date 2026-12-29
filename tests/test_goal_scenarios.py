@@ -65,9 +65,6 @@ def approved(
     return StoredScenario(scenario_id, replace(scenario, **fields))
 
 
-RUNNING = frozenset({1})
-
-
 def held(
     *scenarios: StoredScenario, fix_cap: int = 3, running: frozenset[int] = frozenset()
 ) -> ScenarioFacts:
@@ -99,13 +96,12 @@ def test_a_late_scenario_holds_the_goal_open_without_a_phase_or_a_wake_up() -> N
     writer = side_task("Write the hidden scenarios of phase 1", SCENARIO_WRITER, SCENARIO_ORIGIN)
     unwritten = approved(writing="unwritten")
     assert idle(writer, facts=held(unwritten)) is None
-    assert idle(facts=held(approved(), running=RUNNING)) is None
+    assert idle(facts=held(approved())) is None
     assert idle(facts=held(approved(status="passing"))) == EndGoal(1, "Built.")
 
 
 def test_a_failing_scenario_holds_the_goal_open_until_its_fix_lands_and_it_passes() -> None:
-    failing = approved(status="failing", fix_attempts=1)
-    assert idle(facts=held(failing, running=RUNNING)) is None
+    assert idle(facts=held(approved(status="failing", fix_attempts=1))) is None
     passing = approved(status="passing", fix_attempts=1)
     assert idle(facts=held(passing)) == EndGoal(1, "Built.")
 
@@ -127,9 +123,8 @@ def test_a_scenario_failing_after_the_cap_of_fixes_stops_auto_naming_it() -> Non
 
 def test_the_cap_of_fixes_is_the_one_given() -> None:
     failing = approved(status="failing", fix_attempts=2)
-    writer = side_task("Write the hidden scenarios of phase 2", SCENARIO_WRITER, SCENARIO_ORIGIN)
-    assert find_stuck_scenarios([failing], [writer], 3, ()) == ()
-    assert find_stuck_scenarios([failing], [writer], 2, ()) == ((1, "still fails after 2 fixes"),)
+    assert idle(facts=held(failing, fix_cap=3)) is None
+    assert isinstance(idle(facts=held(failing, fix_cap=2)), StopAuto)
 
 
 @pytest.mark.parametrize(
@@ -181,7 +176,7 @@ def test_a_done_goal_whose_scenario_covers_a_task_unsettled_or_landed_waits(
     status: TaskStatus,
 ) -> None:
     goal = Goal(finished=1, summary="Built.", delivered=("5",))
-    facts = held(approved(needs=("5",)), running=RUNNING)
+    facts = held(approved(needs=("5",)), running=frozenset())
     assert decide_idle(goal, [task("5", status)], held=facts) is None
 
 

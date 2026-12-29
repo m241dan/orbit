@@ -1,8 +1,9 @@
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 
 from orbit.agent.application.autopilot import AutopilotParts, HandleCommand, WorkLaneState
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.scenario_runs import UnfinishedVerdict
 from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.usage_limits import Outages
 from orbit.execution import ignore_awaited, ignore_change
@@ -28,6 +29,10 @@ def hold_no_scenarios() -> tuple[StoredScenario, ...]:
 
 def run_no_scenarios() -> frozenset[int]:
     return frozenset()
+
+
+def find_no_unfinished_runs() -> Mapping[int, UnfinishedVerdict]:
+    return {}
 
 
 def allow_three_fixes() -> int:
@@ -60,4 +65,5 @@ def autopilot_parts(
         scenarios=hold_no_scenarios,
         fix_cap=allow_three_fixes,
         running=run_no_scenarios,
+        unfinished=find_no_unfinished_runs,
     )

@@ -1103,6 +1103,7 @@ class WorkspaceHost:
             scenarios=lambda: self._scenarios.stored,
             fix_cap=lambda: self._verifier.verification.fallback_fixes,
             running=lambda: self._scenario_runs.running,
+            unfinished=lambda: self._scenario_runs.unfinished,
         )
         return Autopilot(parts)
 

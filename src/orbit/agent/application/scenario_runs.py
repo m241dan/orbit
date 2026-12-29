@@ -23,6 +23,8 @@ from orbit.agent.domain.scenario_runs import (
     ScenarioUnrecorded,
     ScenarioVerdict,
     ScenarioVersion,
+    UnfinishedRuns,
+    UnfinishedVerdict,
     UnrecordedReason,
     add_fire,
     ask_confirmations,
@@ -32,9 +34,11 @@ from orbit.agent.domain.scenario_runs import (
     capture_versions,
     choose_seeds,
     decide_run,
+    drop_unfinished_runs,
     find_ready_scenarios,
     find_running_scenarios,
     find_step_version,
+    find_unfinished_runs,
     hold_confirmations,
     is_confirmed_failure,
     is_confirming,
@@ -46,6 +50,7 @@ from orbit.agent.domain.scenario_runs import (
     list_seed_variables,
     list_unrun_scenarios,
     merge_due_fire,
+    note_unfinished_run,
     read_recorded_run,
     read_scenario_outputs,
     read_scenario_steps,
@@ -125,7 +130,8 @@ class ScenarioRuns:
     is replaced or cancelled, but a fire taking on their run due asks for them again; a
     confirmation's step is given the seed of the run it confirms. One whose step itself couldn't
     start goes to ``repair``, if approved and still runnable, and ``confirmed`` hears the approved
-    ones whose failure is confirmed."""
+    ones whose failure is confirmed. One whose step came out killed or unprepared is
+    :attr:`unfinished` until its run fires again or it changes."""
 
     def __init__(self, parts: ScenarioRunParts) -> None:
         self._scenarios = parts.scenarios
@@ -138,6 +144,7 @@ class ScenarioRuns:
         self._fired: tuple[FiredRun, ...] = ()
         self._confirming: Confirmations = {}
         self._reading: tuple[frozenset[int], ...] = ()
+        self._unfinished: UnfinishedRuns = {}
 
     async def read_hidden_files(self, set_name: str, step: VerificationStep) -> Mapping[str, str]:
         """The files of the scenario ``step`` of the ``scenarios`` set runs; none for any other
@@ -193,6 +200,13 @@ class ScenarioRuns:
         live = [check_set.steps for check_set in found if check_set is not None]
         return find_running_scenarios(self._fired, live).union(*self._reading)
 
+    @property
+    def unfinished(self) -> Mapping[int, UnfinishedVerdict]:
+        """How the last run heard of each scenario came out, by id, for those whose step was
+        killed or unprepared, not fired again since, and still the status and version they were
+        when it was."""
+        return find_unfinished_runs(self._unfinished, self._scenarios.stored)
+
     def _start_run(
         self, ready: Sequence[StoredScenario], trigger: str, asked: Mapping[int, ScenarioVersion]
     ) -> None:
@@ -233,6 +247,9 @@ class ScenarioRuns:
         )
         going = sets.find_running_set(SCENARIO_SET)
         self._fired = add_fire(self._fired, fired, None if going is None else going.steps)
+        self._unfinished = drop_unfinished_runs(
+            self._unfinished, [command.stored.id for command in commands]
+        )
         self._confirming = hold_confirmations(
             self._confirming, (), ask_confirmations(confirms, fired), self._fired
         )
@@ -296,6 +313,9 @@ class ScenarioRuns:
         if stored is None:
             _note_gone(step)
             return None
+        self._unfinished = note_unfinished_run(
+            self._unfinished, stored, step.verdict, step.snapshot
+        )
         next_step = decide_run(stored, step.verdict, step.confirming)
         if isinstance(next_step, Record):
             return await self._record_run(step, next_step.result, output)
