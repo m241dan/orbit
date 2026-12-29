@@ -23,8 +23,8 @@ instructions, `coder.md`, hold a numbered "How to work" list; the calls it makes
 4. **Settles, before its tests, what reviewers most often find missing**: what each step that
    waits or changes several things does on refusal, on failure partway, on cancel, on restart
    and on a second call at once; every other reader, caller and concept of each rule it changes,
-   and any function that already holds a new rule; and which layer owns each new rule. Each
-   answer becomes a test.
+   and any function that already holds a new rule; and, for each hold it adds, what lets go of
+   it when the event it waits for never comes. Each answer becomes a test.
 5. **Writes the tests first** and watches them fail for the right reason, then makes them pass.
    Where a test and the code disagree, the prompt decides; where the prompt is silent, the
    existing behaviour wins.

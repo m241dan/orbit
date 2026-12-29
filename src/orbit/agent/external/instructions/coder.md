@@ -63,7 +63,8 @@ it.
      failure partway, on cancel, on restart, and on a second call at once.
    - Search for every other reader, caller and concept of each rule you change, and for a
      function that already holds each new rule.
-   - Decide which layer owns each new rule.
+   - For each hold you add, such as a goal kept open or an id held to confirm, decide what
+     lets go of it when the event it waits for never comes.
    Then turn each answer into a test.
 5. Write the tests first and watch them fail for the right reason, then make them pass. When
    a test and the code disagree, the prompt's stated behaviour decides; where the prompt is

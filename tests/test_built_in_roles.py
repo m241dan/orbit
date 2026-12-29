@@ -1106,12 +1106,13 @@ def test_the_coder_counts_every_user_of_a_changed_rule_as_in_scope() -> None:
 CODER_SETTLES_BEFORE_THE_TESTS = (
     "Search for every other reader, caller and concept of each rule you change, and for a"
     " function that already holds each new rule.",
-    "Decide which layer owns each new rule.",
+    "For each hold you add, such as a goal kept open or an id held to confirm, decide what"
+    " lets go of it when the event it waits for never comes.",
     "Then turn each answer into a test.",
 )
 
 
-def test_the_coder_searches_for_users_decides_the_layer_and_turns_answers_into_tests() -> None:
+def test_the_coder_searches_for_users_releases_its_holds_and_turns_answers_into_tests() -> None:
     settle_step = find_step(role_text("coder"), "Before writing the tests, settle")
     for passage in CODER_SETTLES_BEFORE_THE_TESTS:
         assert passage in settle_step, passage
