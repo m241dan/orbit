@@ -86,10 +86,13 @@ first that doesn't exit 0, and `judge_round` makes of those outcomes a `RoundJud
 - anything else, a step the system killed and a setup that didn't pass (75 included): `broken`.
   Orbit says so once (`word_round_broken`, which ends the reason with a single full stop) and leaves the set alone until the branch moves.
 
-A round Orbit ends for a reason of its own, such as shutdown, a closed workspace, a halt or the
-set switched off, is `stopped`; one you cancel stays off until the branch moves
-(`word_round_cancelled`). A round shows as an agent named `background-<set>`
-(`name_background_agent`); see [The round's agent](#the-rounds-agent).
+A round Orbit ends for a reason of its own, such as shutdown, a closed workspace, a storage halt
+or a read-only takeover, is `stopped`: it settles nothing, and a test whose workspace is still
+served may start again once it is ready. A round you cancel in the agents pane stays off until
+the branch moves (`word_round_cancelled`). Switching a set off ends no round already started;
+see [Scheduling rounds across workspaces](#scheduling-rounds-across-workspaces). A round shows
+as an agent named `background-<set>` (`name_background_agent`); see
+[The round's agent](#the-rounds-agent).
 
 ## Where a round runs
 
