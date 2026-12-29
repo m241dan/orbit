@@ -1,3 +1,5 @@
+import asyncio
+from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -13,6 +15,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.scenario_runs import Ignore, ScenarioVerdict, decide_run
 from orbit.agent.domain.scenarios import (
     WRITTEN_SCENARIO,
+    ScenarioCommand,
     ScenarioStatus,
     StoredScenario,
     record_scenario_run,
@@ -243,11 +246,31 @@ def finishes(replies: list[Reply]) -> Script:
     return script
 
 
+class GatedReads(FakeStore):
+    """A store whose reads of scenario commands wait for ``gate``, with ``reading`` set once
+    one does."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.gate = asyncio.Event()
+        self.reading = asyncio.Event()
+
+    async def read_scenario_commands(
+        self, scenario_ids: Collection[int]
+    ) -> tuple[ScenarioCommand, ...]:
+        self.reading.set()
+        await asyncio.wait_for(self.gate.wait(), 5)
+        return await super().read_scenario_commands(scenario_ids)
+
+
 async def host_with_goal(
-    *scripts: Script, status: TaskStatus = "completed", fallback_fixes: int = 3
+    *scripts: Script,
+    status: TaskStatus = "completed",
+    fallback_fixes: int = 3,
+    store: FakeStore | None = None,
 ) -> tuple[WorkspaceHost, str]:
     checking = verified(Steps(), fallback_fixes=fallback_fixes)
-    host, _, launcher = session_for(store=FakeStore(), verification=checking)
+    host, _, launcher = session_for(store=store or FakeStore(), verification=checking)
     launcher.planner_turns = list(scripts)
     host.start_background()
     await send(host, SetPlannerDepth(depth="auto"))
@@ -338,6 +361,26 @@ async def test_the_hosts_held_goal_stops_at_the_fix_cap_of_its_verification_sett
     host._autopilot.restore(AutoState(Goal(summary="Built.", delivered=(task_id,))))
     host._autopilot.note_run()
     await host.scenarios.change(added.id, lambda stored: record_scenario_run(stored, "failed"))
+    assert host._autopilot.state.goal == Goal(delivered=(task_id,))
+    await host.close()
+
+
+async def test_the_host_holds_a_capped_goal_open_while_a_scenarios_run_for_it_is_going() -> None:
+    store = GatedReads()
+    host, task_id = await host_with_goal(store=store)
+    host._board.note_merge(task_id, "merged", "8e41c2a")
+    added = await add_approved(host, task_id, write_attempts=3)
+    host._autopilot.restore(AutoState(Goal(summary="Built.", delivered=(task_id,))))
+    host._autopilot.note_run()
+    assert host._scenario_runs.fire("scenarios") is True
+    await asyncio.wait_for(store.reading.wait(), 5)
+    host._autopilot.note_scenarios()
+    host._autopilot.note_idle()
+    assert host._autopilot.state.goal == Goal(summary="Built.", delivered=(task_id,))
+    store.scenario_read_failure = f"Couldn't read the scenario S{added.id}"
+    store.gate.set()
+    await eventually(lambda: host._scenario_runs.running == frozenset())
+    host._autopilot.note_scenarios()
     assert host._autopilot.state.goal == Goal(delivered=(task_id,))
     await host.close()
 
