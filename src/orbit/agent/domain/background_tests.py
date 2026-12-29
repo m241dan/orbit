@@ -1,4 +1,4 @@
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
@@ -124,6 +124,15 @@ def classify_unpassed(index: int, outcome: StepOutcome, setup: RoundSetup) -> Ro
 
 def is_more_to_do(outcome: StepOutcome) -> bool:
     return isinstance(outcome, StepFailed) and outcome.exit_status == MORE_EXIT
+
+
+def find_round_reason(outcomes: Sequence[StepOutcome]) -> str:
+    """The output of the first of ``outcomes`` that didn't pass; empty when all did."""
+    return next((outcome.output for outcome in outcomes if not isinstance(outcome, StepPassed)), "")
+
+
+def find_round_variables(length: timedelta) -> Mapping[str, str]:
+    return {BACKGROUND_SECONDS_VARIABLE: str(int(length.total_seconds()))}
 
 
 @dataclass(frozen=True)

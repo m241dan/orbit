@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
   - src/orbit/agent/domain/background_tests.py
+  - src/orbit/agent/application/background_place.py
 ---
 
 # Background sets
@@ -87,6 +88,30 @@ set switched off, is `stopped`; one cancelled stays off until the branch moves
 (`word_round_cancelled`). A round shows as an agent named `background-<set>`
 (`name_background_agent`).
 
+## Where a round runs
+
+A round runs behind a port of its own, `RunRound` (in `orbit.agent.application.ports`): given a
+`RoundRequest` (the workspace, the set's name, its steps and the round's length), it runs one
+round on the latest commit of the workspace's branch, calls back once with a `RoundStart` (the
+commit and the time) as the round really starts, and returns a `RoundEnd`: its `RoundEnding`, the
+commit (none when it never started) and, for `broken`, the output of the step or setup that broke
+it. Cancelling it stops the round, leaves nothing running and re-raises, whether it's still
+waiting for memory or running. Nothing outside the place asks about containers or the machine.
+
+The machine's place, `MachinePlace` (in `orbit.agent.application.background_place`), runs rounds
+wherever this Orbit runs check sets, and `WorkspaceHost.run_background_round` uses it; a workspace
+that isn't a git repository finds every round `broken` before it starts. A round holds no check
+slot: it holds its container memory from `ContainerMemory.hold` directly, at the third rank,
+`last`, for the whole round, so check sets and verification go first. Only once it holds that
+memory does it read the branch's commit and start its time. It then runs in containers from the
+proven habitat image, as a set's ordinary runs do: the set's kept folder (`kept-<set>`, shared
+with those runs) bound in, a fresh checkout named `background-<set>` at the commit, the setup
+first in a writable container, then the steps in overlay containers, to the first that doesn't
+exit 0, each given `ORBIT_BACKGROUND_SECONDS`. A killed step isn't run again, so a round never
+holds up other checks. The whole run races the round's length plus `ROUND_OVERTIME`; when that
+ends first, the steps are stopped and the round is `overtime`. A checkout git can't make, or a
+branch whose commit can't be read, is `broken` with git's reason.
+
 ## Taking turns
 
 One kind on one project is one test (`BackgroundTest`). `is_due` decides from `DueInputs` whether
@@ -102,6 +127,7 @@ first, ties going by workspace then set, so when a round ends and nothing else w
 test starts again. At least a minute (`RESTART_GAP`) passes between two starts of the same test,
 so a tool that ends at once can't spin; `find_restart_at` says when that gap ends.
 
-These are the settings and the rules only; the runs that use them are still to be built. The
+Nothing starts rounds yet: the rules above and the place are built, the scheduler that uses them
+is still to come. The
 [constant background testing plan](../plans/00114-feature-constant-background-testing.md) records
 the requirements.

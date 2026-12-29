@@ -20,6 +20,8 @@ from orbit.agent.domain.background_tests import (
     choose_starts,
     classify_round,
     find_restart_at,
+    find_round_reason,
+    find_round_variables,
     is_due,
     name_background_agent,
     word_round_broken,
@@ -52,6 +54,31 @@ def test_a_round_ends_by_its_first_unpassed_outcome(
     outcomes: Sequence[StepOutcome], setup: RoundSetup, expected: RoundEnding
 ) -> None:
     assert classify_round(outcomes, setup) == expected
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "expected"),
+    [
+        ((), ""),
+        ((PASSED, PASSED), ""),
+        ((PASSED, StepFailed("3 failed", 2)), "3 failed"),
+        ((StepKilled("killed"),), "killed"),
+    ],
+)
+def test_a_rounds_reason_is_the_output_of_its_first_unpassed_outcome(
+    outcomes: Sequence[StepOutcome], expected: str
+) -> None:
+    assert find_round_reason(outcomes) == expected
+
+
+@pytest.mark.parametrize(
+    ("length", "expected"),
+    [(timedelta(minutes=30), "1800"), (timedelta(seconds=90.7), "90")],
+)
+def test_a_rounds_length_reaches_its_steps_in_whole_seconds(
+    length: timedelta, expected: str
+) -> None:
+    assert find_round_variables(length) == {"ORBIT_BACKGROUND_SECONDS": expected}
 
 
 DUE = DueInputs(

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.container_steps import AddedVariables, ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import BuildSpec
@@ -110,7 +110,7 @@ async def test_a_step_reads_what_changed_since_a_tree_written_in_its_checkout(
         )
         run_step = build_step_runner(ContainerSpawner(rig.client))
         runner = StepImages(site).make_runner(
-            run_step, DigestSteps(rig.digest), changed_since=start
+            run_step, DigestSteps(rig.digest), added=AddedVariables(changed_since=start)
         )
         outcome = await runner(LISTS_CHANGES, checkout)
 

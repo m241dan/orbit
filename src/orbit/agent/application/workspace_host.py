@@ -7,6 +7,7 @@ from functools import partial
 from orbit.agent.application.appeal_repairs import AppealRepairs, RepairSite
 from orbit.agent.application.appeals import AppealParts, Appeals
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
+from orbit.agent.application.background_place import MachinePlace
 from orbit.agent.application.carried_proofs import (
     ProofRetry,
     ProofStore,
@@ -77,6 +78,9 @@ from orbit.agent.application.ports import (
     HabitatRuntime,
     MountContract,
     RepositoryLock,
+    RoundEnd,
+    RoundRequest,
+    RoundStart,
     RuntimeFailed,
     SessionStore,
     UsageLedger,
@@ -236,7 +240,12 @@ from orbit.protocol import (
     UsageChanged,
     WorkspaceEntry,
 )
-from orbit.protocol.habitats import NOTHING_AWAITING, WorkRefusal
+from orbit.protocol.habitats import (
+    NOT_A_REPOSITORY,
+    NOTHING_AWAITING,
+    WorkRefusal,
+    word_work_refusal,
+)
 from orbit.tracing import AttributeKey, SpanName, Telemetry, current_span
 
 HostCommand = (
@@ -424,8 +433,7 @@ class WorkspaceHost:
         self._owner_notes = _make_owner_notes(parts)
         self._startup_notes = tuple(parts.startup_notes)
         self._closing = False
-        self._started = False
-        self._owned_started = False
+        self._started = self._owned_started = False
         self._opens = parts.opens_session and not self._takeover.read_only
         self._copy_dropping = Background("copies", self._events.put)
         self._detecting = Background("habitat detection", self._events.put)
@@ -452,6 +460,7 @@ class WorkspaceHost:
         self._judging = self._make_scenario_judging()
         self._scenario_runs = self._make_scenario_runs(parts.draw_seed)
         self._holds, self._sets = self._check_sets(parts.verification)
+        self._background_place = self._make_background_place(parts)
         self._outages = Outages()
         self._work = self._work_lane()
         self._turns = self._work_turns()
@@ -1265,6 +1274,30 @@ class WorkspaceHost:
             self._scenario_runs.read_hidden_variables,
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
+
+    def _make_background_place(self, parts: HostParts) -> MachinePlace | None:
+        tree = parts.agents.tree
+        if tree is None:
+            return None
+        return MachinePlace(
+            tree,
+            parts.verification.run_step,
+            self._images,
+            lambda: self.container_memory,
+            self._images.memory,
+            parts.clock,
+            parts.sleep,
+        )
+
+    async def run_background_round(
+        self, request: RoundRequest, started: Callable[[RoundStart], None]
+    ) -> RoundEnd:
+        """Run a round of a background set, as :data:`~orbit.agent.application.ports.RunRound`
+        says; a workspace that isn't a git repository finds it broken before it starts."""
+        place = self._background_place
+        if place is None:
+            return RoundEnd("broken", None, word_work_refusal(NOT_A_REPOSITORY))
+        return await place.run(request, started)
 
     def _make_session_seat(self) -> CheckSeat:
         return CheckSeat(

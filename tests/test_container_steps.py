@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.container_steps import AddedVariables, ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import ContainerPlace, RunStep, RuntimeFailed
 from orbit.agent.application.run_site import RunSite
@@ -297,7 +297,7 @@ async def test_a_step_told_what_changed_since_gets_it_beside_the_sites_variables
         RunSite(runtime, addresses=RunAddresses()), "w1", MIRROR, lambda: PROVEN, FakeCheckouts()
     )
     run = StepImages(replace(site, find_env=find_proxied_env)).make_runner(
-        PlacedSteps(), DigestSteps("sha256:a"), changed_since="tree-1"
+        PlacedSteps(), DigestSteps("sha256:a"), added=AddedVariables(changed_since="tree-1")
     )
 
     await run(LINT, CHECKOUT)

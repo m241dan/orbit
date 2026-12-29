@@ -2,11 +2,12 @@ from asyncio import StreamReader
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.background_tests import RoundEnding
 from orbit.agent.domain.certificate_list import ListedCertificate
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
@@ -93,6 +94,38 @@ class ContainerPlace:
 StepRunner = Callable[[VerificationStep, str, ContainerPlace], Awaitable[StepOutcome]]
 
 RunStep = Callable[[VerificationStep, str], Awaitable[StepOutcome]]
+
+
+@dataclass(frozen=True)
+class RoundRequest:
+    workspace_id: str
+    set_name: str
+    steps: tuple[VerificationStep, ...]
+    length: timedelta
+
+
+@dataclass(frozen=True)
+class RoundStart:
+    commit: str
+    at: datetime
+
+
+@dataclass(frozen=True)
+class RoundEnd:
+    """``commit`` is none when the round never started; ``reason`` is the output of the step, or
+    the setup, that found the round ``broken``, empty otherwise."""
+
+    ending: RoundEnding
+    commit: str | None
+    reason: str = ""
+
+
+RunRound = Callable[[RoundRequest, Callable[[RoundStart], None]], Awaitable[RoundEnd]]
+"""Runs one round of the request's steps on the latest commit of the workspace's branch in the
+set's kept folder, calls the callback once as the round really starts, and returns how it ended.
+Cancelling the call stops the round, leaves nothing running and re-raises the cancellation, whether
+it's still waiting for memory or running. Nothing outside an implementation asks about containers
+or the machine."""
 
 FileNames = Callable[[str], Collection[str]]
 """The names of the files in a directory; none, rather than an error, when it can't be read, such

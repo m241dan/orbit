@@ -12,7 +12,7 @@ from orbit.agent.application.carried_proofs import (
     read_session_proofs,
 )
 from orbit.agent.application.check_slots import UNCAPPED, CheckSeat
-from orbit.agent.application.container_steps import StepImages, VariantSteps
+from orbit.agent.application.container_steps import AddedVariables, StepImages, VariantSteps
 from orbit.agent.application.ports import (
     ChangedPaths,
     CoderTree,
@@ -771,7 +771,9 @@ class Verifier:
     ) -> RunStep:
         chosen = self.images.choose_image() if context.image is None else context.image
         step_runner = self.verification.run_step
-        shared = self.images.make_runner(step_runner, chosen, changed_since=changed_since)
+        shared = self.images.make_runner(
+            step_runner, chosen, added=AddedVariables(changed_since=changed_since)
+        )
         run_step = self.images.add_variants(shared, step_runner, chosen, variants)
         request = context.request
         traced = run_step if request is None else traced_steps(self.telemetry, request, run_step)

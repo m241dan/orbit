@@ -6,7 +6,8 @@ from contextlib import (
     asynccontextmanager,
     nullcontext,
 )
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from types import MappingProxyType
 from typing import assert_never
 
 from orbit.agent.application.cleanups import clean_up, enter_container
@@ -56,6 +57,19 @@ HIDDEN_VARIANT = "hidden-variant"
 HIDDEN_SET = "hidden-set"
 
 VariantSteps = Mapping[str, HiddenVariant]
+
+
+@dataclass(frozen=True)
+class AddedVariables:
+    """The variables a runner's containers get beside the run's: ``changed_since`` as
+    :data:`CHANGED_SINCE_VARIABLE` when it's given, sealed containers included, and ``others``
+    in unsealed containers alone."""
+
+    changed_since: str | None = None
+    others: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+
+
+NO_ADDED_VARIABLES = AddedVariables()
 
 
 @dataclass(frozen=True)
@@ -162,10 +176,10 @@ class StepImages:
         image: StepImage,
         mode: MountMode = "overlay",
         env: RunEnv | None = None,
-        changed_since: str | None = None,
+        added: AddedVariables = NO_ADDED_VARIABLES,
     ) -> RunStep:
-        """The runner of each step as ``image`` says, its containers given ``changed_since`` as
-        :data:`CHANGED_SINCE_VARIABLE` when it's given; a container that can't start, or whose
+        """The runner of each step as ``image`` says, its containers given the ``added``
+        variables as :class:`AddedVariables` says; a container that can't start, or whose
         variables can't be found, fails the step with the runtime's message."""
         match image:
             case StepsRefused(message=message):
@@ -173,7 +187,7 @@ class StepImages:
             case DigestSteps():
                 assert self._site is not None
                 run_env = self.make_run_env() if env is None else env
-                digest_run = DigestRun(self._site, image, mode, run_env, changed_since)
+                digest_run = DigestRun(self._site, image, mode, run_env, added)
                 return _run_from_digest(digest_run, run_step)
             case unexpected:
                 assert_never(unexpected)
@@ -292,7 +306,7 @@ class DigestRun:
     image: DigestSteps
     mode: MountMode
     env: RunEnv
-    changed_since: str | None = None
+    added: AddedVariables = NO_ADDED_VARIABLES
 
 
 def _add_changed_since(
@@ -306,7 +320,7 @@ def _add_changed_since(
 async def _find_variables(digest_run: DigestRun) -> Mapping[str, str]:
     if digest_run.image.isolation == "sealed":
         return {}
-    return await digest_run.env.find()
+    return {**await digest_run.env.find(), **digest_run.added.others}
 
 
 def _run_from_digest(digest_run: DigestRun, run_step: StepRunner) -> RunStep:
@@ -317,7 +331,7 @@ def _run_from_digest(digest_run: DigestRun, run_step: StepRunner) -> RunStep:
         run_site = site.run
         try:
             found = await _find_variables(digest_run)
-            variables = _add_changed_since(found, digest_run.changed_since)
+            variables = _add_changed_since(found, digest_run.added.changed_since)
             step_run = StepRun(
                 site.workspace_id,
                 run_site.orbit_id,

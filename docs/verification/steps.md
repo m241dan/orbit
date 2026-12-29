@@ -173,8 +173,12 @@ variables are found once per run, as its first step starts (`RunEnv`), and given
 steps, a check set's setup included, so a run of any length asks the gateway once and the next
 run asks afresh; when the runtime refuses or fails the gateway, every step of that run fails with
 the runtime's message. A step run with `ORBIT_CHANGED_SINCE` (`CHANGED_SINCE_VARIABLE`) gets it
-beside those variables: `StepImages.make_runner` takes it as a parameter and every container of
-that runner carries it, a run again after the system killed the step included. The tree it names
+beside those variables: `StepImages.make_runner` takes it in its `added` parameter, an
+`AddedVariables`, and every container of that runner carries it, a run again after the system
+killed the step included. `AddedVariables.others` adds others beside the run's the same way, as a
+background round's `ORBIT_BACKGROUND_SECONDS` (see
+[Background sets](background-sets.md#where-a-round-runs)), though a sealed container gets none of
+them. The tree it names
 was written into the checkout's own repository, which the container sees through its overlay, so
 `git diff --name-only "$ORBIT_CHANGED_SINCE"` lists the files changed since inside it.
 A proof's hidden variant and a hidden set's steps are the steps that run otherwise: their
