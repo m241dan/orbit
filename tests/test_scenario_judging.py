@@ -556,3 +556,47 @@ async def test_a_verdict_on_a_capped_scenario_since_passing_tells_the_owner_noth
 
     assert reply.startswith("S1 needs no verdict now")
     assert notices(run)[told:] == []
+
+
+async def judge_traced[S: FakeStore](
+    run: ScenarioSetRun[S], words: str = WORDS
+) -> tuple[str, bool, object]:
+    with run.traced.telemetry.span(JUDGING):
+        reply = await run.judging.judge(ScenarioJudgement(1, "code", words))
+    [span] = run.traced.spans(JUDGING)
+    return reply.text, reply.is_error, (span.attributes or {}).get(AttributeKey.SCENARIO_OUTCOME)
+
+
+async def test_judging_an_unknown_scenario_replies_an_error_recorded_unknown() -> None:
+    run = ScenarioSetRun(FakeStore())
+    assert await judge_traced(run) == ("No scenario S1.", True, "unknown")
+
+
+async def test_judging_a_scenario_the_store_cant_read_replies_an_error_recorded_unread() -> None:
+    run = ScenarioSetRun(UnreadableStore())
+    await add_approved(run)
+    assert await judge_traced(run) == ("Orbit couldn't read S1: disk gone", True, "unread")
+
+
+async def test_a_judgement_the_store_cant_save_replies_an_error_recorded_unsaved() -> None:
+    store = UnsavableStore()
+    run = ScenarioSetRun(store)
+    await add_approved(run)
+    await fail_confirmed(run, 2)
+    store.failing = True
+    assert await judge_traced(run) == ("Orbit couldn't save S1: disk full", True, "unsaved")
+
+
+async def test_judging_a_retired_scenario_replies_an_error_recorded_refused() -> None:
+    run = ScenarioSetRun(FakeStore())
+    await add_approved(run)
+    await run.scenarios.change(1, retire_scenario)
+    assert await judge_traced(run) == ("Scenario S1 is retired.", True, "refused")
+
+
+async def test_words_quoting_a_file_reply_an_error_recorded_refused() -> None:
+    run = ScenarioSetRun(FakeStore())
+    await add_approved(run)
+    await fail_confirmed(run, 2)
+    judged = await judge_traced(run, f"It did this: {FILE_LINE}")
+    assert judged == (QUOTED, True, "refused")

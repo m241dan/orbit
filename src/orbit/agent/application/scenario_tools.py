@@ -35,6 +35,7 @@ from orbit.agent.domain.scenario_tools import (
     word_scenario_unsaved,
 )
 from orbit.agent.domain.scenarios import (
+    LoadedScenario,
     Scenario,
     ScenarioFiles,
     ScenarioRefused,
@@ -90,6 +91,33 @@ def refuse_scenario_call(refusal: str, scenario_id: int | None = None) -> Reply:
     return Reply(refusal, is_error=True)
 
 
+def reply_unknown_scenario(scenario_id: int) -> Reply:
+    record_scenario_call("unknown", scenario_id)
+    return Reply(word_unknown_scenario(scenario_id), is_error=True)
+
+
+def reply_unread(reason: str, scenario_id: int) -> Reply:
+    record_scenario_call("unread", scenario_id)
+    return Reply(reason, is_error=True)
+
+
+def reply_unsaved(reason: str, scenario_id: int | None = None) -> Reply:
+    record_scenario_call("unsaved", scenario_id)
+    return Reply(reason, is_error=True)
+
+
+async def load_scenario_or_reply(scenarios: Scenarios, scenario_id: int) -> LoadedScenario | Reply:
+    """The scenario ``scenario_id`` as the store holds it, or the error reply, recorded on the
+    span current, for one the store can't read or the session hasn't."""
+    try:
+        loaded = await scenarios.load(scenario_id)
+    except ReadFailed as error:
+        return reply_unread(word_scenario_unloaded(scenario_id, str(error)), scenario_id)
+    if loaded is None:
+        return reply_unknown_scenario(scenario_id)
+    return loaded
+
+
 @dataclass(frozen=True)
 class ScenarioCopies:
     """Reads a scenario's files from an agent's copy: ``checkouts`` reads them as the copy
@@ -138,8 +166,7 @@ class ScenarioTools:
         try:
             stored = await self._scenarios.add(scenario)
         except StoreFailed as error:
-            record_scenario_call("unsaved")
-            return Reply(word_scenario_unproposed(str(error)), is_error=True)
+            return reply_unsaved(word_scenario_unproposed(str(error)))
         if isinstance(stored, ScenarioRefused):
             return refuse_scenario_call(stored.reason)
         record_scenario_call("proposed", stored.id)
@@ -151,42 +178,35 @@ class ScenarioTools:
         or stored."""
         scenario_id = save.scenario
         if self._scenarios.find(scenario_id) is None:
-            record_scenario_call("unknown", scenario_id)
-            return Reply(word_unknown_scenario(scenario_id), is_error=True)
+            return reply_unknown_scenario(scenario_id)
         files = await self._read_files(save, copy_root)
-        if isinstance(files, ScenarioRefused):
-            return Reply(files.reason, is_error=True)
+        if isinstance(files, Reply):
+            return files
         return await self._save_files(scenario_id, ScenarioFiles(files, save.command))
 
-    async def _read_files(
-        self, save: ScenarioSave, copy_root: str
-    ) -> dict[str, str] | ScenarioRefused:
+    async def _read_files(self, save: ScenarioSave, copy_root: str) -> dict[str, str] | Reply:
         if self._copies is None:
-            record_scenario_call("refused", save.scenario)
-            return ScenarioRefused(NO_COPY)
+            return refuse_scenario_call(NO_COPY, save.scenario)
         try:
             copy = await self._copies.read(copy_root, save.files)
         except TreeFailed as error:
-            record_scenario_call("unread", save.scenario)
-            return ScenarioRefused(word_scenario_unread(str(error)))
+            return reply_unread(word_scenario_unread(str(error)), save.scenario)
         keyed = (
             ScenarioRefused(word_copy_size(copy.size, "scenario"))
             if isinstance(copy, FilesTooLarge)
             else key_scenario_files(save.files, copy.files)
         )
         if isinstance(keyed, ScenarioRefused):
-            record_scenario_call("refused", save.scenario)
+            return refuse_scenario_call(keyed.reason, save.scenario)
         return keyed
 
     async def _save_files(self, scenario_id: int, written: ScenarioFiles) -> Reply:
         try:
             changed = await self._scenarios.save_files(scenario_id, written)
         except StoreFailed as error:
-            record_scenario_call("unsaved", scenario_id)
-            return Reply(word_scenario_unsaved(scenario_id, str(error)), is_error=True)
+            return reply_unsaved(word_scenario_unsaved(scenario_id, str(error)), scenario_id)
         if isinstance(changed, ScenarioRefused):
-            record_scenario_call("refused", scenario_id)
-            return Reply(changed.reason, is_error=True)
+            return refuse_scenario_call(changed.reason, scenario_id)
         record_scenario_call("saved", scenario_id)
         await self._saved()
         return Reply(word_scenario_saved(scenario_id, len(written.files)))
@@ -198,14 +218,9 @@ class ScenarioTools:
     async def read(self, scenario_id: int) -> Reply:
         """The scenario ``scenario_id`` with its files and command as saved, read from the
         store."""
-        try:
-            loaded = await self._scenarios.load(scenario_id)
-        except ReadFailed as error:
-            record_scenario_call("unread", scenario_id)
-            return Reply(word_scenario_unloaded(scenario_id, str(error)), is_error=True)
-        if loaded is None:
-            record_scenario_call("unknown", scenario_id)
-            return Reply(word_unknown_scenario(scenario_id), is_error=True)
+        loaded = await load_scenario_or_reply(self._scenarios, scenario_id)
+        if isinstance(loaded, Reply):
+            return loaded
         record_scenario_call("read", scenario_id)
         return Reply(word_scenario(loaded))
 

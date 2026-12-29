@@ -2,8 +2,14 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final, Literal, assert_never
 
-from orbit.agent.application.ports import Publish, ReadFailed, Reply, StoreFailed
-from orbit.agent.application.scenario_tools import note_unsaved, record_scenario_call
+from orbit.agent.application.ports import Publish, Reply, StoreFailed
+from orbit.agent.application.scenario_tools import (
+    load_scenario_or_reply,
+    note_unsaved,
+    record_scenario_call,
+    refuse_scenario_call,
+    reply_unsaved,
+)
 from orbit.agent.application.scenario_writing import NoWriter, ScenarioRepairs, queue_triggered
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
@@ -35,7 +41,7 @@ from orbit.agent.domain.scenario_judging import (
     word_question_waiting,
     word_scenario_fix,
 )
-from orbit.agent.domain.scenario_tools import word_scenario_unloaded, word_scenario_unsaved
+from orbit.agent.domain.scenario_tools import word_scenario_unsaved
 from orbit.agent.domain.scenario_writing import word_disputed_repair
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
@@ -144,30 +150,22 @@ class ScenarioJudging:
             return loaded
         refusal = refuse_quoting(judgement.words, loaded)
         if refusal is not None:
-            record_scenario_call("refused", judgement.scenario)
-            return Reply(refusal, is_error=True)
+            return refuse_scenario_call(refusal, judgement.scenario)
         try:
             acted = await self._act(judgement, loaded.stored)
         except StoreFailed as error:
-            record_scenario_call("unsaved", judgement.scenario)
-            return Reply(word_scenario_unsaved(judgement.scenario, str(error)), is_error=True)
+            unsaved = word_scenario_unsaved(judgement.scenario, str(error))
+            return reply_unsaved(unsaved, judgement.scenario)
         if acted is not None:
             return acted
         record_scenario_call("judged", judgement.scenario)
         return Reply(word_judged(judgement))
 
     async def _load(self, scenario_id: int) -> LoadedScenario | Reply:
-        try:
-            loaded = await self._parts.scenarios.load(scenario_id)
-        except ReadFailed as error:
-            record_scenario_call("unread", scenario_id)
-            return Reply(word_scenario_unloaded(scenario_id, str(error)), is_error=True)
-        if loaded is None:
-            record_scenario_call("unknown", scenario_id)
-            return Reply(word_unknown_scenario(scenario_id), is_error=True)
-        if is_retired(loaded.stored):
-            return _refuse(scenario_id, refuse_retired(loaded.stored))
-        return loaded
+        loaded = await load_scenario_or_reply(self._parts.scenarios, scenario_id)
+        if isinstance(loaded, Reply) or not is_retired(loaded.stored):
+            return loaded
+        return refuse_scenario_call(refuse_retired(loaded.stored).reason, scenario_id)
 
     async def _act(self, judgement: ScenarioJudgement, stored: StoredScenario) -> Reply | None:
         stale = find_stale(stored, self._parts.tasks.board.tasks)
@@ -286,7 +284,7 @@ class ScenarioJudging:
             case StoredScenario():
                 return changed
             case ScenarioRefused():
-                return _refuse(scenario_id, changed)
+                return refuse_scenario_call(changed.reason, scenario_id)
             case JudgementStale():
                 return _reply_stale(changed)
             case unexpected:
@@ -305,8 +303,3 @@ class ScenarioJudging:
 def _reply_stale(stale: JudgementStale) -> Reply:
     record_scenario_call("stale", stale.scenario_id)
     return Reply(word_judgement_stale(stale))
-
-
-def _refuse(scenario_id: int, refused: ScenarioRefused) -> Reply:
-    record_scenario_call("refused", scenario_id)
-    return Reply(refused.reason, is_error=True)

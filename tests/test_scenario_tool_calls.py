@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -10,7 +10,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import CopyChanges, TreeFailed
+from orbit.agent.application.ports import CopyChanges, Reply, TreeFailed
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.scenario_tools import (
     ScenarioCopies,
@@ -603,3 +603,87 @@ async def test_a_symlink_in_the_hidden_folder_is_never_followed_out_of_the_copy(
     assert FILE_MARKER not in str(failed.value)
     assert isinstance(through_folder, CopyChanges)
     assert through_folder.files == {}
+
+
+async def open_tools(
+    store: FakeStore, checkouts: FakeCheckouts | None, held: Sequence[Scenario] = (SCENARIO,)
+) -> ScenarioTools:
+    scenarios = Scenarios(store, ignore_awaited)
+    await scenarios.open(SESSION)
+    for scenario in held:
+        await scenarios.add(scenario)
+    copies = None if checkouts is None else ScenarioCopies(FakeTree(), checkouts)
+    return ScenarioTools(scenarios, lambda: SESSION, lambda: AT, copies, ignore_awaited)
+
+
+async def call_traced(call: Callable[[], Awaitable[Reply]]) -> tuple[str, bool, object]:
+    traced = Traced()
+    with traced.telemetry.span("call"):
+        reply = await call()
+    [span] = traced.spans("call")
+    return reply.text, reply.is_error, read_scenario_attributes(span)[1]
+
+
+async def test_reading_an_unknown_scenario_replies_an_error_recorded_unknown() -> None:
+    tools = await open_tools(FakeStore(), None)
+    called = await call_traced(lambda: tools.read(4))
+    assert called == ("No scenario S4.", True, "unknown")
+
+
+async def test_reading_a_scenario_the_store_cant_read_replies_an_error_recorded_unread() -> None:
+    store = FakeStore()
+    tools = await open_tools(store, None)
+    store.scenario_read_failure = "database locked"
+    called = await call_traced(lambda: tools.read(1))
+    assert called == ("Orbit couldn't read S1: database locked", True, "unread")
+
+
+async def test_saving_an_unknown_scenario_replies_an_error_recorded_unknown() -> None:
+    tools = await open_tools(FakeStore(), hold_test_file(), held=())
+    called = await call_traced(lambda: tools.save(SAVED, COPY))
+    assert called == ("No scenario S1.", True, "unknown")
+
+
+async def test_saving_files_git_cant_read_replies_an_error_recorded_unread() -> None:
+    tools = await open_tools(FakeStore(), fail_reading())
+    called = await call_traced(lambda: tools.save(SAVED, COPY))
+    reply = f"Git failed reading your scenario's files: {fail_reading().read_failure}"
+    assert called == (reply, True, "unread")
+
+
+async def test_saving_when_the_store_fails_replies_an_error_recorded_unsaved() -> None:
+    store = FakeStore()
+    tools = await open_tools(store, hold_test_file())
+    store.scenario_failure = "disk full"
+    called = await call_traced(lambda: tools.save(SAVED, COPY))
+    assert called == ("Orbit couldn't save S1: disk full", True, "unsaved")
+
+
+@pytest.mark.parametrize(
+    ("checkouts", "held", "reply"),
+    [
+        (None, (SCENARIO,), "Only an agent working in a copy can save a scenario's files."),
+        (
+            FakeCheckouts(),
+            (SCENARIO,),
+            ".orbit-hidden/test_x.py isn't among your copy's new files.",
+        ),
+        (
+            hold_test_file("x" * (MAX_PROOF_BYTES + 100_000)),
+            (SCENARIO,),
+            "Your scenario's files hold 362 KB, over the 262 KB a scenario may hold.",
+        ),
+        (
+            hold_test_file(),
+            (retire_scenario(StoredScenario(1, SCENARIO)).scenario,),
+            "Scenario S1 is retired.",
+        ),
+    ],
+    ids=["no-copies", "missing-file", "oversized-file", "retired"],
+)
+async def test_a_refused_save_replies_an_error_recorded_refused(
+    checkouts: FakeCheckouts | None, held: Sequence[Scenario], reply: str
+) -> None:
+    tools = await open_tools(FakeStore(), checkouts, held)
+    called = await call_traced(lambda: tools.save(SAVED, COPY))
+    assert called == (reply, True, "refused")
