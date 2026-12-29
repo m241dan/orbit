@@ -1469,12 +1469,15 @@ class FakeStore:
 class FakeBackgroundFindings:
     """The keys each background set reported, with when, kept in memory. A write naming
     ``failing_key`` raises :class:`StorageFailed`, as the database's do, keeping nothing; while
-    ``list_failure`` is set, listing raises :class:`ReadFailed` with it."""
+    ``list_failure`` is set, listing raises :class:`ReadFailed` with it; each write waits
+    for ``write_gate`` to be set, if there is one, noting each write begun in ``writes_begun``."""
 
     def __init__(self) -> None:
         self.reported: dict[tuple[str, str], dict[str, datetime]] = {}
         self.failing_key: str | None = None
         self.list_failure: str | None = None
+        self.write_gate: asyncio.Event | None = None
+        self.writes_begun = 0
 
     async def list_reported_findings(self, workspace_id: str, set_name: str) -> frozenset[str]:
         await asyncio.sleep(0)
@@ -1485,7 +1488,7 @@ class FakeBackgroundFindings:
     async def mark_findings_reported(
         self, workspace_id: str, set_name: str, keys: Collection[str], at: datetime
     ) -> None:
-        await take_a_while()
+        await self._begin_write()
         self._fail_on(keys)
         kept = self.reported.get((workspace_id, set_name), {})
         self.reported[(workspace_id, set_name)] = {**dict.fromkeys(keys, at), **kept}
@@ -1493,12 +1496,18 @@ class FakeBackgroundFindings:
     async def forget_findings(
         self, workspace_id: str, set_name: str, keys: Collection[str]
     ) -> None:
-        await take_a_while()
+        await self._begin_write()
         self._fail_on(keys)
         kept = self.reported.get((workspace_id, set_name), {})
         self.reported[(workspace_id, set_name)] = {
             key: at for key, at in kept.items() if key not in keys
         }
+
+    async def _begin_write(self) -> None:
+        self.writes_begun += 1
+        await take_a_while()
+        if self.write_gate is not None:
+            await self.write_gate.wait()
 
     def _fail_on(self, keys: Collection[str]) -> None:
         if self.failing_key in keys:

@@ -347,8 +347,10 @@ After each read, `BackgroundRuns` reports the test's new problems through its wo
    ```
 
 4. Only when a trigger queued a task are the new keys marked reported, with the clock's time,
-   right after. A round with no new findings raises nothing, and background sets never hold
-   merges, so a report raises no hold.
+   right after. Keys whose marking failed or was cancelled are held, in memory, by the
+   workspace's `FindingsReporter` (`UnmarkedFindings`), and marked first at the test's next
+   report, which raises none of them again. A round with no new findings raises nothing, and
+   background sets never hold merges, so a report raises no hold.
 
 A report no trigger took, as when the `suggestions-pending` guard held it back while reviews were
 waiting, marks nothing and adds no notice: the test's report stays pending, and is tried again,
@@ -360,8 +362,12 @@ problem goes out once even when both happen. A workspace no longer served tries 
 dropping it cancels its reads and forgets its pending reports. The store's keys outlast a
 restart, so a marked problem stays quiet and a pending one goes out after the first round that
 follows. A store failure (`StoreFailed`) is recorded as an error on the read's
-`orbit.background.findings` span and leaves
-nothing marked; the next round tries again.
+`orbit.background.findings` span. A failure before `set_finished` is raised leaves nothing
+marked, and the next round tries again; one while marking keys a trigger queued a task for, or a
+cancel then, leaves them held unmarked, and the next report marks them before anything else,
+failing again while the store does, so a queued problem goes out once. Held keys don't outlast
+a restart, nor a workspace dropped and served again: a problem queued but not yet marked then
+goes out once more.
 
 A project routes a set's problems to a lens with a `set_finished` trigger of its own, such as:
 

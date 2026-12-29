@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 
 from orbit.agent.application.background_reports import FindingsReporter
 from orbit.agent.application.background_runs import BackgroundRuns
@@ -233,7 +234,7 @@ class FakeWorkspace:
             raise self.findings_failure
         return self.findings
 
-    @property
+    @cached_property
     def findings_reporter(self) -> FindingsReporter:
         return FindingsReporter(self.store, self.finish_set, lambda: self.lens_findings)
 

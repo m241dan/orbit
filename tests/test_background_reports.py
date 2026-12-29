@@ -337,7 +337,7 @@ async def test_after_a_restart_marked_findings_stay_quiet_and_held_back_ones_go_
     assert reported(after) == {"a", "b"}
 
 
-async def test_findings_whose_marking_fails_are_reported_again_after_the_next_round() -> None:
+async def test_findings_whose_marking_fails_are_marked_after_the_next_round_not_raised() -> None:
     runs = Runs()
     workspace = add_fuzz(runs, A)
     runs.store.failing_key = "a"
@@ -349,8 +349,23 @@ async def test_findings_whose_marking_fails_are_reported_again_after_the_next_ro
         await run_next_round(runs)
 
     assert unmarked == frozenset()
-    assert workspace.finished == [failed_with(A), failed_with(A)]
+    assert workspace.finished == [failed_with(A)]
     assert reported(runs) == {"a"}
+
+
+async def test_an_unmarked_finding_whose_file_is_gone_is_forgotten_once_marked() -> None:
+    runs = Runs()
+    workspace = add_fuzz(runs, A)
+    reporter = workspace.findings_reporter
+    runs.store.failing_key = "a"
+    await report_findings(reporter, FUZZ_TEST, read_of(A), "A", runs.clock)
+    runs.store.failing_key = None
+
+    gone = await report_findings(reporter, FUZZ_TEST, read_of(), "A", runs.clock)
+    back = await report_findings(reporter, FUZZ_TEST, read_of(A), "A", runs.clock)
+
+    assert (gone, back) == ("quiet", "reported")
+    assert workspace.finished == [failed_with(A), failed_with(A)]
 
 
 async def test_findings_whose_reported_keys_cant_be_listed_raise_no_set_finished() -> None:
