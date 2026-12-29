@@ -493,6 +493,15 @@ async def test_an_appeal_with_the_planner_disabled_is_refused() -> None:
     await rig.close()
 
 
+async def test_an_appeal_with_no_planner_role_is_refused() -> None:
+    heard = Heard()
+    roles = {name: role for name, role in ROLES.items() if name != PLANNER}
+    rig = await appealed_rig(appeals(heard), heard=heard, roles=roles)
+
+    assert (heard.appeals[0].text, heard.appeals[0].is_error) == (NO_PLANNER, True)
+    await rig.close()
+
+
 def coder_tools(launcher: ScriptedLauncher) -> list[tuple[str, ...]]:
     return [launch.tools for launch in launcher.launches if launch.agent.role == CODER]
 

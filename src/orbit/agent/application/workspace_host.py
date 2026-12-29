@@ -178,7 +178,13 @@ from orbit.agent.domain.role_lanes import (
     review_lane,
     task_lanes,
 )
-from orbit.agent.domain.roles import Role, disabled_roles, enabled_roles, role_task
+from orbit.agent.domain.roles import (
+    Role,
+    disabled_roles,
+    enabled_roles,
+    find_enabled_role,
+    role_task,
+)
 from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, refuse_workspace_work
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
@@ -661,17 +667,18 @@ class WorkspaceHost:
         desk.refer_appeal = appeals.refer
 
     def _is_planner_ready(self) -> bool:
-        roles = self._roles()
-        return PLANNER in roles and PLANNER not in disabled_roles(roles)
+        return find_enabled_role(self._roles(), PLANNER) is not None
 
     def _is_prover_ready(self) -> bool:
-        roles = self._roles()
+        return self._find_repairing_prover() is not None
+
+    def _find_repairing_prover(self) -> Role | None:
         repairs = None if self._lane is None else self._lane.repairs
-        return repairs is not None and PROVER in roles and PROVER not in disabled_roles(roles)
+        return None if repairs is None else find_enabled_role(self._roles(), PROVER)
 
     async def _queue_repair(self, prompt: str) -> str | None:
-        role = self._roles().get(PROVER)
-        if role is None or not self._is_prover_ready():
+        role = self._find_repairing_prover()
+        if role is None:
             return None
         task = role_task(PROVER, role, prompt)
         task_id = await self._tasks.change(lambda board: board.add_first(task, APPEAL_ORIGIN))
