@@ -232,15 +232,22 @@ _REPORT_KEYS = st.text(st.sampled_from("abcdef"), min_size=1, max_size=2)
     extent=st.sampled_from(["whole", "cut"]),
     limit=st.integers(min_value=1, max_value=10),
 )
-def test_a_report_never_holds_a_reported_key_nor_more_than_the_limit_nor_a_read_key_gone(
+def test_a_report_holds_a_nonempty_key_ordered_prefix_of_the_unreported_and_the_whole_reads_gone(
     lengths: dict[str, int], reported: frozenset[str], extent: FindingsExtent, limit: int
 ) -> None:
     findings = tuple(_finding(key, length) for key, length in lengths.items())
+    unreported = sorted(
+        (each for each in findings if each.key not in reported), key=lambda each: each.key
+    )
+    gone = reported - set(lengths) if extent == "whole" else frozenset()
 
     report = choose_report("fuzz", FindingsRead(findings, (), extent), reported, limit)
 
+    assert report.new == tuple(unreported[: len(report.new)])
+    assert bool(report.new) == bool(unreported)
     assert reported.isdisjoint(each.key for each in report.new)
     assert len(report.new) <= limit
+    assert report.gone == gone
     assert report.gone.isdisjoint(lengths)
 
 
