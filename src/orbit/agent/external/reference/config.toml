@@ -62,7 +62,7 @@
 # hidden = false
 # Whether the set runs as a background test while the project is in use: true on, false a background
 # set that's off; left out, an ordinary set a trigger runs.
-# background = false
+# background: unset
 
 # Test files and the command running new ones, to check they fail before a fix. For example:
 # [[verification.test_paths]]

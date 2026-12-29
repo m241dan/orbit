@@ -25,7 +25,7 @@ from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
-from orbit.agent.external.reference_config import REFERENCE_WIDTH, render_reference
+from orbit.agent.external.reference_config import EXAMPLE_SET, REFERENCE_WIDTH, render_reference
 from orbit.protocol import BUILT_IN_ROLE_NAMES, PLANNER
 from tests.config_files import uncomment_keys
 
@@ -221,9 +221,7 @@ def test_uncommented_examples_set_a_step_in_a_set_its_table_a_setup_and_a_habita
         "Unit tests", ("uv", "run", "pytest"), paths=("src/**", "tests/**"), narrows=True
     )
     assert config.verification.steps == (mutation, unit_tests)
-    assert config.verification.sets == {
-        "mutation": VerificationSet(holds_merges=True, background=False)
-    }
+    assert config.verification.sets == {"mutation": VerificationSet(holds_merges=True)}
     assert config.setup == Setup(command=("uv", "sync"), watch=("uv.lock",))
     assert config.habitat == HabitatConfig(
         dockerfile="deploy/Containerfile",
@@ -295,8 +293,18 @@ def test_the_sets_example_shows_whether_it_holds_merges_is_hidden_and_in_backgro
         "# Whether the set runs as a background test while the project is in use: true on, false a"
         " background",
         "# set that's off; left out, an ordinary set a trigger runs.",
-        "# background = false",
+        "# background: unset",
     ]
+
+
+def test_uncommented_sets_example_is_an_ordinary_set_a_trigger_runs() -> None:
+    data = loaded(current())
+    trigger = {"on": "manual", "checks": EXAMPLE_SET}
+    triggers = {**data["triggers"], "mutation-run": trigger}
+
+    config = load({**data, "triggers": triggers})
+
+    assert config.triggers["mutation-run"].checks == EXAMPLE_SET
 
 
 def test_uncommented_skills_example_maps_src_to_two_skills() -> None:
