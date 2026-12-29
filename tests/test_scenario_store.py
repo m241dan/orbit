@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ReadFailed, SessionStore, StorageFailed
+from orbit.agent.domain.scenario_runs import SCENARIO_SEED_BITS
 from orbit.agent.domain.scenarios import (
     LastRun,
     LoadedScenario,
@@ -23,7 +24,7 @@ from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.store_views import Opener, database
 
 MARKER = "hidden-text-7f3a91"
-SEED = 2**64 - 1
+SEED = 2**SCENARIO_SEED_BITS - 1
 
 SCENARIO = replace(
     LATE_LOGIN,
@@ -464,7 +465,7 @@ async def test_undecodable_files_fail_loading_without_their_text_but_not_listing
     assert await store.list_scenarios("s1") == (StoredScenario(scenario_id, WRITTEN),)
 
 
-@pytest.mark.parametrize("value", ["-1", "eleven", str(2**64)])
+@pytest.mark.parametrize("value", ["-1", "eleven", str(2**SCENARIO_SEED_BITS)])
 async def test_an_undecodable_last_seed_fails_loading_but_not_listing(
     open_store: Opener, state: Path, workspace: Path, value: str
 ) -> None:
@@ -476,6 +477,20 @@ async def test_an_undecodable_last_seed_fails_loading_but_not_listing(
     with pytest.raises(ReadFailed, match="the scenario S1 isn't a valid scenario"):
         await store.load_scenario(scenario_id)
     assert await store.list_scenarios("s1") == (StoredScenario(scenario_id, WRITTEN),)
+
+
+@pytest.mark.parametrize("seed", [0, 2**SCENARIO_SEED_BITS - 1])
+async def test_a_stored_last_seed_within_the_seed_width_loads(
+    open_store: Opener, state: Path, workspace: Path, seed: int
+) -> None:
+    store = await open_store(workspace)
+    scenario_id = await add_written(store)
+    with database(state) as connection:
+        connection.execute("UPDATE scenarios SET last_output = 'E', last_seed = ?", (str(seed),))
+
+    loaded = await store.load_scenario(scenario_id)
+
+    assert loaded is not None and loaded.last_seed == seed
 
 
 async def test_status_only_updates_never_write_the_files_or_command_columns(

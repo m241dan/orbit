@@ -36,6 +36,7 @@ UNFIRED_VERSION: Final = "unfired"
 UNKNOWN_SCENARIO: Final = "unknown"
 MAX_HELD_FIRES: Final = 8
 SCENARIO_SEED_VARIABLE: Final = "ORBIT_SCENARIO_SEED"
+SCENARIO_SEED_BITS: Final = 64
 
 
 @dataclass(frozen=True)

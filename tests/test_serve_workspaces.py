@@ -23,6 +23,7 @@ from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.prerequisites import GIT_MISSING_HINT
 from orbit.agent.domain.registries_conf import build_registry_plan
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.scenario_runs import SCENARIO_SEED_BITS
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.workspaces import PathKind, word_no_work_tree
 from orbit.agent.external import served_workspaces
@@ -739,7 +740,7 @@ def test_serving_labels_its_workspaces_turns_with_its_own_orbit_id(
     assert [parts.orbit_id for parts in host_parts] == [orbit_id]
 
 
-def test_serving_gives_its_workspaces_a_seed_source_drawing_fresh_64_bit_seeds(
+def test_serving_gives_its_workspaces_a_seed_source_drawing_fresh_seeds_of_the_seed_width(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_parts: list[HostParts]
 ) -> None:
     root = repository(tmp_path, "first")
@@ -753,7 +754,23 @@ def test_serving_gives_its_workspaces_a_seed_source_drawing_fresh_64_bit_seeds(
     [parts] = host_parts
     seeds = {parts.draw_seed() for _ in range(8)}
     assert len(seeds) == 8
-    assert all(0 <= seed < 2**64 for seed in seeds)
+    assert all(0 <= seed < 2**SCENARIO_SEED_BITS for seed in seeds)
+
+
+def test_serving_draws_its_seeds_with_the_domains_seed_width(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_parts: list[HostParts]
+) -> None:
+    root = repository(tmp_path, "first")
+    config_dir = user_config(tmp_path, "")
+    monkeypatch.setattr("orbit.cli.backend.in_git_work_tree", lambda path: True)
+    monkeypatch.setattr("orbit.cli.backend.RunnerClient", lambda socket: FakeBuildRuntime())
+    monkeypatch.setattr("orbit.cli.backend.secrets.randbits", lambda bits: 2**bits - 1)
+
+    with served.serve_workspaces(FLAGS, [root], tmp_path / "state", config_dir, CLONES) as serving:
+        serving.build(Browsing(DirectoryLister(), str(tmp_path)))
+
+    [parts] = host_parts
+    assert parts.draw_seed() == 2**SCENARIO_SEED_BITS - 1
 
 
 async def start_and_close(plane: ControlPlane) -> None:

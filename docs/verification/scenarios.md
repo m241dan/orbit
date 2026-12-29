@@ -531,7 +531,9 @@ and the goal isn't opened again.
 A scenario draws its example values afresh on each run where its behaviour allows, so a coder
 can't fit the code to fixed values by running it again and again. Each step of a run fired gets
 a fresh seed from the `DrawSeed` port (`application/ports.py`), which the CLI wires to
-`secrets.randbits(64)`: `choose_seeds`, in `orbit.agent.domain.scenario_runs`, gives each ready
+`secrets.randbits` with the seed's width, `SCENARIO_SEED_BITS` (64, in
+`orbit.agent.domain.scenario_runs`, which the store also bounds a loaded `last_seed` by):
+`choose_seeds`, beside it, gives each ready
 scenario the next seed drawn, and the seed is kept in the step's `ScenarioVersion`, so a run
 queued behind another, or a run due that a fire takes on, keeps the seeds it fired with.
 `ScenarioRuns.read_hidden_variables` gives the step's sealed container the seed its run fired it

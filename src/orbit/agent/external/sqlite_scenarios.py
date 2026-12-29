@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 from pydantic import Field, TypeAdapter, ValidationError
 
+from orbit.agent.domain.scenario_runs import SCENARIO_SEED_BITS
 from orbit.agent.domain.scenarios import (
     LastRun,
     LoadedScenario,
@@ -38,7 +39,7 @@ _STATE_SELECT = f"id, {', '.join(_STATE_COLUMNS)}"
 _SCENARIO = TypeAdapter(Scenario)
 _FILES = TypeAdapter(dict[str, str])
 _COMMAND = TypeAdapter(tuple[str, ...])
-_SEED = TypeAdapter(Annotated[int, Field(ge=0, lt=2**64)])
+_SEED = TypeAdapter(Annotated[int, Field(ge=0, lt=2**SCENARIO_SEED_BITS)])
 _NO_FILES = ScenarioFiles({}, ())
 
 

@@ -776,7 +776,8 @@ def read_no_hidden_variables(name: str, step: VerificationStep) -> Mapping[str, 
 
 
 DrawSeed = Callable[[], int]
-"""A fresh random 64-bit seed, unsigned, for a scenario's step to draw its example values from."""
+"""A fresh random unsigned seed, ``SCENARIO_SEED_BITS`` wide (``orbit.agent.domain.scenario_runs``),
+for a scenario's step to draw its example values from."""
 
 
 MakeUploads = Callable[[], Awaitable[str | None]]

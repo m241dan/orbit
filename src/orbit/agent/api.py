@@ -105,6 +105,7 @@ from orbit.agent.domain.runner_networks import (
 )
 from orbit.agent.domain.runner_rules import PodmanForTests, find_test_podman_reasons
 from orbit.agent.domain.runtimes import CLAUDE, known_runtimes, knows_runtime
+from orbit.agent.domain.scenario_runs import SCENARIO_SEED_BITS
 from orbit.agent.domain.server import (
     LocalTls,
     RunningServer,
@@ -224,6 +225,7 @@ __all__ = [
     "REVIEWED_TASK_CELL",
     "ROLE_CELL",
     "RUNNERS",
+    "SCENARIO_SEED_BITS",
     "TASK_CELL",
     "UNNAMED_ORBIT",
     "USER_CONFIG_FILE",
