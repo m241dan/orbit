@@ -194,8 +194,9 @@ async def test_a_hosts_note_is_published_as_a_notice() -> None:
 async def test_a_host_no_plane_serves_has_no_background_agents_to_list_or_cancel() -> None:
     session, _, _ = session_for()
 
-    listed = session.find_background_test_agents(session.workspace_id)
-    cancelled = session.cancel_background_test(session.workspace_id, "background-fuzz")
+    session.background_tests.kick_for(session.workspace_id)
+    listed = session.background_tests.find_agents(session.workspace_id)
+    cancelled = session.background_tests.cancel(session.workspace_id, "background-fuzz")
     await session.close()
 
     assert (listed, cancelled) == ((), False)

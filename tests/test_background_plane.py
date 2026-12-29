@@ -6,6 +6,7 @@ from dataclasses import replace
 import pytest
 from opentelemetry.trace import StatusCode
 
+from orbit.agent.application.background_runs import BackgroundRuns
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import FindingsUnread, StoreFailed
 from orbit.agent.application.verifier import Verification
@@ -90,6 +91,16 @@ def plane_of(
     *hosts: WorkspaceHost, parts: PlaneParts | None = None, source: FakeSource | None = None
 ) -> ControlPlane:
     return ControlPlane(hosts, workspaces=source, parts=parts or PlaneParts(habitat=ROOMY_HABITAT))
+
+
+def test_a_served_host_reaches_the_planes_background_runs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    host = background_host(HeldBackground(*HELD), monkeypatch)
+
+    plane_of(host)
+
+    assert isinstance(host.background_tests, BackgroundRuns)
 
 
 async def test_a_tasks_checks_run_while_two_background_rounds_hold_no_check_slot(
@@ -266,7 +277,7 @@ async def test_a_round_shows_as_an_agent_from_start_to_end_and_never_in_the_step
     connection = await joined(plane, host=host, read=True)
 
     monkeypatch.setattr(host, "find_use_state", Working)
-    host.kick_background_tests()
+    host.background_tests.kick_for(host.workspace_id)
     await eventually(lambda: steps.started == ["Mutation"])
     steps.released.set()
     events = await until(connection, of_type(AgentExited))
@@ -433,7 +444,7 @@ async def test_a_round_starting_resends_the_catalog_and_an_event_changing_no_set
     connection = await joined(plane, host=host, read=True)
 
     monkeypatch.setattr(host, "find_use_state", Working)
-    host.kick_background_tests()
+    host.background_tests.kick_for(host.workspace_id)
     events = await until(
         connection, lambda event: isinstance(event, Catalog) and find_states(event) == RUNNING_SET
     )
@@ -464,7 +475,7 @@ def count_looks(host: WorkspaceHost, monkeypatch: pytest.MonkeyPatch) -> list[No
 
 async def look_again(host: WorkspaceHost, looks: list[None]) -> None:
     before = len(looks)
-    host.kick_background_tests()
+    host.background_tests.kick_for(host.workspace_id)
     await eventually(lambda: len(looks) > before)
     assert await quiet_within(1)
 

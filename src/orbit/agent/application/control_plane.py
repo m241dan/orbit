@@ -344,10 +344,7 @@ class ControlPlane:
         host.check_slots = self._checks
         host.container_memory = self._containers
         host.usage_recorded = self._stream.add_usage
-        host.kick_background_tests = lambda: self._background_tests.kick_for(host.workspace_id)
-        host.find_background_test_agents = self._background_tests.find_agents
-        host.cancel_background_test = self._background_tests.cancel
-        host.ask_background_tests = self._background_tests.ask
+        host.background_tests = self._background_tests
         host.task_pairs = self._pairs
 
     def _reserve(self, seq: int) -> None:

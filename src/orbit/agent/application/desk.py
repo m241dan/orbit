@@ -14,6 +14,7 @@ from functools import partial
 from typing import Any, Protocol, runtime_checkable
 
 from orbit.agent.application.agent_trace import AgentProcess, AgentTracing
+from orbit.agent.application.background_runs import NoBackgroundTests
 from orbit.agent.application.carried_proofs import (
     CarriedProofs,
     LandProofs,
@@ -70,7 +71,7 @@ from orbit.agent.domain.agent_task import Limits, read_progress_note
 from orbit.agent.domain.agents import Agent, AgentRegistry
 from orbit.agent.domain.appeals import Appeal
 from orbit.agent.domain.autopilot import FINISHED_GOAL, FinishAnswer
-from orbit.agent.domain.background_tests import BACKGROUND_OFF_ANSWER, AskAnswer, AskedLength
+from orbit.agent.domain.background_tests import AskAnswer, AskedLength
 from orbit.agent.domain.checks import ConfiguredChecks
 from orbit.agent.domain.contract_changes import (
     add_contract_change,
@@ -171,10 +172,6 @@ def _finish_unheld() -> FinishAnswer:
 
 async def _offer_no_appeal(task_id: str) -> bool:
     return False
-
-
-def _ask_no_background_tests(names: Sequence[str], length: AskedLength) -> AskAnswer:
-    return BACKGROUND_OFF_ANSWER
 
 
 AskBackgroundTests = Callable[[Sequence[str], AskedLength], AskAnswer]
@@ -377,7 +374,7 @@ class AgentDesk:
         self.judge_scenario: JudgeScenario | None = None
         self.held_scenarios: HeldScenarios = _hold_no_scenarios
         self.answer_finish_goal: Callable[[], FinishAnswer] = _finish_unheld
-        self.ask_background_tests: AskBackgroundTests = _ask_no_background_tests
+        self.ask_background_tests: AskBackgroundTests = partial(NoBackgroundTests().ask, None)
         self.prover_job: Callable[[str], ProverJob] = _prove_findings
         self._appealing: set[str] = set()
         self.completion_refusal: Callable[[str], str | None] = _refuse_nothing

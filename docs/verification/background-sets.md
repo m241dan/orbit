@@ -160,6 +160,12 @@ ending; `find_waiting` hands `choose_starts` each test waiting. A test's wait so
 from before it, so one that finished or broke on a branch that moved during its round waits behind
 those that waited while it ran.
 
+A host reaches the rounds through one port, `BackgroundTests` (`kick_for`, `find_agents`, `cancel`
+and `ask`), naming its own workspace on every call and passing itself as the `BackgroundWorkspace`
+of the planner's ask. The control plane sets it to its `BackgroundRuns` when it serves the host;
+until then it's `NoBackgroundTests`, which lists no agents, cancels none and refuses every ask with
+`BACKGROUND_OFF_ANSWER`, as the desk's own default does.
+
 One owner task, started with the plane and with no current span, looks at every workspace and
 background set, asks `is_due`, reading a branch's commit only where a
 test could otherwise be due (`can_be_due`, which is `is_due` without the settlement, so the two

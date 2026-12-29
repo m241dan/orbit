@@ -21,6 +21,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.set_trace import RoundTrace, RoundTraces
 from orbit.agent.domain.background_findings import FindingsRead, find_skipped_notice
 from orbit.agent.domain.background_tests import (
+    BACKGROUND_OFF_ANSWER,
     ROUND_LENGTH,
     AskAnswer,
     Asked,
@@ -132,6 +133,38 @@ class BackgroundWorkspace(Protocol):
     def note(self, message: str) -> None: ...
 
     def publish(self, event: Event) -> None: ...
+
+
+class BackgroundTests(Protocol):
+    """The background rounds a workspace host reaches, each call naming the host's own
+    workspace."""
+
+    def kick_for(self, workspace_id: str) -> None: ...
+
+    def find_agents(self, workspace_id: str) -> tuple[RunningAgent, ...]: ...
+
+    def cancel(self, workspace_id: str, agent_id: str) -> bool: ...
+
+    def ask(
+        self, workspace: BackgroundWorkspace, names: Sequence[str], length: AskedLength
+    ) -> AskAnswer: ...
+
+
+class NoBackgroundTests:
+    """Background tests for a host no control plane serves: none run, and every ask is refused
+    as when they're turned off."""
+
+    def kick_for(self, workspace_id: str) -> None:
+        pass
+
+    def find_agents(self, workspace_id: str) -> tuple[RunningAgent, ...]:
+        return ()
+
+    def cancel(self, workspace_id: str, agent_id: str) -> bool:
+        return False
+
+    def ask(self, workspace: object, names: Sequence[str], length: AskedLength) -> AskAnswer:
+        return BACKGROUND_OFF_ANSWER
 
 
 @dataclass(frozen=True)
