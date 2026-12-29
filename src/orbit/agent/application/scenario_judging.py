@@ -7,13 +7,12 @@ from orbit.agent.application.scenario_tools import note_unsaved, record_scenario
 from orbit.agent.application.scenario_writing import NoWriter, ScenarioRepairs, queue_triggered
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.domain.roles import Role, role_task
+from orbit.agent.domain.roles import Role, find_enabled_role, read_availability, role_task
 from orbit.agent.domain.scenario_judging import (
     FixPolicy,
     JudgementStale,
     ScenarioJudgement,
     ScenarioVerdict,
-    Staffing,
     act_on_judged,
     count_arbiters,
     count_fix,
@@ -37,7 +36,7 @@ from orbit.agent.domain.scenario_judging import (
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import word_scenario_unloaded, word_scenario_unsaved
-from orbit.agent.domain.scenario_writing import WriterRole, word_disputed_repair
+from orbit.agent.domain.scenario_writing import word_disputed_repair
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioRefused,
@@ -55,24 +54,23 @@ from orbit.protocol import (
     CODER,
     SCENARIO_FIX_ORIGIN,
     SCENARIO_ORIGIN,
-    SCENARIO_WRITER,
     Notice,
     TaskOrigin,
     TaskSpec,
     TaskState,
 )
 
-type _CapKind = Literal["arbiters", "fixes", "unstaffed", "unwritten"]
+type _CapKind = Literal["arbiters", "fixes", "no_coder", "unwritten"]
 
-_FAILURE_NOTICES: Final[tuple[_CapKind, ...]] = ("fixes", "unstaffed", "unwritten")
+_FAILURE_NOTICES: Final[tuple[_CapKind, ...]] = ("fixes", "no_coder", "unwritten")
 
 
 @dataclass(frozen=True)
 class JudgingParts:
     """What :class:`ScenarioJudging` works with: the session's ``tasks`` and ``scenarios``, the
     ``roles`` as configured now, ``kick`` to start a role's lane, ``repairs`` to send a scenario
-    back to its writer, ``publish`` for the owner's notices, and ``fallback_fixes``, the fixes a
-    scenario may take, as verification has it now."""
+    back to its writer and say whether one is enabled, ``publish`` for the owner's notices, and
+    ``fallback_fixes``, the fixes a scenario may take, as verification has it now."""
 
     tasks: Tasks
     scenarios: Scenarios
@@ -121,7 +119,7 @@ class ScenarioJudging:
         tasks = self._parts.tasks.board.tasks
         policy = self._read_fix_policy(self._find_role(CODER))
         unacted = self._unacted.get(stored.id)
-        match decide_arbiter(stored, tasks, policy, unacted, self._read_writer()):
+        match decide_arbiter(stored, tasks, policy, unacted, self._parts.repairs.read_writer()):
             case "queue":
                 self._forget_unacted(stored.id)
                 prompt = word_arbiter_prompt(stored, find_scenario_plans(stored, tasks))
@@ -204,7 +202,7 @@ class ScenarioJudging:
             case "queue" if coder is not None:
                 return await self._queue_fix(stored, words, coder)
             case _:
-                await self._hold("code", "unstaffed", stored.id, word_fix_unstaffed(stored))
+                await self._hold("code", "no_coder", stored.id, word_fix_unstaffed(stored))
                 return None
 
     async def _queue_fix(self, stored: StoredScenario, words: str, coder: Role) -> Reply | None:
@@ -304,16 +302,11 @@ class ScenarioJudging:
             case unexpected:
                 assert_never(unexpected)
 
-    def _read_writer(self) -> WriterRole:
-        return "unavailable" if self._find_role(SCENARIO_WRITER) is None else "available"
-
     def _read_fix_policy(self, coder: Role | None) -> FixPolicy:
-        staffing: Staffing = "unstaffed" if coder is None else "staffed"
-        return FixPolicy(self._parts.fallback_fixes(), staffing)
+        return FixPolicy(self._parts.fallback_fixes(), read_availability(coder))
 
     def _find_role(self, name: str) -> Role | None:
-        role = self._parts.roles().get(name)
-        return role if role is not None and role.enabled else None
+        return find_enabled_role(self._parts.roles(), name)
 
     async def _queue(self, task: TaskSpec, origin: TaskOrigin) -> None:
         await queue_triggered(self._parts.tasks, self._parts.kick, task, origin)

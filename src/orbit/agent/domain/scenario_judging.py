@@ -3,8 +3,9 @@ from dataclasses import dataclass
 from typing import Any, Final, Literal
 
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.roles import RoleAvailability
 from orbit.agent.domain.scenario_tools import read_scenario_id
-from orbit.agent.domain.scenario_writing import WriterRole, find_plan_records, word_plan_paths
+from orbit.agent.domain.scenario_writing import find_plan_records, word_plan_paths
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioRefused,
@@ -29,8 +30,7 @@ from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
 type ScenarioVerdict = Literal["code", "scenario", "unclear"]
 type ArbiterNext = Literal["queue", "going", "capped", "held", "unneeded"]
-type FixNext = Literal["queue", "capped", "unstaffed"]
-type Staffing = Literal["staffed", "unstaffed"]
+type FixNext = Literal["queue", "capped", "no_coder"]
 
 VERDICTS: Final[tuple[ScenarioVerdict, ...]] = ("code", "scenario", "unclear")
 MAX_JUDGEMENT_CHARACTERS: Final = 2000
@@ -61,10 +61,10 @@ class JudgementStale:
 @dataclass(frozen=True)
 class FixPolicy:
     """The fixes a scenario may take, ``limit``, and whether a coder is enabled to make them,
-    ``staffing``."""
+    ``coder``."""
 
     limit: int
-    staffing: Staffing
+    coder: RoleAvailability
 
 
 @dataclass(frozen=True)
@@ -128,7 +128,7 @@ def decide_arbiter(
     tasks: Sequence[TaskState],
     policy: FixPolicy,
     unacted: ScenarioVerdict | None,
-    writer: WriterRole,
+    writer: RoleAvailability,
 ) -> ArbiterNext:
     """Whether ``stored`` gets an arbiter: only once it's approved and failing, not while one of
     ``tasks`` judges it or fixes it, not once ``tasks`` hold :func:`find_arbiter_limit` of
@@ -152,13 +152,13 @@ def _is_held(
     stored: StoredScenario,
     policy: FixPolicy,
     unacted: ScenarioVerdict | None,
-    writer: WriterRole,
+    writer: RoleAvailability,
 ) -> bool:
     match unacted:
         case "code":
             return decide_fix(stored, policy) != "queue"
         case "scenario":
-            return writer == "unavailable"
+            return writer == "missing"
         case _:
             return False
 
@@ -218,7 +218,7 @@ def decide_fix(stored: StoredScenario, policy: FixPolicy) -> FixNext:
     ``policy``'s limit, nor while no coder is enabled to make it."""
     if stored.scenario.fix_attempts >= policy.limit:
         return "capped"
-    return "queue" if policy.staffing == "staffed" else "unstaffed"
+    return "queue" if policy.coder == "enabled" else "no_coder"
 
 
 def is_judging(state: TaskState, scenario_id: int) -> bool:

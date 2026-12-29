@@ -7,11 +7,16 @@ from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.proofs import Proof, ProofFiling, StoredProof, is_filed_proof
 from orbit.agent.domain.reviews import Finding
-from orbit.agent.domain.roles import Role, role_task
+from orbit.agent.domain.roles import (
+    Role,
+    RoleAvailability,
+    find_enabled_role,
+    read_availability,
+    role_task,
+)
 from orbit.agent.domain.scenario_writing import (
     HeldPlan,
     RepairNext,
-    WriterRole,
     decide_repair,
     find_phase_lines,
     find_plan_records,
@@ -72,6 +77,9 @@ class ScenarioWriting:
         plan = _hold_plan(states, self._scenarios())
         await self._queue(role_task(SCENARIO_WRITER, role, _word_prompt(phase, states, plan)))
 
+    def read_writer(self) -> RoleAvailability:
+        return read_availability(self._find_writer())
+
     def decide_repair(self, stored: StoredScenario) -> RepairNext:
         return self._decide_repair(stored, self._find_writer())
 
@@ -86,8 +94,7 @@ class ScenarioWriting:
         return decided
 
     def _decide_repair(self, stored: StoredScenario, role: Role | None) -> RepairNext:
-        writer: WriterRole = "unavailable" if role is None else "available"
-        return decide_repair(stored, self._tasks.board.tasks, writer)
+        return decide_repair(stored, self._tasks.board.tasks, read_availability(role))
 
     async def queue_proof(self, proof: Proof, finding: Finding, fix_task_id: str) -> None:
         """Queue a writer's task to start a hidden scenario from ``finding``, whose confirmed
@@ -106,8 +113,7 @@ class ScenarioWriting:
         await self._queue(role_task(SCENARIO_WRITER, role, prompt))
 
     def _find_writer(self) -> Role | None:
-        role = self._roles().get(SCENARIO_WRITER)
-        return role if role is not None and role.enabled else None
+        return find_enabled_role(self._roles(), SCENARIO_WRITER)
 
     async def _queue(self, task: TaskSpec) -> None:
         await queue_triggered(self._tasks, self._kick, task, SCENARIO_ORIGIN)
@@ -170,6 +176,9 @@ class ScenarioRepairs:
         self._writing = writing
         self._publish = publish
         self._capped: frozenset[int] = frozenset()
+
+    def read_writer(self) -> RoleAvailability:
+        return self._writing.read_writer()
 
     async def repair(self, stored: StoredScenario) -> None:
         await self._send(stored, word_scenario_repair(stored))

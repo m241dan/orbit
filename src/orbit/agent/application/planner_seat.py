@@ -23,7 +23,7 @@ from orbit.agent.domain.depth_notes import (
 )
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.role_runtimes import check_model
-from orbit.agent.domain.roles import Role, disabled_note
+from orbit.agent.domain.roles import Role, disabled_note, find_enabled_role
 from orbit.agent.domain.runtimes import not_running
 from orbit.agent.domain.sessions import (
     SavedConversation,
@@ -238,8 +238,7 @@ class PlannerSeat:
         return self._planner.depth_notes
 
     def _chat(self) -> PlannerChat | None:
-        role = self._role()
-        if role is None or not role.enabled:
+        if find_enabled_role(self._desk.agents.roles, self._name) is None:
             return None
         chat = PlannerChat(self._desk, self._tasks, self._hooks.step_names, self._name)
         if self._consult is not None:

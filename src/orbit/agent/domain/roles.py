@@ -466,6 +466,18 @@ def word_depth_note(heard: PlannerDepth, depth: PlannerDepth) -> str:
     )
 
 
+type RoleAvailability = Literal["enabled", "missing"]
+
+
+def find_enabled_role(roles: Mapping[str, Role], name: str) -> Role | None:
+    role = roles.get(name)
+    return role if role is not None and role.enabled else None
+
+
+def read_availability(role: Role | None) -> RoleAvailability:
+    return "missing" if role is None else "enabled"
+
+
 def disabled_roles(roles: Mapping[str, Role]) -> frozenset[str]:
     return frozenset(name for name, role in roles.items() if not role.enabled)
 

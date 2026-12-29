@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.roles import RoleAvailability
 from orbit.agent.domain.scenario_judging import (
     HIDDEN_FIX,
     NO_VERDICT,
@@ -40,7 +41,7 @@ from orbit.agent.domain.scenario_judging import (
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import NO_SCENARIO_ID
-from orbit.agent.domain.scenario_writing import NO_PLAN_RECORD, WriterRole
+from orbit.agent.domain.scenario_writing import NO_PLAN_RECORD
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioApproval,
@@ -60,7 +61,7 @@ from orbit.protocol import (
 )
 from tests.scenario_helpers import SCENARIO
 
-STAFFED = FixPolicy(3, "staffed")
+STAFFED = FixPolicy(3, "enabled")
 FILE_LINE = "assert login(token).status == 'quartz-refused-41'"
 OUTPUT_LINE = "AssertionError: expected quartz-refused-41"
 FILES = ScenarioFiles({"test_login.py": f"def test_login():\n    {FILE_LINE}\n"}, ("pytest",))
@@ -197,7 +198,7 @@ FIX_HEAD = "Make S1's behaviour hold: A late login is refused"
 def test_an_arbiter_is_queued_only_for_an_approved_failure_none_judges_or_fixes(
     scenario: StoredScenario, tasks: tuple[TaskState, ...], decided: str
 ) -> None:
-    assert decide_arbiter(scenario, tasks, STAFFED, None, "available") == decided
+    assert decide_arbiter(scenario, tasks, STAFFED, None, "enabled") == decided
 
 
 def ended_arbiters(count: int, status: TaskStatus = "gave_up") -> tuple[TaskState, ...]:
@@ -213,35 +214,35 @@ def ended_arbiters(count: int, status: TaskStatus = "gave_up") -> tuple[TaskStat
 def test_arbiters_of_a_scenario_stop_at_its_fixes_and_two_spare(
     fixes: int, ended: int, decided: str
 ) -> None:
-    policy = FixPolicy(fixes, "staffed")
-    decided_now = decide_arbiter(stored(), ended_arbiters(ended), policy, None, "available")
+    policy = FixPolicy(fixes, "enabled")
+    decided_now = decide_arbiter(stored(), ended_arbiters(ended), policy, None, "enabled")
     assert decided_now == decided
 
 
 def test_a_capped_scenario_needing_no_arbiter_stays_unneeded() -> None:
     decided = decide_arbiter(
-        stored(status="passing"), ended_arbiters(5), STAFFED, "code", "available"
+        stored(status="passing"), ended_arbiters(5), STAFFED, "code", "enabled"
     )
     assert decided == "unneeded"
 
 
 def test_an_arbiter_going_holds_back_the_cap() -> None:
     tasks = (*ended_arbiters(5), task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, task_id="x"))
-    assert decide_arbiter(stored(), tasks, STAFFED, None, "available") == "going"
+    assert decide_arbiter(stored(), tasks, STAFFED, None, "enabled") == "going"
 
 
 @pytest.mark.parametrize(
     ("fix_attempts", "policy", "unacted", "decided"),
     [
-        (0, FixPolicy(3, "unstaffed"), "code", "held"),
-        (3, FixPolicy(3, "staffed"), "code", "held"),
-        (0, FixPolicy(3, "staffed"), "code", "queue"),
-        (2, FixPolicy(3, "staffed"), "code", "queue"),
-        (3, FixPolicy(4, "staffed"), "code", "queue"),
-        (0, FixPolicy(3, "unstaffed"), "scenario", "queue"),
-        (0, FixPolicy(3, "staffed"), "scenario", "queue"),
-        (0, FixPolicy(3, "unstaffed"), None, "queue"),
-        (3, FixPolicy(3, "staffed"), None, "queue"),
+        (0, FixPolicy(3, "missing"), "code", "held"),
+        (3, FixPolicy(3, "enabled"), "code", "held"),
+        (0, FixPolicy(3, "enabled"), "code", "queue"),
+        (2, FixPolicy(3, "enabled"), "code", "queue"),
+        (3, FixPolicy(4, "enabled"), "code", "queue"),
+        (0, FixPolicy(3, "missing"), "scenario", "queue"),
+        (0, FixPolicy(3, "enabled"), "scenario", "queue"),
+        (0, FixPolicy(3, "missing"), None, "queue"),
+        (3, FixPolicy(3, "enabled"), None, "queue"),
     ],
     ids=[
         "code with no coder",
@@ -260,29 +261,27 @@ def test_an_unacted_code_verdict_holds_back_the_next_arbiter_until_a_fix_could_b
 ) -> None:
     scenario = stored(fix_attempts=fix_attempts)
     tasks = ended_arbiters(1, "completed")
-    assert decide_arbiter(scenario, tasks, policy, unacted, "available") == decided
+    assert decide_arbiter(scenario, tasks, policy, unacted, "enabled") == decided
 
 
 @pytest.mark.parametrize(
     ("unacted", "writer", "decided"),
     [
-        ("scenario", "unavailable", "held"),
-        ("scenario", "available", "queue"),
-        ("unclear", "unavailable", "queue"),
-        (None, "unavailable", "queue"),
+        ("scenario", "missing", "held"),
+        ("scenario", "enabled", "queue"),
+        ("unclear", "missing", "queue"),
+        (None, "missing", "queue"),
     ],
 )
 def test_an_unacted_scenario_verdict_holds_back_the_next_arbiter_while_no_writer_can_repair(
-    unacted: ScenarioVerdict | None, writer: WriterRole, decided: str
+    unacted: ScenarioVerdict | None, writer: RoleAvailability, decided: str
 ) -> None:
     tasks = ended_arbiters(1, "completed")
     assert decide_arbiter(stored(), tasks, STAFFED, unacted, writer) == decided
 
 
 def test_the_arbiter_cap_comes_before_a_held_verdict() -> None:
-    held = decide_arbiter(
-        stored(), ended_arbiters(5), FixPolicy(3, "unstaffed"), "code", "available"
-    )
+    held = decide_arbiter(stored(), ended_arbiters(5), FixPolicy(3, "missing"), "code", "enabled")
     assert held == "capped"
 
 
@@ -426,16 +425,16 @@ def test_an_arbiters_prompt_names_the_scenario_it_judges() -> None:
 def test_a_fix_is_queued_until_its_attempts_reach_the_limit(
     fix_attempts: int, limit: int, decided: str
 ) -> None:
-    assert decide_fix(stored(fix_attempts=fix_attempts), FixPolicy(limit, "staffed")) == decided
+    assert decide_fix(stored(fix_attempts=fix_attempts), FixPolicy(limit, "enabled")) == decided
 
 
 @pytest.mark.parametrize(
-    ("fix_attempts", "decided"), [(0, "unstaffed"), (2, "unstaffed"), (3, "capped")]
+    ("fix_attempts", "decided"), [(0, "no_coder"), (2, "no_coder"), (3, "capped")]
 )
-def test_a_fix_with_no_coder_enabled_is_unstaffed_unless_capped(
+def test_a_fix_with_no_coder_enabled_gets_no_coder_unless_capped(
     fix_attempts: int, decided: str
 ) -> None:
-    policy = FixPolicy(3, "unstaffed")
+    policy = FixPolicy(3, "missing")
     assert decide_fix(stored(fix_attempts=fix_attempts), policy) == decided
 
 

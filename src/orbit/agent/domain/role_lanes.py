@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 
-from orbit.agent.domain.roles import Role
+from orbit.agent.domain.roles import Role, find_enabled_role
 from orbit.protocol import (
     KNOWLEDGE_REVIEWERS,
     LENS_REVIEWERS,
@@ -145,8 +145,8 @@ def count_lane_slots(roles: Mapping[str, Role], lane: str, scenario_slots: int) 
 
 
 def find_writers_lane(roles: Mapping[str, Role]) -> str | None:
-    writer = roles.get(SCENARIO_WRITER)
-    if writer is None or not writer.enabled or writer.conversation:
+    writer = find_enabled_role(roles, SCENARIO_WRITER)
+    if writer is None or writer.conversation:
         return None
     return find_task_lane(roles, SCENARIO_WRITER)
 

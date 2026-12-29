@@ -14,6 +14,11 @@ A role's `enabled` says whether it runs at all. A disabled role is left out of t
 agents, and its lane out of the Catalog's lanes and the Snapshot's `busy` unless an enabled role
 shares it.
 
+Where Orbit asks whether a role can take work, a disabled role counts as a missing one:
+`find_enabled_role` finds a role only when it's configured and enabled, and `read_availability`
+words that as `enabled` or `missing` (`RoleAvailability`), as the coder, the scenario writer, the
+arbiter, the planner's chat and the scenario lane's slots all ask.
+
 ## Reviews
 
 A disabled lens reviewer's trigger queues nothing, so the review waits only for the lenses queued;

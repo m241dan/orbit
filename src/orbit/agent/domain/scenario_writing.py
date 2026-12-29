@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Final, Literal
 
 from orbit.agent.domain.proofs import Proof
+from orbit.agent.domain.roles import RoleAvailability
 from orbit.agent.domain.scenarios import StoredScenario, is_retired
 from orbit.protocol import (
     SCENARIO_ORIGIN,
@@ -44,7 +45,6 @@ MAX_WRITE_ATTEMPTS: Final = 3
 INTERFACE_CHANGE: Final = "Interface changed:"
 
 type RepairNext = Literal["queue", "going", "capped", "no_writer"]
-type WriterRole = Literal["available", "unavailable"]
 
 
 def is_background_task(task: TaskState) -> bool:
@@ -144,14 +144,14 @@ def _word_tasks(tasks: Sequence[tuple[str, str]]) -> str:
 
 
 def decide_repair(
-    stored: StoredScenario, tasks: Sequence[TaskState], writer: WriterRole
+    stored: StoredScenario, tasks: Sequence[TaskState], writer: RoleAvailability
 ) -> RepairNext:
     """Whether ``stored`` queues a writer to repair it: not once it has taken
     :data:`MAX_WRITE_ATTEMPTS` writes, nor while the ``writer`` role is missing or disabled, nor
     while one of ``tasks`` repairs it."""
     if stored.scenario.write_attempts >= MAX_WRITE_ATTEMPTS:
         return "capped"
-    if writer == "unavailable":
+    if writer == "missing":
         return "no_writer"
     going = any(is_repairing(state, stored.id) for state in tasks)
     return "going" if going else "queue"

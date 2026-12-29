@@ -10,6 +10,7 @@ from orbit.agent.domain.roles import (
     DEPTH_DESCRIPTION,
     ROLE_KEYS,
     Role,
+    RoleAvailability,
     RoleTools,
     ServerGrant,
     built_in_roles,
@@ -17,10 +18,12 @@ from orbit.agent.domain.roles import (
     disabled_roles,
     edits_files,
     enabled_roles,
+    find_enabled_role,
     list_removed_fields,
     load_built_in_roles,
     names_file,
     old_tools_problems,
+    read_availability,
     resolve_depth,
     role_setting,
     role_task,
@@ -583,6 +586,27 @@ def test_the_enabled_roles_are_the_others_by_name_in_their_order() -> None:
     enabled = enabled_roles({**BUILT_IN_ROLES, "reviewer": reviewer})
     assert enabled == {name: r for name, r in BUILT_IN_ROLES.items() if name != "reviewer"}
     assert list(enabled) == [name for name in BUILT_IN_ROLES if name != "reviewer"]
+
+
+DISABLED_CODER = Role(instructions="coder.md", enabled=False)
+ENABLED_CODER = Role(instructions="coder.md")
+
+
+@pytest.mark.parametrize(
+    ("roles", "found"),
+    [({}, None), ({"coder": DISABLED_CODER}, None), ({"coder": ENABLED_CODER}, ENABLED_CODER)],
+)
+def test_the_enabled_role_is_found_only_when_configured_and_enabled(
+    roles: dict[str, Role], found: Role | None
+) -> None:
+    assert find_enabled_role(roles, "coder") is found
+
+
+@pytest.mark.parametrize(("role", "availability"), [(None, "missing"), (ENABLED_CODER, "enabled")])
+def test_a_role_found_is_enabled_and_none_is_missing(
+    role: Role | None, availability: RoleAvailability
+) -> None:
+    assert read_availability(role) == availability
 
 
 def test_work_in_a_disabled_role_is_refused_as_not_configured_naming_it() -> None:
