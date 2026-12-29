@@ -8,6 +8,8 @@ from orbit.agent.domain.background_tests import (
     ASKED_HOURS,
     BACKGROUND_TESTS_OFF,
     MAX_ASKED_HOURS,
+    ORBIT_CLOSING,
+    WORKSPACE_REMOVED,
     AskBroken,
     AskCancelled,
     AskedRun,
@@ -22,6 +24,7 @@ from orbit.agent.domain.background_tests import (
     RoundEnding,
     RoundOutcome,
     RoundRaised,
+    Serving,
     Settled,
     ask_run,
     check_background_ask,
@@ -82,7 +85,22 @@ def test_an_ask_is_refused_with_its_reason_or_taken(
     enabled: BackgroundEnabled,
     expected: str | None,
 ) -> None:
-    assert check_background_ask(names, sets, hours, enabled) == expected
+    assert check_background_ask(names, sets, hours, enabled, "served") == expected
+
+
+@pytest.mark.parametrize(
+    ("hours", "enabled", "serving", "expected"),
+    [
+        (8.0, "on", "removed", WORKSPACE_REMOVED),
+        (0.0, "on", "removed", WORKSPACE_REMOVED),
+        (8.0, "on", "closing", ORBIT_CLOSING),
+        (8.0, "off", "removed", BACKGROUND_TESTS_OFF),
+    ],
+)
+def test_an_ask_for_a_workspace_no_longer_served_is_refused(
+    hours: float, enabled: BackgroundEnabled, serving: Serving, expected: str
+) -> None:
+    assert check_background_ask(("fuzz",), PROJECT, hours, enabled, serving) == expected
 
 
 def test_the_default_and_most_hours_are_eight_and_a_week() -> None:

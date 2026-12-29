@@ -24,6 +24,7 @@ from orbit.agent.domain.background_tests import (
     RoundEnded,
     RoundOutcome,
     RoundRaised,
+    Serving,
     Standing,
     UseState,
     Waiting,
@@ -184,6 +185,7 @@ class BackgroundRuns:
         self._rounds: dict[BackgroundTest, _Round] = {}
         self._commits: dict[str, str] = {}
         self._moved: frozenset[str] = frozenset()
+        self._dropping: frozenset[str] = frozenset()
         self._kicked = asyncio.Event()
         self._owner: asyncio.Task[None] | None = None
         self._closed = False
@@ -234,10 +236,15 @@ class BackgroundRuns:
     def ask(self, workspace: BackgroundWorkspace, names: Sequence[str], hours: float) -> AskAnswer:
         """Run the background sets ``names`` of ``workspace`` for ``hours``, whether or not it's
         in use or they're switched on, replacing the time of a run already asked for; 0 hours
-        stops their runs and their rounds going. Refused while turned off, and for hours or names
+        stops their runs and their rounds going. Refused while turned off, once closed, for a
+        workspace ``workspaces`` no longer lists or being dropped, and for hours or names
         :func:`check_background_ask` refuses."""
         refusal = check_background_ask(
-            names, workspace.find_background_sets(), hours, self._enabled
+            names,
+            workspace.find_background_sets(),
+            hours,
+            self._enabled,
+            self._find_serving(workspace.workspace_id),
         )
         if refusal is not None:
             return AskAnswer(refusal, "refused")
@@ -248,6 +255,16 @@ class BackgroundRuns:
             self._start_asks(workspace, tests, hours)
         self.kick_for(workspace.workspace_id)
         return AskAnswer(word_ask_accepted(names, hours), "accepted")
+
+    def _find_serving(self, workspace_id: str) -> Serving:
+        if self._closed:
+            return "closing"
+        if workspace_id in self._dropping or workspace_id not in self._find_served_ids():
+            return "removed"
+        return "served"
+
+    def _find_served_ids(self) -> frozenset[str]:
+        return frozenset(each.workspace_id for each in self._workspaces())
 
     def _start_asks(
         self, workspace: BackgroundWorkspace, tests: Sequence[BackgroundTest], hours: float
@@ -300,9 +317,11 @@ class BackgroundRuns:
             each.task for test, each in self._rounds.items() if test.workspace_id == workspace_id
         ]
         self._asks = _drop_workspace(self._asks, workspace_id)
+        self._dropping = self._dropping | {workspace_id}
         try:
             await stop_all(dropped)
         finally:
+            self._dropping = self._dropping - {workspace_id}
             self._rounds = _drop_workspace(self._rounds, workspace_id)
             self._standings = _drop_workspace(self._standings, workspace_id)
             self._moved = self._moved | {workspace_id}
@@ -346,12 +365,14 @@ class BackgroundRuns:
 
     def _end_asks(self, looks: Iterable[_Look], commits: Mapping[str, str], now: datetime) -> None:
         workspaces = {look.workspace.workspace_id: look.workspace for look in looks}
+        self._asks = {
+            test: asked for test, asked in self._asks.items() if test.workspace_id in workspaces
+        }
         for test, asked in tuple(self._asks.items()):
             settled = self._find_standing(test).settled
             why = find_ask_end(asked, settled, commits.get(test.workspace_id), now)
-            workspace = workspaces.get(test.workspace_id)
-            if why is not None and workspace is not None:
-                self._end_ask(test, workspace, why)
+            if why is not None:
+                self._end_ask(test, workspaces[test.workspace_id], why)
 
     def _find_wake_at(
         self, due: Iterable[BackgroundTest], looks: Iterable[_Look], now: datetime

@@ -262,6 +262,11 @@ error:
 - `background_tests = false`, through `turn_off`, refuses every ask, whatever it names, with
   `Background tests are turned off for this Orbit: background_tests = false in its config.toml.`;
   the in-process plane of `orbit overview`, always turned off, refuses too.
+- A workspace being removed, one `BackgroundRuns`' workspaces no longer list or that `drop` is
+  still stopping, refuses every ask, 0 hours included, with `This workspace is being removed from
+  Orbit, so it runs no background tests.`; once `close` has begun, every ask is refused with
+  `Orbit is closing, so it runs no background tests.` (`Serving`, which `BackgroundRuns` passes
+  in).
 - No sets: `Name at least one background set.`
 - Hours below 0, above 168 or not a number: `Give between 0 and 168 hours.`
 - A set that never says `background`: `bench isn't a background set; the background sets are
@@ -295,4 +300,6 @@ ended: ...`:
   a round of it ends `broken`, whatever the branch's commit (`end_ask_on`); a test settled
   cancelled or broken at the current commit when asked for ends its ask the same way.
 
-Removing the workspace or closing Orbit ends its asks without a word.
+Removing the workspace or closing Orbit ends its asks without a word, and an ask whose workspace
+the next look no longer finds is forgotten the same way, so a workspace served again under the
+same id starts with none.

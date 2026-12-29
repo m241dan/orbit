@@ -136,7 +136,8 @@ class FakeRounds:
 class FakeWorkspace:
     """A served workspace with background sets :attr:`sets`, :attr:`readiness`, :attr:`use`, its
     branch at :attr:`commit`, read only once :attr:`commit_gate` is set if there is one, its
-    rounds run by ``rounds``, its notices in :attr:`notes` and the events it publishes in
+    rounds run by ``rounds``, a cancelled one stopping only once :attr:`stop_gate` is set if
+    there is one, its notices in :attr:`notes` and the events it publishes in
     :attr:`events`."""
 
     def __init__(self, workspace_id: str, rounds: FakeRounds, *sets: CheckSet) -> None:
@@ -149,6 +150,7 @@ class FakeWorkspace:
         self.commit_failure: TreeFailed | None = None
         self.commit_reads = 0
         self.commit_gate: asyncio.Event | None = None
+        self.stop_gate: asyncio.Event | None = None
         self.notes: list[str] = []
         self.events: list[Event] = []
 
@@ -176,7 +178,12 @@ class FakeWorkspace:
     async def run_background_round(
         self, request: RoundRequest, started: Callable[[RoundStart], None]
     ) -> RoundEnd:
-        return await self._rounds.run(request, started)
+        try:
+            return await self._rounds.run(request, started)
+        except asyncio.CancelledError:
+            if self.stop_gate is not None:
+                await self.stop_gate.wait()
+            raise
 
     def note(self, message: str) -> None:
         self.notes.append(message)

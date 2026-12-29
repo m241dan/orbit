@@ -1,9 +1,12 @@
+import asyncio
 from datetime import timedelta
 
 from orbit.agent.application.ports import RoundEnd
 from orbit.agent.domain.background_tests import (
     BACKGROUND_TESTS_OFF,
+    ORBIT_CLOSING,
     RESTART_GAP,
+    WORKSPACE_REMOVED,
     AskAnswer,
     AskBroken,
     AskCancelled,
@@ -19,6 +22,7 @@ from orbit.agent.domain.background_tests import (
 )
 from orbit.protocol import AgentExited
 from tests.background_fakes import START, FakeWorkspace, Runs, background_set, started
+from tests.waiting import eventually
 
 FUZZ_OFF = background_set("fuzz", "off")
 MUTATION = background_set("mutation")
@@ -322,3 +326,76 @@ async def test_an_ask_for_a_set_finished_at_the_branchs_commit_ends_at_once() ->
 
     assert len(runs.rounds.rounds) == 1
     assert workspace.notes == [FUZZ_STARTED, word_asked_ended("fuzz", AskFinished("A"))]
+
+
+async def test_an_ask_for_a_workspace_no_longer_listed_is_refused_and_runs_nothing_later() -> None:
+    runs = Runs()
+    removed = idle_fuzz(runs)
+
+    async with started(runs):
+        await runs.settle()
+        runs.workspaces.remove(removed)
+        answer = runs.runs.ask(removed, ["fuzz"], 8.0)
+        await runs.settle()
+        idle_fuzz(runs)
+        await runs.kick()
+
+    assert answer == AskAnswer(WORKSPACE_REMOVED, "refused")
+    assert removed.notes == []
+    assert runs.rounds.rounds == []
+
+
+async def test_an_ask_while_the_workspace_is_being_dropped_is_refused() -> None:
+    runs = Runs()
+    workspace = idle_fuzz(runs)
+    workspace.stop_gate = asyncio.Event()
+
+    async with started(runs):
+        runs.runs.ask(workspace, ["fuzz"], 8.0)
+        await runs.going(1)
+        runs.rounds.going[0].begin("A", START)
+        dropping = asyncio.create_task(runs.runs.drop("a"))
+        await eventually(lambda: runs.rounds.rounds[0].cancelled)
+        answer = runs.runs.ask(workspace, ["fuzz"], 8.0)
+        workspace.stop_gate.set()
+        await dropping
+        runs.clock.move_on(RESTART_GAP)
+        await runs.kick()
+
+    assert answer == AskAnswer(WORKSPACE_REMOVED, "refused")
+    assert len(runs.rounds.rounds) == 1
+    assert workspace.notes == [FUZZ_STARTED]
+
+
+async def test_an_ask_after_closing_is_refused() -> None:
+    runs = Runs()
+    workspace = idle_fuzz(runs)
+
+    async with started(runs):
+        await runs.settle()
+
+    answer = runs.runs.ask(workspace, ["fuzz"], 8.0)
+
+    assert answer == AskAnswer(ORBIT_CLOSING, "refused")
+    assert workspace.notes == []
+    assert runs.rounds.rounds == []
+
+
+async def test_an_ask_whose_workspace_left_unannounced_is_forgotten_at_the_next_look() -> None:
+    runs = Runs()
+    gone = runs.add("a", FUZZ_OFF, background_set("mutation", "off"))
+    gone.readiness = "read_only"
+
+    async with started(runs):
+        runs.runs.ask(gone, ["fuzz"], 8.0)
+        await runs.settle()
+        runs.workspaces.remove(gone)
+        await runs.kick()
+        back = runs.add("a", FUZZ_OFF, background_set("mutation", "off"))
+        runs.runs.ask(back, ["mutation"], 2.0)
+        await runs.going(1)
+        await runs.settle()
+
+    assert runs.rounds.asked() == [("a", "mutation")]
+    assert gone.notes == [FUZZ_STARTED]
+    assert back.notes == [word_asked_started(["mutation"], 2.0)]

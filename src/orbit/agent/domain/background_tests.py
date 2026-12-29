@@ -118,6 +118,8 @@ Readiness = Literal["ready", "read_only", "halted", "no_habitat"]
 
 BackgroundEnabled = Literal["on", "off"]
 
+Serving = Literal["served", "removed", "closing"]
+
 SettledWhy = Literal["finished", "broken", "cancelled"]
 
 Running = Literal["running", "not_running"]
@@ -435,6 +437,15 @@ BACKGROUND_TESTS_OFF = (
 
 NO_SETS_NAMED = "Name at least one background set."
 
+WORKSPACE_REMOVED = "This workspace is being removed from Orbit, so it runs no background tests."
+
+ORBIT_CLOSING = "Orbit is closing, so it runs no background tests."
+
+_SERVING_REFUSALS: Mapping[Serving, str] = {
+    "removed": WORKSPACE_REMOVED,
+    "closing": ORBIT_CLOSING,
+}
+
 HOURS_REFUSAL = f"Give between 0 and {MAX_ASKED_HOURS:g} hours."
 
 NO_BACKGROUND_SETS = (
@@ -459,12 +470,19 @@ def read_background_ask(arguments: Mapping[str, Any]) -> BackgroundAsk:
 
 
 def check_background_ask(
-    names: Sequence[str], sets: Sequence[CheckSet], hours: float, enabled: BackgroundEnabled
+    names: Sequence[str],
+    sets: Sequence[CheckSet],
+    hours: float,
+    enabled: BackgroundEnabled,
+    serving: Serving,
 ) -> str | None:
     """Why asking for the background sets ``names`` of a project with ``sets`` to run for
-    ``hours`` is refused, or none when it isn't."""
+    ``hours``, in a workspace ``serving`` says is still served or not, is refused, or none when it
+    isn't."""
     if enabled == "off":
         return BACKGROUND_TESTS_OFF
+    if serving != "served":
+        return _SERVING_REFUSALS[serving]
     if not names:
         return NO_SETS_NAMED
     if not (math.isfinite(hours) and 0 <= hours <= MAX_ASKED_HOURS):
