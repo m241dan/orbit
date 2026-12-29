@@ -1,5 +1,7 @@
+import hashlib
 import os
 import re
+import shutil
 import signal
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -8,6 +10,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import assert_never
 from xml.etree import ElementTree
+
+from hypothesis.database import DirectoryBasedExampleDatabase
 
 from orbit.agent.domain.background_findings import (
     FINDINGS_FOLDER,
@@ -39,7 +43,7 @@ from tools.background_round import (  # noqa: E402
     word_broken,
     write_finding,
 )
-from tools.fuzz_profile import STORAGE_VARIABLE  # noqa: E402
+from tools.fuzz_profile import CURRENT_KEYS_FILE, EXAMPLES_FOLDER, STORAGE_VARIABLE  # noqa: E402
 
 FUZZ_FOLDER = "fuzz"
 RESULTS_FILE = "results.xml"
@@ -55,6 +59,12 @@ TERMINATE = Stopping(signal.SIGTERM, timedelta(seconds=3))
 LAST_RUN_SHARE = 5
 MAX_LAST_RUN = timedelta(minutes=5)
 TRACEBACK_LINES_KEPT = 40
+MAX_EXAMPLES_BYTES = 64 * 1024 * 1024
+FRESH_EXAMPLES = ".examples.fresh"
+STALE_EXAMPLES = ".examples.stale"
+SAVED_KEYS = DirectoryBasedExampleDatabase._metakeys_name
+DIGEST_BYTES = hashlib.sha384().digest_size
+DIGEST_LINE = re.compile(rf"[0-9a-f]{{{2 * DIGEST_BYTES}}}")
 PROPERTY_IMPORT = re.compile(r"^(?:from|import) hypothesis\b", re.MULTILINE)
 ERROR_NAME = re.compile(r"([A-Za-z_][\w.]*)(?::.*)?")
 ARGUMENT_LINE = re.compile(r" {4}(\w+)=(\S.*),")
@@ -221,6 +231,16 @@ def list_fixed_findings(existing: Iterable[str], current: Mapping[str, str]) -> 
     return tuple(sorted(key for key in existing if key not in current))
 
 
+def parse_current_keys(text: str) -> frozenset[bytes]:
+    return frozenset(
+        bytes.fromhex(line) for line in text.splitlines() if DIGEST_LINE.fullmatch(line)
+    )
+
+
+def choose_kept_keys(saved: Iterable[bytes], current: frozenset[bytes]) -> tuple[bytes, ...]:
+    return tuple(sorted({key for key in saved if key[:DIGEST_BYTES] in current}))
+
+
 def word_outcome(outcome: RoundOutcome) -> str:
     match outcome:
         case Fuzzed(failing=0):
@@ -287,6 +307,35 @@ def list_finding_keys(folder: Path) -> tuple[str, ...]:
     return tuple(key for name in names if (key := parse_finding_key(name)) is not None)
 
 
+def measure_bytes(folder: Path) -> int:
+    return sum(file.stat().st_size for file in folder.rglob("*") if file.is_file())
+
+
+def read_current_keys(path: Path) -> frozenset[bytes]:
+    try:
+        return parse_current_keys(path.read_text(encoding="utf-8", errors="replace"))
+    except FileNotFoundError:
+        return frozenset()
+
+
+def copy_examples(source: Path, target: Path, keys: Iterable[bytes]) -> None:
+    old, new = DirectoryBasedExampleDatabase(source), DirectoryBasedExampleDatabase(target)
+    target.mkdir()
+    for key in keys:
+        for value in old.fetch(key):
+            new.save(key, value)
+
+
+def settle_examples(storage: Path) -> None:
+    """Finish or undo a swap of ``storage``'s examples a killed round left partway, so the
+    examples are whole before the round starts."""
+    examples, stale = storage / EXAMPLES_FOLDER, storage / STALE_EXAMPLES
+    if stale.is_dir() and not examples.exists():
+        stale.rename(examples)
+    shutil.rmtree(stale, ignore_errors=True)
+    shutil.rmtree(storage / FRESH_EXAMPLES, ignore_errors=True)
+
+
 def find_hypothesis() -> str:
     return str(Path(sys.executable).with_name("hypothesis"))
 
@@ -308,10 +357,19 @@ class Round:
     deadline: timedelta
     fuzz_end: timedelta
     tests: tuple[str, ...]
+    max_examples_bytes: int
 
     @property
     def storage(self) -> Path:
         return self.kept / FUZZ_FOLDER
+
+    @property
+    def examples(self) -> Path:
+        return self.storage / EXAMPLES_FOLDER
+
+    @property
+    def current_keys(self) -> Path:
+        return self.storage / CURRENT_KEYS_FILE
 
     @property
     def results(self) -> Path:
@@ -346,6 +404,7 @@ def record_findings(round_: Round, failures: Sequence[Failure]) -> Fuzzed:
 
 def run_tests(round_: Round, until: timedelta) -> RoundOutcome:
     round_.results.unlink(missing_ok=True)
+    round_.current_keys.unlink(missing_ok=True)
     command = [
         round_.ports.python,
         "-m",
@@ -373,6 +432,18 @@ def fuzz_tests(round_: Round) -> Broken | None:
     return judge_fuzz(round_.ports.run(command, round_.root, timeout, round_.environ))
 
 
+def compact_examples(round_: Round) -> None:
+    if measure_bytes(round_.examples) <= round_.max_examples_bytes:
+        return
+    saved = DirectoryBasedExampleDatabase(round_.examples).fetch(SAVED_KEYS)
+    keys = choose_kept_keys(saved, read_current_keys(round_.current_keys))
+    fresh, stale = round_.storage / FRESH_EXAMPLES, round_.storage / STALE_EXAMPLES
+    copy_examples(round_.examples, fresh, keys)
+    round_.examples.rename(stale)
+    fresh.rename(round_.examples)
+    shutil.rmtree(stale)
+
+
 def run_round(round_: Round) -> RoundOutcome:
     first = run_tests(round_, round_.fuzz_end)
     if isinstance(first, Broken):
@@ -380,18 +451,28 @@ def run_round(round_: Round) -> RoundOutcome:
     fuzzed = fuzz_tests(round_)
     if fuzzed is not None:
         return fuzzed
-    return run_tests(round_, round_.deadline)
+    last = run_tests(round_, round_.deadline)
+    if isinstance(last, Fuzzed):
+        compact_examples(round_)
+    return last
+
+
+@dataclass(frozen=True)
+class Limits:
+    budget: timedelta
+    max_examples_bytes: int
 
 
 def start_round(
-    root: Path, kept: Path, ports: Ports, environ: Mapping[str, str], budget: timedelta
+    root: Path, kept: Path, ports: Ports, environ: Mapping[str, str], limits: Limits
 ) -> RoundOutcome:
     tests = list_property_tests(root)
     if not tests:
         return Broken(NO_PROPERTY_TESTS)
     storage = kept / FUZZ_FOLDER
     storage.mkdir(parents=True, exist_ok=True)
-    deadline = ports.clock() + budget
+    settle_examples(storage)
+    deadline = ports.clock() + limits.budget
     return run_round(
         Round(
             root=root,
@@ -399,8 +480,9 @@ def start_round(
             ports=ports,
             environ=build_environ(environ, storage, ROOT),
             deadline=deadline,
-            fuzz_end=deadline - find_last_run_reserve(budget),
+            fuzz_end=deadline - find_last_run_reserve(limits.budget),
             tests=tests,
+            max_examples_bytes=limits.max_examples_bytes,
         )
     )
 
@@ -410,12 +492,14 @@ def main(
     environ: Mapping[str, str] = os.environ,
     root: Path = ROOT,
     ports: Ports = REAL_PORTS,
+    max_examples_bytes: int = MAX_EXAMPLES_BYTES,
 ) -> int:
     budget = parse_budget(environ.get(BACKGROUND_SECONDS_VARIABLE))
     if budget is None:
         print(BAD_BUDGET, flush=True)
         return BROKEN_EXIT
-    outcome = start_round(root, find_kept(arguments), ports, environ, budget)
+    limits = Limits(budget, max_examples_bytes)
+    outcome = start_round(root, find_kept(arguments), ports, environ, limits)
     print(word_outcome(outcome), flush=True)
     return find_exit_code(outcome)
 

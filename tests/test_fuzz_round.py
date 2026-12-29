@@ -24,6 +24,7 @@ from tools.fuzz_round import (
     Ran,
     build_environ,
     choose_findings,
+    choose_kept_keys,
     find_exit_code,
     find_failing_call,
     find_last_run_reserve,
@@ -34,6 +35,7 @@ from tools.fuzz_round import (
     list_fixed_findings,
     name_error,
     name_test,
+    parse_current_keys,
     parse_failures,
     word_example,
     word_finding,
@@ -315,3 +317,40 @@ def test_the_tools_run_with_the_storage_folder_and_the_plugin_importable(
 ) -> None:
     built = build_environ(environ, Path("/kept/fuzz"), Path("/orbit"))
     assert built == environ | {STORAGE_VARIABLE: "/kept/fuzz", "PYTHONPATH": pythonpath}
+
+
+CURRENT = b"c" * 48
+OTHER = b"o" * 48
+
+
+@pytest.mark.parametrize(
+    ("text", "keys"),
+    [
+        (f"{CURRENT.hex()}\n{OTHER.hex()}\n", {CURRENT, OTHER}),
+        (f"{CURRENT.hex()}\n{CURRENT.hex()}", {CURRENT}),
+        ("", set()),
+        (f"{CURRENT.hex()[:-2]}\nnot a key\n{OTHER.hex().upper()}\n", set()),
+        (f"{CURRENT.hex()}00\n", set()),
+    ],
+)
+def test_the_recorded_keys_read_as_whole_digests_only(text: str, keys: set[bytes]) -> None:
+    assert parse_current_keys(text) == keys
+
+
+@pytest.mark.parametrize(
+    ("saved", "kept"),
+    [
+        (
+            [CURRENT, CURRENT + b".secondary", CURRENT + b".hypofuzz.corpus"],
+            [CURRENT, CURRENT + b".hypofuzz.corpus", CURRENT + b".secondary"],
+        ),
+        ([OTHER, OTHER + b".pareto"], []),
+        ([b".hypothesis-keys", b"hypofuzz.test_keys", CURRENT[:-1]], []),
+        (
+            [CURRENT + b".pareto", OTHER, CURRENT],
+            [CURRENT, CURRENT + b".pareto"],
+        ),
+    ],
+)
+def test_only_the_keys_of_current_tests_are_kept(saved: list[bytes], kept: list[bytes]) -> None:
+    assert choose_kept_keys(saved, frozenset({CURRENT})) == tuple(kept)

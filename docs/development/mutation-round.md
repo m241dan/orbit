@@ -141,6 +141,29 @@ fuzzing stops in time for it to start, and the first run may use fuzzing's time 
 A round killed partway loses nothing fuzzing saved: the next round's first run fails on it at
 once.
 
+### Keeping the saved inputs bounded
+
+Hypothesis keeps the smallest input for each behaviour, but saves its progress under a new key
+whenever a test's source changes and never drops what it saved for tests that are gone, so
+`fuzz/examples` would grow round after round. Every normal run, the plugin records the database
+key of each property test it collects in `fuzz/current-keys.txt`: the test's digest, as
+Hypothesis derives it from the test's source, signature and the node id the plugin adds, one hex
+line each. Every key Hypothesis or `hypothesis fuzz` saves a test's inputs under starts with that
+digest: its failing inputs, their unshrunk `.secondary` copies, the `.pareto` front, and fuzzing's
+`.hypofuzz.corpus`, failures and reports. The round deletes the file before each run, so it never
+reads one an earlier run left.
+
+After the last normal run, unless it broke, the round measures `fuzz/examples`. Past
+`MAX_EXAMPLES_BYTES` (64 MiB; `main` takes another size), it reads every key the database lists
+in its `.hypothesis-keys` index, keeps those starting with a recorded digest
+(`choose_kept_keys`), copies their values into a fresh database, `fuzz/.examples.fresh`, then
+renames `examples` to `.examples.stale`, the fresh one to `examples`, and deletes the stale one.
+Only what was saved for tests that are gone and for older versions of the tests is dropped, so
+later rounds carry on fuzzing from the corpus the current tests already reach. At or below the
+size the database is left as it is. Each round first settles a swap a killed round left partway:
+with no `examples` it renames `.examples.stale` back, and it deletes any `.examples.stale` or
+`.examples.fresh` left over, so the database is always whole, old or new.
+
 ### Findings
 
 Each run reads pytest's junit results, `fuzz/results.xml`. A failing test is a finding, keyed by
@@ -161,10 +184,13 @@ with anything but 0 or 1 or doesn't finish in the round's time, its results can'
 
 ### Its tests
 
-`tests/test_fuzz_round.py` holds the rules as tables: reading the results, keys, the `@example`
+`tests/test_fuzz_round.py` holds the rules as tables: reading the results, keys, the database keys kept, the `@example`
 line, the findings fixed and the exit code. `tests/test_fuzz_round_runs.py` runs rounds against
 `FakeTools` (`tests/fuzz_fakes.py`), whose fuzzing never ends, with a fake clock, and holds the
-process handling and the plugin. `tests/test_fuzz_round_sample.py` runs real 15-second rounds on
+process handling, the bounding of the saved inputs at a size each test passes in, and the
+plugin. `tests/test_fuzz_round_bounds.py` bounds them at the default size, and runs the plugin
+in-process to show every key Hypothesis saves a test's inputs under starts with a digest it
+recorded. `tests/test_fuzz_round_sample.py` runs real 15-second rounds on
 a tiny sample project with a planted bug only some inputs hit: one finds it and deletes its
 finding once it's fixed; the other is killed before its last run, and the next round, killed when
 it starts fuzzing, has already written the finding from the saved inputs.

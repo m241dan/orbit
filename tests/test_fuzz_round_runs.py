@@ -351,3 +351,131 @@ def test_a_run_with_the_plugin_saves_examples_in_the_storage_folder_keyed_by_nod
     pytester.makepyfile(test_inner=INNER_TESTS.format(storage=str(tmp_path)))
     result = pytester.runpytest_inprocess("-p", "tools.fuzz_profile", "-p", "no:cacheprovider")
     result.assert_outcomes(passed=1)
+
+
+CURRENT_DIGEST = b"c" * 48
+GONE_DIGEST = b"g" * 48
+CURRENT_KEYS = (
+    CURRENT_DIGEST,
+    CURRENT_DIGEST + b".secondary",
+    CURRENT_DIGEST + b".hypofuzz.corpus",
+)
+SMALL_LIMIT = 4096
+
+
+def fill_examples(kept: Path) -> DirectoryBasedExampleDatabase:
+    database = DirectoryBasedExampleDatabase(kept / "fuzz" / "examples")
+    for index, key in enumerate(CURRENT_KEYS):
+        database.save(key, bytes([index]) * 100)
+    for index in range(4):
+        database.save(GONE_DIGEST + b".secondary", bytes([index]) * 1024)
+    return database
+
+
+def read_files(folder: Path) -> dict[str, bytes]:
+    return {
+        file.relative_to(folder).as_posix(): file.read_bytes()
+        for file in folder.rglob("*")
+        if file.is_file()
+    }
+
+
+def measure_folder(folder: Path) -> int:
+    return sum(len(data) for data in read_files(folder).values())
+
+
+def run_limited_round(root: Path, kept: Path, tools: FakeTools, limit: int = SMALL_LIMIT) -> int:
+    return main([str(kept)], ENVIRON, root, make_ports(tools, tools), limit)
+
+
+def test_a_round_past_the_size_drops_only_the_saved_inputs_of_tests_that_are_gone(
+    root: Path, tmp_path: Path
+) -> None:
+    kept = tmp_path / "kept"
+    database = fill_examples(kept)
+    before = measure_folder(kept / "fuzz" / "examples")
+    tools = FakeTools([PlannedRun((PASSING_CASE,), keys=(CURRENT_DIGEST,))])
+    assert run_limited_round(root, kept, tools) == 75
+    kept_values = {key: sorted(database.fetch(key)) for key in CURRENT_KEYS}
+    assert kept_values == {key: [bytes([index]) * 100] for index, key in enumerate(CURRENT_KEYS)}
+    assert list(database.fetch(GONE_DIGEST + b".secondary")) == []
+    assert measure_folder(kept / "fuzz" / "examples") < before
+    assert sorted(path.name for path in (kept / "fuzz").iterdir()) == [
+        "current-keys.txt",
+        "examples",
+        "results.xml",
+    ]
+
+
+def test_a_round_below_the_size_leaves_the_saved_inputs_unchanged(
+    root: Path, tmp_path: Path
+) -> None:
+    kept = tmp_path / "kept"
+    fill_examples(kept)
+    before = read_files(kept / "fuzz" / "examples")
+    limit = measure_folder(kept / "fuzz" / "examples")
+    tools = FakeTools([PlannedRun((PASSING_CASE,), keys=(CURRENT_DIGEST,))])
+    assert run_limited_round(root, kept, tools, limit) == 75
+    assert read_files(kept / "fuzz" / "examples") == before
+
+
+def test_a_round_whose_last_run_breaks_leaves_the_saved_inputs_unchanged(
+    root: Path, tmp_path: Path
+) -> None:
+    kept = tmp_path / "kept"
+    fill_examples(kept)
+    before = read_files(kept / "fuzz" / "examples")
+    runs = [PlannedRun((PASSING_CASE,), keys=(CURRENT_DIGEST,)), PlannedRun((), code=4)]
+    assert run_limited_round(root, kept, FakeTools(runs)) == 1
+    assert read_files(kept / "fuzz" / "examples") == before
+
+
+def test_a_round_whose_fuzzing_breaks_leaves_the_saved_inputs_unchanged(
+    root: Path, tmp_path: Path
+) -> None:
+    kept = tmp_path / "kept"
+    fill_examples(kept)
+    before = read_files(kept / "fuzz" / "examples")
+    runs = [PlannedRun((PASSING_CASE,), keys=(CURRENT_DIGEST,))]
+    tools = FakeTools(runs, fuzz=Finished(2, "Error: no tests"))
+    assert run_limited_round(root, kept, tools) == 1
+    assert read_files(kept / "fuzz" / "examples") == before
+
+
+def test_the_keys_an_earlier_run_recorded_are_never_read_again(root: Path, tmp_path: Path) -> None:
+    kept = tmp_path / "kept"
+    database = fill_examples(kept)
+    (kept / "fuzz" / "current-keys.txt").write_text(f"{GONE_DIGEST.hex()}\n")
+    assert run_limited_round(root, kept, FakeTools([PlannedRun((PASSING_CASE,))])) == 75
+    assert list(database.fetch(GONE_DIGEST + b".secondary")) == []
+
+
+def test_a_swap_killed_between_its_renames_is_undone_before_the_next_round(
+    root: Path, tmp_path: Path
+) -> None:
+    kept = tmp_path / "kept"
+    fill_examples(kept)
+    before = read_files(kept / "fuzz" / "examples")
+    (kept / "fuzz" / "examples").rename(kept / "fuzz" / ".examples.stale")
+    (kept / "fuzz" / ".examples.fresh").mkdir()
+    tools = FakeTools([PlannedRun((PASSING_CASE,), keys=(CURRENT_DIGEST,))])
+    assert run_limited_round(root, kept, tools, 10**9) == 75
+    assert read_files(kept / "fuzz" / "examples") == before
+    assert sorted(path.name for path in (kept / "fuzz").iterdir()) == [
+        "current-keys.txt",
+        "examples",
+        "results.xml",
+    ]
+
+
+def test_a_swap_killed_after_its_renames_keeps_the_fresh_examples(
+    root: Path, tmp_path: Path
+) -> None:
+    kept = tmp_path / "kept"
+    fill_examples(kept)
+    before = read_files(kept / "fuzz" / "examples")
+    (kept / "fuzz" / ".examples.stale" / "old").mkdir(parents=True)
+    tools = FakeTools([PlannedRun((PASSING_CASE,), keys=(CURRENT_DIGEST,))])
+    assert run_limited_round(root, kept, tools, 10**9) == 75
+    assert read_files(kept / "fuzz" / "examples") == before
+    assert not (kept / "fuzz" / ".examples.stale").exists()

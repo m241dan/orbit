@@ -6,9 +6,11 @@ from xml.sax.saxutils import quoteattr
 
 from tests.mutation_fakes import FakeClock, Killed
 from tools.background_round import CommandResult, Finished, TimedOut
+from tools.fuzz_profile import STORAGE_VARIABLE
 from tools.fuzz_round import RunCommand
 
 JUNIT_OPTION = "--junitxml="
+CURRENT_KEYS = "current-keys.txt"
 PLANTED_TEST = "tests/test_planted.py::test_halve_never_raises"
 PLANTED_MESSAGE = (
     "ValueError: planted\n"
@@ -62,17 +64,23 @@ def word_results(cases: Sequence[Case]) -> str:
     )
 
 
+def write_keys(storage: Path, keys: Sequence[bytes]) -> None:
+    (storage / CURRENT_KEYS).write_text("".join(f"{key.hex()}\n" for key in keys))
+
+
 @dataclass(frozen=True)
 class PlannedRun:
     cases: tuple[Case, ...]
     code: int = 0
     writes: bool = True
+    keys: tuple[bytes, ...] | None = None
 
 
 @dataclass
 class FakeTools:
     """pytest and ``hypothesis fuzz`` for the fuzz round. Each pytest run writes the junit
-    results of the next of ``runs``, the last repeating, and exits with its code. ``fuzz`` is
+    results of the next of ``runs``, the last repeating, records its ``keys`` as the plugin does
+    when it has some, and exits with its code. ``fuzz`` is
     what fuzzing returns; left ``None``, it never ends, so it runs until its timeout, moving
     ``clock`` on by all of it, and is stopped. Each pytest run moves ``clock`` on by ``step``."""
 
@@ -92,17 +100,19 @@ class FakeTools:
         self.commands.append(list(command))
         self.timeouts.append(timeout)
         self.environs.append(environ)
-        result = self.run_tests(command) if "pytest" in command else self.run_fuzz(timeout)
+        result = self.run_tests(command, environ) if "pytest" in command else self.run_fuzz(timeout)
         self.ended.append(self.clock.now)
         return result
 
-    def run_tests(self, command: Sequence[str]) -> CommandResult:
+    def run_tests(self, command: Sequence[str], environ: Mapping[str, str]) -> CommandResult:
         planned = self.runs[min(self.test_runs, len(self.runs) - 1)]
         self.test_runs += 1
         self.clock.now += self.step
         if planned.writes:
             results = next(each for each in command if each.startswith(JUNIT_OPTION))
             Path(results.removeprefix(JUNIT_OPTION)).write_text(word_results(planned.cases))
+        if planned.keys is not None:
+            write_keys(Path(environ[STORAGE_VARIABLE]), planned.keys)
         return Finished(planned.code, "pytest's output\n")
 
     def run_fuzz(self, timeout: timedelta) -> CommandResult:
