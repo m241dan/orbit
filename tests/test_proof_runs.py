@@ -622,6 +622,20 @@ async def test_a_killed_hidden_variant_run_runs_again_over_the_same_copy() -> No
     assert copy in variant.checkouts.dropped
 
 
+async def test_a_hidden_variant_on_another_confirmed_proofs_path_is_refused_running_nothing() -> (
+    None
+):
+    variant = VariantProving(ScriptedSteps())
+    variant.proving.store.finding_proofs[1] = replace(confirmed_proof(), files={VARIANT_FILE: ""})
+
+    assert await variant.confirm() == ProofRefused(
+        f"{VARIANT_FILE} is another proof's; pick another name."
+    )
+    assert variant.checkouts.made == []
+    assert variant.proving.checkouts.made == []
+    assert variant.steps.runs == []
+
+
 class HeldHiddenSteps(ScriptedSteps):
     """:class:`ScriptedSteps` whose runs in the hidden variant's checkout never end."""
 
