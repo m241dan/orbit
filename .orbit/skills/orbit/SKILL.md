@@ -88,7 +88,14 @@ those lists only shrink.
 - Tests wait on conditions (`tests/waiting.py`, `tests/loop_quiet.py`), not fixed sleeps; a
   wait for a set while goes through `pause_for` or `block_for` from `tests/waiting.py`, with its
   reason as `why`, and a contract in `tests/test_contracts.py` fails on any other sleep for a
-  literal while.
+  literal while. Don't wait out a window either: drive the clock or sleep port the code takes,
+  or a gate, a function the test replaces to signal when the code reaches it. A real timeout
+  stays only where its length is the point and can't race what it times.
+- A table of cases goes at the Domain layer, with one wired case above it in Application or
+  External, not the table again.
+- One real process per real boundary (the launcher, git, the runner's shell scripts, sockets,
+  interpreter start-up); the other cases test the pure rule behind it.
+- Remove a test only when another named test fails for the same mistakes.
 
 ## Languages
 
