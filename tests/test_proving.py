@@ -125,6 +125,11 @@ def test_a_review_not_of_a_commit_or_a_batch_proves_nothing_at_all(job: ReviewJo
     assert choose_findings_to_prove(group, ROLES, 10) == ProofChoice()
 
 
+def test_a_background_sets_review_proves_nothing_even_of_a_blocking_finding() -> None:
+    group = reviewed(found(1, severity="blocking"), found(2), job=set_review("fuzz", "c1"))
+    assert choose_findings_to_prove(group, ROLES, 10) == ProofChoice()
+
+
 @pytest.mark.parametrize("kind", sorted(PROOF_SKIPPED_KINDS))
 def test_a_finding_of_a_skipped_kind_is_proved_only_when_blocking(kind: str) -> None:
     group = reviewed(found(1, kind=kind), found(2, severity="blocking", kind=kind))

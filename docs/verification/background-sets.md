@@ -354,6 +354,13 @@ After each read, `BackgroundRuns` reports the test's new problems through its wo
    report, which raises none of them again. A round with no new findings raises nothing, and
    background sets never hold merges, so a report raises no hold.
 
+The lens's findings in a background set's report are always normal severity: one it reports as
+blocking, even from a role with `blocking_findings = true`, is recorded as normal rather than
+refused, so its work isn't lost (`cap_report`; see
+[Findings](../reviews/findings.md)). A merge pass then can't file a fix of one as
+blocking, being refused as for any finding that isn't blocking, so a fix is an ordinary task and
+holds no merges. Like every set report, its findings skip the prover.
+
 A report no trigger took, as when the `suggestions-pending` guard held it back while reviews were
 waiting, marks nothing and adds no notice: the test's report stays pending, and is tried again,
 reading the folder afresh, when that set's next round ends or when a review task of the workspace

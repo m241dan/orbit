@@ -65,7 +65,8 @@ it, its cause rather than its symptom, labelled from the kinds its instructions 
 [Findings](findings.md)), and a lens that finds nothing
 reports nothing (see [Findings](findings.md)). Only the `bugs-reviewer` and the
 `security-reviewer` may report a finding as `blocking`, as their lens skills define it
-(`blocking_findings = true`); the others report every finding as `normal`. The `bugs-reviewer`,
+(`blocking_findings = true`); the others report every finding as `normal`, and in a background
+set's report every finding is recorded `normal` (see [Findings](findings.md)). The `bugs-reviewer`,
 `logic-reviewer`, `security-reviewer` and `tests-reviewer` are marked `provable`, the lenses whose
 findings a [prover](provers.md) reproduces in a project with task checks. Once all its lenses
 have ended, and the provers queued for their findings, the [merge pass](merge-pass.md) decides

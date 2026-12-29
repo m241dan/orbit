@@ -1,7 +1,9 @@
 import asyncio
 from typing import Any
 
+from orbit.agent.application.ports import Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.merge_pass import NOT_BLOCKING
 from orbit.agent.domain.reviews import ReviewLimits
 from orbit.agent.domain.triggers import SetOutcome, Trigger
 from orbit.agent.domain.verification import CheckSet, StepFailed, VerificationStep
@@ -30,12 +32,14 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     files,
+    holds_of,
     read_notices,
     reports,
     session_for,
     settle,
     start,
 )
+from tests.lens_sessions import files as merge_files
 from tests.waiting import eventually
 
 MUTATION = VerificationStep("Mutation tests", ("mutmut", "run"), "mutation")
@@ -51,6 +55,15 @@ MUTATION_REPORT = Trigger(
     prompt="Look into {set}, {status} at {commit}.\n\n{output}",
     when={"set": "mutation", "status": "failed"},
 )
+
+FUZZ_SET = CheckSet("fuzz", (MUTATION,), background="on")
+
+FUZZ_REPORT = MUTATION_REPORT.model_copy(update={"when": {"set": "fuzz", "status": "failed"}})
+
+BLOCKING_TESTS_ROLES = {
+    **ROLES,
+    TESTS_REVIEWER: ROLES[TESTS_REVIEWER].model_copy(update={"blocking_findings": True}),
+}
 
 SET_MERGE = Trigger(
     on="reviews_finished",
@@ -364,3 +377,53 @@ def test_a_hosts_findings_reporter_keeps_its_keys_in_the_given_store_up_to_lens_
 
     assert reporter.store is store
     assert reporter.find_lens_findings() == 3
+
+
+async def test_an_ordinary_sets_blocking_finding_from_a_blocking_lens_stays_blocking() -> None:
+    session = reporting(
+        Steps(True, False, True),
+        claims_done,
+        reports(("Mutants survive in the parser", "blocking")),
+        claims_done,
+        reviewers=(files("Kill the parser's mutants", ["F1"], []),),
+        triggers=mutation_triggers(**{"mutation-report": MUTATION_REPORT, "merge": SET_MERGE}),
+        roles=BLOCKING_TESTS_ROLES,
+    )
+    events = await run_until(session, "completed", "completed", "completed", "completed")
+
+    tasks = board(events)
+    assert [finding.blocking for finding in tasks[1].findings] == [True]
+    assert f"F1 · {TESTS_REVIEWER} · blocking: Mutants survive" in tasks[2].task.prompt
+
+
+async def background_report(lens: list[Reply], merge: list[Reply]) -> WorkspaceHost:
+    session = reporting(
+        Steps(True),
+        claims_done,
+        reports(("The fuzzer crashes the parser", "blocking"), replies=lens),
+        reviewers=(merge_files(("Fix the crash", "F1", "blocking"), replies=merge),),
+        triggers=mutation_triggers(**{"fuzz-report": FUZZ_REPORT, "merge": SET_MERGE}),
+        sets=(FUZZ_SET,),
+        roles=BLOCKING_TESTS_ROLES,
+    )
+    await start(session)
+    await eventually(lambda: [t.status for t in board_of(session).tasks] == ["completed"])
+    outcome = SetOutcome("fuzz", "base", report="fuzz found 1 new problem.")
+    await session.findings_reporter.finish_set(outcome)
+    await eventually(lambda: {t.status for t in board_of(session).tasks} == {"completed"})
+    return session
+
+
+async def test_a_background_sets_blocking_finding_is_taken_as_normal_and_holds_nothing() -> None:
+    lens: list[Reply] = []
+    merge: list[Reply] = []
+    session = await background_report(lens, merge)
+    tasks = board_of(session).tasks
+    holds = holds_of(session)
+    await session.close()
+
+    assert [t.origin for t in tasks] == ["manual", "fuzz-report", "merge"]
+    assert lens == [Reply("Recorded as F1.")]
+    assert [finding.blocking for finding in tasks[1].findings] == [False]
+    assert merge == [Reply(NOT_BLOCKING, is_error=True)]
+    assert holds is not None and not holds.held

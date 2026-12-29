@@ -17,9 +17,13 @@ from orbit.agent.domain.reviews import (
     ReviewGroup,
     ReviewJob,
     SetReview,
+    Severity,
     SuperReview,
+    cap_report,
+    cap_set_severity,
     fan_in_due,
     fan_in_due_again,
+    find_review_background,
     finding_refusal,
     finished_fields,
     finished_values,
@@ -34,6 +38,7 @@ from orbit.agent.domain.reviews import (
     with_lens,
 )
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.verification import BackgroundSwitch, CheckSet
 from orbit.protocol import (
     FINDING_KINDS,
     MISSED_USER_KIND,
@@ -146,6 +151,54 @@ def test_a_blocking_finding_from_a_role_with_blocking_findings_is_taken() -> Non
 
 def test_a_normal_finding_from_any_role_is_taken() -> None:
     assert finding_refusal(ReviewGroup(COMMIT), "tests-reviewer", LENS, NORMAL, 10) is None
+
+
+@pytest.mark.parametrize(
+    ("severity", "background", "capped"),
+    [
+        ("blocking", "on", "normal"),
+        ("blocking", "off", "normal"),
+        ("blocking", "none", "blocking"),
+        ("normal", "on", "normal"),
+        ("normal", "off", "normal"),
+        ("normal", "none", "normal"),
+    ],
+)
+def test_a_background_sets_findings_are_capped_at_normal_and_others_kept(
+    severity: Severity, background: BackgroundSwitch, capped: Severity
+) -> None:
+    assert cap_set_severity(severity, background) == capped
+
+
+FUZZ = CheckSet("fuzz", (), background="off")
+BENCH = CheckSet("bench", ())
+
+
+@pytest.mark.parametrize(
+    ("job", "background"),
+    [
+        (set_review("fuzz", "c1"), "off"),
+        (set_review("bench", "c1"), "none"),
+        (set_review("gone", "c1"), "none"),
+        (COMMIT, "none"),
+        (BATCH, "none"),
+    ],
+)
+def test_a_reviews_background_is_its_sets_and_none_for_any_other_review(
+    job: ReviewJob, background: BackgroundSwitch
+) -> None:
+    assert find_review_background(job.kind, (FUZZ, BENCH)) == background
+
+
+def test_a_blocking_report_on_a_background_sets_review_is_lowered_to_normal() -> None:
+    assert cap_report(BLOCKING, set_review("fuzz", "c1"), (FUZZ, BENCH)) == replace(
+        BLOCKING, severity="normal"
+    )
+
+
+@pytest.mark.parametrize("job", [set_review("bench", "c1"), COMMIT])
+def test_a_blocking_report_on_any_other_review_stays_blocking(job: ReviewJob) -> None:
+    assert cap_report(BLOCKING, job, (FUZZ, BENCH)) == BLOCKING
 
 
 def test_a_finding_past_the_limit_from_one_lens_is_refused() -> None:

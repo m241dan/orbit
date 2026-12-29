@@ -36,6 +36,13 @@ blocking_findings = true may report a blocking finding; report it as normal.`), 
 report at most `lens_findings` findings in one review (default 10; the next is refused with `This
 review has already reported 10 findings, the most allowed.`).
 
+A background set's findings are always normal: in the set report of a set whose `background` is
+`on` or `off` in the workspace's current config, a finding reported as blocking is recorded as
+normal rather than refused (`cap_report`, with `find_review_background` and `cap_set_severity` in
+`orbit.agent.domain.reviews`), whatever the lens's `blocking_findings`, so the merge pass can't
+file its fix as blocking and it never holds merges (see [Set reports](#set-reports)). An ordinary
+set's report keeps the severity its lens gave.
+
 ## Proof
 
 Each finding has a proof state, one of `not_applicable`, `pending`, `proven` or `unproven`
@@ -88,7 +95,9 @@ A **set report** is a review too: the finding roles' tasks one `set_finished` fi
 booked into one review of kind `set`, read in a fresh snapshot of the commit the set ran on, which
 fans in as any review does, its merge pass capped by `review_suggestions` and its batch at round 1;
 a task of another role queued on `set_finished` is an ordinary task (see
-[Check sets](../verification/check-sets.md)).
+[Check sets](../verification/check-sets.md)). A set report's findings never go to a prover, and a
+background set's are recorded normal, so a fix of one is an ordinary task (see
+[Background sets](../verification/background-sets.md#reporting-findings)).
 
 ## Outcomes
 

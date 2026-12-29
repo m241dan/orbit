@@ -163,6 +163,7 @@ from orbit.agent.domain.reviews import (
     Severity,
     add_own,
     blocking_roles,
+    cap_report,
     drop_diff,
     fan_in_due_again,
     find_finished_bookings,
@@ -905,12 +906,13 @@ class ReviewLane:
         reporter = self._board.get(task_id).task.role
         limits = self.planner.limits
         role = self._desk.agents.roles[reporter]
+        capped = cap_report(report, group.job, self._desk.agents.checks.sets)
         refusal = refuse_report_in(group.job) or finding_refusal(
-            group, reporter, role, report, limits.lens_findings
+            group, reporter, role, capped, limits.lens_findings
         )
         if refusal is not None:
             return Reply(refusal, is_error=True)
-        self._group_by_batch[batch], finding = with_finding(group, reporter, report, task_id)
+        self._group_by_batch[batch], finding = with_finding(group, reporter, capped, task_id)
         await self._show_findings((self._group_by_batch[batch],))
         tally = self._find_booking(task_id).tally
         if tally is not None:

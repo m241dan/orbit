@@ -33,6 +33,7 @@ from orbit.agent.domain.template_variables import (
     TOUCHED_CONCEPTS,
 )
 from orbit.agent.domain.tool_arguments import read_text, read_words
+from orbit.agent.domain.verification import BackgroundSwitch, CheckSet
 from orbit.protocol import (
     ENDED_FOR_GOOD_STATUSES,
     FINDING_KINDS,
@@ -384,6 +385,23 @@ def finding_refusal(
     if sum(finding.role == reporter for finding in group.findings) >= limit:
         return f"This review has already reported {limit} findings, the most allowed."
     return None
+
+
+def cap_set_severity(severity: Severity, background: BackgroundSwitch) -> Severity:
+    return severity if background == "none" else "normal"
+
+
+def find_review_background(kind: JobKind, sets: Iterable[CheckSet]) -> BackgroundSwitch:
+    if not isinstance(kind, SetReview):
+        return "none"
+    return next((each.background for each in sets if each.name == kind.name), "none")
+
+
+def cap_report(report: FindingReport, job: ReviewJob, sets: Iterable[CheckSet]) -> FindingReport:
+    """``report`` as recorded in the review ``job``: a background set's findings never block, so
+    one reported as blocking is taken as normal rather than refused."""
+    background = find_review_background(job.kind, sets)
+    return replace(report, severity=cap_set_severity(report.severity, background))
 
 
 def with_finding(
