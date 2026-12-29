@@ -140,6 +140,7 @@ class CommandParts:
     scenarios: Scenarios
     scenario_approved: Callable[[StoredScenario], Awaitable[None]]
     answer_scenario: Callable[[int, str, Role], Awaitable[ScenarioRefused | None]]
+    message_heard: Callable[[datetime], None]
 
 
 class WorkCommands:
@@ -293,6 +294,7 @@ class WorkCommands:
         files = MessageFiles(decoded, self._parts.desk.agents, command.agent, day)
         await seat.submit(command.text, self._parts.settings.of(command.agent), files)
         self._parts.wait.hear_message(command.agent)
+        self._parts.message_heard(self._parts.clock())
         self._parts.events.put_nowait(
             MessageSent(
                 command_id=command_id,

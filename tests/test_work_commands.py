@@ -184,6 +184,7 @@ def parts_for(
         Scenarios(FakeStore(), recorded.put),
         ignore_awaited,
         ignore_awaited,
+        ignore_change,
     )
 
 

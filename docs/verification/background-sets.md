@@ -5,6 +5,7 @@ description: The switch that makes a check set a background set, run without a t
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
+  - src/orbit/agent/domain/background_tests.py
 ---
 
 # Background sets
@@ -49,6 +50,21 @@ govern background tests across the workspaces served: `max_background_tests`, ho
 once, 0 by default for any number; and `background_tests`, true by default, whose `false` starts
 none in any workspace and refuses every run asked for.
 
-These are the settings only; the runs that use them are still to be built. The
+## When a workspace is in use
+
+Background tests are to run only while their workspace is in use. A workspace is in use while a
+task with the origin `manual` or `planner` is running (or verifying), and for one hour
+(`IN_USE_WINDOW`) after the last one ended or the person's last message to it, whichever is
+later. Tasks filed by reviews, triggers, the hidden scenarios' writer, arbiter and fixes, and the
+background tests themselves don't count, running or ended.
+
+After a restart a workspace isn't in use until one of those happens: tasks that ended before Orbit
+opened the workspace don't count. `find_use_state` in `orbit.agent.domain.background_tests`
+decides it, as `Working`, `RecentlyUsed` (with the time it lasts until) or `NotInUse`, and
+`WorkspaceHost.find_use_state()` asks it with when the workspace was opened and when it last
+accepted a message to one of its agents, both kept in memory only; a refused message counts for
+nothing, and before the workspace is opened it's never in use.
+
+These are the settings and the rule only; the runs that use them are still to be built. The
 [constant background testing plan](../plans/00114-feature-constant-background-testing.md) records
 the requirements.

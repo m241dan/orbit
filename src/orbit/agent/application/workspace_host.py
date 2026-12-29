@@ -1,6 +1,6 @@
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
 
@@ -143,6 +143,7 @@ from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.activity import Activity
+from orbit.agent.domain.background_tests import NotInUse, UseState, find_use_state
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import ListedRole, list_roles, trigger_entries
 from orbit.agent.domain.containers import UNNAMED_ORBIT
@@ -309,6 +310,12 @@ UNREGISTERED_WORKSPACE = "unregistered"
 
 
 @dataclass(frozen=True)
+class _UseTimes:
+    opened_at: datetime | None = None
+    last_message_at: datetime | None = None
+
+
+@dataclass(frozen=True)
 class _LanePauses:
     turns: Callable[[], WorkTurns]
 
@@ -395,11 +402,11 @@ class WorkspaceHost:
         self._keeper.rename(parts.name)
         self._review_count = ReviewCount(parts.store, self._halt, self._events.put)
         self._schedules = self._make_schedules(parts)
-        self._usage = UsageRecorder(parts.ledger, self._halt, self._events.put, parts.clock)
-        self._usage.recorded = lambda row: self.usage_recorded(row)
+        self._usage = self._make_usage_recorder(parts)
         self._count_loader = Background("review count", self._events.put)
         self._opening = Background("session start", self._events.put)
         self._tasks = Tasks(TaskBoard(), self._events.put, self._save, parts.clock)
+        self._use_times = _UseTimes()
         self._board = self._tasks.board
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._run_site = _make_run_site(parts)
@@ -462,6 +469,11 @@ class WorkspaceHost:
         self._entries = self._catalog_entries()
         self._accounting = self._usage_accounting()
         self._watch_background()
+
+    def _make_usage_recorder(self, parts: HostParts) -> UsageRecorder:
+        recorder = UsageRecorder(parts.ledger, self._halt, self._events.put, parts.clock)
+        recorder.recorded = lambda row: self.usage_recorded(row)
+        return recorder
 
     def _make_scenario_runs(self, draw_seed: DrawSeed) -> ScenarioRuns:
         return ScenarioRuns(
@@ -1102,8 +1114,12 @@ class WorkspaceHost:
             self._scenarios,
             self._judging.queue_arbiter,
             self._judging.answer,
+            self._hear_message,
         )
         return WorkCommands(parts)
+
+    def _hear_message(self, heard_at: datetime) -> None:
+        self._use_times = replace(self._use_times, last_message_at=heard_at)
 
     def _make_autopilot(self) -> Autopilot:
         parts = AutopilotParts(
@@ -1467,12 +1483,23 @@ class WorkspaceHost:
         return self._closing
 
     async def open_latest(self) -> None:
+        self._use_times = replace(self._use_times, opened_at=self._tasks.now())
         for summary in await self._keeper.summaries():
             if summary.locked or summary.unreadable is not None:
                 continue
             with suppress(Refused):
                 await self._switcher.activate(ActivateSession(session=summary.id))
                 return
+
+    def find_use_state(self) -> UseState:
+        """Whether the workspace is in use, by its counted tasks and the person's last message
+        since :meth:`open_latest` opened it; never before."""
+        times = self._use_times
+        if times.opened_at is None:
+            return NotInUse()
+        return find_use_state(
+            self._tasks.now(), times.opened_at, times.last_message_at, self._board.tasks
+        )
 
     async def hold_auto(self, session: str) -> None:
         """Disarm the auto wake-up of the session ``session``, if it's the open one, until its
