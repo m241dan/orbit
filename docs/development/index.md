@@ -10,6 +10,8 @@
   types, scripts and checks.
 - [Secret files](secret-files.md): the one rule every secret file orbit reads, and the
   directories above it, must keep others out by.
+- [Orbit's mutation round](mutation-round.md): `tools/mutation_round.py`, mutation-testing the
+  Domain code with mutmut as a background command, ready for a `mutation` set.
 - [Execution](execution.md): `orbit.execution`'s helpers for how work runs.
 - [Profiling](profiling.md): `--profile` and the logs of a blocked event loop.
 - [Kiro fixtures](kiro-fixtures.md): capturing what `kiro-cli` says over ACP for the tests.

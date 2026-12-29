@@ -473,6 +473,11 @@ new kind or a new language needs no change to the backend: only the project's
 language, such as `mutation` for its Python and `mutation-web` for its TypeScript, each with its
 own switch and its own report trigger.
 
+Orbit's own repository has a `mutation` round ready to switch on: `tools/mutation_round.py`
+mutation-tests its Domain code with mutmut and follows this contract (see
+[Orbit's mutation round](../development/mutation-round.md)). Its `.orbit/config.toml` has no
+`mutation` set yet; the owner adds it.
+
 The planner adds them (see [Setting up verification](setting-up.md#what-the-planner-writes)):
 the kinds the project's language skill lists in its `checks.md`, each with `background = false`,
 mutation testing reporting to `tests-reviewer` and fuzzing and sanitizers to `bugs-reviewer`,

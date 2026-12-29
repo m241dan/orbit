@@ -1,0 +1,883 @@
+import ast
+import hashlib
+import math
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import suppress
+from dataclasses import dataclass
+from datetime import timedelta
+from itertools import takewhile
+from pathlib import Path, PurePosixPath
+from typing import assert_never
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from orbit.agent.domain.background_findings import (
+    FINDING_SUFFIX,
+    FINDINGS_FOLDER,
+    MAX_FINDING_BYTES,
+)
+from orbit.agent.domain.background_tests import (
+    BACKGROUND_SECONDS_VARIABLE,
+    FINISHED_EXIT,
+    MORE_EXIT,
+)
+from orbit.agent.domain.mounts import KEPT_TARGET
+from orbit.wording import CUT_MARK, keep_head_bytes, shorten_commit, word_os_error
+
+ROOT = Path(__file__).parent.parent
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+
+from tools.affected_tests import (  # noqa: E402
+    Edges,
+    TestTree,
+    build_dependencies,
+    module_for_path,
+    name_path,
+    read_tree,
+    turn_edges,
+    walk_edges,
+)
+
+DOMAIN_MODULES = (
+    "orbit.agent.domain",
+    "orbit.protocol",
+    "orbit.headless.overview_progress",
+    "orbit.headless.overview_policy",
+    "orbit.headless.bundle_progress",
+    "orbit.headless.task_landing",
+    "orbit.headless.batch_status",
+    "orbit.headless.batch_progress",
+    "orbit.headless.habitat_progress",
+    "orbit.headless.exchange_progress",
+    "orbit.headless.status_progress",
+    "orbit.headless.status_report",
+    "orbit.headless.drive_progress",
+    "orbit.tracing.redaction",
+    "orbit.web.rules",
+    "orbit.web.closes",
+)
+BROKEN_EXIT = 1
+MISSING_COMMAND_EXIT = 127
+REPORT_AFTER_RUNS = 3
+SURVIVING_EXITS = frozenset({0, 33})
+UNREACHED_MARK = "could not find any test case for any mutant"
+MUTATION_FOLDER = "mutation"
+MUTANTS_FOLDER = "mutants"
+PROGRESS_FILE = "progress.json"
+CONFIG_FILE = "setup.cfg"
+STAGE_LINKS = ("src", "tests", "pyproject.toml", "uv.lock")
+COPIED_BY_MUTMUT = frozenset({"src", "tests"})
+MUTMUT_RESULTS_SUFFIX = ".meta"
+MUTANT_MARK = "__mutmut_"
+CLASS_SEPARATOR = "ǁ"
+FUNCTION_PREFIX = "x_"
+MAX_KEY_LENGTH = 64
+KEY_HASH_LENGTH = 10
+MAX_LISTED_TESTS = 20
+OUTPUT_LINES_KEPT = 20
+RESERVE = timedelta(seconds=10)
+MIN_STEP = timedelta(seconds=20)
+STOP_GRACE = timedelta(seconds=10)
+MAX_BUDGET_DIGITS = 9
+TOKEN = re.compile(r"\w+|[^\w\s]+")
+KEY_UNSAFE = re.compile(r"[^a-z0-9]+")
+SAFE_ROOT = re.compile(r"[\w.-]+")
+CHANGE_MARK = re.compile(r"^@(\d+)$", re.MULTILINE)
+CHANGE_FORMAT = "--format=@%ct"
+BAD_BUDGET = f"{BACKGROUND_SECONDS_VARIABLE} isn't a whole number of seconds."
+MUTMUT_RUN = ("run", "--max-children", "1")
+PYTEST_ARGUMENTS = ("-n", "0")
+
+
+@dataclass(frozen=True)
+class Graph:
+    importers: Edges
+    dependencies: Edges
+    test_modules: frozenset[str]
+    reads: Mapping[str, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class Mutant:
+    name: str
+    exit_code: int | None
+    line: int
+
+
+@dataclass(frozen=True)
+class Candidate:
+    mutant: Mutant
+    key: str
+    diff: str
+
+
+@dataclass(frozen=True)
+class Finding:
+    candidate: Candidate
+    path: str
+    source: str | None
+    tests: tuple[str, ...]
+
+
+class Survivor(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    path: str
+    runs: int
+    commit: str
+
+
+class Progress(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    commit: str = ""
+    done: tuple[str, ...] = ()
+    survivors: dict[str, Survivor] = {}
+    findings: dict[str, tuple[str, ...]] = {}
+
+
+class MutmutResults(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+    exit_code_by_key: dict[str, int | None]
+    source_span_by_key: dict[str, tuple[int, int, int, int]] = {}
+
+
+@dataclass(frozen=True)
+class FileDone:
+    pass
+
+
+@dataclass(frozen=True)
+class Stopped:
+    pass
+
+
+@dataclass(frozen=True)
+class Broken:
+    reason: str
+    output: str = ""
+
+
+@dataclass(frozen=True)
+class Ran:
+    output: str
+
+
+type FileOutcome = FileDone | Stopped | Broken
+type MutmutOutcome = Ran | Stopped | Broken
+
+
+@dataclass(frozen=True)
+class RoundFinished:
+    commit: str
+    total: int
+
+
+@dataclass(frozen=True)
+class RoundMore:
+    commit: str
+    done: int
+    total: int
+
+
+type RoundOutcome = RoundFinished | RoundMore | Broken
+
+
+@dataclass(frozen=True)
+class Finished:
+    code: int
+    output: str
+
+
+@dataclass(frozen=True)
+class TimedOut:
+    pass
+
+
+type CommandResult = Finished | TimedOut
+type RunCommand = Callable[[Sequence[str], Path, timedelta], CommandResult]
+type Clock = Callable[[], timedelta]
+type ReadTree = Callable[[Path], TestTree]
+
+
+class GitFailed(Exception):
+    pass
+
+
+def is_domain_module(module: str) -> bool:
+    return any(module == domain or module.startswith(f"{domain}.") for domain in DOMAIN_MODULES)
+
+
+def is_domain_path(path: str) -> bool:
+    module = module_for_path(path)
+    return (
+        module is not None
+        and path.startswith("src/")
+        and all(part.isidentifier() for part in module.split("."))
+        and is_domain_module(module)
+    )
+
+
+def list_domain_paths(paths: Iterable[str]) -> tuple[str, ...]:
+    return tuple(sorted(path for path in paths if is_domain_path(path)))
+
+
+def parse_last_changes(log: str) -> dict[str, int]:
+    parts = CHANGE_MARK.split(log)
+    commits = list(zip(parts[1::2], parts[2::2], strict=True))
+    return {
+        path: int(stamp)
+        for stamp, names in reversed(commits)
+        for path in names.splitlines()
+        if path
+    }
+
+
+def order_by_change(paths: Iterable[str], last_changes: Mapping[str, int]) -> tuple[str, ...]:
+    return tuple(sorted(paths, key=lambda path: (-last_changes.get(path, math.inf), path)))
+
+
+def build_graph(tree: TestTree) -> Graph:
+    dependencies = build_dependencies(tree)
+    return Graph(
+        importers=turn_edges(dependencies),
+        dependencies=dependencies,
+        test_modules=tree.test_modules,
+        reads=tree.reads,
+    )
+
+
+def pick_file_tests(graph: Graph, path: str) -> tuple[str, ...]:
+    module = module_for_path(path)
+    if module is None:
+        return ()
+    reached = walk_edges(graph.importers, frozenset({module}))
+    return tuple(sorted(reached & graph.test_modules))
+
+
+def list_read_roots(graph: Graph, tests: Iterable[str]) -> tuple[str, ...]:
+    used = walk_edges(graph.dependencies, frozenset(tests))
+    roots = {
+        PurePosixPath(glob).parts[0] for module in used for glob in graph.reads.get(module, ())
+    }
+    return tuple(sorted(root for root in roots - COPIED_BY_MUTMUT if SAFE_ROOT.fullmatch(root)))
+
+
+def parse_budget(value: str | None) -> timedelta | None:
+    if value is None or not (value.isascii() and value.isdigit()):
+        return None
+    if len(value) > MAX_BUDGET_DIGITS or int(value) == 0:
+        return None
+    return timedelta(seconds=int(value))
+
+
+def find_step_timeout(deadline: timedelta, now: timedelta) -> timedelta | None:
+    room = deadline - now - RESERVE
+    return room if room >= MIN_STEP else None
+
+
+def word_option(name: str, values: Sequence[str]) -> tuple[str, ...]:
+    if not values:
+        return ()
+    return (f"{name} =", *(f"    {value}" for value in values))
+
+
+def word_mutmut_config(path: str, tests: Sequence[str], also_copy: Sequence[str]) -> str:
+    lines = (
+        "[mutmut]",
+        "source_paths = src",
+        f"mutants_dir = {MUTANTS_FOLDER}",
+        f"only_mutate = {path}",
+        *word_option("pytest_add_cli_args_test_selection", tests),
+        *word_option("pytest_add_cli_args", PYTEST_ARGUMENTS),
+        *word_option("also_copy", also_copy),
+        "disable_mutation_types = string",
+        "use_git_change_detection = false",
+    )
+    return "\n".join(lines) + "\n"
+
+
+def parse_mutants(text: str) -> tuple[Mutant, ...]:
+    results = MutmutResults.model_validate_json(text)
+    return tuple(
+        Mutant(name, code, results.source_span_by_key.get(name, (0, 0, 0, 0))[0])
+        for name, code in results.exit_code_by_key.items()
+    )
+
+
+def is_surviving(exit_code: int | None) -> bool:
+    return exit_code in SURVIVING_EXITS
+
+
+def number_mutant(name: str) -> int:
+    number = name.rpartition(MUTANT_MARK)[2]
+    return int(number) if number.isdigit() else 0
+
+
+def name_function(mutant: str) -> str:
+    module, _, local = mutant.partition(MUTANT_MARK)[0].rpartition(".")
+    parts = local.split(CLASS_SEPARATOR)
+    name = ".".join(parts[1:]) if len(parts) > 1 else local.removeprefix(FUNCTION_PREFIX)
+    return f"{module}.{name}"
+
+
+def list_change_lines(diff: str) -> tuple[str, ...]:
+    return tuple(
+        line
+        for line in diff.splitlines()
+        if line.startswith(("-", "+")) and not line.startswith(("---", "+++"))
+    )
+
+
+def make_key(function: str, change: Sequence[str]) -> str:
+    digest = hashlib.sha256("\n".join((function, *change)).encode()).hexdigest()[:KEY_HASH_LENGTH]
+    slug = KEY_UNSAFE.sub("-", function.lower()).strip("-")
+    room = MAX_KEY_LENGTH - KEY_HASH_LENGTH - 1
+    kept = slug if len(slug) <= room else slug[-room:].partition("-")[2]
+    return f"{kept}-{digest}" if kept else digest
+
+
+def count_common(first: Sequence[str], second: Sequence[str]) -> int:
+    return sum(
+        1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(first, second, strict=False))
+    )
+
+
+def list_side(change: Sequence[str], mark: str) -> list[str]:
+    return [line[1:] for line in change if line.startswith(mark)]
+
+
+def word_tokens(tokens: Sequence[str]) -> str:
+    return " ".join(tokens) or "nothing"
+
+
+def word_change(change: Sequence[str]) -> str | None:
+    removed, added = list_side(change, "-"), list_side(change, "+")
+    if len(removed) != 1 or len(added) != 1:
+        return None
+    before, after = TOKEN.findall(removed[0]), TOKEN.findall(added[0])
+    head = count_common(before, after)
+    tail = count_common(before[head:][::-1], after[head:][::-1])
+    gone = word_tokens(before[head : len(before) - tail])
+    return f"{gone} became {word_tokens(after[head : len(after) - tail])}"
+
+
+def word_title(candidate: Candidate) -> str:
+    function = name_function(candidate.mutant.name)
+    change = word_change(list_change_lines(candidate.diff)) or "changed"
+    return f"Untested: {function} {change}"
+
+
+def strip_show_heading(output: str) -> str:
+    lines = output.splitlines()
+    return "\n".join(lines[1:] if lines and lines[0].startswith("# ") else lines)
+
+
+def word_tests(tests: Sequence[str]) -> str:
+    listed = "\n".join(f"- {test}" for test in tests[:MAX_LISTED_TESTS])
+    unlisted = len(tests) - MAX_LISTED_TESTS
+    return f"{listed}\n- and {unlisted} more" if unlisted > 0 else listed
+
+
+def word_finding(finding: Finding) -> str:
+    candidate = finding.candidate
+    function = name_function(candidate.mutant.name)
+    sections = (
+        word_title(candidate),
+        f"A mutant of `{function}`, in {finding.path} at line {candidate.mutant.line}, "
+        f"survived {REPORT_AFTER_RUNS} runs of the tests that can reach it: no test checks "
+        "what this change breaks.",
+        f"The change:\n\n```diff\n{candidate.diff}\n```",
+        f"The tests that ran:\n\n{word_tests(finding.tests)}",
+        *(
+            ()
+            if finding.source is None
+            else (f"The function:\n\n```python\n{finding.source}\n```",)
+        ),
+    )
+    return keep_head_bytes("\n\n".join(sections) + "\n", MAX_FINDING_BYTES, CUT_MARK)
+
+
+def has_functions(source: str) -> bool:
+    return any(
+        isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        for node in ast.walk(ast.parse(source))
+    )
+
+
+def is_function_at(node: ast.AST, name: str, line: int) -> bool:
+    return (
+        isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and node.name == name
+        and node.lineno <= line <= (node.end_lineno or node.lineno)
+    )
+
+
+def find_function_source(source: str, function: str, line: int) -> str | None:
+    name = function.rpartition(".")[2]
+    nodes = (node for node in ast.walk(ast.parse(source)) if is_function_at(node, name, line))
+    found = next(nodes, None)
+    return None if found is None else ast.get_source_segment(source, found)
+
+
+def start_progress(progress: Progress, commit: str, paths: Sequence[str]) -> Progress:
+    kept = frozenset(paths)
+    return Progress(
+        commit=commit,
+        done=progress.done if progress.commit == commit else (),
+        survivors={
+            key: survivor for key, survivor in progress.survivors.items() if survivor.path in kept
+        },
+        findings={path: keys for path, keys in progress.findings.items() if path in kept},
+    )
+
+
+def list_gone_findings(progress: Progress, paths: Sequence[str]) -> tuple[str, ...]:
+    kept = frozenset(paths)
+    return tuple(
+        key for path, keys in sorted(progress.findings.items()) if path not in kept for key in keys
+    )
+
+
+def record_first_runs(
+    progress: Progress, path: str, surviving: frozenset[str], commit: str
+) -> Progress:
+    others = {key: each for key, each in progress.survivors.items() if each.path != path}
+    first = Survivor(path=path, runs=1, commit=commit)
+    mine = {key: progress.survivors.get(key, first) for key in sorted(surviving)}
+    return progress.model_copy(update={"survivors": others | mine})
+
+
+def is_rerun_due(survivor: Survivor, commit: str) -> bool:
+    return survivor.runs < REPORT_AFTER_RUNS or survivor.commit != commit
+
+
+def list_reruns(
+    progress: Progress, candidates: Sequence[Candidate], commit: str
+) -> tuple[Candidate, ...]:
+    return tuple(
+        candidate
+        for candidate in candidates
+        if candidate.key in progress.survivors
+        and is_rerun_due(progress.survivors[candidate.key], commit)
+    )
+
+
+def record_reruns(
+    progress: Progress, rerun: frozenset[str], surviving: frozenset[str], commit: str
+) -> Progress:
+    survivors = {
+        key: count_rerun(survivor, commit) if key in rerun else survivor
+        for key, survivor in progress.survivors.items()
+        if key not in rerun - surviving
+    }
+    return progress.model_copy(update={"survivors": survivors})
+
+
+def count_rerun(survivor: Survivor, commit: str) -> Survivor:
+    runs = min(survivor.runs + 1, REPORT_AFTER_RUNS)
+    return survivor.model_copy(update={"runs": runs, "commit": commit})
+
+
+def is_reportable(survivor: Survivor | None, commit: str) -> bool:
+    return survivor is not None and survivor.runs >= REPORT_AFTER_RUNS and survivor.commit == commit
+
+
+def keep_first[T](items: Sequence[T], name: Callable[[T], object]) -> tuple[T, ...]:
+    return tuple({name(each): each for each in reversed(items)}.values())
+
+
+def pick_findings(
+    progress: Progress, candidates: Sequence[Candidate], commit: str
+) -> tuple[Candidate, ...]:
+    reportable = sorted(
+        (each for each in candidates if is_reportable(progress.survivors.get(each.key), commit)),
+        key=lambda each: (each.mutant.line, number_mutant(each.mutant.name)),
+    )
+    one_per_line = sorted(
+        keep_first(reportable, lambda each: each.mutant.line), key=lambda each: each.mutant.line
+    )
+    return tuple(
+        sorted(keep_first(one_per_line, lambda each: each.key), key=lambda each: each.mutant.line)
+    )
+
+
+def finish_progress(
+    progress: Progress, path: str, reported: Sequence[str], surviving: frozenset[str]
+) -> Progress:
+    survivors = {
+        key: each
+        for key, each in progress.survivors.items()
+        if each.path != path or key in surviving
+    }
+    return progress.model_copy(
+        update={
+            "done": (*progress.done, path),
+            "survivors": survivors,
+            "findings": progress.findings | {path: tuple(reported)},
+        }
+    )
+
+
+def list_stale_findings(progress: Progress, path: str, keys: Sequence[str]) -> tuple[str, ...]:
+    return tuple(key for key in progress.findings.get(path, ()) if key not in keys)
+
+
+def tail_output(output: str) -> str:
+    return "\n".join(output.splitlines()[-OUTPUT_LINES_KEPT:])
+
+
+def is_unreached(outcome: MutmutOutcome) -> bool:
+    return isinstance(outcome, Broken) and UNREACHED_MARK in outcome.output
+
+
+def word_outcome(outcome: RoundOutcome) -> str:
+    match outcome:
+        case RoundFinished(commit=commit, total=total):
+            return f"Mutated all {total} Domain files at {shorten_commit(commit)}."
+        case RoundMore(commit=commit, done=done, total=total):
+            return (
+                f"Time's up: {done} of {total} Domain files mutated at "
+                f"{shorten_commit(commit)}; the next round carries on."
+            )
+        case Broken(reason=reason, output=output):
+            return word_broken(reason, output)
+        case _:
+            assert_never(outcome)
+
+
+def word_broken(reason: str, output: str) -> str:
+    return "\n".join(part for part in (reason, tail_output(output)) if part)
+
+
+def find_exit_code(outcome: RoundOutcome) -> int:
+    match outcome:
+        case RoundFinished():
+            return FINISHED_EXIT
+        case RoundMore():
+            return MORE_EXIT
+        case Broken():
+            return BROKEN_EXIT
+        case _:
+            assert_never(outcome)
+
+
+def judge_mutmut(result: CommandResult, step: str) -> MutmutOutcome:
+    match result:
+        case TimedOut():
+            return Stopped()
+        case Finished(code=0, output=output):
+            return Ran(output)
+        case Finished(code=code, output=output):
+            return Broken(f"mutmut {step} exited {code}.", output)
+        case _:
+            assert_never(result)
+
+
+def run_command(command: Sequence[str], cwd: Path, timeout: timedelta) -> CommandResult:
+    try:
+        process = subprocess.Popen(
+            command,
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            start_new_session=True,
+        )
+    except OSError as error:
+        return Finished(
+            MISSING_COMMAND_EXIT, f"Couldn't start {command[0]}: {word_os_error(error)}"
+        )
+    try:
+        output, _ = process.communicate(timeout=timeout.total_seconds())
+    except subprocess.TimeoutExpired:
+        stop_group(process)
+        return TimedOut()
+    return Finished(process.returncode, output)
+
+
+def stop_group(process: subprocess.Popen[str]) -> None:
+    with suppress(ProcessLookupError):
+        os.killpg(process.pid, signal.SIGINT)
+    try:
+        process.communicate(timeout=STOP_GRACE.total_seconds())
+    except subprocess.TimeoutExpired:
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
+
+
+def read_monotonic() -> timedelta:
+    return timedelta(seconds=time.monotonic())
+
+
+def read_git(root: Path, *args: str) -> str:
+    result = subprocess.run(["git", *args], cwd=root, check=False, capture_output=True, text=True)
+    if result.returncode != 0:
+        first_line = next(iter(result.stderr.splitlines()), "")
+        raise GitFailed(f"git {args[0]} failed: {first_line}")
+    return result.stdout
+
+
+def list_source_paths(root: Path) -> tuple[str, ...]:
+    return tuple(sorted(file.relative_to(root).as_posix() for file in (root / "src").rglob("*.py")))
+
+
+def read_last_changes(root: Path, paths: Sequence[str]) -> dict[str, int]:
+    return parse_last_changes(read_git(root, "log", CHANGE_FORMAT, "--name-only", "--", *paths))
+
+
+def write_atomically(file: Path, text: str) -> None:
+    temporary = file.with_name(f".{file.name}.tmp")
+    temporary.write_text(text, encoding="utf-8")
+    temporary.replace(file)
+
+
+def load_progress(stage: Path) -> Progress:
+    try:
+        return Progress.model_validate_json((stage / PROGRESS_FILE).read_bytes())
+    except OSError, ValidationError:
+        return Progress()
+
+
+def save_progress(stage: Path, progress: Progress) -> None:
+    stage.mkdir(parents=True, exist_ok=True)
+    write_atomically(stage / PROGRESS_FILE, progress.model_dump_json(indent=2))
+
+
+def write_finding(folder: Path, key: str, text: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    write_atomically(folder / f"{key}{FINDING_SUFFIX}", text)
+
+
+def delete_findings(folder: Path, keys: Iterable[str]) -> None:
+    for key in keys:
+        (folder / f"{key}{FINDING_SUFFIX}").unlink(missing_ok=True)
+
+
+def read_mutants(stage: Path, path: str) -> tuple[Mutant, ...]:
+    results = stage / MUTANTS_FOLDER / f"{path}{MUTMUT_RESULTS_SUFFIX}"
+    try:
+        return parse_mutants(results.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return ()
+
+
+def link_stage(stage: Path, root: Path, names: Iterable[str]) -> None:
+    for name in names:
+        link = stage / name
+        if link.is_symlink():
+            link.unlink()
+        if (root / name).exists():
+            link.symlink_to(root / name)
+
+
+def clear_copies(mutants: Path) -> None:
+    copies = mutants / "src"
+    if copies.is_symlink() or not copies.is_dir():
+        return
+    for file in copies.rglob("*"):
+        if file.is_file() and file.suffix != MUTMUT_RESULTS_SUFFIX:
+            file.unlink()
+
+
+def prepare_stage(stage: Path, root: Path, links: Sequence[str], config: str) -> None:
+    stage.mkdir(parents=True, exist_ok=True)
+    link_stage(stage, root, links)
+    write_atomically(stage / CONFIG_FILE, config)
+    clear_copies(stage / MUTANTS_FOLDER)
+
+
+def find_mutmut() -> str:
+    return str(Path(sys.executable).with_name("mutmut"))
+
+
+@dataclass(frozen=True)
+class Ports:
+    run: RunCommand
+    clock: Clock
+    read_tree: ReadTree
+    mutmut: str
+
+
+@dataclass(frozen=True)
+class Round:
+    root: Path
+    kept: Path
+    ports: Ports
+    deadline: timedelta
+    commit: str
+    graph: Graph
+
+    @property
+    def stage(self) -> Path:
+        return self.kept / MUTATION_FOLDER
+
+    @property
+    def findings(self) -> Path:
+        return self.kept / FINDINGS_FOLDER
+
+
+REAL_PORTS = Ports(run=run_command, clock=read_monotonic, read_tree=read_tree, mutmut=find_mutmut())
+
+
+def run_mutmut(round_: Round, step: str, arguments: Sequence[str]) -> MutmutOutcome:
+    timeout = find_step_timeout(round_.deadline, round_.ports.clock())
+    if timeout is None:
+        return Stopped()
+    result = round_.ports.run([round_.ports.mutmut, *arguments], round_.stage, timeout)
+    return judge_mutmut(result, step)
+
+
+def describe_survivors(
+    round_: Round, survivors: Sequence[Mutant]
+) -> tuple[Candidate, ...] | Stopped | Broken:
+    candidates: list[Candidate] = []
+    for mutant in survivors:
+        shown = run_mutmut(round_, "show", ["show", mutant.name])
+        if not isinstance(shown, Ran):
+            return shown
+        diff = strip_show_heading(shown.output)
+        key = make_key(name_function(mutant.name), list_change_lines(diff))
+        candidates.append(Candidate(mutant, key, diff))
+    return tuple(candidates)
+
+
+def rerun_survivors(round_: Round, path: str, candidates: Sequence[Candidate]) -> FileOutcome:
+    reruns = list_reruns(load_progress(round_.stage), candidates, round_.commit)
+    if not reruns:
+        return FileDone()
+    outcome = run_mutmut(
+        round_, "run", [*MUTMUT_RUN, *sorted({each.mutant.name for each in reruns})]
+    )
+    if not isinstance(outcome, Ran):
+        return outcome
+    count_reruns(round_, path, reruns)
+    return rerun_survivors(round_, path, candidates)
+
+
+def count_reruns(round_: Round, path: str, reruns: Sequence[Candidate]) -> None:
+    codes = {mutant.name: mutant.exit_code for mutant in read_mutants(round_.stage, path)}
+    surviving = frozenset(each.key for each in reruns if is_surviving(codes.get(each.mutant.name)))
+    rerun = frozenset(each.key for each in reruns)
+    progress = load_progress(round_.stage)
+    save_progress(round_.stage, record_reruns(progress, rerun, surviving, round_.commit))
+
+
+def report_file(
+    round_: Round, path: str, candidates: Sequence[Candidate], tests: Sequence[str]
+) -> FileDone:
+    progress = load_progress(round_.stage)
+    reported = pick_findings(progress, candidates, round_.commit)
+    source = (round_.root / path).read_text(encoding="utf-8")
+    for candidate in reported:
+        function = name_function(candidate.mutant.name)
+        found = find_function_source(source, function, candidate.mutant.line)
+        write_finding(
+            round_.findings,
+            candidate.key,
+            word_finding(Finding(candidate, path, found, tuple(tests))),
+        )
+    keys = tuple(candidate.key for candidate in reported)
+    delete_findings(round_.findings, list_stale_findings(progress, path, keys))
+    surviving = frozenset(candidate.key for candidate in candidates)
+    save_progress(round_.stage, finish_progress(progress, path, keys, surviving))
+    print(f"{path}: {len(keys)} surviving mutants reported.", flush=True)
+    return FileDone()
+
+
+def mutate_file(round_: Round, path: str) -> FileOutcome:
+    modules = pick_file_tests(round_.graph, path)
+    tests = tuple(name_path(module) for module in modules)
+    if not tests or not has_functions((round_.root / path).read_text(encoding="utf-8")):
+        return report_file(round_, path, (), ())
+    print(f"{path}: mutating, with {len(tests)} test modules.", flush=True)
+    also_copy = list_read_roots(round_.graph, modules)
+    config = word_mutmut_config(path, tests, also_copy)
+    prepare_stage(round_.stage, round_.root, (*STAGE_LINKS, *also_copy), config)
+    first = run_mutmut(round_, "run", MUTMUT_RUN)
+    if is_unreached(first):
+        return report_file(round_, path, (), tests)
+    if not isinstance(first, Ran):
+        return first
+    return check_survivors(round_, path, tests)
+
+
+def check_survivors(round_: Round, path: str, tests: Sequence[str]) -> FileOutcome:
+    survivors = [each for each in read_mutants(round_.stage, path) if is_surviving(each.exit_code)]
+    candidates = describe_survivors(round_, survivors)
+    if not isinstance(candidates, tuple):
+        return candidates
+    surviving = frozenset(candidate.key for candidate in candidates)
+    progress = load_progress(round_.stage)
+    save_progress(round_.stage, record_first_runs(progress, path, surviving, round_.commit))
+    outcome = rerun_survivors(round_, path, candidates)
+    if not isinstance(outcome, FileDone):
+        return outcome
+    return report_file(round_, path, candidates, tests)
+
+
+def mutate_files(round_: Round, paths: Sequence[str]) -> RoundOutcome:
+    todo = [path for path in paths if path not in load_progress(round_.stage).done]
+    for path in todo:
+        outcome = mutate_file(round_, path)
+        if isinstance(outcome, Stopped):
+            done = len(load_progress(round_.stage).done)
+            return RoundMore(round_.commit, done, len(paths))
+        if isinstance(outcome, Broken):
+            return Broken(f"{path}: {outcome.reason}", outcome.output)
+    return RoundFinished(round_.commit, len(paths))
+
+
+def run_round(root: Path, kept: Path, ports: Ports, deadline: timedelta) -> RoundOutcome:
+    commit = read_git(root, "rev-parse", "HEAD").strip()
+    domain = list_domain_paths(list_source_paths(root))
+    paths = order_by_change(domain, read_last_changes(root, domain))
+    stage = kept / MUTATION_FOLDER
+    progress = load_progress(stage)
+    delete_findings(kept / FINDINGS_FOLDER, list_gone_findings(progress, paths))
+    save_progress(stage, start_progress(progress, commit, paths))
+    graph = build_graph(ports.read_tree(root))
+    return mutate_files(Round(root, kept, ports, deadline, commit, graph), paths)
+
+
+def find_kept(arguments: Sequence[str]) -> Path:
+    return Path(arguments[0]) if arguments else Path(KEPT_TARGET)
+
+
+def run_round_unless_git_fails(
+    root: Path, kept: Path, ports: Ports, deadline: timedelta
+) -> RoundOutcome:
+    try:
+        return run_round(root, kept, ports, deadline)
+    except GitFailed as error:
+        return Broken(str(error))
+
+
+def main(
+    arguments: Sequence[str] = sys.argv[1:],
+    environ: Mapping[str, str] = os.environ,
+    root: Path = ROOT,
+    ports: Ports = REAL_PORTS,
+) -> int:
+    budget = parse_budget(environ.get(BACKGROUND_SECONDS_VARIABLE))
+    if budget is None:
+        print(BAD_BUDGET, flush=True)
+        return BROKEN_EXIT
+    kept = find_kept(arguments)
+    outcome = run_round_unless_git_fails(root, kept, ports, ports.clock() + budget)
+    print(word_outcome(outcome), flush=True)
+    return find_exit_code(outcome)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

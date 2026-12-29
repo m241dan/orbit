@@ -1,0 +1,585 @@
+import tomllib
+from datetime import timedelta
+from pathlib import Path
+
+import pytest
+
+from orbit.agent.domain.background_findings import MAX_FINDING_BYTES, parse_finding_key
+from orbit.agent.domain.mounts import KEPT_TARGET
+from tests.mutation_fakes import (
+    ADULT_DIFF,
+    ADULT_MUTANT,
+    RULES,
+    RULES_MODULE,
+    RULES_PATH,
+    RULES_TEST,
+    make_tree,
+)
+from tools.affected_tests import ROOT
+from tools.mutation_round import (
+    DOMAIN_MODULES,
+    MIN_STEP,
+    RESERVE,
+    Broken,
+    Candidate,
+    Finding,
+    Finished,
+    Mutant,
+    Progress,
+    Ran,
+    RoundFinished,
+    RoundMore,
+    Stopped,
+    Survivor,
+    TimedOut,
+    build_graph,
+    find_exit_code,
+    find_function_source,
+    find_kept,
+    find_step_timeout,
+    finish_progress,
+    has_functions,
+    is_domain_path,
+    is_unreached,
+    judge_mutmut,
+    list_change_lines,
+    list_domain_paths,
+    list_gone_findings,
+    list_read_roots,
+    list_reruns,
+    list_stale_findings,
+    make_key,
+    name_function,
+    number_mutant,
+    order_by_change,
+    parse_budget,
+    parse_last_changes,
+    parse_mutants,
+    pick_file_tests,
+    pick_findings,
+    record_first_runs,
+    record_reruns,
+    start_progress,
+    strip_show_heading,
+    word_change,
+    word_finding,
+    word_mutmut_config,
+    word_outcome,
+    word_title,
+)
+
+READS = ["pyproject.toml"]
+
+COMMIT = "a" * 40
+OTHER_COMMIT = "b" * 40
+
+
+def make_candidate(name: str = ADULT_MUTANT, line: int = 2, key: str = "adult") -> Candidate:
+    return Candidate(Mutant(name, 0, line), key, ADULT_DIFF)
+
+
+def survive(progress: Progress, candidate: Candidate, runs: int) -> Progress:
+    first = record_first_runs(progress, RULES_PATH, frozenset({candidate.key}), COMMIT)
+    return repeat_reruns(first, (frozenset({candidate.key}),) * (runs - 1))
+
+
+def repeat_reruns(progress: Progress, reruns: tuple[frozenset[str], ...]) -> Progress:
+    if not reruns:
+        return progress
+    rerun = record_reruns(progress, reruns[0], reruns[0], COMMIT)
+    return repeat_reruns(rerun, reruns[1:])
+
+
+@pytest.mark.parametrize(
+    ("path", "is_domain"),
+    [
+        ("src/orbit/agent/domain/memory.py", True),
+        ("src/orbit/agent/domain/__init__.py", True),
+        ("src/orbit/protocol/batches.py", True),
+        ("src/orbit/headless/status_report.py", True),
+        ("src/orbit/headless/status.py", False),
+        ("src/orbit/web/rules.py", True),
+        ("src/orbit/web/relay.py", False),
+        ("src/orbit/tracing/redaction.py", True),
+        ("src/orbit/agent/application/memory.py", False),
+        ("src/orbit/agent/domain/not-a-module.py", False),
+        ("src/orbit/agent/domain/notes.md", False),
+        ("tests/test_memory.py", False),
+    ],
+)
+def test_domain_files_are_the_layers_domain_modules(path: str, is_domain: bool) -> None:
+    assert is_domain_path(path) is is_domain
+
+
+def test_domain_paths_are_listed_sorted_without_the_others() -> None:
+    paths = ["src/orbit/protocol/b.py", "src/orbit/cli.py", "src/orbit/agent/domain/a.py"]
+    assert list_domain_paths(paths) == ("src/orbit/agent/domain/a.py", "src/orbit/protocol/b.py")
+
+
+def test_every_headless_rules_module_of_the_import_contracts_is_domain() -> None:
+    settings = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    contracts = settings["tool"]["importlinter"]["contracts"]
+    headless = next(each for each in contracts if each["name"] == "Headless rules do no I/O")
+    assert set(headless["source_modules"]) <= set(DOMAIN_MODULES)
+
+
+def test_the_last_change_of_each_file_is_its_newest_commit() -> None:
+    log = "@300\n\na.py\nb.py\n@200\n\nb.py\nc.py\n"
+    assert parse_last_changes(log) == {"a.py": 300, "b.py": 300, "c.py": 200}
+
+
+def test_an_empty_log_has_no_changes() -> None:
+    assert parse_last_changes("") == {}
+
+
+@pytest.mark.parametrize(
+    ("changes", "order"),
+    [
+        ({"a.py": 1, "b.py": 2, "c.py": 3}, ("c.py", "b.py", "a.py")),
+        ({"a.py": 5, "b.py": 5, "c.py": 1}, ("a.py", "b.py", "c.py")),
+        ({"a.py": 5, "c.py": 9}, ("b.py", "c.py", "a.py")),
+    ],
+)
+def test_files_are_ordered_most_recently_changed_first(
+    changes: dict[str, int], order: tuple[str, ...]
+) -> None:
+    assert order_by_change(["a.py", "b.py", "c.py"], changes) == order
+
+
+def test_a_file_s_tests_are_those_that_reach_it_through_imports() -> None:
+    graph = build_graph(
+        make_tree(
+            {
+                "tests.test_direct": frozenset({RULES_MODULE}),
+                "tests.test_helped": frozenset({"tests.helper"}),
+                "tests.helper": frozenset({RULES_MODULE}),
+                "tests.test_other": frozenset({"orbit.agent.domain.other"}),
+            }
+        )
+    )
+    assert pick_file_tests(graph, RULES_PATH) == ("tests.test_direct", "tests.test_helped")
+
+
+def test_a_path_that_names_no_module_has_no_tests() -> None:
+    assert pick_file_tests(build_graph(make_tree({})), "src/orbit/notes.md") == ()
+
+
+def test_the_roots_the_tests_read_are_copied_but_for_src_tests_and_wildcards() -> None:
+    tree = make_tree({RULES_TEST: frozenset({"tests.helper"}), "tests.helper": frozenset()})
+    reads = {
+        "tests.helper": ("docs/protocol/*.md", "skills/a/**", "src/orbit/x.md", "tests/f.json"),
+        RULES_TEST: ("pyproject.toml", "[ab]/x"),
+        "tests.unused": ("web/src/**",),
+    }
+    graph = build_graph(tree.__class__(**{**tree.__dict__, "reads": reads}))
+    assert list_read_roots(graph, [RULES_TEST]) == ("docs", "pyproject.toml", "skills")
+
+
+@pytest.mark.parametrize(
+    ("value", "budget"),
+    [
+        ("1800", timedelta(seconds=1800)),
+        ("1", timedelta(seconds=1)),
+        (None, None),
+        ("", None),
+        ("0", None),
+        ("-5", None),
+        ("1.5", None),
+        ("²", None),
+        ("9" * 10, None),
+    ],
+)
+def test_the_round_s_length_is_whole_seconds(value: str | None, budget: timedelta | None) -> None:
+    assert parse_budget(value) == budget
+
+
+@pytest.mark.parametrize(
+    ("left", "timeout"),
+    [
+        (timedelta(minutes=30), timedelta(minutes=30) - RESERVE),
+        (RESERVE + MIN_STEP, MIN_STEP),
+        (RESERVE + MIN_STEP - timedelta(seconds=1), None),
+        (timedelta(0), None),
+    ],
+)
+def test_a_step_starts_only_with_enough_time_left_and_ends_before_the_reserve(
+    left: timedelta, timeout: timedelta | None
+) -> None:
+    now = timedelta(hours=1)
+    assert find_step_timeout(now + left, now) == timeout
+
+
+def test_mutmut_s_config_names_the_file_its_tests_its_folder_and_leaves_strings_alone() -> None:
+    config = word_mutmut_config(RULES_PATH, ["tests/test_a.py", "tests/test_b.py"], ["docs"])
+    assert config == (
+        "[mutmut]\n"
+        "source_paths = src\n"
+        "mutants_dir = mutants\n"
+        f"only_mutate = {RULES_PATH}\n"
+        "pytest_add_cli_args_test_selection =\n"
+        "    tests/test_a.py\n"
+        "    tests/test_b.py\n"
+        "pytest_add_cli_args =\n"
+        "    -n\n"
+        "    0\n"
+        "also_copy =\n"
+        "    docs\n"
+        "disable_mutation_types = string\n"
+        "use_git_change_detection = false\n"
+    )
+
+
+def test_mutmut_s_config_leaves_out_an_empty_list() -> None:
+    assert "also_copy" not in word_mutmut_config(RULES_PATH, ["tests/test_a.py"], [])
+
+
+def test_mutmut_s_results_give_each_mutant_its_exit_code_and_line() -> None:
+    text = (
+        '{"exit_code_by_key": {"m__mutmut_1": 0, "m__mutmut_2": null}, '
+        '"source_span_by_key": {"m__mutmut_1": [7, 4, 7, 9]}, "durations_by_key": {}}'
+    )
+    assert parse_mutants(text) == (Mutant("m__mutmut_1", 0, 7), Mutant("m__mutmut_2", None, 0))
+
+
+@pytest.mark.parametrize(
+    ("mutant", "function"),
+    [
+        (ADULT_MUTANT, "orbit.agent.domain.rules.is_adult"),
+        ("orbit.agent.domain.rules.xǁRuleǁcheck__mutmut_3", "orbit.agent.domain.rules.Rule.check"),
+    ],
+)
+def test_a_mutant_names_its_function_in_full(mutant: str, function: str) -> None:
+    assert name_function(mutant) == function
+
+
+@pytest.mark.parametrize(("name", "number"), [(ADULT_MUTANT, 1), ("m__mutmut_x", 0)])
+def test_a_mutant_s_number_is_its_suffix(name: str, number: int) -> None:
+    assert number_mutant(name) == number
+
+
+def test_the_change_is_the_diff_s_removed_and_added_lines() -> None:
+    assert list_change_lines(ADULT_DIFF) == ("-    return age >= 18", "+    return age > 18")
+
+
+def test_the_same_function_and_change_keep_their_key_when_the_code_moves_down() -> None:
+    moved = ADULT_DIFF.replace("@@ -1,2 +1,2 @@", "@@ -11,2 +11,2 @@")
+    function = "orbit.agent.domain.rules.is_adult"
+    assert make_key(function, list_change_lines(moved)) == make_key(
+        function, list_change_lines(ADULT_DIFF)
+    )
+
+
+def test_another_change_of_the_same_function_has_another_key() -> None:
+    function = "orbit.agent.domain.rules.is_adult"
+    other = ("-    return age >= 18", "+    return age >= 19")
+    assert make_key(function, other) != make_key(function, list_change_lines(ADULT_DIFF))
+
+
+@pytest.mark.parametrize(
+    "function",
+    [
+        "orbit.agent.domain.rules.is_adult",
+        "orbit.agent.domain.background_findings.FindingsRead.choose_finding_names_carefully",
+        "orbit." + "x" * 200,
+        "Ω.Ω",
+    ],
+)
+def test_keys_fit_the_findings_folder_s_contract(function: str) -> None:
+    key = make_key(function, ("-a", "+b"))
+    assert parse_finding_key(f"{key}.md") == key
+
+
+def test_a_long_key_keeps_the_end_of_the_function_s_name_from_a_whole_part() -> None:
+    function = "orbit.agent.domain.background_findings.FindingsRead.choose_finding_names_carefully"
+    key = make_key(function, ("-a", "+b"))
+    assert key.startswith("findings-findingsread-choose-finding-names-carefully-")
+
+
+@pytest.mark.parametrize(
+    ("change", "words"),
+    [
+        (("-    return age >= 18", "+    return age > 18"), ">= became >"),
+        (("-    return age >= 18", "+    return age >= 19"), "18 became 19"),
+        (("-    return a and b", "+    return a or b"), "and became or"),
+        (("-    x = f(a)", "+    x = None"), "f ( a ) became None"),
+        (("-    return a", "+    return a"), "nothing became nothing"),
+        (("-    a", "-    b", "+    c"), None),
+        ((), None),
+    ],
+)
+def test_a_one_line_change_is_worded_as_what_became_what(
+    change: tuple[str, ...], words: str | None
+) -> None:
+    assert word_change(change) == words
+
+
+def test_a_finding_s_title_names_the_function_and_the_change() -> None:
+    assert word_title(make_candidate()) == "Untested: orbit.agent.domain.rules.is_adult >= became >"
+
+
+def test_a_change_over_several_lines_is_titled_as_changed() -> None:
+    candidate = Candidate(Mutant(ADULT_MUTANT, 0, 2), "k", "-a\n-b\n+c")
+    assert word_title(candidate) == "Untested: orbit.agent.domain.rules.is_adult changed"
+
+
+@pytest.mark.parametrize(
+    ("output", "diff"),
+    [(f"# {ADULT_MUTANT}: survived\n{ADULT_DIFF}\n", ADULT_DIFF), (ADULT_DIFF, ADULT_DIFF)],
+)
+def test_mutmut_s_show_heading_is_left_out_of_the_diff(output: str, diff: str) -> None:
+    assert strip_show_heading(output) == diff
+
+
+@pytest.mark.parametrize("runs", [1, 2])
+def test_a_mutant_surviving_fewer_than_three_runs_is_not_reported(runs: int) -> None:
+    candidate = make_candidate()
+    progress = survive(Progress(commit=COMMIT), candidate, runs)
+    assert pick_findings(progress, [candidate], COMMIT) == ()
+    assert list_reruns(progress, [candidate], COMMIT) == (candidate,)
+
+
+def test_a_mutant_surviving_three_runs_is_reported_and_not_run_again() -> None:
+    candidate = make_candidate()
+    progress = survive(Progress(commit=COMMIT), candidate, 3)
+    assert pick_findings(progress, [candidate], COMMIT) == (candidate,)
+    assert list_reruns(progress, [candidate], COMMIT) == ()
+
+
+def test_a_reported_mutant_runs_again_once_on_a_new_commit_and_is_reported_after() -> None:
+    candidate = make_candidate()
+    progress = survive(Progress(commit=COMMIT), candidate, 3)
+    assert pick_findings(progress, [candidate], OTHER_COMMIT) == ()
+    assert list_reruns(progress, [candidate], OTHER_COMMIT) == (candidate,)
+    rerun = record_reruns(progress, frozenset({"adult"}), frozenset({"adult"}), OTHER_COMMIT)
+    assert rerun.survivors["adult"] == Survivor(path=RULES_PATH, runs=3, commit=OTHER_COMMIT)
+    assert pick_findings(rerun, [candidate], OTHER_COMMIT) == (candidate,)
+
+
+def test_a_mutant_killed_on_a_rerun_is_forgotten() -> None:
+    candidate = make_candidate()
+    progress = survive(Progress(commit=COMMIT), candidate, 2)
+    killed = record_reruns(progress, frozenset({"adult"}), frozenset(), COMMIT)
+    assert killed.survivors == {}
+
+
+def test_a_first_survival_is_counted_once_however_often_it_is_seen() -> None:
+    progress = record_first_runs(Progress(), RULES_PATH, frozenset({"adult"}), COMMIT)
+    again = record_first_runs(progress, RULES_PATH, frozenset({"adult"}), COMMIT)
+    assert again.survivors["adult"].runs == 1
+
+
+def test_a_file_s_survivors_no_longer_surviving_are_dropped_but_not_another_file_s() -> None:
+    other = Survivor(path="src/orbit/agent/domain/other.py", runs=2, commit=COMMIT)
+    mine = Survivor(path=RULES_PATH, runs=2, commit=COMMIT)
+    progress = Progress(survivors={"other": other, "gone": mine})
+    recorded = record_first_runs(progress, RULES_PATH, frozenset({"new"}), COMMIT)
+    assert recorded.survivors == {
+        "other": other,
+        "new": Survivor(path=RULES_PATH, runs=1, commit=COMMIT),
+    }
+
+
+def test_a_survivor_unknown_to_the_progress_is_not_run_again() -> None:
+    assert list_reruns(Progress(), [make_candidate()], COMMIT) == ()
+
+
+def test_two_survivors_on_one_line_give_one_finding_the_first_mutant() -> None:
+    first = make_candidate(f"{RULES_MODULE}.x_is_adult__mutmut_1", 2, "first")
+    second = make_candidate(f"{RULES_MODULE}.x_is_adult__mutmut_2", 2, "second")
+    later = make_candidate(f"{RULES_MODULE}.x_is_adult__mutmut_3", 5, "later")
+    progress = Progress(
+        survivors={
+            key: Survivor(path=RULES_PATH, runs=3, commit=COMMIT)
+            for key in ("first", "second", "later")
+        }
+    )
+    assert pick_findings(progress, [second, later, first], COMMIT) == (first, later)
+
+
+def test_two_survivors_with_one_key_give_one_finding() -> None:
+    first = make_candidate(f"{RULES_MODULE}.x_is_adult__mutmut_1", 2, "same")
+    second = make_candidate(f"{RULES_MODULE}.x_is_adult__mutmut_2", 3, "same")
+    progress = Progress(survivors={"same": Survivor(path=RULES_PATH, runs=3, commit=COMMIT)})
+    assert pick_findings(progress, [first, second], COMMIT) == (first,)
+
+
+def test_a_new_commit_starts_the_files_over_but_keeps_survivors_and_findings() -> None:
+    survivor = Survivor(path=RULES_PATH, runs=3, commit=COMMIT)
+    progress = Progress(
+        commit=COMMIT,
+        done=(RULES_PATH,),
+        survivors={"adult": survivor},
+        findings={RULES_PATH: ("adult",)},
+    )
+    assert start_progress(progress, OTHER_COMMIT, [RULES_PATH]) == Progress(
+        commit=OTHER_COMMIT, survivors={"adult": survivor}, findings={RULES_PATH: ("adult",)}
+    )
+    assert start_progress(progress, COMMIT, [RULES_PATH]) == progress
+
+
+def test_a_gone_file_s_survivors_and_findings_are_dropped_and_its_findings_listed() -> None:
+    gone = "src/orbit/agent/domain/gone.py"
+    progress = Progress(
+        commit=COMMIT,
+        survivors={"old": Survivor(path=gone, runs=3, commit=COMMIT)},
+        findings={gone: ("old",), RULES_PATH: ("adult",)},
+    )
+    assert start_progress(progress, COMMIT, [RULES_PATH]) == Progress(
+        commit=COMMIT, findings={RULES_PATH: ("adult",)}
+    )
+    assert list_gone_findings(progress, [RULES_PATH]) == ("old",)
+
+
+def test_a_finished_file_is_done_with_its_findings_and_drops_its_other_survivors() -> None:
+    kept = Survivor(path=RULES_PATH, runs=1, commit=COMMIT)
+    other = Survivor(path="src/orbit/agent/domain/o.py", runs=1, commit=COMMIT)
+    progress = Progress(
+        commit=COMMIT,
+        survivors={"kept": kept, "dropped": kept, "other": other},
+        findings={RULES_PATH: ("old", "kept")},
+    )
+    finished = finish_progress(progress, RULES_PATH, ("kept",), frozenset({"kept"}))
+    assert finished == Progress(
+        commit=COMMIT,
+        done=(RULES_PATH,),
+        survivors={"kept": kept, "other": other},
+        findings={RULES_PATH: ("kept",)},
+    )
+    assert list_stale_findings(progress, RULES_PATH, ("kept",)) == ("old",)
+
+
+def test_a_finding_holds_the_title_the_change_the_tests_and_the_function() -> None:
+    finding = Finding(make_candidate(), RULES_PATH, RULES.strip(), ("tests/test_rules.py",))
+    assert word_finding(finding) == (
+        "Untested: orbit.agent.domain.rules.is_adult >= became >\n\n"
+        f"A mutant of `orbit.agent.domain.rules.is_adult`, in {RULES_PATH} at line 2, survived 3 "
+        "runs of the tests that can reach it: no test checks what this change breaks.\n\n"
+        f"The change:\n\n```diff\n{ADULT_DIFF}\n```\n\n"
+        "The tests that ran:\n\n- tests/test_rules.py\n\n"
+        f"The function:\n\n```python\n{RULES.strip()}\n```\n"
+    )
+
+
+def test_a_finding_without_its_function_s_source_leaves_it_out() -> None:
+    finding = Finding(make_candidate(), RULES_PATH, None, ("tests/test_rules.py",))
+    assert "The function" not in word_finding(finding)
+
+
+def test_a_finding_lists_twenty_tests_and_counts_the_rest() -> None:
+    tests = tuple(f"tests/test_{number:02}.py" for number in range(25))
+    text = word_finding(Finding(make_candidate(), RULES_PATH, None, tests))
+    assert "- tests/test_19.py\n- and 5 more" in text
+    assert "tests/test_20.py" not in text
+
+
+def test_a_finding_fits_the_findings_folder_s_size() -> None:
+    source = "def is_adult(age: int) -> bool:\n" + "    pass\n" * 2000
+    text = word_finding(Finding(make_candidate(), RULES_PATH, source, ("tests/test_rules.py",)))
+    assert len(text.encode()) == MAX_FINDING_BYTES
+    assert text.startswith("Untested: ")
+
+
+def test_a_function_s_source_is_found_by_its_name_and_line() -> None:
+    source = (
+        "class Rule:\n"
+        "    def check(self) -> bool:\n"
+        "        return True\n"
+        "\n"
+        "\n"
+        "async def check() -> bool:\n"
+        "    return False\n"
+    )
+    found = find_function_source(source, "m.Rule.check", 3)
+    assert found == "def check(self) -> bool:\n        return True"
+    assert (
+        find_function_source(source, "m.check", 7) == "async def check() -> bool:\n    return False"
+    )
+    assert find_function_source(source, "m.missing", 3) is None
+
+
+@pytest.mark.parametrize(
+    ("source", "has"),
+    [(RULES, True), ("async def f() -> None: ...\n", True), ("X = 1\n", False), ("", False)],
+)
+def test_only_a_file_with_functions_has_mutants(source: str, has: bool) -> None:
+    assert has_functions(source) is has
+
+
+@pytest.mark.parametrize(
+    ("result", "outcome"),
+    [
+        (TimedOut(), Stopped()),
+        (Finished(0, "done"), Ran("done")),
+        (
+            Finished(1, "Failed to run clean test"),
+            Broken("mutmut run exited 1.", "Failed to run clean test"),
+        ),
+        (Finished(-9, ""), Broken("mutmut run exited -9.", "")),
+    ],
+)
+def test_mutmut_s_result_is_judged_by_its_exit(
+    result: Finished | TimedOut, outcome: object
+) -> None:
+    assert judge_mutmut(result, "run") == outcome
+
+
+@pytest.mark.parametrize(
+    ("outcome", "unreached"),
+    [
+        (
+            Broken("mutmut run exited 1.", "... could not find any test case for any mutant. ..."),
+            True,
+        ),
+        (Broken("mutmut run exited 1.", "Failed to run clean test"), False),
+        (Ran("could not find any test case for any mutant"), False),
+        (Stopped(), False),
+    ],
+)
+def test_mutmut_stopping_for_want_of_tests_is_told_apart(
+    outcome: Ran | Stopped | Broken, unreached: bool
+) -> None:
+    assert is_unreached(outcome) is unreached
+
+
+@pytest.mark.parametrize(
+    ("outcome", "code"),
+    [
+        (RoundFinished(COMMIT, 3), 0),
+        (RoundMore(COMMIT, 1, 3), 75),
+        (Broken("mutmut run exited 1."), 1),
+    ],
+)
+def test_the_round_exits_finished_more_or_broken(
+    outcome: RoundFinished | RoundMore | Broken, code: int
+) -> None:
+    assert find_exit_code(outcome) == code
+
+
+@pytest.mark.parametrize(
+    ("outcome", "words"),
+    [
+        (RoundFinished(COMMIT, 3), "Mutated all 3 Domain files at aaaaaaa."),
+        (
+            RoundMore(COMMIT, 1, 3),
+            "Time's up: 1 of 3 Domain files mutated at aaaaaaa; the next round carries on.",
+        ),
+        (
+            Broken("Broken.", "\n".join(str(line) for line in range(30))),
+            "Broken.\n" + "\n".join(str(line) for line in range(10, 30)),
+        ),
+        (Broken("Broken."), "Broken."),
+    ],
+)
+def test_the_round_ends_saying_how_it_went(
+    outcome: RoundFinished | RoundMore | Broken, words: str
+) -> None:
+    assert word_outcome(outcome) == words
+
+
+@pytest.mark.parametrize(
+    ("arguments", "kept"), [([], Path(KEPT_TARGET)), (["/tmp/kept"], Path("/tmp/kept"))]
+)
+def test_the_kept_folder_is_the_argument_or_the_container_s(
+    arguments: list[str], kept: Path
+) -> None:
+    assert find_kept(arguments) == kept

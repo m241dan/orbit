@@ -29,7 +29,8 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
   `habitat_progress`, `exchange_progress`, `status_progress`, `status_report`,
   `drive_progress`) do no
   I/O; each new
-  headless rules module joins that contract's list and the Domain row above.
+  headless rules module joins that contract's list, the Domain row above and
+  `tools/mutation_round.py`'s `DOMAIN_MODULES`, which a test holds to that list.
 - The backend is layered external > application > domain, and uses no UI library (textual,
   rich, typer).
 - `orbit.agent.domain.habitats` doesn't import `orbit.agent.domain.spec_folder`: the habitat's

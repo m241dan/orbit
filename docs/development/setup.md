@@ -222,6 +222,11 @@ Strict mypy checks `benchmarks/` with the rest, in every task's Quick checks, so
 breaks a benchmark's calls fails there rather than landings later in the `bench` set;
 `tests/test_strict_types_config.py` keeps `benchmarks` in mypy's `files`.
 
+Mutation testing runs as a background round rather than a check: `uv run python
+tools/mutation_round.py` mutates the Domain code with mutmut, a dev dependency, a file at a time
+(see [Orbit's mutation round](mutation-round.md)); `.orbit/config.toml` has no `mutation` set for
+it yet.
+
 The web app in `web/` has its own toolchain and checks (see
 [The web app's code](web-frontend.md)); install its packages with `npm --prefix web ci`.
 
