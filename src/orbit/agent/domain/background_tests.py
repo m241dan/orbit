@@ -416,17 +416,17 @@ def find_wake_at(
 
 DueChange = Literal["none", "due", "branch"]
 
-_DUE_ONLY_CHANGES = (MessageSent, OwnershipTaken, OwnershipDeclined, HabitatChanged)
+_DUE_ONLY_CHANGES = (MessageSent, OwnershipTaken, OwnershipDeclined)
 
-_BRANCH_CHANGES = (TaskListChanged, TaskMerged)
+_BRANCH_CHANGES = (TaskListChanged, TaskMerged, HabitatChanged)
 
 
 def find_due_change(event: Event) -> DueChange:
     """What ``event`` can change of the background tests: ``branch`` when it may also have moved
-    the workspace's branch, as a landing, a task ending or the task list's change (a landing's
-    checks reload included) may; ``due`` when it can change only which tests are due, as a task
-    going or one of its turns, a message, the read-only state, the habitat or a storage halt
-    can; ``none`` otherwise."""
+    the workspace's branch, as a landing, a task ending, the task list's change (a landing's
+    checks reload included) or the habitat's change (a landed proposal included) may; ``due``
+    when it can change only which tests are due, as a task going or one of its turns, a message,
+    the read-only state or a storage halt can; ``none`` otherwise."""
     if isinstance(event, TaskChanged):
         return "due" if event.task.status in ACTIVE_STATUSES else "branch"
     if isinstance(event, _BRANCH_CHANGES):

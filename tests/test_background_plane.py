@@ -17,6 +17,7 @@ from orbit.protocol import (
     AgentExited,
     AgentStarted,
     CancelAgent,
+    HabitatChanged,
     Notice,
     RemoveWorkspace,
     ResumeStorage,
@@ -298,6 +299,30 @@ async def test_a_turns_usage_reads_no_branch_commit_but_a_landing_does(
     await plane.close()
 
     assert after_usage == before
+
+
+async def test_a_habitat_change_reads_the_branch_commit_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground(*HELD)
+    host = background_host(steps, monkeypatch)
+    reads = count_commit_reads(host, monkeypatch)
+    plane = plane_of(host)
+    await plane.start()
+    await eventually(lambda: len(steps.started) == 2)
+    connection = await joined(plane, host=host)
+    assert await quiet_within(1)
+    before = len(reads)
+
+    host.publish(
+        HabitatChanged(workspace_id="a", state="proven", source="builder", digest="sha256:b")
+    )
+    await until(connection, of_type(HabitatChanged))
+    assert await quiet_within(1)
+    after = len(reads)
+    await plane.close()
+
+    assert after > before
 
 
 async def test_an_event_of_one_workspace_reads_only_its_branch_commit_again(

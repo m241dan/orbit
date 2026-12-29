@@ -170,10 +170,11 @@ habitat change and a storage halt's error.
 when its workspace may have moved: a kick naming the workspace (`kick_for`), which its habitat
 detection ending, a storage halt it lifts, its round ending and its being added give, and, of its
 events, only those `find_due_change` says may have moved the branch (`branch`): a landing, a task
-list change (a landing that reloads the checks is one) and a change to a task that isn't running
-or verifying, such as one ending. A change to a running or verifying task, as every turn's usage
-is, a message, the read-only state, the habitat and a storage halt (`due`) only look again, reading
-no known commit. A commit is also read for a workspace not read yet, dropped since, whose last read
+list change (a landing that reloads the checks is one), a habitat change (landing a habitat
+proposal moves the branch, and publishes only that) and a change to a task that isn't running or
+verifying, such as one ending. A change to a running or verifying task, as every turn's usage is,
+a message, the read-only state and a storage halt (`due`) only look again, reading no known
+commit. A commit is also read for a workspace not read yet, dropped since, whose last read
 failed, or that couldn't be due at the last look. A kick naming none, such as the caps changing,
 reads no known commit again. The commits a look needs are read together, not one after another. A
 branch moved by a commit Orbit didn't land counts from the next event of that workspace that may

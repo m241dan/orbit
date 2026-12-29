@@ -469,7 +469,7 @@ RUNNING = TaskState(id="t1", task=TaskSpec(prompt="Do it."), status="running")
         (TaskListChanged(changed=(TASK,), order=("t1",)), "branch"),
         (TaskMerged(task_id="t1", result="merged", commit="c1"), "branch"),
         (MessageSent(command_id="c1", agent="planner", text="Go on."), "due"),
-        (HabitatChanged(workspace_id="ws", state="none", source="repository"), "due"),
+        (HabitatChanged(workspace_id="ws", state="none", source="repository"), "branch"),
         (OwnershipTaken(), "due"),
         (OwnershipDeclined(), "due"),
         (ErrorOccurred(code=STORAGE_FAILED, message="disk full"), "due"),
