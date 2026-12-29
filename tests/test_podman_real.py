@@ -3,15 +3,24 @@ import signal
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
+from orbit.agent.application.background_place import MachinePlace
+from orbit.agent.application.container_memory import UNLIMITED
+from orbit.agent.application.container_steps import ContainerSite, StepImages
+from orbit.agent.application.egress_refusals import RunAddresses
+from orbit.agent.application.ports import RoundRequest
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, MountMode
+from orbit.agent.domain.habitats import detect_habitat
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
+    KEPT_TARGET,
     Handed,
     MountPaths,
     SpecCopy,
@@ -23,13 +32,20 @@ from orbit.agent.domain.mounts import (
     place_mounts,
 )
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
+from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.claude_cli import build_claude_home_files
+from orbit.agent.external.container_spawner import ContainerSpawner
+from orbit.agent.external.git_checkouts import GitCheckouts
+from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.identity_homes import IdentityHomes
 from orbit.agent.external.kiro_agents import build_kiro_home_files
 from orbit.agent.external.podman_runner import ContainerRefused, PodmanRunner
-from orbit.execution import ignore_awaited
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import CODER
-from tests.agent_fakes import ROLES
+from tests.agent_fakes import ROLES, START, FakeTree
+from tests.git_repo import commit_file, git, init_repo
+from tests.podman_rigs import BUILD_WAIT, runner_for
 from tests.real_podman import (
     IMAGE,
     TEST_LABEL,
@@ -38,7 +54,7 @@ from tests.real_podman import (
     needs_podman_userns,
     remove_images,
 )
-from tests.waiting import eventually_awaited, never_awaited
+from tests.waiting import eventually, eventually_awaited, never_awaited
 
 pytestmark = [pytest.mark.podman, needs_podman]
 
@@ -669,3 +685,53 @@ async def test_a_task_roles_container_makes_its_conversation_folder_and_the_next
 
     assert written == (b"", 0)
     assert left == b""
+
+
+async def wait_forever(_length: timedelta) -> None:
+    await asyncio.Event().wait()
+
+
+@pytest.mark.timeout(BUILD_WAIT)
+async def test_a_background_round_cancelled_midway_leaves_no_container_and_keeps_its_files(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    repository = init_repo(scratch_dir / "repo")
+    commit_file(repository, "a.txt", "one\n", "Add a")
+    state = scratch_dir / "state"
+    mirror = GitMirror(state, "w1", str(repository))
+    checkouts = GitCheckouts(state, lambda _: mirror)
+    kept = Path(await checkouts.keep_directory("w1", "kept-soak"))
+    tree = FakeTree()
+    tree.base = git(repository, "rev-parse", "HEAD")
+    soak = VerificationStep("Soak", ("sh", "-c", f"echo kept > {KEPT_TARGET}/found; sleep 600"))
+    request = RoundRequest("w1", "soak", (soak,), timedelta(minutes=30))
+
+    async with runner_for(test_podman, scratch_dir) as rig:
+        detected = detect_habitat("w1", None, ("Dockerfile",), None)
+        record = replace(detected, state="proven", slice_digest=rig.digest)
+        site = ContainerSite(
+            RunSite(rig.client, addresses=RunAddresses()),
+            "w1",
+            str(mirror.path),
+            lambda: record,
+            checkouts,
+        )
+        place = MachinePlace(
+            tree,
+            build_step_runner(ContainerSpawner(rig.client)),
+            StepImages(site),
+            lambda: UNLIMITED,
+            None,
+            lambda: START,
+            wait_forever,
+        )
+        running = asyncio.create_task(place.run(request, ignore_change))
+        await eventually(lambda: (kept / "found").exists() or running.done(), timeout=60)
+        assert not running.done(), running.result()
+        running.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await running
+        left = await rig.runner.list_containers({})
+
+    assert left == []
+    assert (kept / "found").read_text() == "kept\n"

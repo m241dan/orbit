@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Background sets
-description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns and how they're scheduled across the workspaces served.
+description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, and how a round shows as a checker agent you cancel in the agents pane.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
@@ -87,9 +87,9 @@ first that doesn't exit 0, and `judge_round` makes of those outcomes a `RoundJud
   Orbit says so once (`word_round_broken`, which ends the reason with a single full stop) and leaves the set alone until the branch moves.
 
 A round Orbit ends for a reason of its own, such as shutdown, a closed workspace, a halt or the
-set switched off, is `stopped`; one cancelled stays off until the branch moves
+set switched off, is `stopped`; one you cancel stays off until the branch moves
 (`word_round_cancelled`). A round shows as an agent named `background-<set>`
-(`name_background_agent`).
+(`name_background_agent`); see [The round's agent](#the-rounds-agent).
 
 ## Where a round runs
 
@@ -137,8 +137,8 @@ due tests of every served workspace running. It sees each workspace as a `Backgr
 which `WorkspaceHost` is: its background sets (`find_background_sets`, those whose `background`
 isn't `"none"`), its readiness (`find_background_readiness`: `read_only`, then `halted` for a
 storage halt, then `no_habitat` without a proven habitat, else `ready`), its use state, its
-branch's commit (`find_branch_commit`, the tree's base commit), its `RunRound` and `note`, which
-publishes a `Notice` to it. What it knows of each test, when it last became waiting, when its
+branch's commit (`find_branch_commit`, the tree's base commit), its `RunRound`, `note`, which
+publishes a `Notice` to it, and `publish`, which publishes any event to it. What it knows of each test, when it last became waiting, when its
 last round started and whether it's settled, is kept in memory only, and forgotten when its
 workspace is removed.
 
@@ -173,7 +173,9 @@ How a round ends (`end_round`):
 - `broken`: settled the same way, and the workspace hears once `Background test <set> is broken:
   <reason>. It waits until the branch moves.`
 - `more` and `overtime`: waiting again from the moment it ended.
-- `stopped`, or cancelled: nothing more.
+- cancelled in the agents pane: settled at the commit it ran on (`settle_cancelled`), and the
+  workspace hears `Background test <set> cancelled; it waits until the branch moves.`
+- `stopped`, or cancelled by Orbit: nothing more.
 
 Every end frees its place and the test that has waited longest starts next; with nothing else
 waiting, the same one again once `RESTART_GAP` has passed. A round that raises is reported to the
@@ -187,3 +189,29 @@ second when `background_tests` is false, and the in-process plane of `orbit over
 them off. Nothing lowers the number or skips a kind because Orbit is busy. The
 [constant background testing plan](../plans/00114-feature-constant-background-testing.md) records
 the requirements.
+
+## The round's agent
+
+Each running round shows in the agents pane as a `checker` agent named `background-<set>`, as a
+set's run shows as `set-<set>`, and is cancelled from there; it never takes over the verification
+panel, and publishes no `VerificationChanged`.
+
+When the round really starts, at its `RoundStart`, `BackgroundRuns` publishes to its workspace
+alone `AgentStarted` with that id, the role `checker` and the task `STARTUP_TASK`; a round still
+waiting for memory is no agent yet. When it ends, however it ends, it publishes `AgentExited`, its
+reason from `find_exit_reason`: `finished` for `finished`, `more` and `overtime`, `crashed` for
+`broken` and for a round that raised, `killed` for `stopped` and for every cancel. A round
+cancelled or ended before it started publishes neither.
+
+While it runs, `BackgroundRuns.find_agents(workspace_id)` lists it as a `RunningAgent`, and the
+workspace's `Snapshot` lists it among its `agents`, after the sets' runs and before the other
+agents; the plane hands each host it serves that callable, and a host no plane serves has none.
+
+`CancelAgent` naming `background-<set>` cancels that workspace's running round of the set: after a
+set run's id, `WorkCommands` asks `BackgroundRuns.cancel(workspace_id, agent_id)`, which the plane
+also hands the host. An id no started round holds goes on to the other agents as before.
+
+A round ends when its time is up, the workspace closes, Orbit shuts down, a storage halt starts,
+or you cancel it in the agents pane. A round you cancel stays off until the branch moves, and the
+next test takes its place. Its place stops its containers either way, and its kept folder keeps
+what the steps wrote.

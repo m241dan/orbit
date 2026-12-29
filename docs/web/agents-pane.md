@@ -14,7 +14,7 @@ covers:
 
 The **agents pane**, in the sidebar under the verification steps and above the usage limits, lists the agents running in the session viewed, a
 card (`.card`) with a row each (`.agent-row`): an avatar showing its role's initial in its role's
-hue, its id over what it's doing, its role, its task by id (`base commit` for a named set's run,
+hue, its id over what it's doing, its role, its task by id (`base commit` for a named set's run or a background round,
 `planning` for the planner) and whether it's working or waiting on orbit (`waiting on
 complete_task` while its work is verified), as `agent-2` over `reviewer · task 8 · waiting on
 complete_task`, then, once its first turn ends, what it has cost so far (`$0.40`), and its cancel
@@ -48,6 +48,10 @@ clears the highlight, and a click on a conversation entry does too. The highligh
 agent as others come and go, and moves to the nearest row when its own agent exits. Each row's
 cancel button, titled `Cancel (c)`,
 cancels its agent's work for the mouse, sending `CancelAgent` as `c` does. The row stays until `AgentExited` says the agent has gone.
+
+A set's run shows as a `checker` named `set-<set>`, and a background test's round as a `checker`
+named `background-<set>` while it runs; cancelling it stops the round, and the test waits until
+the branch moves (see [The round's agent](../verification/background-sets.md#the-rounds-agent)).
 
 A refused `CancelAgent` shows its reason in the conversation. The keys are `web/src/control/agent-keys.ts`,
 and the pane `web/src/ui/AgentsPane.tsx`.

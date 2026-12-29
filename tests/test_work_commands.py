@@ -144,6 +144,23 @@ class ScriptedTurns(WorkTurns):
             raise outcome
 
 
+def hold_no_background(_agent_id: str) -> bool:
+    return False
+
+
+@dataclass
+class FakeBackground:
+    """Background rounds showing as the agents ``held``, each cancelled noted in
+    :attr:`cancelled`."""
+
+    held: frozenset[str]
+    cancelled: list[str] = field(default_factory=list)
+
+    def cancel(self, agent_id: str) -> bool:
+        self.cancelled.append(agent_id)
+        return agent_id in self.held
+
+
 def parts_for(
     recorded: Recorded,
     outcomes: list[BaseException | None] | None = None,
@@ -185,6 +202,7 @@ def parts_for(
         ignore_awaited,
         ignore_awaited,
         ignore_change,
+        hold_no_background,
     )
 
 
@@ -335,6 +353,25 @@ async def test_cancelling_an_agent_not_running_is_refused() -> None:
     commands, _ = commands_for(Recorded())
     code, message = await refusal(commands, CancelAgent(agent_id="agent-9"))
     assert (code, message) == (UNKNOWN, "No running agent 'agent-9'.")
+
+
+async def test_cancelling_a_background_rounds_agent_cancels_the_round() -> None:
+    background = FakeBackground(frozenset({"background-fuzz"}))
+    parts = replace(parts_for(Recorded()), cancel_background=background.cancel)
+
+    await WorkCommands(parts).handle(CancelAgent(agent_id="background-fuzz"), COMMAND_ID)
+
+    assert background.cancelled == ["background-fuzz"]
+
+
+async def test_cancelling_an_agent_no_background_round_holds_is_refused_as_before() -> None:
+    background = FakeBackground(frozenset({"background-fuzz"}))
+    parts = replace(parts_for(Recorded()), cancel_background=background.cancel)
+
+    code, message = await refusal(WorkCommands(parts), CancelAgent(agent_id="agent-9"))
+
+    assert (code, message) == (UNKNOWN, "No running agent 'agent-9'.")
+    assert background.cancelled == ["agent-9"]
 
 
 async def test_releasing_the_holds_while_read_only_and_none_is_on_is_refused_unqueued() -> None:

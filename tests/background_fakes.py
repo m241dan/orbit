@@ -18,6 +18,7 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
+from orbit.protocol import Event
 
 START = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
 
@@ -129,7 +130,8 @@ class FakeRounds:
 
 class FakeWorkspace:
     """A served workspace with background sets :attr:`sets`, :attr:`readiness`, :attr:`use`, its
-    branch at :attr:`commit`, its rounds run by ``rounds`` and its notices in :attr:`notes`."""
+    branch at :attr:`commit`, its rounds run by ``rounds``, its notices in :attr:`notes` and the
+    events it publishes in :attr:`events`."""
 
     def __init__(self, workspace_id: str, rounds: FakeRounds, *sets: CheckSet) -> None:
         self._workspace_id = workspace_id
@@ -141,6 +143,7 @@ class FakeWorkspace:
         self.commit_failure: TreeFailed | None = None
         self.commit_reads = 0
         self.notes: list[str] = []
+        self.events: list[Event] = []
 
     @property
     def workspace_id(self) -> str:
@@ -168,6 +171,9 @@ class FakeWorkspace:
 
     def note(self, message: str) -> None:
         self.notes.append(message)
+
+    def publish(self, event: Event) -> None:
+        self.events.append(event)
 
 
 class HeldBackground:

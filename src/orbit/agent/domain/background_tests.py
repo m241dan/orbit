@@ -10,6 +10,7 @@ from orbit.protocol import (
     MANUAL_ORIGIN,
     PLANNER_ORIGIN,
     STORAGE_FAILED,
+    AgentExitReason,
     ErrorOccurred,
     Event,
     HabitatChanged,
@@ -227,6 +228,23 @@ def end_round(standing: Standing, ending: RoundEnding, commit: str, now: datetim
             return replace(standing, since=now)
         case "stopped":
             return standing
+        case unexpected:
+            assert_never(unexpected)
+
+
+def settle_cancelled(standing: Standing, commit: str) -> Standing:
+    return replace(standing, settled=Settled(commit, "cancelled"))
+
+
+def find_exit_reason(ending: RoundEnding) -> AgentExitReason:
+    """How the agent a round shows as exits once the round ended ``ending``."""
+    match ending:
+        case "finished" | "more" | "overtime":
+            return "finished"
+        case "broken":
+            return "crashed"
+        case "stopped":
+            return "killed"
         case unexpected:
             assert_never(unexpected)
 

@@ -220,6 +220,7 @@ class SnapshotParts:
     views: Snapshotting
     tool_calls: HeldCalls
     scenarios: Callable[[], tuple[ScenarioChanged, ...]]
+    background: Callable[[], tuple[RunningAgent, ...]]
     sets: SetPanels | None = None
 
 
@@ -284,7 +285,7 @@ class SessionSnapshots:
     def _running_agents(self) -> tuple[RunningAgent, ...]:
         parts = self._parts
         checks = parts.sets.agents if parts.sets else ()
-        return (*checks, *parts.desk.running)
+        return (*checks, *parts.background(), *parts.desk.running)
 
 
 def _workspace_label(workspace: str | None) -> str | None:

@@ -21,8 +21,9 @@ such as tasks a review queued, waits until the user asks for work again. It's re
 accepts the lanes the Catalog lists, so a disabled planner's only while an enabled conversational
 role shares it.
 
-`CancelAgent(agent_id)` stops agent `agent_id`'s work: a named set's run, or
-the task of an agent in a lane whose tasks start by themselves, such as a reviewer's review, on
+`CancelAgent(agent_id)` stops agent `agent_id`'s work: a named set's run, a background test's
+running round (`background-<set>`, which then waits until the branch moves; see [Background
+sets](../verification/background-sets.md#the-rounds-agent)), or the task of an agent in a lane whose tasks start by themselves, such as a reviewer's review, on
 its own; a conversational role's turn, such as the planner's, as `CancelTurn` does for its lane;
 and any other agent's, the task run it's in, as `CancelTurn` does for the `work` lane. It's
 refused with `unknown` for an agent that isn't running: `No running agent 'agent-9'.`

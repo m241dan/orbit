@@ -23,12 +23,14 @@ from orbit.agent.domain.background_tests import (
     can_change_due,
     choose_starts,
     end_round,
+    find_exit_reason,
     find_restart_at,
     find_round_variables,
     find_wake_at,
     is_due,
     judge_round,
     name_background_agent,
+    settle_cancelled,
     word_round_broken,
     word_round_cancelled,
 )
@@ -36,6 +38,7 @@ from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome,
 from orbit.protocol import (
     INTERNAL,
     STORAGE_FAILED,
+    AgentExitReason,
     ErrorOccurred,
     Event,
     HabitatChanged,
@@ -241,6 +244,27 @@ def test_a_cancelled_round_says_it_waits_for_the_branch() -> None:
     assert word_round_cancelled("fuzz") == (
         "Background test fuzz cancelled; it waits until the branch moves."
     )
+
+
+@pytest.mark.parametrize(
+    ("ending", "expected"),
+    [
+        ("finished", "finished"),
+        ("more", "finished"),
+        ("overtime", "finished"),
+        ("broken", "crashed"),
+        ("stopped", "killed"),
+    ],
+)
+def test_a_rounds_agent_exits_as_its_ending_says(
+    ending: RoundEnding, expected: AgentExitReason
+) -> None:
+    assert find_exit_reason(ending) == expected
+
+
+def test_a_cancelled_round_settles_its_test_at_the_commit_it_ran_on() -> None:
+    standing = Standing(since=None, last_started_at=NOW)
+    assert settle_cancelled(standing, "A") == replace(standing, settled=Settled("A", "cancelled"))
 
 
 WAITING = Standing(since=NOW - timedelta(hours=1), last_started_at=NOW - timedelta(minutes=5))

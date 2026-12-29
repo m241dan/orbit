@@ -233,6 +233,7 @@ from orbit.protocol import (
     Notice,
     RenameSession,
     ResumeStorage,
+    RunningAgent,
     Settings,
     ShowReport,
     ShowTask,
@@ -317,6 +318,14 @@ def _find_no_usage() -> UsageChanged | None:
     return None
 
 
+def _find_no_background_agents(_workspace_id: str) -> tuple[RunningAgent, ...]:
+    return ()
+
+
+def _cancel_no_background(_workspace_id: str, _agent_id: str) -> bool:
+    return False
+
+
 UNREGISTERED_WORKSPACE = "unregistered"
 
 
@@ -380,6 +389,10 @@ class WorkspaceHost:
 
     task_pairs: TaskPairs | None = None
     background_changed: Callable[[], None] = staticmethod(ignore_change)
+    find_background_agents: Callable[[str], tuple[RunningAgent, ...]] = staticmethod(
+        _find_no_background_agents
+    )
+    cancel_background: Callable[[str, str], bool] = staticmethod(_cancel_no_background)
 
     def __init__(self, parts: HostParts) -> None:
         self.telemetry = parts.telemetry
@@ -1039,6 +1052,7 @@ class WorkspaceHost:
             self._views,
             self._tool_calls,
             lambda: self._scenarios.snapshot,
+            lambda: self.find_background_agents(self._workspace_id),
             self._sets,
         )
         return SessionSnapshots(parts)
@@ -1127,6 +1141,7 @@ class WorkspaceHost:
             self._judging.queue_arbiter,
             self._judging.answer,
             self._hear_message,
+            lambda agent_id: self.cancel_background(self._workspace_id, agent_id),
         )
         return WorkCommands(parts)
 
@@ -1324,6 +1339,9 @@ class WorkspaceHost:
 
     def note(self, message: str) -> None:
         self._events.put_nowait(Notice(message=message))
+
+    def publish(self, event: Event) -> None:
+        self._events.put_nowait(event)
 
     def _make_session_seat(self) -> CheckSeat:
         return CheckSeat(

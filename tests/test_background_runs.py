@@ -15,8 +15,17 @@ from orbit.agent.domain.background_tests import (
     Readiness,
     RecentlyUsed,
     word_round_broken,
+    word_round_cancelled,
 )
 from orbit.agent.domain.verification import CheckSet
+from orbit.execution import ignore_change
+from orbit.protocol import (
+    STARTUP_TASK,
+    AgentExited,
+    AgentExitReason,
+    AgentStarted,
+    RunningAgent,
+)
 from tests.background_fakes import (
     START,
     FakeClock,
@@ -31,6 +40,12 @@ from tests.waiting import eventually
 MUTATION = background_set("mutation")
 FUZZ = background_set("fuzz")
 QUIET = 1
+FUZZ_STARTED = AgentStarted(agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK)
+FUZZ_AGENT = RunningAgent(agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK)
+
+
+def fuzz_exited(reason: AgentExitReason) -> AgentExited:
+    return AgentExited(agent_id="background-fuzz", reason=reason)
 
 
 class Runs:
@@ -449,3 +464,174 @@ async def test_a_round_that_fails_is_reported_and_frees_its_place() -> None:
 
     assert [str(context["exception"]) for context in heard] == ["place gone"]
     assert len(runs.rounds.rounds) == 2
+
+
+async def test_a_round_that_starts_shows_as_a_checker_agent_to_its_workspace_only() -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+    other = runs.add("b", MUTATION)
+
+    async with started(runs):
+        await runs.going(2)
+        unstarted = list(workspace.events)
+        runs.rounds.find_going("a", "fuzz").begin("A", START)
+        agents = (runs.runs.find_agents("a"), runs.runs.find_agents("b"))
+
+    assert unstarted == []
+    assert workspace.events[0] == FUZZ_STARTED
+    assert other.events == []
+    assert agents == ((FUZZ_AGENT,), ())
+
+
+@pytest.mark.parametrize(
+    ("end", "reason"),
+    [(RoundEnd("more", "A"), "finished"), (RoundEnd("broken", "A", "boom"), "crashed")],
+)
+async def test_a_round_that_ends_exits_its_agent_as_its_ending_says(
+    end: RoundEnd, reason: AgentExitReason
+) -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+
+    async with started(runs):
+        await runs.going(1)
+        going = runs.rounds.going[0]
+        going.begin("A", START)
+        going.end(end)
+        await runs.settle()
+        agents = runs.runs.find_agents("a")
+
+    assert workspace.events == [FUZZ_STARTED, fuzz_exited(reason)]
+    assert agents == ()
+
+
+async def test_a_round_stopped_by_a_halt_exits_its_agent_killed() -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.rounds.going[0].begin("A", START)
+        workspace.readiness = "halted"
+        await runs.kick()
+
+    assert workspace.events == [FUZZ_STARTED, fuzz_exited("killed")]
+    assert workspace.notes == []
+
+
+async def test_a_round_that_fails_exits_its_agent_crashed() -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+    asyncio.get_running_loop().set_exception_handler(ignore_change)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.rounds.going[0].begin("A", START)
+        runs.rounds.going[0].fail(RuntimeError("place gone"))
+        await runs.settle()
+
+    assert workspace.events[:2] == [FUZZ_STARTED, fuzz_exited("crashed")]
+
+
+async def test_a_round_cancelled_while_waiting_for_memory_publishes_nothing() -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+
+    async with started(runs):
+        await runs.going(1)
+        waiting = runs.rounds.going[0]
+        workspace.readiness = "halted"
+        await runs.kick()
+
+    assert waiting.cancelled
+    assert workspace.events == []
+
+
+async def test_a_round_ending_unstarted_publishes_nothing() -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.rounds.going[0].end(RoundEnd("broken", None, "not a repository"))
+        await runs.settle()
+
+    assert workspace.events == []
+
+
+async def test_cancelling_a_rounds_agent_stops_it_until_the_branch_moves() -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+
+    async with started(runs):
+        await runs.going(1)
+        going = runs.rounds.going[0]
+        going.begin("A", START)
+        cancelled = runs.runs.cancel("a", "background-fuzz")
+        await runs.settle()
+        runs.clock.move_on(RESTART_GAP)
+        await runs.kick()
+        at_a = (len(runs.rounds.rounds), runs.runs.find_agents("a"))
+        workspace.commit = "B"
+        runs.runs.kick()
+        await runs.going(1)
+
+    assert cancelled
+    assert going.cancelled
+    assert workspace.events[:2] == [FUZZ_STARTED, fuzz_exited("killed")]
+    assert workspace.notes == [word_round_cancelled("fuzz")]
+    assert at_a == (1, ())
+    assert len(runs.rounds.rounds) == 2
+
+
+async def test_a_cancelled_round_lets_the_next_waiting_test_start_in_its_place() -> None:
+    runs = Runs()
+    runs.add("a", FUZZ, MUTATION)
+
+    async with started(runs, 1):
+        await runs.going(1)
+        runs.rounds.find_going("a", "fuzz").begin("A", START)
+        runs.runs.cancel("a", "background-fuzz")
+        await runs.going(1)
+        going = [each.set_name for each in runs.rounds.going]
+
+    assert going == ["mutation"]
+
+
+@pytest.mark.parametrize(
+    ("workspace_id", "agent_id"),
+    [("a", "background-mutation"), ("b", "background-fuzz"), ("a", "set-fuzz")],
+)
+async def test_cancelling_an_agent_no_started_round_shows_as_cancels_nothing(
+    workspace_id: str, agent_id: str
+) -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ, MUTATION)
+    runs.add("b", FUZZ)
+
+    async with started(runs):
+        await runs.going(3)
+        runs.rounds.find_going("a", "fuzz").begin("A", START)
+        cancelled = runs.runs.cancel(workspace_id, agent_id)
+        await runs.settle()
+        going = len(runs.rounds.going)
+
+    assert not cancelled
+    assert going == 3
+    assert workspace.notes == []
+
+
+async def test_dropping_a_workspace_exits_its_started_rounds_agents_killed() -> None:
+    runs = Runs()
+    workspace = runs.add("a", FUZZ)
+
+    async with started(runs):
+        await runs.going(1)
+        runs.rounds.going[0].begin("A", START)
+        runs.workspaces.remove(workspace)
+        await runs.runs.drop("a")
+        agents = runs.runs.find_agents("a")
+
+    assert workspace.events == [FUZZ_STARTED, fuzz_exited("killed")]
+    assert workspace.notes == []
+    assert agents == ()

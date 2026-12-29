@@ -8,13 +8,35 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import StoreFailed
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.background_tests import RESTART_GAP, Working
+from orbit.agent.domain.background_tests import RESTART_GAP, NotInUse, Working, word_round_cancelled
 from orbit.agent.domain.memory import Memory, MemoryRank, convert_megabytes
 from orbit.agent.domain.storage_halt import FailedWrite
-from orbit.protocol import AddTask, RemoveWorkspace, ResumeStorage, RunTasks, TaskSpec
-from tests.agent_fakes import ROOMY_HABITAT, STEP, board_of, claims_done, halt_of, session_for
+from orbit.protocol import (
+    STARTUP_TASK,
+    AddTask,
+    AgentExited,
+    AgentStarted,
+    CancelAgent,
+    Notice,
+    RemoveWorkspace,
+    ResumeStorage,
+    RunningAgent,
+    RunTasks,
+    Snapshot,
+    TaskSpec,
+    VerificationChanged,
+)
+from tests.agent_fakes import (
+    ROOMY_HABITAT,
+    STEP,
+    board_of,
+    claims_done,
+    halt_of,
+    of_type,
+    session_for,
+)
 from tests.background_fakes import FakeClock, GatedSleep, HeldBackground, background_set
-from tests.connection_helpers import joined, say
+from tests.connection_helpers import joined, say, until
 from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource, idle, welcomed
 from tests.waiting import eventually
@@ -177,3 +199,62 @@ async def test_a_plane_turned_off_starts_no_background_round(
     await plane.close()
 
     assert steps.started == []
+
+
+def round_agent(set_name: str) -> RunningAgent:
+    return RunningAgent(agent_id=f"background-{set_name}", role="checker", task_id=STARTUP_TASK)
+
+
+async def joined_agents(plane: ControlPlane, host: WorkspaceHost, name: str) -> list[RunningAgent]:
+    events = await until(await joined(plane, name, host=host), of_type(Snapshot))
+    [snapshot] = [event for event in events if isinstance(event, Snapshot)]
+    return sorted(snapshot.agents, key=lambda agent: agent.agent_id)
+
+
+async def test_cancelling_a_rounds_agent_stops_the_round_and_drops_it_from_the_agents(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground(*HELD)
+    host = background_host(steps, monkeypatch)
+    plane = plane_of(host)
+    await plane.start()
+    await eventually(lambda: len(steps.started) == 2)
+    running = await joined_agents(plane, host, "first")
+    connection = await joined(plane, host=host, read=True)
+
+    await say(connection, "cancel", CancelAgent(agent_id="background-fuzz"))
+    events = await until(connection, of_type(Notice))
+    left = await joined_agents(plane, host, "second")
+    cancelled = list(steps.cancelled)
+    await plane.close()
+
+    assert running == [round_agent("fuzz"), round_agent("mutation")]
+    assert AgentExited(agent_id="background-fuzz", reason="killed") in events
+    assert events[-1] == Notice(message=word_round_cancelled("fuzz"))
+    assert not any(isinstance(event, VerificationChanged) for event in events)
+    assert cancelled == ["Fuzz"]
+    assert left == [round_agent("mutation")]
+
+
+async def test_a_round_shows_as_an_agent_from_start_to_end_and_never_in_the_steps_panel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground("Mutation")
+    host = background_host(steps, monkeypatch)
+    monkeypatch.setattr(host, "find_background_sets", lambda: (MUTATION,))
+    monkeypatch.setattr(host, "find_use_state", NotInUse)
+    plane = plane_of(host)
+    await plane.start()
+    connection = await joined(plane, host=host, read=True)
+
+    monkeypatch.setattr(host, "find_use_state", Working)
+    host.background_changed()
+    await eventually(lambda: steps.started == ["Mutation"])
+    steps.released.set()
+    events = await until(connection, of_type(AgentExited))
+    await plane.close()
+
+    started = AgentStarted(agent_id="background-mutation", role="checker", task_id=STARTUP_TASK)
+    assert events[0] == started
+    assert events[-1] == AgentExited(agent_id="background-mutation", reason="finished")
+    assert not any(isinstance(event, VerificationChanged) for event in events)

@@ -62,6 +62,7 @@ LINT = StepState(name="lint")
 TESTS = StepState(name="tests")
 SET_AGENT = RunningAgent(agent_id="mutation", role="checker", task_id="startup")
 CODER_AGENT = RunningAgent(agent_id="agent-1", role=CODER, task_id="1")
+ROUND_AGENT = RunningAgent(agent_id="background-fuzz", role="checker", task_id="startup")
 APPROVAL = ApprovalRequested(
     consultation=1, asker=PLANNER, consultant=EXPERIMENTER, title="Try it.", asked=6
 )
@@ -211,6 +212,7 @@ class Held:
     roster: FakeRoster = field(default_factory=lambda: FakeRoster({}))
     tool_calls: FakeHeldCalls = field(default_factory=lambda: FakeHeldCalls())
     scenarios: tuple[ScenarioChanged, ...] = ()
+    background: tuple[RunningAgent, ...] = ()
 
     def activity(self) -> Activity:
         parts = ActivityParts(
@@ -246,6 +248,7 @@ class Held:
             FakeViews(),
             self.tool_calls,
             lambda: self.scenarios,
+            lambda: self.background,
             self.sets,
         )
 
@@ -339,6 +342,13 @@ async def test_no_steps_show_without_verification() -> None:
 async def test_the_agents_running_are_listed_the_sets_runs_first() -> None:
     held = Held(sets=FakeSets(agents=(SET_AGENT,)), desk=FakeDesk((CODER_AGENT,)))
     assert (await held.snapshot()).agents == (SET_AGENT, CODER_AGENT)
+
+
+async def test_background_rounds_are_listed_after_the_sets_runs_and_before_the_desks() -> None:
+    held = Held(
+        sets=FakeSets(agents=(SET_AGENT,)), desk=FakeDesk((CODER_AGENT,)), background=(ROUND_AGENT,)
+    )
+    assert (await held.snapshot()).agents == (SET_AGENT, ROUND_AGENT, CODER_AGENT)
 
 
 async def test_the_desks_agents_alone_are_listed_while_no_set_runs() -> None:
