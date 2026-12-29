@@ -11,18 +11,17 @@ from orbit.agent.domain.background_tests import (
     NotInUse,
     Readiness,
     RecentlyUsed,
-    RoundEnding,
+    RoundJudgement,
     RoundSetup,
     Settled,
     SettledWhy,
     Waiting,
     Working,
     choose_starts,
-    classify_round,
     find_restart_at,
-    find_round_reason,
     find_round_variables,
     is_due,
+    judge_round,
     name_background_agent,
     word_round_broken,
     word_round_cancelled,
@@ -39,36 +38,27 @@ MORE = StepFailed("more", 75)
 @pytest.mark.parametrize(
     ("outcomes", "setup", "expected"),
     [
-        ((), "no_setup", "finished"),
-        ((PASSED, PASSED), "first_is_setup", "finished"),
-        ((MORE,), "no_setup", "more"),
-        ((StepFailed("bad", 1),), "no_setup", "broken"),
-        ((StepKilled("killed"),), "no_setup", "broken"),
-        ((MORE,), "first_is_setup", "broken"),
-        ((StepFailed("no setup"),), "first_is_setup", "broken"),
-        ((PASSED, MORE), "no_setup", "more"),
-        ((PASSED, MORE), "first_is_setup", "more"),
+        ((), "no_setup", RoundJudgement("finished", "")),
+        ((PASSED, PASSED), "first_is_setup", RoundJudgement("finished", "")),
+        ((MORE,), "no_setup", RoundJudgement("more", "")),
+        ((StepFailed("bad", 1),), "no_setup", RoundJudgement("broken", "bad")),
+        ((StepKilled("killed"),), "no_setup", RoundJudgement("broken", "killed")),
+        ((MORE,), "first_is_setup", RoundJudgement("broken", "more")),
+        ((StepFailed("no setup"),), "first_is_setup", RoundJudgement("broken", "no setup")),
+        ((PASSED, MORE), "no_setup", RoundJudgement("more", "")),
+        ((PASSED, MORE), "first_is_setup", RoundJudgement("more", "")),
+        ((PASSED, StepFailed("3 failed", 2)), "no_setup", RoundJudgement("broken", "3 failed")),
+        (
+            (PASSED, StepFailed("3 failed", 2)),
+            "first_is_setup",
+            RoundJudgement("broken", "3 failed"),
+        ),
     ],
 )
-def test_a_round_ends_by_its_first_unpassed_outcome(
-    outcomes: Sequence[StepOutcome], setup: RoundSetup, expected: RoundEnding
+def test_a_round_ends_by_its_first_unpassed_outcome_with_a_reason_only_when_broken(
+    outcomes: Sequence[StepOutcome], setup: RoundSetup, expected: RoundJudgement
 ) -> None:
-    assert classify_round(outcomes, setup) == expected
-
-
-@pytest.mark.parametrize(
-    ("outcomes", "expected"),
-    [
-        ((), ""),
-        ((PASSED, PASSED), ""),
-        ((PASSED, StepFailed("3 failed", 2)), "3 failed"),
-        ((StepKilled("killed"),), "killed"),
-    ],
-)
-def test_a_rounds_reason_is_the_output_of_its_first_unpassed_outcome(
-    outcomes: Sequence[StepOutcome], expected: str
-) -> None:
-    assert find_round_reason(outcomes) == expected
+    assert judge_round(outcomes, setup) == expected
 
 
 @pytest.mark.parametrize(

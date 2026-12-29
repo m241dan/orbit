@@ -19,9 +19,8 @@ from orbit.agent.application.verifier import run_to_first_unpassed
 from orbit.agent.domain.background_tests import (
     ROUND_OVERTIME,
     RoundSetup,
-    classify_round,
-    find_round_reason,
     find_round_variables,
+    judge_round,
     name_background_agent,
 )
 from orbit.agent.domain.checks import Setup, setup_step
@@ -93,9 +92,8 @@ class MachinePlace:
         set_up = () if setup is None else await self._run_setup(each, root, setup)
         outcomes = (*set_up, *await self._run_unless_unset(each, root, set_up))
         kind: RoundSetup = "no_setup" if setup is None else "first_is_setup"
-        ending = classify_round(outcomes, kind)
-        reason = find_round_reason(outcomes) if ending == "broken" else ""
-        return RoundEnd(ending, each.commit, reason)
+        judgement = judge_round(outcomes, kind)
+        return RoundEnd(judgement.ending, each.commit, judgement.reason)
 
     async def _run_setup(self, each: _Round, root: str, setup: Setup) -> tuple[StepOutcome, ...]:
         runner = self._make_runner(each, "writable")

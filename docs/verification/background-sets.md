@@ -75,7 +75,8 @@ minute (`ROUND_OVERTIME`) later if it hasn't, and that round counts as having mo
 (`overtime`).
 
 Its exit code says how the round went. A set's steps run in order, setup first, stopping at the
-first that doesn't exit 0, and `classify_round` makes of those outcomes a `RoundEnding`:
+first that doesn't exit 0, and `judge_round` makes of those outcomes a `RoundJudgement`: its
+`RoundEnding` and, for `broken` alone, the output of the outcome that broke it as its reason:
 
 - every step exits 0 (`FINISHED_EXIT`), or there are none: `finished`, done for this commit, so
   the test doesn't run again until the branch moves;

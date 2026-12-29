@@ -102,9 +102,16 @@ class Settled:
     why: SettledWhy
 
 
-def classify_round(outcomes: Sequence[StepOutcome], setup: RoundSetup) -> RoundEnding:
+@dataclass(frozen=True)
+class RoundJudgement:
+    ending: RoundEnding
+    reason: str
+
+
+def judge_round(outcomes: Sequence[StepOutcome], setup: RoundSetup) -> RoundJudgement:
     """How a round whose setup, if ``setup`` says it has one, and steps came out as ``outcomes``,
-    in order up to the first that didn't pass, ended."""
+    in order up to the first that didn't pass, ended, and for a broken one, that outcome's
+    output."""
     unpassed = next(
         (
             (index, outcome)
@@ -114,22 +121,19 @@ def classify_round(outcomes: Sequence[StepOutcome], setup: RoundSetup) -> RoundE
         None,
     )
     if unpassed is None:
-        return "finished"
-    return classify_unpassed(*unpassed, setup)
+        return RoundJudgement("finished", "")
+    return judge_unpassed(*unpassed, setup)
 
 
-def classify_unpassed(index: int, outcome: StepOutcome, setup: RoundSetup) -> RoundEnding:
+def judge_unpassed(index: int, outcome: StepOutcome, setup: RoundSetup) -> RoundJudgement:
     is_setup = setup == "first_is_setup" and index == 0
-    return "more" if is_more_to_do(outcome) and not is_setup else "broken"
+    if is_more_to_do(outcome) and not is_setup:
+        return RoundJudgement("more", "")
+    return RoundJudgement("broken", outcome.output)
 
 
 def is_more_to_do(outcome: StepOutcome) -> bool:
     return isinstance(outcome, StepFailed) and outcome.exit_status == MORE_EXIT
-
-
-def find_round_reason(outcomes: Sequence[StepOutcome]) -> str:
-    """The output of the first of ``outcomes`` that didn't pass; empty when all did."""
-    return next((outcome.output for outcome in outcomes if not isinstance(outcome, StepPassed)), "")
 
 
 def find_round_variables(length: timedelta) -> Mapping[str, str]:
