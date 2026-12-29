@@ -512,12 +512,36 @@ def _record_parses(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return parsed
 
 
-def test_the_source_contracts_parse_each_source_file_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    _source_findings.cache_clear()
+def test_the_source_contracts_parse_nothing_beyond_the_shared_pass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _source_findings()
+    _source_private_imports.cache_clear()
     parsed = _record_parses(monkeypatch)
     test_no_span_attribute_key_is_a_string_literal()
+    test_no_module_but_the_shared_wording_spells_the_ellipsis_mark()
+    test_no_module_imports_a_name_private_to_another_unless_allowed()
+    test_every_private_import_allowed_is_still_written()
+    test_every_function_orbit_names_starts_with_a_verb_unless_the_baseline_lists_it()
+    test_the_noun_baseline_lists_only_noun_names_still_in_use()
+    test_no_function_finds_a_refusal_it_should_refuse()
+    test_no_module_spells_a_span_name_or_attribute_key_as_a_literal()
     test_no_cli_module_but_its_errors_exits_1_or_2_by_hand()
-    assert sorted(parsed) == sorted(str(path) for path in SOURCE.rglob("*.py"))
+    assert parsed == []
+
+
+def test_the_source_pass_parses_each_file_of_its_tree_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "orbit"
+    (source / "cli").mkdir(parents=True)
+    files = [source / "__init__.py", source / "cli" / "errors.py", source / "wording.py"]
+    for path in files:
+        path.write_text("def run() -> None: ...\n")
+    parsed = _record_parses(monkeypatch)
+    found = _find_source_tree_findings(source)
+    assert sorted(parsed) == sorted(str(path) for path in files)
+    assert [each.path for each in found] == sorted(files)
 
 
 def test_no_span_attribute_key_is_a_string_literal() -> None:
@@ -1806,8 +1830,8 @@ def _stale(names: Set[str], verbs: Verbs, baseline: set[str]) -> list[str]:
     return sorted(baseline - _noun_names(names, verbs))
 
 
-def _module_name(path: Path) -> str:
-    parts = path.relative_to(SOURCE.parent).with_suffix("").parts
+def _module_name(source: Path, path: Path) -> str:
+    parts = path.relative_to(source.parent).with_suffix("").parts
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
@@ -2602,8 +2626,8 @@ LAMBDA_MARK = re.compile(r"\blambda\b")
 NO_OP_SOURCES = ("src", "tests", "benchmarks")
 
 
-def _no_op_source_files() -> list[Path]:
-    return [path for top in NO_OP_SOURCES for path in sorted((ROOT / top).rglob("*.py"))]
+def _no_op_source_files(root: Path) -> list[Path]:
+    return [path for top in NO_OP_SOURCES for path in sorted((root / top).rglob("*.py"))]
 
 
 def _lambda_none_callbacks_in(tree: ast.Module) -> list[int]:
@@ -2611,12 +2635,29 @@ def _lambda_none_callbacks_in(tree: ast.Module) -> list[int]:
     return sorted({node.lineno for node in lambdas if _is_lambda_none(node)})
 
 
-def test_the_no_op_contracts_parse_each_python_file_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    _no_op_source_findings.cache_clear()
+def test_the_no_op_contracts_parse_nothing_beyond_the_shared_pass(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _no_op_source_findings()
     parsed = _record_parses(monkeypatch)
     test_no_callback_is_a_lambda_returning_none()
     test_no_module_keeps_its_own_copy_of_the_no_op_callback()
-    assert sorted(parsed) == sorted(str(path) for path in _no_op_source_files())
+    assert parsed == []
+
+
+def test_the_no_op_pass_parses_each_file_of_its_tree_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = [tmp_path / top / "module.py" for top in NO_OP_SOURCES]
+    for path in files:
+        path.parent.mkdir()
+        path.write_text("x = lambda: None\n")
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "skipped.py").write_text("y = 1\n")
+    parsed = _record_parses(monkeypatch)
+    found = _find_no_op_tree_findings(tmp_path)
+    assert sorted(parsed) == sorted(str(path) for path in files)
+    assert [each.relative for each in found] == [f"{top}/module.py" for top in NO_OP_SOURCES]
 
 
 def test_no_callback_is_a_lambda_returning_none() -> None:
@@ -2748,9 +2789,13 @@ def _find_no_op_findings(root: Path, path: Path) -> NoOpSourceFindings:
     )
 
 
+def _find_no_op_tree_findings(root: Path) -> tuple[NoOpSourceFindings, ...]:
+    return tuple(_find_no_op_findings(root, path) for path in _no_op_source_files(root))
+
+
 @cache
 def _no_op_source_findings() -> tuple[NoOpSourceFindings, ...]:
-    return tuple(_find_no_op_findings(ROOT, path) for path in _no_op_source_files())
+    return _find_no_op_tree_findings(ROOT)
 
 
 def test_no_module_keeps_its_own_copy_of_the_no_op_callback() -> None:
@@ -2853,22 +2898,26 @@ class SourceFindings:
     hand_written_refusals: list[int]
 
 
-def _find_source_findings(path: Path) -> SourceFindings:
+def _find_source_findings(source: Path, path: Path) -> SourceFindings:
     tree = ast.parse(path.read_text(), filename=str(path))
     return SourceFindings(
         path=path,
         literal_span_attribute_keys=_literal_span_attribute_keys_in(tree),
         ellipsis_marks=_ellipsis_marks_in(tree),
         private_imports=_private_imports_in(tree),
-        function_names=_module_function_names_in(tree, _module_name(path)),
+        function_names=_module_function_names_in(tree, _module_name(source, path)),
         telemetry_literals=_telemetry_literals_in(tree),
         hand_written_refusals=_hand_written_refusals_in(tree),
     )
 
 
+def _find_source_tree_findings(source: Path) -> tuple[SourceFindings, ...]:
+    return tuple(_find_source_findings(source, path) for path in sorted(source.rglob("*.py")))
+
+
 @cache
 def _source_findings() -> tuple[SourceFindings, ...]:
-    return tuple(_find_source_findings(path) for path in sorted(SOURCE.rglob("*.py")))
+    return _find_source_tree_findings(SOURCE)
 
 
 def test_no_cli_module_but_its_errors_exits_1_or_2_by_hand() -> None:
