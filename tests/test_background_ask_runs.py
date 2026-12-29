@@ -376,6 +376,25 @@ async def test_an_ask_while_the_workspace_is_being_dropped_is_refused() -> None:
     assert workspace.notes == [FUZZ_STARTED]
 
 
+async def test_an_ask_for_a_workspace_served_again_after_its_drop_is_accepted() -> None:
+    runs = Runs()
+    removed = idle_fuzz(runs)
+
+    async with started(runs):
+        await runs.settle()
+        runs.workspaces.remove(removed)
+        await runs.runs.drop("a")
+        back = idle_fuzz(runs)
+        answer = runs.runs.ask(back, ["fuzz"], timedelta(hours=8))
+        await runs.going(1)
+
+    assert answer == AskAnswer(
+        word_ask_accepted(StartAsk(("fuzz",), timedelta(hours=8))), "accepted"
+    )
+    assert runs.rounds.asked() == [("a", "fuzz")]
+    assert back.notes == [FUZZ_STARTED]
+
+
 async def test_an_ask_after_closing_is_refused() -> None:
     runs = Runs()
     workspace = idle_fuzz(runs)
