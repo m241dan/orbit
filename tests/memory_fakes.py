@@ -10,16 +10,21 @@ def wait_in_bytes(task_id: str | None, free: int, needed: int) -> MemoryWait:
 
 
 class RankedMemory(ContainerMemory):
-    """Containers' memory, unlimited, noting in :attr:`ranks` the rank each hold waits at."""
+    """Containers' memory, unlimited, noting in :attr:`holds` each hold's group, member, limit and
+    the rank it waits at."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.ranks: list[MemoryRank] = []
+        self.holds: list[tuple[str, str, Memory | None, MemoryRank]] = []
+
+    @property
+    def ranks(self) -> list[MemoryRank]:
+        return [rank for _, _, _, rank in self.holds]
 
     @asynccontextmanager
     async def hold(
         self, group: str, member: str, asker: str | None, limit: Memory | None, rank: MemoryRank
     ) -> AsyncIterator[None]:
-        self.ranks.append(rank)
+        self.holds.append((group, member, limit, rank))
         async with super().hold(group, member, asker, limit, rank):
             yield
