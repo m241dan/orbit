@@ -118,20 +118,9 @@ class ScenarioRunParts:
 
 
 class ScenarioRuns:
-    """Orbit's own ``scenarios`` set, made from the ready ones of ``scenarios``, whose needs land as
-    the tasks ``tasks`` gives say, and run by the set runs ``sets`` gives, if any, each step given a
-    fresh seed from ``draw_seed``. Their commands are read from the store in the background, which
-    :meth:`close` stops. Each run fired is held with its scenarios' versions until it is heard, or
-    until a later one fires while no run is going with it, so a step runs, and a verdict counts,
-    only for the version its run fired; a fire takes on the steps it lacks of a run still due, which
-    it replaces. A scenario's first failure is run once more, with any others to confirm and those
-    of a run due, before it counts; those to confirm are held by id, with the version asked for and
-    the run fired for them, until a run of theirs is heard, and let go when that run never fires or
-    is replaced or cancelled, but a fire taking on their run due asks for them again; a
-    confirmation's step is given the seed of the run it confirms. One whose step itself couldn't
-    start goes to ``repair``, if approved and still runnable, and ``confirmed`` hears the approved
-    ones whose failure is confirmed. One whose step came out killed or unprepared is
-    :attr:`unfinished` until its run fires again or it changes."""
+    """Runs orbit's own ``scenarios`` set, confirming each first failure with a second run before
+    it counts; a verdict counts only for the scenario version its run fired. Its background reads
+    stop on :meth:`close`."""
 
     def __init__(self, parts: ScenarioRunParts) -> None:
         self._scenarios = parts.scenarios
@@ -276,13 +265,8 @@ class ScenarioRuns:
         return find_ready_scenarios(scenarios, landed, list_removed_needs(scenarios, tasks))
 
     async def hear(self, result: SetResult) -> None:
-        """Act on what each scenario of a ``scenarios`` run came out as, if it is still the
-        version that run fired: record a pass, or a failure a second run confirmed, firing that
-        second run for a first failure, and save the run's outputs in one call, each failed or
-        unstarted step's and none for a pass; then send an approved scenario whose step itself
-        couldn't start to its writer. A scenario no step may run now is left as it is. A step
-        killed, unstarted or unprepared by orbit is noted on the span, a scenario changed since
-        is noted unrecorded, and one whose save fails is skipped."""
+        """Act on a ``scenarios`` run's verdicts for the versions it fired; a scenario whose save
+        fails is skipped."""
         if result.check_set.name != SCENARIO_SET:
             return
         heard = take_heard_fire(self._fired, result.check_set.steps)

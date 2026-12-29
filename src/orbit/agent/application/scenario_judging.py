@@ -60,9 +60,9 @@ from orbit.protocol import (
     TaskState,
 )
 
-type _CapKind = Literal["arbiters", "fixes", "no_coder", "unwritten"]
+type _NoticeKind = Literal["arbiters", "fixes", "no_coder", "unwritten"]
 
-_FAILURE_NOTICES: Final[tuple[_CapKind, ...]] = ("fixes", "no_coder", "unwritten")
+_FAILURE_NOTICES: Final[tuple[_NoticeKind, ...]] = ("fixes", "no_coder", "unwritten")
 
 
 @dataclass(frozen=True)
@@ -82,22 +82,12 @@ class JudgingParts:
 
 
 class ScenarioJudging:
-    """Queues an arbiter's task for each approved scenario whose failure is confirmed, again on
-    each run that finds it still failing, or that is approved while failing, unless one judges or
-    fixes it already, its arbiters reach their cap, which the owner is told of once, or the role
-    is missing or disabled, and acts on the arbiter's judgement: a coder's fix task worded by
-    behaviour, until the scenario's fixes reach the cap, which the owner is told of once, or the
-    scenario disputed and sent back to its writer, or disputed while its question waits for the
-    owner, who is told, and judged again once answered; with no coder enabled, or no writer
-    enabled to repair a disputed scenario, which is then left failing, the owner is told once. A
-    ``code`` verdict left unacted holds back the next arbiter until a fix could be queued, and a
-    ``scenario`` one until a writer is enabled, or until the failure it judged is over, which
-    forgets it and the owner's notices of that failure. A fix that lands leaves its scenario
-    waiting, so its next failure is confirmed and judged afresh."""
+    """Owns arbiters' and fixes' tasks for confirmed scenario failures; tells the owner once of
+    each cap or missing role a failure meets."""
 
     def __init__(self, parts: JudgingParts) -> None:
         self._parts = parts
-        self._capped: frozenset[tuple[_CapKind, int]] = frozenset()
+        self._told: frozenset[tuple[_NoticeKind, int]] = frozenset()
         self._unacted: Mapping[int, ScenarioVerdict] = {}
 
     async def hear_confirmed(self, scenario_ids: Sequence[int]) -> None:
@@ -110,7 +100,7 @@ class ScenarioJudging:
         if not is_failure_over(stored):
             return
         self._forget_unacted(stored.id)
-        self._capped = self._capped - {(kind, stored.id) for kind in _FAILURE_NOTICES}
+        self._told = self._told - {(kind, stored.id) for kind in _FAILURE_NOTICES}
 
     async def queue_arbiter(self, stored: StoredScenario) -> None:
         role = self._find_role(ARBITER)
@@ -126,7 +116,7 @@ class ScenarioJudging:
                 await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN)
             case "capped":
                 capped = word_arbiters_capped(stored, count_arbiters(stored.id, tasks))
-                await self._tell_capped("arbiters", stored.id, capped)
+                await self._tell_once("arbiters", stored.id, capped)
             case "going" | "held" | "unneeded":
                 return
             case unexpected:
@@ -215,15 +205,15 @@ class ScenarioJudging:
         return None
 
     async def _hold(
-        self, verdict: ScenarioVerdict, kind: _CapKind, scenario_id: int, message: str
+        self, verdict: ScenarioVerdict, kind: _NoticeKind, scenario_id: int, message: str
     ) -> None:
         self._unacted = {**self._unacted, scenario_id: verdict}
-        await self._tell_capped(kind, scenario_id, message)
+        await self._tell_once(kind, scenario_id, message)
 
-    async def _tell_capped(self, kind: _CapKind, scenario_id: int, message: str) -> None:
-        if (kind, scenario_id) in self._capped:
+    async def _tell_once(self, kind: _NoticeKind, scenario_id: int, message: str) -> None:
+        if (kind, scenario_id) in self._told:
             return
-        self._capped = self._capped | {(kind, scenario_id)}
+        self._told = self._told | {(kind, scenario_id)}
         await self._parts.publish(Notice(message=message))
 
     def _forget_unacted(self, scenario_id: int) -> None:

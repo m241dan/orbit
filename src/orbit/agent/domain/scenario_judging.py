@@ -130,11 +130,8 @@ def decide_arbiter(
     unacted: ScenarioVerdict | None,
     writer: RoleAvailability,
 ) -> ArbiterNext:
-    """Whether ``stored`` gets an arbiter: only once it's approved and failing, not while one of
-    ``tasks`` judges it or fixes it, not once ``tasks`` hold :func:`find_arbiter_limit` of
-    ``policy``'s limit arbiters' tasks for it, settled or not, and not while its last verdict,
-    ``unacted``, is a ``code`` one ``policy`` still gives no fix, or a ``scenario`` one while the
-    ``writer`` role is unavailable to repair it."""
+    """What ``stored`` gets next; ``unacted`` is its last verdict left unacted, held until
+    ``policy`` gives a fix or ``writer`` can repair it."""
     if not _is_approved_failing(stored):
         return "unneeded"
     if _is_going(stored.id, tasks):
