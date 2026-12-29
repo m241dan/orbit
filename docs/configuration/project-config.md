@@ -88,8 +88,9 @@ allowed_hosts = ["cdn.playwright.dev"]
 `dockerfile` and `inputs` are refused, as `[setup] watch` is, when absolute or with a `..` part
 (`habitat.dockerfile: Value error, '../x' isn't a relative path inside the project`), each of
 `allowed_hosts` when it isn't a plain host name of letters, digits, `-` and `.`, with no scheme,
-port or path (`'x.com:443' isn't a host name, without a scheme, port or path`), and an unknown
-key such as `habitat.foo`. Orbit's own file sets `dockerfile = ".orbit/Containerfile"`,
+port or path (`'x.com:443' isn't a host name, without a scheme, port or path`). An unknown key
+such as `habitat.foo` is skipped with the usual warning (see
+[Settings Orbit doesn't know](#settings-orbit-doesnt-know)). Orbit's own file sets `dockerfile = ".orbit/Containerfile"`,
 `target = "toolchain"`, `allowed_hosts = ["cdn.playwright.dev", "release-assets.githubusercontent.com",
 "storage.googleapis.com"]` (see [Orbit's own habitat](../habitats/orbits-own.md)), the hosts its build and setup download from beyond the public registries
 (Playwright's CDN, which redirects to `storage.googleapis.com` for Chromium, and where GitHub keeps

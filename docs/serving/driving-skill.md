@@ -81,8 +81,11 @@ A `ScenarioChanged` carrying a question is worded as `list_waiting` words it, an
 counts every one, so a question ends a watch as it's asked; one answered carries none, and is
 worded by its state again. `drive answer WS SCENARIO TEXT` sends `AnswerScenario` with the
 scenario's id and the owner's text and prints the reply as every action does. An answer of no
-characters or more than `MAX_SCENARIO_ANSWER_CHARACTERS` (2000), or a scenario below 1, fails
-before anything is sent, with status 1 and a line naming the limit (`check_scenario_answer`).
+characters or more than `MAX_SCENARIO_ANSWER_CHARACTERS` (2000) fails before anything is sent,
+with status 1 and a line naming the limit, `An answer holds 1 to 2000 characters, not <n>.`
+(`check_scenario_answer`); an answer of the right length naming a scenario below 1 fails the same
+way, as `check_scenario_answer` hands the number to `check_number`, with `There is no scenario
+<n>: they count from 1.`
 ## How watching ends
 
 `drive watch` prints messages, tasks changing status, merges, errors and notices as they come. It
