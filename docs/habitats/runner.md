@@ -219,8 +219,10 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   stat line's command name. An answer without `command`, from an older runner, reads as an
   empty one. Unlike `podman top`'s elapsed time, the stat line's start time is the same from
   one listing to the next, and the script needs only the `sh` the runner already runs commands
-  under, Debian's `dash` and Wolfi's busybox `ash` alike; its tests run it under both, the
-  busybox case only where `busybox` is on `PATH`, once with a hostile `tr` first on `PATH`. A
+  under, Debian's `dash` and Wolfi's busybox `ash` alike; its tests run it once under each, the
+  busybox case only where `busybox` is on `PATH`, with a hostile `head` and `tr` first on `PATH`
+  and children whose command lines hold a newline or run past the cut, and test what a hostile
+  `tr`'s forged output would do against the parser alone. A
   listing that isn't whole records of three lines, a record whose first line isn't a pid, or one
   whose stat line isn't a stat line of that pid, as a process whose name holds a newline would
   print, or two records of one pid, fails the request rather than leave a process out, as does

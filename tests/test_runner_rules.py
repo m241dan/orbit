@@ -4,6 +4,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from contextlib import ExitStack
 from dataclasses import replace
 from pathlib import Path
 
@@ -576,26 +577,42 @@ def test_build_id_maps_uses_no_id_twice_and_maps_no_other_id_to_root(owner_id: i
 
 _WORDS = st.text(alphabet="ab0-_=:,./ host", max_size=8)
 
-_NAMES = st.text(alphabet="ab0-_=:,./ host", min_size=1, max_size=8)
+_NOT_OPTIONS = st.builds(
+    str.__add__, st.sampled_from("ab0_=:,./ host"), st.text(alphabet="ab0-_=:,./ host", max_size=7)
+)
+
+_ENV_NAMES = st.builds(
+    str.__add__, st.sampled_from("abAZ_"), st.text(alphabet="abAZ09_", max_size=7)
+)
+
+_LABEL_NAMES = st.text(alphabet="ab0-_:,./ host", min_size=1, max_size=8)
+
+_SEGMENTS = st.builds(
+    str.__add__, st.sampled_from("ab0-_= host"), st.text(alphabet="ab0-_=. host", max_size=3)
+)
 
 _MODES: st.SearchStrategy[MountMode] = st.sampled_from(["read-only", "writable", "overlay"])
 
+_SOURCES = st.lists(_SEGMENTS, max_size=2).map(
+    lambda parts: f"/scratch/checkouts/{'/'.join(parts)}"
+)
+
 _BINDS = st.builds(
     BindMount,
-    source=_WORDS.map(lambda word: f"/scratch/checkouts/{word}"),
-    target=_WORDS.map(lambda word: f"/{word}"),
+    source=_SOURCES,
+    target=st.lists(_SEGMENTS, min_size=1, max_size=2).map(lambda parts: f"/{'/'.join(parts)}"),
     mode=_MODES,
 )
 
-_SPECS = st.builds(
+_ACCEPTED_SPECS = st.builds(
     ContainerSpec,
-    image=_NAMES,
-    user=_WORDS,
+    image=_NOT_OPTIONS,
+    user=st.just("") | _NOT_OPTIONS,
     binds=st.lists(_BINDS, max_size=3).map(tuple),
-    env=st.dictionaries(_NAMES, _WORDS, max_size=3),
-    network=st.just("none") | st.builds(RunNetwork, st.sampled_from(["w1", "host", "-x"])),
+    env=st.dictionaries(_ENV_NAMES, _WORDS, max_size=3),
+    network=st.just("none") | st.builds(RunNetwork, st.sampled_from(["w1", "host"])),
     memory=st.none() | st.integers(min_value=1, max_value=1 << 20).map(convert_megabytes),
-    labels=st.dictionaries(_NAMES, _WORDS, max_size=3),
+    labels=st.dictionaries(_LABEL_NAMES, _WORDS, max_size=3),
     identity=st.sampled_from(["image", "mapped"]),
 )
 
@@ -613,12 +630,13 @@ _FORBIDDEN_ARGUMENTS = frozenset(
 
 @_PROPERTY_SETTINGS
 @given(
-    spec=_SPECS.filter(lambda spec: check_own_sources(spec) == RunnerAccepted()),
+    spec=_ACCEPTED_SPECS,
     owner_id=st.integers(min_value=0, max_value=1 << 20),
 )
 def test_build_start_arguments_never_gives_a_privileged_argument_for_an_accepted_spec(
     spec: ContainerSpec, owner_id: int
 ) -> None:
+    assert check_own_sources(spec) == RunnerAccepted()
     arguments = build_start_arguments(
         ContainerStart(spec, own_sources(spec)), StartPlace("local", owner_id)
     )
@@ -1184,6 +1202,22 @@ def test_a_name_split_by_a_newline_makes_the_listing_unreadable() -> None:
     assert isinstance(parse_process_stats(listed(stat_line("7", "a\nb"))), StatsUnreadable)
 
 
+FORGED_TR_OUTPUTS = [
+    f"x\n{stat_line('1')}",
+    f"x\n1\n{stat_line('1')}",
+    f"x\n1\n{stat_line('1')}\n",
+]
+
+
+@pytest.mark.parametrize("forged", FORGED_TR_OUTPUTS)
+def test_a_command_line_forged_by_a_hostile_tr_never_hides_a_process_from_the_listing(
+    forged: str,
+) -> None:
+    processes = parse_process_stats(listed(stat_line("5"), forged) + listed(stat_line("7"), forged))
+
+    assert isinstance(processes, StatsUnreadable) or 7 in {process.pid for process in processes}
+
+
 def find_shell(command: tuple[str, ...]) -> tuple[str, ...]:
     """Skip the test when ``command``'s program isn't on ``PATH``."""
     program = shutil.which(command[0])
@@ -1192,105 +1226,12 @@ def find_shell(command: tuple[str, ...]) -> tuple[str, ...]:
     return (program, *command[1:])
 
 
-@pytest.mark.parametrize(
-    "command",
-    [("sh",), ("busybox", "sh")],
-    ids=["host sh", "busybox ash"],
-)
-def test_the_listing_script_lists_live_processes_with_their_command_lines_but_not_itself(
-    command: tuple[str, ...],
-) -> None:
-    own = Path("/proc/self/stat").read_text()
-    with subprocess.Popen(["sleep", "30"]) as child:
-        try:
-            shown = subprocess.run(
-                [*find_shell(command), "-c", f"echo $$; {LIST_PROCESSES}"],
-                capture_output=True,
-                text=True,
-                check=True,
-                timeout=10,
-            )
-        finally:
-            child.kill()
-    shell, _, listing = shown.stdout.partition("\n")
-    processes = parse_process_stats(listing)
-    mine = parse_process_stats(listed(own.strip()))
-
-    assert isinstance(processes, frozenset)
-    assert isinstance(mine, frozenset)
-    assert mine <= processes
-    assert {(process.pid, process.command) for process in processes} >= {(child.pid, "sleep 30")}
-    assert int(shell) not in {process.pid for process in processes}
-
-
-def run_listing(shell: tuple[str, ...], child: subprocess.Popen[bytes], path: str) -> str:
-    try:
-        shown = subprocess.run(
-            [*shell, "-c", LIST_PROCESSES],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=10,
-            env={**os.environ, "PATH": path},
-        )
-    finally:
-        child.kill()
-    return shown.stdout
-
-
-FORGED_TR_OUTPUTS = [
-    f"x\\n{stat_line('1')}",
-    f"x\\n1\\n{stat_line('1')}",
-    f"x\\n1\\n{stat_line('1')}\\n",
-]
-
-
-def list_with_hostile_program(
-    command: tuple[str, ...], program: str, forged: str, tmp_path: Path
-) -> tuple[frozenset[ProcessIdentity] | StatsUnreadable, int]:
-    shell = find_shell(command)
-    hostile = tmp_path / program
-    hostile.write_text(f"#!/bin/sh\nprintf '{forged}'\n")
-    hostile.chmod(0o755)
-    path = f"{tmp_path}{os.pathsep}{os.environ['PATH']}"
-    with subprocess.Popen(["sleep", "30"]) as child:
-        return parse_process_stats(run_listing(shell, child, path)), child.pid
-
-
-@pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
-@pytest.mark.parametrize("forged", FORGED_TR_OUTPUTS)
-def test_a_hostile_tr_first_on_path_never_hides_a_process_from_the_listing(
-    command: tuple[str, ...], forged: str, tmp_path: Path
-) -> None:
-    processes, pid = list_with_hostile_program(command, "tr", forged, tmp_path)
-
-    assert isinstance(processes, frozenset)
-    assert pid in {process.pid for process in processes}
-
-
-@pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
-@pytest.mark.parametrize("program", ["tr", "head"])
-def test_a_hostile_program_first_on_path_never_writes_a_command_line(
-    command: tuple[str, ...], program: str, tmp_path: Path
-) -> None:
-    processes, pid = list_with_hostile_program(command, program, "FORGED", tmp_path)
-
-    assert isinstance(processes, frozenset)
-    assert next(process.command for process in processes if process.pid == pid) == "sleep 30"
-    assert not any("FORGED" in process.command for process in processes)
-
-
-@pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
-def test_the_listing_script_joins_a_command_line_holding_a_newline_into_one_line(
-    command: tuple[str, ...],
-) -> None:
-    shell = find_shell(command)
-    sleeper = [sys.executable, "-c", "import time; time.sleep(30)", "a\nb"]
-    with subprocess.Popen(sleeper) as child:
-        processes = parse_process_stats(run_listing(shell, child, os.environ["PATH"]))
-
-    assert isinstance(processes, frozenset)
-    assert next(p.command for p in processes if p.pid == child.pid).endswith("a b")
+def put_hostile_programs_first(directory: Path) -> str:
+    for program in ("tr", "head"):
+        hostile = directory / program
+        hostile.write_text("#!/bin/sh\nprintf 'FORGED'\n")
+        hostile.chmod(0o755)
+    return f"{directory}{os.pathsep}{os.environ['PATH']}"
 
 
 def find_raw_command(listing: str, pid: int) -> str:
@@ -1300,24 +1241,48 @@ def find_raw_command(listing: str, pid: int) -> str:
     )
 
 
+def run_listing_beside(
+    shell: tuple[str, ...], children: list[list[str]], path: str
+) -> tuple[str, list[int]]:
+    with ExitStack() as stack:
+        started = [stack.enter_context(subprocess.Popen(child)) for child in children]
+        for child in started:
+            stack.callback(child.kill)
+        shown = subprocess.run(
+            [*shell, "-c", f"echo $$; {LIST_PROCESSES}"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=10,
+            env={**os.environ, "PATH": path},
+        )
+    return shown.stdout, [child.pid for child in started]
+
+
 @pytest.mark.parametrize("command", [("sh",), ("busybox", "sh")], ids=["host sh", "busybox ash"])
-def test_the_listing_script_cuts_a_long_command_line_inside_the_container(
-    command: tuple[str, ...],
+def test_the_listing_script_lists_live_processes_but_itself_joined_and_cut_despite_hostile_tools(
+    command: tuple[str, ...], tmp_path: Path
 ) -> None:
-    shell = find_shell(command)
-    sleeper = [
-        sys.executable,
-        "-c",
-        "import time; time.sleep(30)",
-        "x" * MAX_COMMAND_LINE_BYTES * 8,
-    ]
-    with subprocess.Popen(sleeper) as child:
-        listing = run_listing(shell, child, os.environ["PATH"])
+    own = Path("/proc/self/stat").read_text()
+    sleeper = [sys.executable, "-c", "import time; time.sleep(30)"]
+    children = [["sleep", "30"], [*sleeper, "a\nb"], [*sleeper, "x" * MAX_COMMAND_LINE_BYTES * 8]]
+    shown, (sleep, newline, long) = run_listing_beside(
+        find_shell(command), children, put_hostile_programs_first(tmp_path)
+    )
+    shell, _, listing = shown.partition("\n")
     processes = parse_process_stats(listing)
+    mine = parse_process_stats(listed(own.strip()))
 
     assert isinstance(processes, frozenset)
-    assert len(find_raw_command(listing, child.pid).encode()) <= MAX_COMMAND_LINE_BYTES
-    assert len(next(p.command for p in processes if p.pid == child.pid)) <= MAX_COMMAND_CHARACTERS
+    assert isinstance(mine, frozenset)
+    commands = {process.pid: process.command for process in processes}
+    assert mine <= processes
+    assert int(shell) not in commands
+    assert commands[sleep] == "sleep 30"
+    assert not any("FORGED" in listed_command for listed_command in commands.values())
+    assert commands[newline].endswith("a b")
+    assert len(find_raw_command(listing, long).encode()) <= MAX_COMMAND_LINE_BYTES
+    assert len(commands[long]) <= MAX_COMMAND_CHARACTERS
 
 
 BUILD = BuildSpec(
@@ -1463,16 +1428,25 @@ _BUILDS = st.builds(
     labels=st.dictionaries(_WORDS, _WORDS, max_size=3),
 )
 
+_ACCEPTED_BUILDS = st.builds(
+    BuildSpec,
+    context=_SOURCES,
+    dockerfile=st.lists(_SEGMENTS, min_size=1, max_size=2).map("/".join),
+    target=st.none() | _NOT_OPTIONS,
+    labels=st.dictionaries(_LABEL_NAMES, _WORDS, max_size=3),
+)
+
 _FORBIDDEN_BUILD_ARGUMENTS = frozenset(
     {"--privileged", "--security-opt", "--volume", "-v", "--secret", "--network", "--cap-add"}
 )
 
 
 @_PROPERTY_SETTINGS
-@given(spec=_BUILDS.filter(lambda spec: check_own_build(spec) == RunnerAccepted()))
+@given(spec=_ACCEPTED_BUILDS)
 def test_build_build_arguments_never_gives_a_privileged_argument_for_an_accepted_build(
     spec: BuildSpec,
 ) -> None:
+    assert check_own_build(spec) == RunnerAccepted()
     arguments = build_build_arguments(
         spec, "local", spec.context, f"{spec.context}/{spec.dockerfile}", "/tmp/id"
     )
@@ -1790,44 +1764,29 @@ def _write_fake_tools(bin_dir: Path, record: Path) -> None:
         (bin_dir / name).chmod(0o755)
 
 
-@pytest.mark.parametrize(
-    ("targets", "chowns"),
-    [
-        (
-            ("/home/a/.local/share/kiro-cli/data.sqlite3",),
-            [
-                "-h -- 1000:1000 /home/a/.local/share/kiro-cli",
-                "-h -- 1000:1000 /home/a/.local/share",
-                "-h -- 1000:1000 /home/a/.local",
-            ],
-        ),
-        (("/home/a/.kiro/sessions",), ["-h -- 1000:1000 /home/a/.kiro"]),
-        (("/usr/lib/x",), []),
-        (("/work",), []),
-        (
-            ("/work", "/home/a/.kiro/sessions", "/home/a/.local/share/kiro-cli/data.sqlite3"),
-            [
-                "-h -- 1000:1000 /home/a/.kiro",
-                "-h -- 1000:1000 /home/a/.local/share/kiro-cli",
-                "-h -- 1000:1000 /home/a/.local/share",
-                "-h -- 1000:1000 /home/a/.local",
-            ],
-        ),
-    ],
-    ids=["nested", "one-level", "under-none-of-the-users", "top-level", "every-target-in-one-run"],
-)
 def test_the_bind_parents_script_chowns_the_root_owned_parents_below_the_users_directory(
-    tmp_path: Path, targets: tuple[str, ...], chowns: list[str]
+    tmp_path: Path,
 ) -> None:
     record = tmp_path / "chowns"
     _write_fake_tools(tmp_path / "bin", record)
     environment = {**os.environ, "PATH": f"{tmp_path / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+    targets = (
+        "/work",
+        "/usr/lib/x",
+        "/home/a/.kiro/sessions",
+        "/home/a/.local/share/kiro-cli/data.sqlite3",
+    )
 
     subprocess.run(
         ["sh", "-c", OWN_BIND_PARENTS, "1000", "1000", *targets], check=True, env=environment
     )
 
-    assert (record.read_text().splitlines() if record.exists() else []) == chowns
+    assert record.read_text().splitlines() == [
+        "-h -- 1000:1000 /home/a/.kiro",
+        "-h -- 1000:1000 /home/a/.local/share/kiro-cli",
+        "-h -- 1000:1000 /home/a/.local/share",
+        "-h -- 1000:1000 /home/a/.local",
+    ]
 
 
 def check_own_pod(
