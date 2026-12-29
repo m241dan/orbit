@@ -326,8 +326,10 @@ After each read, `BackgroundRuns` reports the test's new problems through its wo
    gone. A `cut` read forgets none, as a key beyond the cut may still be there.
 2. The new findings are those whose keys aren't reported, ordered by key: whole findings only,
    at most `lens_findings` of them (the `[reviews]` limit a lens may report in one review), and
-   as many as fit within `MAX_OUTPUT_CHARACTERS` of output, the first always. The rest wait for
-   the next report.
+   as many as fit, worded by `word_findings_report` heading and all, within
+   `MAX_OUTPUT_CHARACTERS` of output, the first always: `choose_report` measures the report it
+   would send, so the workflow does no arithmetic on its wording. The rest wait for the next
+   report.
 3. With any, it raises `set_finished` for the set, as failed, at the commit the round ran on,
    through the host's own path for a set's run (the review lane's, or the trigger engine's). Its
    `{output}` is the report as `word_findings_report` words it:

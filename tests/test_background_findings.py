@@ -16,6 +16,7 @@ from orbit.agent.domain.background_findings import (
     word_findings_report,
     word_findings_skipped,
 )
+from orbit.agent.domain.verification import MAX_OUTPUT_CHARACTERS
 
 LONGEST_KEY = "k" * 64
 
@@ -157,18 +158,43 @@ def _read(*keys: str) -> FindingsRead:
 def test_a_report_holds_the_first_unreported_findings_by_key_and_the_reported_keys_gone(
     read: FindingsRead, reported: set[str], report: PendingReport
 ) -> None:
-    assert choose_report(read, frozenset(reported), 2, 8000) == report
+    assert choose_report("fuzz", read, frozenset(reported), 2) == report
 
 
-@pytest.mark.parametrize(("max_characters", "count"), [(7000, 2), (3500, 1), (100, 1)])
-def test_a_report_holds_only_the_whole_findings_that_fit_and_at_least_one(
-    max_characters: int, count: int
+def _choose_new(*findings: FindingFile) -> tuple[FindingFile, ...]:
+    return choose_report("fuzz", FindingsRead(findings, (), "whole"), frozenset(), 10).new
+
+
+@pytest.mark.parametrize(
+    ("lengths", "count"),
+    [
+        ((3000, 3000, 3000), 2),
+        ((MAX_FINDING_BYTES // 2, MAX_FINDING_BYTES // 2), 1),
+        ((MAX_FINDING_BYTES, 10), 1),
+        ((MAX_FINDING_BYTES,), 1),
+    ],
+)
+def test_a_report_holds_only_the_whole_findings_that_fit_the_output_and_at_least_one(
+    lengths: tuple[int, ...], count: int
 ) -> None:
-    findings = tuple(_finding(key, 3000) for key in ("a", "b", "c"))
+    findings = tuple(_finding(f"k{index}", length) for index, length in enumerate(lengths))
 
-    report = choose_report(FindingsRead(findings, (), "whole"), frozenset(), 10, max_characters)
+    new = _choose_new(*findings)
 
-    assert report.new == findings[:count]
+    assert new == findings[:count]
+
+
+@pytest.mark.parametrize(("over", "count"), [(0, 2), (1, 1)])
+def test_a_worded_report_fits_the_output_limit_to_the_character(over: int, count: int) -> None:
+    spare = MAX_OUTPUT_CHARACTERS - len(
+        word_findings_report("fuzz", (_finding("a", 0), _finding("b", 0)))
+    )
+    findings = (_finding("a", spare // 2), _finding("b", spare - spare // 2 + over), _finding("c"))
+
+    new = _choose_new(*findings)
+
+    assert new == findings[:count]
+    assert len(word_findings_report("fuzz", new)) <= MAX_OUTPUT_CHARACTERS
 
 
 def test_a_findings_report_counts_them_and_gives_each_title_key_and_whole_text() -> None:

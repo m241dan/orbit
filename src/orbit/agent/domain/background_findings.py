@@ -3,6 +3,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
+from orbit.agent.domain.verification import MAX_OUTPUT_CHARACTERS
 from orbit.wording import counted, strip_controls
 
 FINDINGS_FOLDER = "findings"
@@ -127,29 +128,30 @@ def word_findings_report(set_name: str, findings: Sequence[FindingFile]) -> str:
     )
 
 
-def measure_findings(findings: Sequence[FindingFile]) -> int:
-    return sum(len(_SECTION_BREAK) + len(word_finding(each)) for each in findings)
-
-
 def choose_report(
-    read: FindingsRead, reported: frozenset[str], limit: int, max_characters: int
+    set_name: str, read: FindingsRead, reported: frozenset[str], limit: int
 ) -> PendingReport:
     """``new`` holds the first of ``read``'s unreported findings by key, whole, up to ``limit``,
-    while :func:`measure_findings` keeps within ``max_characters``, the first of them always;
-    ``gone`` is empty for a cut read, whose missing keys may lie beyond the cut."""
+    while :func:`word_findings_report` words them for ``set_name`` within
+    :data:`MAX_OUTPUT_CHARACTERS`, the first of them always; ``gone`` is empty for a cut read,
+    whose missing keys may lie beyond the cut."""
     unreported = sorted(
         (each for each in read.findings if each.key not in reported), key=lambda each: each.key
     )
-    fitting = _count_fitting(unreported, limit, max_characters)
+    fitting = _count_fitting(set_name, unreported, limit)
     return PendingReport(tuple(unreported[:fitting]), _find_gone(read, reported))
 
 
-def _count_fitting(findings: Sequence[FindingFile], limit: int, max_characters: int) -> int:
+def _count_fitting(set_name: str, findings: Sequence[FindingFile], limit: int) -> int:
     counts = range(min(limit, len(findings)), 1, -1)
     return next(
-        (count for count in counts if measure_findings(findings[:count]) <= max_characters),
+        (count for count in counts if _is_fitting(set_name, findings[:count])),
         min(1, len(findings)),
     )
+
+
+def _is_fitting(set_name: str, findings: Sequence[FindingFile]) -> bool:
+    return len(word_findings_report(set_name, findings)) <= MAX_OUTPUT_CHARACTERS
 
 
 def _find_gone(read: FindingsRead, reported: frozenset[str]) -> frozenset[str]:

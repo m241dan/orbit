@@ -6,6 +6,7 @@ from orbit.agent.application.ports import RoundEnd
 from orbit.agent.domain.background_findings import FindingFile, FindingsRead, word_findings_report
 from orbit.agent.domain.background_tests import RESTART_GAP, BackgroundTest
 from orbit.agent.domain.triggers import SetOutcome
+from orbit.agent.domain.verification import MAX_OUTPUT_CHARACTERS
 from orbit.protocol import TaskChanged, TaskSpec, TaskState, TaskStatus
 from orbit.tracing import NoSpan, use_span
 from tests.background_fakes import START, FakeWorkspace, Runs, background_set, started
@@ -142,6 +143,19 @@ async def test_a_report_holds_at_most_lens_findings_and_the_rest_go_out_after_th
         await run_next_round(runs)
 
     assert workspace.finished == [failed_with(A), failed_with(B)]
+
+
+async def test_a_report_holds_the_findings_that_fit_the_output_and_the_rest_go_out_next() -> None:
+    runs = Runs()
+    first, second, third = (FindingFile(key, key.title(), "x" * 3000) for key in ("a", "b", "c"))
+    workspace = add_fuzz(runs, first, second, third)
+
+    async with started(runs):
+        await run_round(runs)
+        await run_next_round(runs)
+
+    assert workspace.finished == [failed_with(first, second), failed_with(third)]
+    assert len(workspace.finished[0].report or "") <= MAX_OUTPUT_CHARACTERS
 
 
 async def test_a_report_a_guard_held_back_marks_nothing_and_adds_no_notice() -> None:

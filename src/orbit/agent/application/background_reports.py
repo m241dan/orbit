@@ -8,12 +8,10 @@ from orbit.agent.application.ports import BackgroundFindingStore, StoreFailed
 from orbit.agent.domain.background_findings import (
     FindingsRead,
     choose_report,
-    word_findings_heading,
     word_findings_report,
 )
 from orbit.agent.domain.background_tests import BackgroundTest
 from orbit.agent.domain.triggers import SetOutcome
-from orbit.agent.domain.verification import MAX_OUTPUT_CHARACTERS
 from orbit.tracing import current_span
 
 ReportEnd = Literal["quiet", "reported", "held", "failed"]
@@ -70,9 +68,7 @@ async def _report(
     store = reporter.store
     await _mark_unmarked(reporter, test, clock)
     reported = await store.list_reported_findings(test.workspace_id, test.set_name)
-    limit = reporter.find_lens_findings()
-    room = MAX_OUTPUT_CHARACTERS - len(word_findings_heading(test.set_name, limit))
-    report = choose_report(read, reported, limit, room)
+    report = choose_report(test.set_name, read, reported, reporter.find_lens_findings())
     if report.gone:
         await store.forget_findings(test.workspace_id, test.set_name, report.gone)
     if not report.new:
