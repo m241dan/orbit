@@ -94,10 +94,6 @@ def test_python_suggests_the_quick_checks_for_every_task_and_the_slow_ones_as_se
 def test_cpp_suggests_tsan_as_a_set_that_holds_merges() -> None:
     rows = suggested("cpp")
     assert rows["ThreadSanitizer"][4] == "set `tsan`, every 10 commits, holds merges"
-    assert (
-        rows["Mutation testing"][4]
-        == "set `mutation`, every 10 commits, reports to `tests-reviewer`"
-    )
     assert rows["Benchmarks"][4] == "set `bench`, every 10 commits, reports to `scaling-reviewer`"
     for check in ("Formatting", "clang-tidy", "Function limits", "Layers", "Coverage"):
         assert rows[check][4] == "task checks", check
@@ -125,7 +121,7 @@ def test_each_lens_report_has_a_sample_prompt_using_only_set_finisheds_variables
 ) -> None:
     text = skill_text(skill, "checks.md")
     prompts = re.findall(r"^```text\n(.*?)^```$", text, re.M | re.S)
-    assert len(prompts) == len(reporting_lenses(skill))
+    assert len(prompts) == len(set(reporting_lenses(skill)))
     led = LED_PROMPT.findall(text)
     assert len(led) == len(prompts)
     assert set(led) == set(reporting_lenses(skill))
@@ -163,8 +159,9 @@ def test_python_offers_mutation_and_fuzz_as_background_sets_switched_off() -> No
     assert "--benchmark-compare-fail=mean:10%" in rows["Benchmarks"][3]
 
 
-def test_python_teaches_the_background_contract_the_runtime_holds() -> None:
-    body = " ".join(skill_text("python", "checks.md").split())
+@pytest.mark.parametrize("skill", LANGUAGES)
+def test_a_language_skill_teaches_the_background_contract_the_runtime_holds(skill: str) -> None:
+    body = " ".join(skill_text(skill, "checks.md").split())
     assert f"`{KEPT_TARGET}`" in body
     assert f"`{KEPT_TARGET}/{FINDINGS_FOLDER}/<key>.md`" in body
     assert f"`{BACKGROUND_SECONDS_VARIABLE}`" in body
@@ -183,10 +180,33 @@ def test_python_points_mutation_and_fuzzing_at_their_lenses() -> None:
     assert "benchmarks a named set reporting to `scaling-reviewer`" in body
 
 
+def test_cpp_offers_mutation_fuzz_and_sanitizers_as_background_sets_switched_off() -> None:
+    rows = suggested("cpp")
+    assert [rows[check][4] for check in ("Mutation testing", "Fuzzing", "Sanitizers")] == [
+        "background set `mutation`, off until switched on, reports to `tests-reviewer`",
+        "background set `fuzz`, off until switched on, reports to `bugs-reviewer`",
+        "background set `sanitizers`, off until switched on, reports to `bugs-reviewer`",
+    ]
+    assert "`tsan` build" in rows["Sanitizers"][2]
+    body = " ".join(skill_text("cpp", "checks.md").split())
+    assert "## Background sets" in body
+    assert body.count("`[verification.sets.<name>]` table with `background = false`") == 1
+    assert "only after a full round on a newer commit without that report" in body
+    assert "`-max_total_time`" in body
+
+
+def test_cpp_points_mutation_fuzzing_and_sanitizers_at_their_lenses() -> None:
+    body = " ".join(skill_text("cpp", "SKILL.md").split())
+    assert (
+        "mutation testing, fuzzing and sanitizers fit background sets, mutation testing reporting"
+        " to `tests-reviewer` and fuzzing and sanitizers to `bugs-reviewer`" in body
+    )
+    assert "ThreadSanitizer a named set that holds merges" in body
+
+
 def test_cpp_wraps_compare_py_so_a_slowdown_fails_the_step() -> None:
     text = skill_text("cpp", "checks.md")
     assert "sys.exit(1 if slow else 0)" in text
-    assert "exits non-zero when a mutant survives" in suggested("cpp")["Mutation testing"][3]
 
 
 def test_cpp_sizes_each_builds_parallelism_without_a_shell() -> None:

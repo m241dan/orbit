@@ -33,9 +33,10 @@ Read `cpp`'s `build.md`: targets, includes and test labels.
 Suggestions for the project's verification: the planner proposes these, and the project's
 .orbit/config.toml decides what runs. Warnings as errors, clang-tidy, formatting, function limits
 of complexity 6, 100 lines and 5 parameters, the include checker, the tests under AddressSanitizer
-and UBSan, and 100% line and branch coverage fit every task's checks; ThreadSanitizer, mutation
-testing, fuzzing and benchmarks fit named sets. Mutation testing reports its failures to the lens
-`tests-reviewer`, and benchmarks to `scaling-reviewer`.
+and UBSan, and 100% line and branch coverage fit every task's checks; mutation testing, fuzzing
+and sanitizers fit background sets, mutation testing reporting to `tests-reviewer` and fuzzing and
+sanitizers to `bugs-reviewer`; ThreadSanitizer a named set that holds merges, and benchmarks a
+named set reporting to `scaling-reviewer`. Of the language skills, only C++ is offered sanitizers.
 
 Read `cpp`'s `checks.md`.
 

@@ -13,8 +13,9 @@ Suggestions for the project's verification: the planner proposes these, and the 
 | AddressSanitizer and UBSan | Memory errors and undefined behaviour in the tests | the `asan` preset | `cmake --workflow --preset asan` | task checks |
 | ThreadSanitizer | Data races in the concurrency tests | the `tsan` preset, its own build | `cmake --workflow --preset tsan` | set `tsan`, every 10 commits, holds merges |
 | Coverage | Lines and branches no test runs | gcovr over the `coverage` build | `gcovr --exclude-throw-branches --fail-under-line 100 --fail-under-branch 100`, after `cmake --workflow --preset coverage` | task checks |
-| Mutation testing | Behaviour no test checks, over Domain and Application code | Mull | `mull-runner` over each test binary, which exits non-zero when a mutant survives | set `mutation`, every 10 commits, reports to `tests-reviewer` |
-| Fuzzing | Crashes and sanitizer reports in code that parses untrusted input | libFuzzer targets in the `fuzz` preset | `ctest --preset fuzz -L fuzz` | set `fuzz`, nightly, reports |
+| Mutation testing | Behaviour no test checks, over Domain and Application code | Mull, over each test binary | a round script the project keeps, such as `python3 tools/mutation_round.py`, as below | background set `mutation`, off until switched on, reports to `tests-reviewer` |
+| Fuzzing | Crashes and sanitizer reports in code that parses untrusted input | libFuzzer targets in the `fuzz` preset | a round script the project keeps, such as `python3 tools/fuzz_round.py`, as below | background set `fuzz`, off until switched on, reports to `bugs-reviewer` |
+| Sanitizers | Data races and other ThreadSanitizer reports that show only on some runs | the tests, repeated in the `tsan` build | a round script the project keeps, such as `python3 tools/sanitizers_round.py`, as below | background set `sanitizers`, off until switched on, reports to `bugs-reviewer` |
 | Property-based tests | Rules that fail for inputs no example covers | RapidCheck, inside Catch2 | run by ctest, with the tests | task checks, inside the tests |
 | Benchmarks | Slowdowns past 10% against the machine's saved baseline | Google Benchmark in the `release` build, compared by its `compare.py` | `compare.py` against `bench-baseline.json`, wrapped as below so a slowdown fails it | set `bench`, every 10 commits, reports to `scaling-reviewer` |
 
@@ -29,14 +30,74 @@ Suggestions for the project's verification: the planner proposes these, and the 
 - A crash a fuzzer finds becomes a regression test with that input, and the seed corpus lives in
   the repository.
 
+## Background sets
+
+Mutation testing, fuzzing and sanitizer runs never finish: they run as background sets, round
+after round while the project is in use. The `tsan` set that holds merges stays as it is, and
+AddressSanitizer and UBSan stay a task check. Each background set gets its own
+`[verification.sets.<name>]` table with `background = false`, so it is configured but off until
+the person switches it on:
+
+```toml
+[verification.sets.sanitizers]
+background = false
+```
+
+A background command follows Orbit's contract:
+
+- It runs in a checkout, with its set's kept folder at `/work/.orbit-kept`, which outlasts the
+  round, and saves its progress there.
+- `ORBIT_BACKGROUND_SECONDS` is its round's length, in seconds; it stops by itself within it.
+- It writes each problem it finds to `/work/.orbit-kept/findings/<key>.md`, under a temporary
+  name starting with `.` first and then renamed. The file's first line is its title. The key is
+  lowercase letters, digits and dashes, at most 64, and the same for the same problem in every
+  round. It deletes a problem's file once the problem is gone.
+- It exits 0 when it has finished for this commit, 75 when there's more to do, and anything else
+  when it is broken.
+
+Mull, libFuzzer and ctest know nothing of this contract, so the project keeps a round script for
+each set, in `tools/`, that the set's command runs. Each sets its parallelism explicitly for the
+machine, as the other steps do, building with `CMAKE_BUILD_PARALLEL_LEVEL=N` in its environment
+and running the tests with `ctest -j N`, and runs its tools as argument lists, with no shell.
+
+The mutation round, `tools/mutation_round.py`:
+
+- runs `mull-runner` over each test binary, the most recently changed code first, and stops
+  starting runs when the round's time is nearly up;
+- keeps Mull's results in the kept folder, so a round goes on where the last one stopped;
+- writes one finding per surviving mutant, keyed by the function and the mutation, never by
+  Mull's number or line for the mutant, which shift as the code changes;
+- deletes the finding of a mutant that no longer survives or no longer exists;
+- exits 0 when every mutant of this commit has been run, and 75 otherwise.
+
+The fuzz round, `tools/fuzz_round.py`:
+
+- first runs each libFuzzer target over its saved crash files, and deletes the finding of a
+  crash that no longer reproduces;
+- then runs each target with its corpus and crash files in the kept folder, and
+  `-max_total_time` from `ORBIT_BACKGROUND_SECONDS`, shared among the targets;
+- writes one finding per distinct crash, keyed by the target and the crashing frames, with the
+  sanitizer's report and the crashing input;
+- always exits 75, as fuzzing is never done.
+
+The sanitizers round, `tools/sanitizers_round.py`:
+
+- builds the `tsan` preset, then repeats the tests in it until the round's time is up, because a
+  data race shows only on some runs;
+- writes one finding per distinct report, keyed by the kind of error and the functions involved,
+  with the report;
+- keeps in the kept folder, for each finding, the last commit it was seen on, and deletes a
+  finding's file only after a full round on a newer commit without that report, because a race
+  doesn't show every time;
+- always exits 75, as another run may show another race.
+
 ## Reporting sets
 
-A set that reports to a lens reaches it through a report, a `set_finished` trigger that queues
-the lens's task when the set fails, carrying the failing step's output. So its command exits
-non-zero when it finds something, and prints what it found.
+Each background set reaches its lens through a report, a `set_finished` trigger that queues the
+lens's task with the new findings. A set that isn't background reports the same way when it
+fails, carrying the failing step's output, so its command exits non-zero when it finds something,
+and prints what it found.
 
-- `mull-runner` fails when any mutant survives (its `--mutation-score-threshold` is 100 unless
-  set), and lists the survivors. Leave out `--allow-surviving`, which would make it pass.
 - Google Benchmark's `compare.py` prints the comparison but exits 0 whatever it finds. The
   benchmark command runs it on the `release` build's benchmark binary against the saved
   `bench-baseline.json`, dumps the comparison as JSON, and exits 1, naming each benchmark, when
@@ -53,16 +114,28 @@ non-zero when it finds something, and prints what it found.
   EOF'
   ```
 
-A report's prompt is inline, using `{set}`, `{status}`, `{commit}` and `{output}`. For mutation
-testing, to `tests-reviewer`:
+A report's prompt is inline, using `{set}`, `{status}`, `{commit}` and `{output}`; for a
+background set, `{output}` holds its new findings. For mutation testing, to `tests-reviewer`:
 
 ```text
-The {set} set failed at {commit}: these mutants survived.
+The {set} set found new surviving mutants at {commit}.
 
 {output}
 
 Report each surviving mutant as a finding: its file and line, the mutation, and the test that
 should have caught it, or the test to write. Leave out a mutant that can't change behaviour.
+```
+
+For fuzzing and sanitizers, to `bugs-reviewer`:
+
+```text
+The {set} set found new crashes or sanitizer reports at {commit}.
+
+{output}
+
+Report each crash or report as a finding of normal severity: what failed and where, from its
+frames, and the fix to the code. For a crash a fuzzer found, also name the input to add to the
+target's corpus, or the regression test to write with it.
 ```
 
 For benchmarks, to `scaling-reviewer`:

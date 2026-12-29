@@ -3,8 +3,8 @@
 - **CMake presets** in `CMakePresets.json` name every build the checks need:
   - `asan`: AddressSanitizer and UBSan (`-fsanitize=address,undefined`), the build the per-task
     gate tests;
-  - `tsan`: ThreadSanitizer, for the concurrency tests, since it can't share a build with
-    AddressSanitizer;
+  - `tsan`: ThreadSanitizer, for the concurrency tests and the `sanitizers` background set, since
+    it can't share a build with AddressSanitizer;
   - `coverage`: built with `--coverage`, and read by gcovr;
   - `fuzz`: Clang with `-fsanitize=fuzzer,address,undefined`;
   - `release`: optimised, for benchmarks and packaging.
