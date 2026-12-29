@@ -21,10 +21,13 @@ from orbit.agent.domain.background_tests import (
     end_round,
     find_exit_reason,
     find_restart_at,
+    find_waiting,
     find_wake_at,
     is_due,
     name_background_agent,
+    note_due,
     settle_cancelled,
+    start_round,
     word_round_broken,
     word_round_cancelled,
 )
@@ -308,35 +311,25 @@ class BackgroundRuns:
 
     def _note_waiting(self, due: Mapping[BackgroundTest, object], now: datetime) -> None:
         self._standings = {
-            test: self._find_waiting(test, self._find_standing(test), due, now)
+            test: note_due(
+                self._find_standing(test),
+                "running" if test in self._rounds else "not_running",
+                "due" if test in due else "not_due",
+                now,
+            )
             for test in (*self._standings, *due)
         }
-
-    def _find_waiting(
-        self,
-        test: BackgroundTest,
-        standing: Standing,
-        due: Mapping[BackgroundTest, object],
-        now: datetime,
-    ) -> Standing:
-        if test in self._rounds:
-            return standing
-        if test not in due:
-            return replace(standing, since=None)
-        return standing if standing.since is not None else replace(standing, since=now)
 
     def _start_chosen(
         self, due: Mapping[BackgroundTest, tuple[_Look, CheckSet, str]], now: datetime
     ) -> None:
-        waiting = [
-            Waiting(test, standing.since or now, standing.last_started_at)
-            for test in due
-            for standing in (self._find_standing(test),)
-            if test not in self._rounds
-        ]
-        for test in choose_starts(waiting, tuple(self._rounds), self._limit, now):
+        for test in choose_starts(self._find_waiting(due), tuple(self._rounds), self._limit, now):
             look, check_set, commit = due[test]
             self._start_round(test, look.workspace, check_set, commit)
+
+    def _find_waiting(self, due: Iterable[BackgroundTest]) -> tuple[Waiting, ...]:
+        found = (find_waiting(test, self._find_standing(test)) for test in due)
+        return tuple(each for each in found if each is not None and each.test not in self._rounds)
 
     def _start_round(
         self, test: BackgroundTest, workspace: BackgroundWorkspace, check_set: CheckSet, commit: str
@@ -389,7 +382,7 @@ class BackgroundRuns:
         self, test: BackgroundTest, workspace: BackgroundWorkspace, start: RoundStart
     ) -> None:
         self._rounds[test] = replace(self._rounds[test], start=start)
-        self._standings[test] = replace(self._find_standing(test), last_started_at=start.at)
+        self._standings[test] = start_round(self._find_standing(test), start.at)
         agent = _show_agent(test)
         workspace.publish(
             AgentStarted(agent_id=agent.agent_id, role=agent.role, task_id=agent.task_id)

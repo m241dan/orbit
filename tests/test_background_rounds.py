@@ -7,6 +7,7 @@ import pytest
 from orbit.agent.domain.background_tests import (
     RESTART_GAP,
     BackgroundTest,
+    Due,
     DueInputs,
     NotInUse,
     Readiness,
@@ -14,6 +15,7 @@ from orbit.agent.domain.background_tests import (
     RoundEnding,
     RoundJudgement,
     RoundSetup,
+    Running,
     Settled,
     SettledWhy,
     Standing,
@@ -26,11 +28,13 @@ from orbit.agent.domain.background_tests import (
     find_exit_reason,
     find_restart_at,
     find_round_variables,
+    find_waiting,
     find_wake_at,
     is_due,
     judge_round,
     name_background_agent,
-    settle_cancelled,
+    note_due,
+    start_round,
     word_round_broken,
     word_round_cancelled,
 )
@@ -262,30 +266,59 @@ def test_a_rounds_agent_exits_as_its_ending_says(
     assert find_exit_reason(ending) == expected
 
 
-def test_a_cancelled_round_settles_its_test_at_the_commit_it_ran_on() -> None:
-    standing = Standing(since=None, last_started_at=NOW)
-    assert settle_cancelled(standing, "A") == replace(standing, settled=Settled("A", "cancelled"))
-
-
 WAITING = Standing(since=NOW - timedelta(hours=1), last_started_at=NOW - timedelta(minutes=5))
 
 LATER = NOW + timedelta(minutes=10)
 
+IDLE = Standing(since=None, last_started_at=NOW - timedelta(minutes=5))
+
 
 @pytest.mark.parametrize(
-    ("ending", "expected"),
+    ("standing", "running", "due", "expected"),
     [
-        ("finished", replace(WAITING, settled=Settled("A", "finished"))),
-        ("broken", replace(WAITING, settled=Settled("A", "broken"))),
-        ("more", replace(WAITING, since=LATER)),
-        ("overtime", replace(WAITING, since=LATER)),
-        ("stopped", WAITING),
+        (IDLE, "not_running", "due", replace(IDLE, since=LATER)),
+        (WAITING, "not_running", "due", WAITING),
+        (WAITING, "not_running", "not_due", replace(WAITING, since=None)),
+        (IDLE, "not_running", "not_due", IDLE),
+        (WAITING, "running", "not_due", WAITING),
+        (IDLE, "running", "due", IDLE),
     ],
 )
-def test_a_rounds_ending_settles_the_test_or_has_it_wait_again(
-    ending: RoundEnding, expected: Standing
+def test_a_test_waits_from_when_it_first_became_due_while_no_round_of_it_runs(
+    standing: Standing, running: Running, due: Due, expected: Standing
 ) -> None:
-    assert end_round(WAITING, ending, "A", LATER) == expected
+    assert note_due(standing, running, due, LATER) == expected
+
+
+@pytest.mark.parametrize(
+    ("standing", "expected"),
+    [
+        (WAITING, Waiting(FUZZ, NOW - timedelta(hours=1), NOW - timedelta(minutes=5))),
+        (IDLE, None),
+    ],
+)
+def test_only_a_test_waiting_since_some_moment_waits_for_a_start(
+    standing: Standing, expected: Waiting | None
+) -> None:
+    assert find_waiting(FUZZ, standing) == expected
+
+
+def test_a_started_round_stops_its_test_waiting_and_records_when_it_started() -> None:
+    assert start_round(WAITING, LATER) == replace(WAITING, since=None, last_started_at=LATER)
+
+
+@pytest.mark.parametrize("ending", ["finished", "broken", "more", "overtime", "stopped"])
+def test_a_test_due_again_after_its_round_waits_from_no_earlier_than_the_rounds_end(
+    ending: RoundEnding,
+) -> None:
+    started = start_round(WAITING, NOW)
+    ended = end_round(started, ending, "A", LATER)
+    later_still = LATER + timedelta(minutes=1)
+
+    waiting = note_due(ended, "not_running", "due", later_still)
+
+    assert waiting.since is not None
+    assert waiting.since >= LATER
 
 
 @pytest.mark.parametrize(

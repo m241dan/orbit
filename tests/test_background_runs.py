@@ -14,6 +14,7 @@ from orbit.agent.domain.background_tests import (
     NotInUse,
     Readiness,
     RecentlyUsed,
+    RoundEnding,
     word_round_broken,
     word_round_cancelled,
 )
@@ -139,6 +140,26 @@ async def test_when_a_round_ends_the_test_that_waited_longest_starts() -> None:
         going = sorted(each.set_name for each in runs.rounds.going)
 
     assert going == ["set1", "set2"]
+
+
+@pytest.mark.parametrize("ending", ["finished", "broken"])
+async def test_a_test_settled_on_a_moved_branch_lets_the_test_waiting_since_with_it_start_next(
+    ending: RoundEnding,
+) -> None:
+    runs = Runs()
+    workspace = runs.add("a", *sets(2))
+
+    async with started(runs, 1):
+        await runs.going(1)
+        first = runs.rounds.find_going("a", "set0")
+        first.begin("A", START)
+        runs.clock.move_on(ROUND_LENGTH - timedelta(minutes=1))
+        workspace.commit = "B"
+        first.end(RoundEnd(ending, "A", "broke"))
+        await eventually(lambda: len(runs.rounds.rounds) == 2)
+        asked = [each.set_name for each in runs.rounds.rounds]
+
+    assert asked == ["set0", "set1"]
 
 
 async def test_a_test_alone_starts_again_only_once_the_restart_gap_has_passed() -> None:

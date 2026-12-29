@@ -138,9 +138,14 @@ which `WorkspaceHost` is: its background sets (`find_background_sets`, those who
 isn't `"none"`), its readiness (`find_background_readiness`: `read_only`, then `halted` for a
 storage halt, then `no_habitat` without a proven habitat, else `ready`), its use state, its
 branch's commit (`find_branch_commit`, the tree's base commit), its `RunRound`, `note`, which
-publishes a `Notice` to it, and `publish`, which publishes any event to it. What it knows of each test, when it last became waiting, when its
-last round started and whether it's settled, is kept in memory only, and forgotten when its
-workspace is removed.
+publishes a `Notice` to it, and `publish`, which publishes any event to it. What it knows of each test, its `Standing`:
+when it last became waiting, when its last round started and whether it's settled, is kept in
+memory only, and forgotten when its workspace is removed. Domain owns every change to it:
+`note_due` has a test not running wait from when it first became due and stop waiting once not
+due, `start_round` records a round's start and ends the wait, and `end_round` and
+`settle_cancelled` apply its ending; `find_waiting` hands `choose_starts` each test waiting. A test's wait so counts from when its last round ended, never
+from before it, so one that finished or broke on a branch that moved during its round waits behind
+those that waited while it ran.
 
 One owner task, started with the plane and with no current span, looks at every workspace and
 background set, asks `is_due` (no run is asked for yet), reading a branch's commit only where a

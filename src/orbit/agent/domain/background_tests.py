@@ -110,6 +110,10 @@ BackgroundEnabled = Literal["on", "off"]
 
 SettledWhy = Literal["finished", "broken", "cancelled"]
 
+Running = Literal["running", "not_running"]
+
+Due = Literal["due", "not_due"]
+
 
 @dataclass(frozen=True)
 class Settled:
@@ -217,13 +221,35 @@ class Standing:
     settled: Settled | None = None
 
 
+def note_due(standing: Standing, running: Running, due: Due, now: datetime) -> Standing:
+    """The test's standing at ``now``: as it was while its round runs, waiting since it first
+    became due, which is ``now`` if it wasn't waiting, and not waiting once not due."""
+    if running == "running":
+        return standing
+    if due == "not_due":
+        return replace(standing, since=None)
+    return standing if standing.since is not None else replace(standing, since=now)
+
+
+def find_waiting(test: BackgroundTest, standing: Standing) -> Waiting | None:
+    if standing.since is None:
+        return None
+    return Waiting(test, standing.since, standing.last_started_at)
+
+
+def start_round(standing: Standing, at: datetime) -> Standing:
+    """The test's standing once its round started ``at``, no longer waiting, so its next wait
+    counts from when that round ends."""
+    return replace(standing, since=None, last_started_at=at)
+
+
 def end_round(standing: Standing, ending: RoundEnding, commit: str, now: datetime) -> Standing:
     """The test's standing once its round on ``commit`` ended ``ending`` at ``now``: settled at
-    that commit once finished or broken, waiting since ``now`` with more to do, as it was once
-    stopped."""
+    that commit and no longer waiting once finished or broken, waiting since ``now`` with more to
+    do, as it was once stopped."""
     match ending:
         case "finished" | "broken":
-            return replace(standing, settled=Settled(commit, ending))
+            return replace(standing, since=None, settled=Settled(commit, ending))
         case "more" | "overtime":
             return replace(standing, since=now)
         case "stopped":
