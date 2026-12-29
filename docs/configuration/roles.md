@@ -27,7 +27,7 @@ access:
 |---|---|---|---|---|
 | `coder` | `get_task`, `complete_task`, `run_check`, `check_my_work`, `report_progress`, `give_up`, `needs_habitat`, `appeal_spec`, `send_to_peer`, `check_peer`, `request_contract_change` | yes | default / `shell` | `code-style`, `security` |
 | `reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `suggest_task`, `dismiss_finding` | no | default / `read` | `code-style`, `security`, `review-fit`, `review-bugs`, `review-tests`, `review-logic`, `review-security`, `review-performance`, `review-style`, `review-drift`, `review-scaling` |
-| `planner` | `propose_task`, `propose_paired_task`, `revise_contract`, `answer_appeal`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task`, `propose_scenario` | no | default / `read` | `code-style` |
+| `planner` | `propose_task`, `propose_paired_task`, `revise_contract`, `answer_appeal`, `report_progress`, `save_report`, `list_reports`, `read_report`, `list_tasks`, `read_task`, `propose_scenario`, `run_background_tests` | no | default / `read` | `code-style` |
 | `experimenter` | `report_progress`, `save_report`, `list_reports`, `read_report` | no | `sonnet` / `shell` | none |
 | `fit-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `review-fit` |
 | `bugs-reviewer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `report_finding`, `verify_finding` | no | default / `read` | `code-style`, `review-bugs` |
@@ -112,6 +112,11 @@ whose task is a side of a working pair, or fixes one; every other agent goes wit
 The coder's `appeal_spec` and the planner's `answer_appeal` settle a coder's appeal of a spec
 test (see [Appeals](../reviews/appeals.md)). `appeal_spec` is granted only to an agent whose task
 carries proofs or whose project's base has the spec folder.
+
+The planner's `run_background_tests` runs background sets now, for a number of hours, even when
+the project is idle or a set is switched off (see [Asking for a
+run](../verification/background-sets.md#asking-for-a-run)). Only the planner answers it; another
+conversational role naming it can't use it.
 
 Every role also has `read_skill`, which reads the files of its agents' skills (see
 [Reading a skill's files](../skills/read-skill.md)); a role's `tools.orbit` naming it is refused (`read_skill comes

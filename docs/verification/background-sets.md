@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Background sets
-description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, and how a round shows as a checker agent you cancel in the agents pane.
+description: The switch that makes a check set a background set, run without a trigger, the server's background settings, what's refused at load, when a workspace is in use, the tool contract (round length and exit codes), where a round runs, how rounds take turns, how they're scheduled across the workspaces served, how a round shows as a checker agent you cancel in the agents pane, and how the planner asks for a run with run_background_tests.
 covers:
   - src/orbit/agent/domain/checks.py
   - src/orbit/agent/domain/server.py
@@ -151,11 +151,11 @@ from before it, so one that finished or broke on a branch that moved during its 
 those that waited while it ran.
 
 One owner task, started with the plane and with no current span, looks at every workspace and
-background set, asks `is_due` (no run is asked for yet), reading a branch's commit only where a
+background set, asks `is_due`, reading a branch's commit only where a
 test could otherwise be due (`can_be_due`, which is `is_due` without the settlement, so the two
 can't drift), and starts what `choose_starts` picks, each round a task of its own
 asking for `ROUND_LENGTH`. It looks again only when kicked or when its timer, the earliest moment
-a test may start again (`find_restart_at`) or a workspace stops being in use
+a test may start again (`find_restart_at`), a run asked for ends or a workspace stops being in use
 (`RecentlyUsed.until`), comes round (`find_wake_at`); it never polls. A round ending kicks it, as
 do a workspace added or removed, the caps changing, a host's first habitat detection ending and a
 storage halt lifted, and, of a workspace's events, only those that can change the outcome
@@ -238,3 +238,55 @@ A round ends when its time is up, the workspace closes, Orbit shuts down, a stor
 or you cancel it in the agents pane. A round you cancel stays off until the branch moves, and the
 next test takes its place. Its place stops its containers either way, and its kept folder keeps
 what the steps wrote.
+
+## Asking for a run
+
+The planner's tool `run_background_tests(sets, hours)`, granted to the planner alone (see
+[Roles](../configuration/roles.md)), runs background sets now, by name, for a number of hours:
+`ASKED_HOURS`, 8, unless given, at most `MAX_ASKED_HOURS`, 168, where 0 stops them. Its
+description is `Run background check sets now, by name, for a number of hours (8 unless given, at
+most 168; 0 stops them), even when the project is idle or a set is switched off; it changes no
+switch.` The handler reads its arguments as untrusted (`read_background_ask`: each set once, hours
+that aren't a number as NaN) and asks `BackgroundRuns.ask`, which the plane hands each host it
+serves, as it does `cancel`; a host no plane serves refuses as when turned off.
+
+`check_background_ask`, in Domain, says why an ask is refused, and the tool replies with it as an
+error:
+
+- `background_tests = false`, through `turn_off`, refuses every ask, whatever it names, with
+  `Background tests are turned off for this Orbit: background_tests = false in its config.toml.`;
+  the in-process plane of `orbit overview`, always turned off, refuses too.
+- No sets: `Name at least one background set.`
+- Hours below 0, above 168 or not a number: `Give between 0 and 168 hours.`
+- A set that never says `background`: `bench isn't a background set; the background sets are
+  fuzz, mutation.`, or, with none, `This project has no background sets; a set becomes one with
+  background = true or false in its [verification.sets.<name>] table.`
+
+Taken, the reply says how the run goes: `Running fuzz for 8 hours. Each round lasts 30 minutes;
+the run ends when a set has nothing left to test at the branch's latest commit, when the time is
+up, or when you stop it with hours = 0. Rounds wait while the workspace is read-only, halted or
+has no proven habitat.`, and the conversation hears `Background tests started: fuzz, for 8
+hours.`, once per ask. For 0 hours the reply is `Stopped fuzz.`.
+
+An asked-for test is due (`Asked` is `"asked"`) whether its set is switched on or off and whether
+the workspace is in use, by the same rounds and within the same `max_background_tests` as every
+test, taking turns with them; it still waits while the workspace is read-only, halted or has no
+proven habitat, and skips a commit it's settled at. Asking again for a set already asked for
+replaces its time. An ask never changes the project's switch or `.orbit/config.toml`. The asks
+(`AskedRun`, until when and for how many hours) are kept in memory only, so a restart ends them.
+
+An ask ends, and the conversation hears why with `word_asked_ended`, `Background test <set>
+ended: ...`:
+
+- `it finished at <short commit>.` once its test is settled finished at the branch's current
+  commit; a round finished on a commit the branch has left carries on at the new one
+  (`find_ask_end`);
+- `its 8 hours were up.` once its time is up; the round going finishes, and no more start unless
+  the set is switched on and the workspace in use;
+- `it was stopped.` when asked for again with 0 hours, which also cancels the set's round going as
+  `stopped`: not settled, nor counted as a cancel;
+- `its round was cancelled.` when you cancel its round in the agents pane, and `it's broken.` when
+  a round of it ends `broken`, whatever the branch's commit (`end_ask_on`); a test settled
+  cancelled or broken at the current commit when asked for ends its ask the same way.
+
+Removing the workspace or closing Orbit ends its asks without a word.

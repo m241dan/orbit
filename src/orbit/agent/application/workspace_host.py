@@ -8,6 +8,7 @@ from orbit.agent.application.appeal_repairs import AppealRepairs, RepairSite
 from orbit.agent.application.appeals import AppealParts, Appeals
 from orbit.agent.application.autopilot import Autopilot, AutopilotParts
 from orbit.agent.application.background_place import MachinePlace
+from orbit.agent.application.background_runs import BackgroundWorkspace
 from orbit.agent.application.carried_proofs import (
     ProofRetry,
     ProofStore,
@@ -148,7 +149,14 @@ from orbit.agent.application.work_lane import Beside, WorkLane
 from orbit.agent.application.work_turns import WorkParts, WorkTurns
 from orbit.agent.application.workspace_pairs import WorkspacePairs
 from orbit.agent.domain.activity import Activity
-from orbit.agent.domain.background_tests import NotInUse, Readiness, UseState, find_use_state
+from orbit.agent.domain.background_tests import (
+    BACKGROUND_OFF_ANSWER,
+    AskAnswer,
+    NotInUse,
+    Readiness,
+    UseState,
+    find_use_state,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import ListedRole, list_roles, trigger_entries
 from orbit.agent.domain.containers import UNNAMED_ORBIT
@@ -326,6 +334,12 @@ def _cancel_no_background(_workspace_id: str, _agent_id: str) -> bool:
     return False
 
 
+def _ask_no_background(
+    _workspace: BackgroundWorkspace, _names: Sequence[str], _hours: float
+) -> AskAnswer:
+    return BACKGROUND_OFF_ANSWER
+
+
 UNREGISTERED_WORKSPACE = "unregistered"
 
 
@@ -393,6 +407,9 @@ class WorkspaceHost:
         _find_no_background_agents
     )
     cancel_background: Callable[[str, str], bool] = staticmethod(_cancel_no_background)
+    ask_background: Callable[[BackgroundWorkspace, Sequence[str], float], AskAnswer] = staticmethod(
+        _ask_no_background
+    )
 
     def __init__(self, parts: HostParts) -> None:
         self.telemetry = parts.telemetry
@@ -830,6 +847,7 @@ class WorkspaceHost:
         )
         desk.held_scenarios = lambda: self._scenarios.stored
         desk.answer_finish_goal = lambda: self._autopilot.answer_finish_goal()
+        desk.ask_background = lambda names, hours: self.ask_background(self, names, hours)
         self._events.find_agent = desk.describe
         return desk
 

@@ -24,6 +24,7 @@ from orbit.agent.application.ports import (
     ToolLister,
     ToolListing,
 )
+from orbit.agent.domain.background_tests import ASKED_HOURS, MAX_ASKED_HOURS
 from orbit.agent.domain.board import FINISHED_PER_PAGE
 from orbit.agent.domain.egress import (
     MCP_LOOPBACK,
@@ -76,6 +77,7 @@ from orbit.agent.domain.tools import (
     REPORT_PROGRESS,
     REQUEST_CONTRACT_CHANGE,
     REVISE_CONTRACT,
+    RUN_BACKGROUND_TESTS,
     RUN_CHECK,
     SAVE_REPORT,
     SAVE_SCENARIO,
@@ -165,6 +167,11 @@ REVISE_CONTRACT_DESCRIPTION = (
     ' "other". It makes the next version, and each side is told the diff on its next call.'
     " A pair's changes are limited: the one that reaches the limit escalates the pair to the"
     " owner, stopping both sides, instead of being applied."
+)
+RUN_BACKGROUND_TESTS_DESCRIPTION = (
+    f"Run background check sets now, by name, for a number of hours ({ASKED_HOURS:g} unless"
+    f" given, at most {MAX_ASKED_HOURS:g}; 0 stops them), even when the project is idle or a set"
+    " is switched off; it changes no switch."
 )
 EDIT_DRAFT_DESCRIPTION = (
     "Replace the title and prompt of one of your drafts; it stays a draft in its place."
@@ -503,6 +510,12 @@ def _add_appeal_tools(server: MCPServer, call: ToolCall) -> None:
         appeal: str, verdict: Literal["keep", "change", "remove"], note: str, ctx: Context
     ) -> str:
         return await call(ctx, ANSWER_APPEAL, {"appeal": appeal, "verdict": verdict, "note": note})
+
+    @server.tool(structured_output=False, description=RUN_BACKGROUND_TESTS_DESCRIPTION)
+    async def run_background_tests(
+        sets: list[str], ctx: Context, hours: float = ASKED_HOURS
+    ) -> str:
+        return await call(ctx, RUN_BACKGROUND_TESTS, {"sets": sets, "hours": hours})
 
     @server.tool(name=REPAIR_PROOF, structured_output=False, description=REPAIR_PROOF_DESCRIPTION)
     async def repair_proof(appeal: str, files: list[str], note: str, ctx: Context) -> str:

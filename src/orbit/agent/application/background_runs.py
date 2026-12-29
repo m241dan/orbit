@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
@@ -10,6 +10,11 @@ from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart, Tr
 from orbit.agent.application.set_runs import ROLE
 from orbit.agent.domain.background_tests import (
     ROUND_LENGTH,
+    AskAnswer,
+    Asked,
+    AskedRun,
+    AskEnd,
+    AskStopped,
     BackgroundEnabled,
     BackgroundTest,
     CancelledBy,
@@ -22,9 +27,13 @@ from orbit.agent.domain.background_tests import (
     Standing,
     UseState,
     Waiting,
+    ask_run,
     can_be_due,
+    check_background_ask,
     choose_starts,
     close_round,
+    end_ask_on,
+    find_ask_end,
     find_restart_at,
     find_waiting,
     find_wake_at,
@@ -33,6 +42,9 @@ from orbit.agent.domain.background_tests import (
     name_background_agent,
     note_due,
     start_round,
+    word_ask_accepted,
+    word_asked_ended,
+    word_asked_started,
 )
 from orbit.agent.domain.verification import CheckSet
 from orbit.execution.cancelling import stop_all
@@ -149,9 +161,10 @@ class BackgroundRuns:
     """Keeps the due background tests of every workspace ``workspaces`` lists running, up to the
     number :meth:`cap` allows, one round per test at a time. One owner task, started by
     :meth:`start`, looks again whenever :meth:`kick` or :meth:`kick_for` is called and when a test
-    may start again or a workspace stops being in use, which ``sleep`` waits for; what it knows of
-    each test, and each workspace's branch commit, is kept in memory, a known commit read again
-    only once :meth:`kick_for` names its workspace."""
+    may start again, a run :meth:`ask` took ends or a workspace stops being in use, which
+    ``sleep`` waits for; what it knows of each test, the runs asked for and each workspace's
+    branch commit, is kept in memory, a known commit read again only once :meth:`kick_for` names
+    its workspace."""
 
     def __init__(
         self,
@@ -165,6 +178,7 @@ class BackgroundRuns:
         self._limit = 0
         self._enabled: BackgroundEnabled = "on"
         self._standings: dict[BackgroundTest, Standing] = {}
+        self._asks: dict[BackgroundTest, AskedRun] = {}
         self._rounds: dict[BackgroundTest, _Round] = {}
         self._commits: dict[str, str] = {}
         self._moved: frozenset[str] = frozenset()
@@ -202,6 +216,42 @@ class BackgroundRuns:
         self._enabled = "off"
         self.kick()
 
+    def ask(self, workspace: BackgroundWorkspace, names: Sequence[str], hours: float) -> AskAnswer:
+        """Run the background sets ``names`` of ``workspace`` for ``hours``, whether or not it's
+        in use or they're switched on, replacing the time of a run already asked for; 0 hours
+        stops their runs and their rounds going. Refused while turned off, and for hours or names
+        :func:`check_background_ask` refuses."""
+        refusal = check_background_ask(
+            names, workspace.find_background_sets(), hours, self._enabled
+        )
+        if refusal is not None:
+            return AskAnswer(refusal, "refused")
+        tests = tuple(BackgroundTest(workspace.workspace_id, name) for name in names)
+        if hours == 0:
+            self._stop_asks(workspace, tests)
+        else:
+            self._start_asks(workspace, tests, hours)
+        self.kick_for(workspace.workspace_id)
+        return AskAnswer(word_ask_accepted(names, hours), "accepted")
+
+    def _start_asks(
+        self, workspace: BackgroundWorkspace, tests: Sequence[BackgroundTest], hours: float
+    ) -> None:
+        asked = ask_run(hours, self._clock())
+        self._asks = self._asks | dict.fromkeys(tests, asked)
+        workspace.note(word_asked_started([test.set_name for test in tests], hours))
+
+    def _stop_asks(self, workspace: BackgroundWorkspace, tests: Sequence[BackgroundTest]) -> None:
+        for test in tests:
+            self._end_ask(test, workspace, AskStopped())
+            each = self._rounds.get(test)
+            if each is not None:
+                each.task.cancel()
+
+    def _end_ask(self, test: BackgroundTest, workspace: BackgroundWorkspace, why: AskEnd) -> None:
+        if self._asks.pop(test, None) is not None:
+            workspace.note(word_asked_ended(test.set_name, why))
+
     def find_agents(self, workspace_id: str) -> tuple[RunningAgent, ...]:
         """The agents the started rounds of the workspace ``workspace_id`` show as."""
         return tuple(
@@ -234,6 +284,7 @@ class BackgroundRuns:
         dropped = [
             each.task for test, each in self._rounds.items() if test.workspace_id == workspace_id
         ]
+        self._asks = _drop_workspace(self._asks, workspace_id)
         try:
             await stop_all(dropped)
         finally:
@@ -271,18 +322,29 @@ class BackgroundRuns:
         )
         looks = tuple(_look_at(each) for each in self._workspaces())
         now = self._clock()
+        self._end_asks(looks, commits, now)
         due = self._find_due(looks, commits)
         self._cancel_unwanted(looks, due)
         self._note_waiting(due, now)
         self._start_chosen(due, now)
         return self._find_wake_at(due, looks, now)
 
+    def _end_asks(self, looks: Iterable[_Look], commits: Mapping[str, str], now: datetime) -> None:
+        workspaces = {look.workspace.workspace_id: look.workspace for look in looks}
+        for test, asked in tuple(self._asks.items()):
+            settled = self._find_standing(test).settled
+            why = find_ask_end(asked, settled, commits.get(test.workspace_id), now)
+            workspace = workspaces.get(test.workspace_id)
+            if why is not None and workspace is not None:
+                self._end_ask(test, workspace, why)
+
     def _find_wake_at(
         self, due: Iterable[BackgroundTest], looks: Iterable[_Look], now: datetime
     ) -> datetime | None:
         waiting = (test for test in due if test not in self._rounds)
         restarts = (find_restart_at(self._find_standing(test).last_started_at) for test in waiting)
-        return find_wake_at(now, restarts, (look.use for look in looks))
+        deadlines = (asked.until for asked in self._asks.values())
+        return find_wake_at(now, (*restarts, *deadlines), (look.use for look in looks))
 
     async def _read_commits(self, looks: Iterable[_Look], moved: frozenset[str]) -> dict[str, str]:
         wanted = tuple(look.workspace for look in looks if self._can_any_be_due(look))
@@ -294,6 +356,9 @@ class BackgroundRuns:
     def _can_any_be_due(self, look: _Look) -> bool:
         return any(self._can_be_due(look, each) for each in look.sets)
 
+    def _find_asked(self, workspace_id: str, set_name: str) -> Asked:
+        return "asked" if BackgroundTest(workspace_id, set_name) in self._asks else "not_asked"
+
     def _find_known(
         self, wanted: Iterable[BackgroundWorkspace], moved: frozenset[str]
     ) -> dict[str, str]:
@@ -304,9 +369,8 @@ class BackgroundRuns:
         }
 
     def _can_be_due(self, look: _Look, check_set: CheckSet) -> bool:
-        return can_be_due(
-            check_set.background, "not_asked", look.readiness, look.use, self._enabled
-        )
+        asked = self._find_asked(look.workspace.workspace_id, check_set.name)
+        return can_be_due(check_set.background, asked, look.readiness, look.use, self._enabled)
 
     def _find_due(
         self, looks: Iterable[_Look], commits: Mapping[str, str]
@@ -327,7 +391,7 @@ class BackgroundRuns:
     ) -> bool:
         inputs = DueInputs(
             check_set.background,
-            "not_asked",
+            self._find_asked(test.workspace_id, test.set_name),
             look.readiness,
             look.use,
             self._find_standing(test).settled,
@@ -397,12 +461,9 @@ class BackgroundRuns:
         self, test: BackgroundTest, workspace: BackgroundWorkspace, outcome: RoundOutcome
     ) -> None:
         start = self._rounds[test].start
+        started_on = None if start is None else start.commit
         closing = close_round(
-            self._find_standing(test),
-            outcome,
-            None if start is None else start.commit,
-            test.set_name,
-            self._clock(),
+            self._find_standing(test), outcome, started_on, test.set_name, self._clock()
         )
         self._standings[test] = closing.standing
         if closing.exit_reason is not None:
@@ -410,6 +471,9 @@ class BackgroundRuns:
             workspace.publish(AgentExited(agent_id=agent_id, reason=closing.exit_reason))
         if closing.note is not None:
             workspace.note(closing.note)
+        ask_end = end_ask_on(outcome, started_on)
+        if ask_end is not None:
+            self._end_ask(test, workspace, ask_end)
 
     def _hear_start(
         self, test: BackgroundTest, workspace: BackgroundWorkspace, start: RoundStart

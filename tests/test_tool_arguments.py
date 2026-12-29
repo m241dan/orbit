@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -10,6 +11,7 @@ from orbit.agent.domain.consultations import read_consultation
 from orbit.agent.domain.skills import read_skill_file_request
 from orbit.agent.domain.tool_arguments import (
     read_integer,
+    read_number,
     read_optional_text,
     read_string,
     read_text,
@@ -138,3 +140,18 @@ def test_a_skill_file_request_names_the_skill_and_its_file(
     arguments: dict[str, Any], expected: tuple[str, str]
 ) -> None:
     assert read_skill_file_request(arguments) == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [({"hours": 2}, 2.0), ({"hours": 0.5}, 0.5), ({}, 8.0), ({"hours": None}, 8.0)],
+)
+def test_a_number_is_read_as_a_float_and_as_its_default_when_left_out(
+    arguments: dict[str, Any], expected: float
+) -> None:
+    assert read_number(arguments, "hours", 8.0) == expected
+
+
+@pytest.mark.parametrize("value", [True, "2", [2]])
+def test_a_value_that_isnt_a_number_reads_as_nan(value: object) -> None:
+    assert math.isnan(read_number({"hours": value}, "hours", 8.0))

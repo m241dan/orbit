@@ -1,8 +1,10 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
+from orbit.agent.application.background_runs import BackgroundRuns
 from orbit.agent.application.ports import (
     ContainerPlace,
     RoundEnd,
@@ -19,8 +21,11 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol import Event
+from tests.loop_quiet import quiet_within
+from tests.waiting import eventually
 
 START = datetime(2026, 12, 29, 12, 0, tzinfo=UTC)
+QUIET = 1
 
 
 def background_set(name: str, background: BackgroundSwitch = "on") -> CheckSet:
@@ -205,3 +210,40 @@ class HeldBackground:
             self.cancelled.append(step.name)
             raise
         return StepPassed("done")
+
+
+class Runs:
+    """Background runs over :attr:`workspaces`, their rounds held in :attr:`rounds`, on
+    :attr:`clock`, sleeping through :attr:`sleep`."""
+
+    def __init__(self) -> None:
+        self.rounds = FakeRounds()
+        self.clock = FakeClock()
+        self.sleep = GatedSleep()
+        self.workspaces: list[FakeWorkspace] = []
+        self.runs = BackgroundRuns(lambda: self.workspaces, self.clock, self.sleep)
+
+    def add(self, workspace_id: str, *sets: CheckSet) -> FakeWorkspace:
+        workspace = FakeWorkspace(workspace_id, self.rounds, *sets)
+        self.workspaces.append(workspace)
+        return workspace
+
+    async def going(self, count: int) -> None:
+        await eventually(lambda: len(self.rounds.going) == count)
+
+    async def settle(self) -> None:
+        assert await quiet_within(QUIET)
+
+    async def kick(self) -> None:
+        self.runs.kick()
+        await self.settle()
+
+
+@asynccontextmanager
+async def started(runs: Runs, limit: int = 0) -> AsyncIterator[Runs]:
+    runs.runs.cap(limit)
+    runs.runs.start()
+    try:
+        yield runs
+    finally:
+        await runs.runs.close()

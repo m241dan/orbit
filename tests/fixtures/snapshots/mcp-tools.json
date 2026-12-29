@@ -1186,6 +1186,31 @@
     "name": "revise_contract"
   },
   {
+    "description": "Run background check sets now, by name, for a number of hours (8 unless given, at most 168; 0 stops them), even when the project is idle or a set is switched off; it changes no switch.",
+    "input_schema": {
+      "properties": {
+        "hours": {
+          "default": 8.0,
+          "title": "Hours",
+          "type": "number"
+        },
+        "sets": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Sets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "sets"
+      ],
+      "title": "run_background_testsArguments",
+      "type": "object"
+    },
+    "name": "run_background_tests"
+  },
+  {
     "description": "Run one of orbit's verification steps by name and get its output. With no step, run\nevery check verification would run now, in order, stopping at the first failure, as one\nrun.",
     "input_schema": {
       "properties": {

@@ -284,6 +284,7 @@ EVERY_TOOLS_CALL: tuple[tuple[str, dict[str, Any]], ...] = (
     ("read_task", {"task_id": "5"}),
     ("list_findings", {"kind": "weak_test", "since": "abc1234", "page": 2}),
     ("read_skill", {"skill": "code-style", "file": "testing.md"}),
+    ("run_background_tests", {"sets": ["fuzz", "mutation"], "hours": 2.5}),
 )
 
 
@@ -293,6 +294,13 @@ async def test_every_tool_passes_its_call_through() -> None:
         for tool, arguments in EVERY_TOOLS_CALL:
             await client.call_tool(tool, arguments)
     assert handler.calls == [("tok-1", *call) for call in EVERY_TOOLS_CALL]
+
+
+async def test_run_background_tests_asks_for_eight_hours_unless_given() -> None:
+    handler = RecordingHandler()
+    async with serving(handler) as url, connected(url) as client:
+        await client.call_tool("run_background_tests", {"sets": ["fuzz"]})
+    assert handler.calls == [("tok-1", "run_background_tests", {"sets": ["fuzz"], "hours": 8.0})]
 
 
 async def test_a_suggestion_without_findings_or_severity_passes_none_and_normal() -> None:

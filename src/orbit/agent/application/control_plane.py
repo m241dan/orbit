@@ -335,6 +335,7 @@ class ControlPlane:
         host.background_changed = lambda: self._background.kick_for(host.workspace_id)
         host.find_background_agents = self._background.find_agents
         host.cancel_background = self._background.cancel
+        host.ask_background = self._background.ask
         host.task_pairs = self._pairs
 
     def _reserve(self, seq: int) -> None:

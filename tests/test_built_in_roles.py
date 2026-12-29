@@ -155,6 +155,7 @@ BUILT_IN_FIELDS: dict[str, dict[str, Any]] = {
                 "list_tasks",
                 "read_task",
                 "propose_scenario",
+                "run_background_tests",
             ),
             "workspace": "read",
             "web": True,

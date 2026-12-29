@@ -28,7 +28,9 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   `orbit.agent.domain.tools`): a task an appeal queued, of origin `appeal`, gets the repair tools
   and not the finding's, and every other prover the finding's and not the repair tools; a call to
   one withheld is refused (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)). The planner has `propose_paired_task` and
-  `revise_contract` (see [Proposing a pair](../habitats/pairs.md#proposing-a-pair)).
+  `revise_contract` (see [Proposing a pair](../habitats/pairs.md#proposing-a-pair)), and
+  `run_background_tests`, which runs background sets now for a number of hours (see [Asking for a
+  run](../verification/background-sets.md#asking-for-a-run)); only the planner answers these three.
   `propose_scenario`, `save_scenario`, `list_scenarios` and `read_scenario` propose, save, list
   and read hidden scenarios; of the built-in roles the `scenario-writer` is granted all four,
   beside `get_task`, `complete_task`, `report_progress` and `give_up`, and the planner only

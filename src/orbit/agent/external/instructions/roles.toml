@@ -26,6 +26,7 @@ orbit = [
   "list_tasks",
   "read_task",
   "propose_scenario",
+  "run_background_tests",
 ]
 workspace = "read"
 web = true

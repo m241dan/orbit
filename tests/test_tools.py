@@ -60,6 +60,7 @@ def test_orbit_tools_are_the_forty_four_in_order() -> None:
         "list_scenarios",
         "read_scenario",
         "judge_scenario",
+        "run_background_tests",
     )
 
 
@@ -120,6 +121,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
         "list_scenarios",
         "read_scenario",
         "judge_scenario",
+        "run_background_tests",
     )
 
 

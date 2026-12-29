@@ -1,3 +1,4 @@
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -24,6 +25,16 @@ def read_integer(arguments: Mapping[str, Any], name: str) -> int | None:
     """The whole number of argument ``name``, or none when it isn't one; a bool isn't."""
     value = arguments.get(name)
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def read_number(arguments: Mapping[str, Any], name: str, default: float) -> float:
+    """The number of argument ``name``, ``default`` when it's left out, or NaN when it isn't a
+    number; a bool isn't."""
+    value = arguments.get(name)
+    if value is None:
+        return default
+    is_number = isinstance(value, int | float) and not isinstance(value, bool)
+    return float(value) if is_number else math.nan
 
 
 def read_strings(arguments: Mapping[str, Any], name: str) -> tuple[str, ...]:

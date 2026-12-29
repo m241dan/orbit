@@ -14,6 +14,7 @@ from orbit.agent.application.tasks import IdMaker, Tasks, make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.appeals import NO_APPEALS
 from orbit.agent.domain.autopilot import read_goal_summary, refuse_finish_goal
+from orbit.agent.domain.background_tests import read_background_ask
 from orbit.agent.domain.board import (
     TaskBoard,
     draft_line,
@@ -59,6 +60,7 @@ from orbit.agent.domain.tools import (
     REMOVE_DRAFT,
     REPORT_PROGRESS,
     REVISE_CONTRACT,
+    RUN_BACKGROUND_TESTS,
     mark_container,
     mark_orbit_tool,
 )
@@ -148,6 +150,7 @@ class PlannerChat:
             self._tools[PROPOSE_PAIRED_TASK] = self._propose_paired_task
             self._tools[REVISE_CONTRACT] = self._revise_contract
             self._tools[ANSWER_APPEAL] = self._answer_appeal
+            self._tools[RUN_BACKGROUND_TESTS] = self._run_background_tests
 
     @property
     def agent_id(self) -> str | None:
@@ -500,6 +503,11 @@ class PlannerChat:
             return Reply(answer.message, is_error=True)
         self._done_summary = read_goal_summary(arguments)
         return Reply(answer.message)
+
+    async def _run_background_tests(self, arguments: dict[str, Any]) -> Reply:
+        asked = read_background_ask(arguments)
+        answer = self._desk.ask_background(asked.names, asked.hours)
+        return Reply(answer.message, is_error=answer.outcome == "refused")
 
     async def _list_drafts(self, arguments: dict[str, Any]) -> Reply:
         drafts = self._tasks.board.drafts_of(self._role)

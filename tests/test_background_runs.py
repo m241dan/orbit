@@ -1,12 +1,9 @@
 import asyncio
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Any
 
 import pytest
 
-from orbit.agent.application.background_runs import BackgroundRuns
 from orbit.agent.application.ports import RoundEnd, TreeFailed
 from orbit.agent.domain.background_tests import (
     RESTART_GAP,
@@ -31,61 +28,20 @@ from orbit.protocol import (
 )
 from tests.background_fakes import (
     START,
-    FakeClock,
-    FakeRounds,
-    FakeWorkspace,
-    GatedSleep,
+    Runs,
     background_set,
+    started,
 )
-from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
 MUTATION = background_set("mutation")
 FUZZ = background_set("fuzz")
-QUIET = 1
 FUZZ_STARTED = AgentStarted(agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK)
 FUZZ_AGENT = RunningAgent(agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK)
 
 
 def fuzz_exited(reason: AgentExitReason) -> AgentExited:
     return AgentExited(agent_id="background-fuzz", reason=reason)
-
-
-class Runs:
-    """Background runs over :attr:`workspaces`, their rounds held in :attr:`rounds`, on
-    :attr:`clock`, sleeping through :attr:`sleep`."""
-
-    def __init__(self) -> None:
-        self.rounds = FakeRounds()
-        self.clock = FakeClock()
-        self.sleep = GatedSleep()
-        self.workspaces: list[FakeWorkspace] = []
-        self.runs = BackgroundRuns(lambda: self.workspaces, self.clock, self.sleep)
-
-    def add(self, workspace_id: str, *sets: CheckSet) -> FakeWorkspace:
-        workspace = FakeWorkspace(workspace_id, self.rounds, *sets)
-        self.workspaces.append(workspace)
-        return workspace
-
-    async def going(self, count: int) -> None:
-        await eventually(lambda: len(self.rounds.going) == count)
-
-    async def settle(self) -> None:
-        assert await quiet_within(QUIET)
-
-    async def kick(self) -> None:
-        self.runs.kick()
-        await self.settle()
-
-
-@asynccontextmanager
-async def started(runs: Runs, limit: int = 0) -> AsyncIterator[Runs]:
-    runs.runs.cap(limit)
-    runs.runs.start()
-    try:
-        yield runs
-    finally:
-        await runs.runs.close()
 
 
 def sets(count: int) -> tuple[CheckSet, ...]:

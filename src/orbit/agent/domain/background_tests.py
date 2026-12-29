@@ -1,10 +1,18 @@
+import math
 import string
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import Literal, assert_never
+from typing import Any, Literal, assert_never
 
-from orbit.agent.domain.verification import BackgroundSwitch, StepFailed, StepOutcome, StepPassed
+from orbit.agent.domain.tool_arguments import read_number, read_strings
+from orbit.agent.domain.verification import (
+    BackgroundSwitch,
+    CheckSet,
+    StepFailed,
+    StepOutcome,
+    StepPassed,
+)
 from orbit.protocol import (
     ACTIVE_STATUSES,
     MANUAL_ORIGIN,
@@ -21,6 +29,7 @@ from orbit.protocol import (
     TaskListChanged,
     TaskState,
 )
+from orbit.wording import shorten_commit
 
 IN_USE_WINDOW = timedelta(hours=1)
 
@@ -373,8 +382,8 @@ def find_started_exit(started_on: str | None, reason: AgentExitReason) -> AgentE
 def find_wake_at(
     now: datetime, restarts: Iterable[datetime | None], uses: Iterable[UseState]
 ) -> datetime | None:
-    """The earliest time after ``now`` that a test may start again or a workspace stops being
-    in use, if any."""
+    """The earliest time after ``now`` of ``restarts``, when a test may start again or a run
+    asked for ends, or when a workspace stops being in use, if any."""
     ends = (use.until for use in uses if isinstance(use, RecentlyUsed))
     later = [at for at in (*restarts, *ends) if at is not None and at > now]
     return min(later, default=None)
@@ -406,3 +415,202 @@ def word_round_broken(set_name: str, reason: str) -> str:
 
 def word_round_cancelled(set_name: str) -> str:
     return f"Background test {set_name} cancelled; it waits until the branch moves."
+
+
+ASKED_HOURS = 8.0
+
+MAX_ASKED_HOURS = 168.0
+
+BACKGROUND_TESTS_OFF = (
+    "Background tests are turned off for this Orbit: background_tests = false in its config.toml."
+)
+
+NO_SETS_NAMED = "Name at least one background set."
+
+HOURS_REFUSAL = f"Give between 0 and {MAX_ASKED_HOURS:g} hours."
+
+NO_BACKGROUND_SETS = (
+    "This project has no background sets; a set becomes one with background = true or false in"
+    " its [verification.sets.<name>] table."
+)
+
+
+@dataclass(frozen=True)
+class BackgroundAsk:
+    names: tuple[str, ...]
+    hours: float
+
+
+def read_background_ask(arguments: Mapping[str, Any]) -> BackgroundAsk:
+    """The sets and hours a ``run_background_tests`` call's ``arguments`` ask for, each set once;
+    hours that aren't a number read as NaN, which :func:`check_background_ask` refuses."""
+    return BackgroundAsk(
+        tuple(dict.fromkeys(read_strings(arguments, "sets"))),
+        read_number(arguments, "hours", ASKED_HOURS),
+    )
+
+
+def check_background_ask(
+    names: Sequence[str], sets: Sequence[CheckSet], hours: float, enabled: BackgroundEnabled
+) -> str | None:
+    """Why asking for the background sets ``names`` of a project with ``sets`` to run for
+    ``hours`` is refused, or none when it isn't."""
+    if enabled == "off":
+        return BACKGROUND_TESTS_OFF
+    if not names:
+        return NO_SETS_NAMED
+    if not (math.isfinite(hours) and 0 <= hours <= MAX_ASKED_HOURS):
+        return HOURS_REFUSAL
+    return check_background_names(names, sets)
+
+
+def find_background_names(sets: Sequence[CheckSet]) -> tuple[str, ...]:
+    return tuple(each.name for each in sets if each.background != "none")
+
+
+def check_background_names(names: Sequence[str], sets: Sequence[CheckSet]) -> str | None:
+    background = find_background_names(sets)
+    unknown = tuple(name for name in names if name not in background)
+    if not unknown:
+        return None
+    if not background:
+        return NO_BACKGROUND_SETS
+    return f"{word_not_background(unknown)}; the background sets are {', '.join(background)}."
+
+
+def word_not_background(names: Sequence[str]) -> str:
+    if len(names) == 1:
+        return f"{names[0]} isn't a background set"
+    return f"{', '.join(names)} aren't background sets"
+
+
+@dataclass(frozen=True)
+class AskedRun:
+    until: datetime
+    hours: float
+
+
+def ask_run(hours: float, now: datetime) -> AskedRun:
+    return AskedRun(now + timedelta(hours=hours), hours)
+
+
+@dataclass(frozen=True)
+class AskFinished:
+    commit: str
+
+
+@dataclass(frozen=True)
+class AskTimeUp:
+    hours: float
+
+
+@dataclass(frozen=True)
+class AskStopped:
+    pass
+
+
+@dataclass(frozen=True)
+class AskCancelled:
+    pass
+
+
+@dataclass(frozen=True)
+class AskBroken:
+    pass
+
+
+AskEnd = AskFinished | AskTimeUp | AskStopped | AskCancelled | AskBroken
+
+
+def find_ask_end(
+    asked: AskedRun, settled: Settled | None, commit: str | None, now: datetime
+) -> AskEnd | None:
+    """Why the run asked for as ``asked`` ends at ``now``, with its test standing ``settled`` and
+    its branch at ``commit``, if known: settled there, or its time up; or none while it goes on."""
+    if settled is not None and settled.commit == commit:
+        return find_settled_end(settled)
+    if now >= asked.until:
+        return AskTimeUp(asked.hours)
+    return None
+
+
+def find_settled_end(settled: Settled) -> AskEnd:
+    match settled.why:
+        case "finished":
+            return AskFinished(settled.commit)
+        case "broken":
+            return AskBroken()
+        case "cancelled":
+            return AskCancelled()
+        case unexpected:
+            assert_never(unexpected)
+
+
+def end_ask_on(outcome: RoundOutcome, started_on: str | None) -> AskEnd | None:
+    """Why a round that came out ``outcome``, started on the commit ``started_on`` or not
+    started, ends the run asked for its test, whatever the branch's commit: broken, or cancelled
+    by the person once started."""
+    match outcome:
+        case RoundEnded(ending="broken"):
+            return AskBroken()
+        case RoundCancelled(by="user") if started_on is not None:
+            return AskCancelled()
+        case _:
+            return None
+
+
+def word_hours(hours: float) -> str:
+    return f"{hours:g} hours"
+
+
+def word_asked_started(names: Sequence[str], hours: float) -> str:
+    return f"Background tests started: {', '.join(names)}, for {word_hours(hours)}."
+
+
+def word_asked_ended(set_name: str, why: AskEnd) -> str:
+    return f"Background test {set_name} ended: {word_ask_end(why)}."
+
+
+_SETTLED_ASK_ENDS: Mapping[AskEnd, str] = {
+    AskStopped(): "it was stopped",
+    AskCancelled(): "its round was cancelled",
+    AskBroken(): "it's broken",
+}
+
+
+def word_ask_end(why: AskEnd) -> str:
+    match why:
+        case AskFinished(commit):
+            return f"it finished at {shorten_commit(commit)}"
+        case AskTimeUp(hours):
+            return f"its {word_hours(hours)} were up"
+        case _:
+            return _SETTLED_ASK_ENDS[why]
+
+
+def word_ask_accepted(names: Sequence[str], hours: float) -> str:
+    listed = ", ".join(names)
+    if hours == 0:
+        return f"Stopped {listed}."
+    minutes = int(ROUND_LENGTH.total_seconds()) // 60
+    return (
+        f"Running {listed} for {word_hours(hours)}. Each round lasts {minutes} minutes; the run"
+        " ends when a set has nothing left to test at the branch's latest commit, when the time is"
+        " up, or when you stop it with hours = 0. Rounds wait while the workspace is read-only,"
+        " halted or has no proven habitat."
+    )
+
+
+AskOutcome = Literal["accepted", "refused"]
+
+
+@dataclass(frozen=True)
+class AskAnswer:
+    """The reply to ``run_background_tests``, its ``message``, and whether the ask was taken or
+    refused, its ``outcome``."""
+
+    message: str
+    outcome: AskOutcome
+
+
+BACKGROUND_OFF_ANSWER = AskAnswer(BACKGROUND_TESTS_OFF, "refused")
