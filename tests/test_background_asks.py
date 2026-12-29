@@ -12,9 +12,11 @@ from orbit.agent.domain.background_tests import (
     WORKSPACE_REMOVED,
     AskBroken,
     AskCancelled,
+    AskDecision,
     AskedRun,
     AskEnd,
     AskFinished,
+    AskRefused,
     AskStopped,
     AskTimeUp,
     BackgroundAsk,
@@ -26,8 +28,11 @@ from orbit.agent.domain.background_tests import (
     RoundRaised,
     Serving,
     Settled,
+    StartAsk,
+    StopAsk,
     ask_run,
     check_background_ask,
+    decide_background_ask,
     end_ask_on,
     find_ask_end,
     read_background_ask,
@@ -101,6 +106,33 @@ def test_an_ask_for_a_workspace_no_longer_served_is_refused(
     hours: float, enabled: BackgroundEnabled, serving: Serving, expected: str
 ) -> None:
     assert check_background_ask(("fuzz",), PROJECT, hours, enabled, serving) == expected
+
+
+@pytest.mark.parametrize(
+    ("names", "hours", "enabled", "serving", "expected"),
+    [
+        (("fuzz",), 0.0, "on", "served", StopAsk(("fuzz",))),
+        (("fuzz", "mutation"), 0.0, "on", "served", StopAsk(("fuzz", "mutation"))),
+        (("fuzz",), 0.5, "on", "served", StartAsk(("fuzz",), 0.5)),
+        (("fuzz",), 2.0, "on", "served", StartAsk(("fuzz",), 2.0)),
+        (("fuzz",), 168.0, "on", "served", StartAsk(("fuzz",), 168.0)),
+        (("fuzz",), 0.0, "off", "served", AskRefused(BACKGROUND_TESTS_OFF)),
+        (("fuzz",), 0.0, "on", "removed", AskRefused(WORKSPACE_REMOVED)),
+        (("fuzz",), 2.0, "on", "closing", AskRefused(ORBIT_CLOSING)),
+        ((), 0.0, "on", "served", AskRefused("Name at least one background set.")),
+        (("fuzz",), 169.0, "on", "served", AskRefused(HOURS)),
+        (("fuzz",), -0.5, "on", "served", AskRefused(HOURS)),
+        (("bench",), 0.0, "on", "served", AskRefused(NOT_BACKGROUND)),
+    ],
+)
+def test_an_ask_of_no_hours_stops_its_sets_and_one_of_some_hours_starts_them(
+    names: tuple[str, ...],
+    hours: float,
+    enabled: BackgroundEnabled,
+    serving: Serving,
+    expected: AskDecision,
+) -> None:
+    assert decide_background_ask(names, PROJECT, hours, enabled, serving) == expected
 
 
 def test_the_default_and_most_hours_are_eight_and_a_week() -> None:
@@ -204,7 +236,7 @@ def test_an_end_says_why(why: AskEnd, expected: str) -> None:
 
 
 def test_a_taken_ask_says_how_the_run_goes() -> None:
-    assert word_ask_accepted(["fuzz"], 8.0) == (
+    assert word_ask_accepted(StartAsk(("fuzz",), 8.0)) == (
         "Running fuzz for 8 hours. Each round lasts 30 minutes; the run ends when a set has"
         " nothing left to test at the branch's latest commit, when the time is up, or when you"
         " stop it with hours = 0. Rounds wait while the workspace is read-only, halted or has no"
@@ -213,4 +245,4 @@ def test_a_taken_ask_says_how_the_run_goes() -> None:
 
 
 def test_a_taken_stop_says_what_stopped() -> None:
-    assert word_ask_accepted(["fuzz", "mutation"], 0.0) == "Stopped fuzz, mutation."
+    assert word_ask_accepted(StopAsk(("fuzz", "mutation"))) == "Stopped fuzz, mutation."

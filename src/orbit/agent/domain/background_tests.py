@@ -490,6 +490,42 @@ def check_background_ask(
     return check_background_names(names, sets)
 
 
+@dataclass(frozen=True)
+class AskRefused:
+    reason: str
+
+
+@dataclass(frozen=True)
+class StartAsk:
+    names: tuple[str, ...]
+    hours: float
+
+
+@dataclass(frozen=True)
+class StopAsk:
+    names: tuple[str, ...]
+
+
+AskDecision = AskRefused | StartAsk | StopAsk
+
+
+def decide_background_ask(
+    names: Sequence[str],
+    sets: Sequence[CheckSet],
+    hours: float,
+    enabled: BackgroundEnabled,
+    serving: Serving,
+) -> AskDecision:
+    """What asking for the background sets ``names`` for ``hours`` does: refused for the reason
+    :func:`check_background_ask` gives, stopping their runs for 0 hours, or starting them."""
+    refusal = check_background_ask(names, sets, hours, enabled, serving)
+    if refusal is not None:
+        return AskRefused(refusal)
+    if hours == 0:
+        return StopAsk(tuple(names))
+    return StartAsk(tuple(names), hours)
+
+
 def find_background_names(sets: Sequence[CheckSet]) -> tuple[str, ...]:
     return tuple(each.name for each in sets if each.background != "none")
 
@@ -614,10 +650,18 @@ def word_ask_end(why: AskEnd) -> str:
             return _SETTLED_ASK_ENDS[why]
 
 
-def word_ask_accepted(names: Sequence[str], hours: float) -> str:
-    listed = ", ".join(names)
-    if hours == 0:
-        return f"Stopped {listed}."
+def word_ask_accepted(ask: StartAsk | StopAsk) -> str:
+    listed = ", ".join(ask.names)
+    match ask:
+        case StopAsk():
+            return f"Stopped {listed}."
+        case StartAsk(hours=hours):
+            return word_ask_started(listed, hours)
+        case unexpected:
+            assert_never(unexpected)
+
+
+def word_ask_started(listed: str, hours: float) -> str:
     minutes = int(ROUND_LENGTH.total_seconds()) // 60
     return (
         f"Running {listed} for {word_hours(hours)}. Each round lasts {minutes} minutes; the run"

@@ -10,6 +10,7 @@ from orbit.agent.domain.background_tests import (
     BACKGROUND_OFF_ANSWER,
     BACKGROUND_TESTS_OFF,
     NotInUse,
+    StartAsk,
     word_ask_accepted,
     word_asked_started,
 )
@@ -83,11 +84,51 @@ async def test_the_planner_asking_for_a_switched_off_set_starts_its_round(
     agents = host.find_background_agents("a")
     await plane.close()
 
-    assert replies == [Reply(word_ask_accepted(["fuzz"], 8.0))]
+    assert replies == [Reply(word_ask_accepted(StartAsk(("fuzz",), 8.0)))]
     assert agents == (
         RunningAgent(agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK),
     )
     assert Notice(message=word_asked_started(["fuzz"], 8.0)) in events
+
+
+async def test_the_planners_hours_reach_the_run_it_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground("Fuzz")
+    replies: list[Reply] = []
+    host = idle_host(steps, monkeypatch, asks(replies, sets=["fuzz"], hours=2))
+    plane = served_roomy(host)
+    await plane.start()
+
+    events = await plan(host, "Fuzz it for two hours.")
+    await eventually(lambda: steps.started == ["Fuzz"])
+    await plane.close()
+
+    assert replies == [Reply(word_ask_accepted(StartAsk(("fuzz",), 2.0)))]
+    assert Notice(message=word_asked_started(["fuzz"], 2.0)) in events
+
+
+async def test_the_planner_asking_for_no_hours_stops_the_round_going(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = HeldBackground("Fuzz")
+    replies: list[Reply] = []
+    host = idle_host(
+        steps,
+        monkeypatch,
+        asks(replies, sets=["fuzz"], hours=2),
+        asks(replies, sets=["fuzz"], hours=0),
+    )
+    plane = served_roomy(host)
+    await plane.start()
+
+    await plan(host, "Fuzz it for two hours.")
+    await eventually(lambda: steps.started == ["Fuzz"])
+    await plan(host, "Stop fuzzing.")
+    await eventually(lambda: steps.cancelled == ["Fuzz"])
+    await plane.close()
+
+    assert replies[1] == Reply("Stopped fuzz.")
 
 
 async def test_a_turned_off_plane_refuses_the_planners_ask(

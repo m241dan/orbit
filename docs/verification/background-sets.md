@@ -256,8 +256,11 @@ switch.` The handler reads its arguments as untrusted (`read_background_ask`: ea
 that aren't a number as NaN) and asks `BackgroundRuns.ask`, which the plane hands each host it
 serves, as it does `cancel`; a host no plane serves refuses as when turned off.
 
-`check_background_ask`, in Domain, says why an ask is refused, and the tool replies with it as an
-error:
+`decide_background_ask`, in Domain, decides what an ask does, and `BackgroundRuns.ask` carries
+it out: `AskRefused` with its reason, which the tool replies with as an error; `StopAsk`, for 0
+hours, stopping the named sets' runs; or `StartAsk`, for hours above 0, starting them. The
+accepted reply, `word_ask_accepted`, is worded from that same `StartAsk` or `StopAsk`. The reason
+for a refusal comes from `check_background_ask`, in this order:
 
 - `background_tests = false`, through `turn_off`, refuses every ask, whatever it names, with
   `Background tests are turned off for this Orbit: background_tests = false in its config.toml.`;

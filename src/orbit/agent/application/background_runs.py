@@ -14,6 +14,7 @@ from orbit.agent.domain.background_tests import (
     Asked,
     AskedRun,
     AskEnd,
+    AskRefused,
     AskStopped,
     BackgroundEnabled,
     BackgroundTest,
@@ -26,13 +27,15 @@ from orbit.agent.domain.background_tests import (
     RoundRaised,
     Serving,
     Standing,
+    StartAsk,
+    StopAsk,
     UseState,
     Waiting,
     ask_run,
     can_be_due,
-    check_background_ask,
     choose_starts,
     close_round,
+    decide_background_ask,
     end_ask_on,
     find_ask_end,
     find_due_change,
@@ -94,6 +97,10 @@ class _Round:
     commit: str
     start: RoundStart | None = None
     cancelled_by: CancelledBy = "orbit"
+
+
+def _name_tests(workspace_id: str, names: Sequence[str]) -> tuple[BackgroundTest, ...]:
+    return tuple(BackgroundTest(workspace_id, name) for name in names)
 
 
 def _show_agent(test: BackgroundTest) -> RunningAgent:
@@ -238,23 +245,25 @@ class BackgroundRuns:
         in use or they're switched on, replacing the time of a run already asked for; 0 hours
         stops their runs and their rounds going. Refused while turned off, once closed, for a
         workspace ``workspaces`` no longer lists or being dropped, and for hours or names
-        :func:`check_background_ask` refuses."""
-        refusal = check_background_ask(
+        :func:`decide_background_ask` refuses."""
+        decision = decide_background_ask(
             names,
             workspace.find_background_sets(),
             hours,
             self._enabled,
             self._find_serving(workspace.workspace_id),
         )
-        if refusal is not None:
-            return AskAnswer(refusal, "refused")
-        tests = tuple(BackgroundTest(workspace.workspace_id, name) for name in names)
-        if hours == 0:
-            self._stop_asks(workspace, tests)
-        else:
-            self._start_asks(workspace, tests, hours)
+        match decision:
+            case AskRefused(reason):
+                return AskAnswer(reason, "refused")
+            case StopAsk(asked):
+                self._stop_asks(workspace, _name_tests(workspace.workspace_id, asked))
+            case StartAsk(asked, asked_hours):
+                self._start_asks(workspace, _name_tests(workspace.workspace_id, asked), asked_hours)
+            case unexpected:
+                assert_never(unexpected)
         self.kick_for(workspace.workspace_id)
-        return AskAnswer(word_ask_accepted(names, hours), "accepted")
+        return AskAnswer(word_ask_accepted(decision), "accepted")
 
     def _find_serving(self, workspace_id: str) -> Serving:
         if self._closed:

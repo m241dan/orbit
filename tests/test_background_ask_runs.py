@@ -14,6 +14,7 @@ from orbit.agent.domain.background_tests import (
     AskStopped,
     AskTimeUp,
     NotInUse,
+    StartAsk,
     word_ask_accepted,
     word_asked_ended,
     word_asked_started,
@@ -57,7 +58,7 @@ async def test_a_switched_off_set_asked_for_runs_until_its_hours_are_up() -> Non
         await runs.kick()
 
     assert before == 0
-    assert answer == AskAnswer(word_ask_accepted(["fuzz"], 1.0), "accepted")
+    assert answer == AskAnswer(word_ask_accepted(StartAsk(("fuzz",), 1.0)), "accepted")
     assert still_going
     assert len(runs.rounds.rounds) == 1
     assert workspace.notes == [
