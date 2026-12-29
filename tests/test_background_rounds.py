@@ -40,6 +40,7 @@ from orbit.agent.domain.background_tests import (
     find_task_change,
     find_waiting,
     find_wake_at,
+    has_any_review_settled,
     has_review_settled,
     is_due,
     is_look_stale,
@@ -498,23 +499,27 @@ ENDED = NOW - timedelta(minutes=5)
         (None, RUNNING, "due"),
         (None, TASK, "branch"),
         (
-            TaskMark("running", None),
+            TaskMark("running", None, "other"),
             RUNNING.model_copy(update={"usage": Usage(input_tokens=5)}),
             "none",
         ),
-        (TaskMark("running", None), RUNNING.model_copy(update={"status": "verifying"}), "due"),
         (
-            TaskMark("running", None),
+            TaskMark("running", None, "other"),
+            RUNNING.model_copy(update={"status": "verifying"}),
+            "due",
+        ),
+        (
+            TaskMark("running", None, "other"),
             RUNNING.model_copy(update={"status": "completed", "ended_at": ENDED}),
             "branch",
         ),
         (
-            TaskMark("completed", ENDED),
+            TaskMark("completed", ENDED, "other"),
             RUNNING.model_copy(update={"status": "completed", "ended_at": ENDED}),
             "none",
         ),
         (
-            TaskMark("completed", ENDED - timedelta(minutes=1)),
+            TaskMark("completed", ENDED - timedelta(minutes=1), "other"),
             RUNNING.model_copy(update={"status": "completed", "ended_at": ENDED}),
             "branch",
         ),
@@ -533,12 +538,28 @@ BATCH_TASK = TASK.model_copy(update={"batch": "batch-1", "status": "running"})
 @pytest.mark.parametrize(
     ("previous", "task", "expected"),
     [
-        (TaskMark("running", None), REVIEW_TASK.model_copy(update={"status": "completed"}), True),
-        (TaskMark("pending", None), BATCH_TASK.model_copy(update={"status": "cancelled"}), True),
+        (
+            TaskMark("running", None, "other"),
+            REVIEW_TASK.model_copy(update={"status": "completed"}),
+            True,
+        ),
+        (
+            TaskMark("pending", None, "other"),
+            BATCH_TASK.model_copy(update={"status": "cancelled"}),
+            True,
+        ),
         (None, REVIEW_TASK.model_copy(update={"status": "gave_up"}), True),
-        (TaskMark("completed", ENDED), REVIEW_TASK.model_copy(update={"status": "error"}), False),
-        (TaskMark("pending", None), REVIEW_TASK, False),
-        (TaskMark("running", None), TASK.model_copy(update={"status": "completed"}), False),
+        (
+            TaskMark("completed", ENDED, "other"),
+            REVIEW_TASK.model_copy(update={"status": "error"}),
+            False,
+        ),
+        (TaskMark("pending", None, "other"), REVIEW_TASK, False),
+        (
+            TaskMark("running", None, "other"),
+            TASK.model_copy(update={"status": "completed"}),
+            False,
+        ),
     ],
 )
 def test_a_review_settles_when_its_task_first_reaches_a_final_status(
@@ -550,7 +571,42 @@ def test_a_review_settles_when_its_task_first_reaches_a_final_status(
 def test_a_task_is_marked_by_its_status_and_end() -> None:
     ended = TASK.model_copy(update={"status": "completed", "ended_at": ENDED})
 
-    assert mark_task(ended) == TaskMark("completed", ENDED)
+    assert mark_task(ended) == TaskMark("completed", ENDED, "other")
+
+
+def test_a_review_task_is_marked_as_a_reviews() -> None:
+    assert mark_task(REVIEW_TASK) == TaskMark("running", None, "review")
+
+
+PENDING_REVIEW = TaskMark("pending", None, "review")
+
+
+@pytest.mark.parametrize(
+    ("marks", "changed", "removed", "expected"),
+    [
+        ({"t1": PENDING_REVIEW}, (), ("t1",), True),
+        ({"t1": TaskMark("running", None, "review")}, (), ("t1",), True),
+        ({"t1": TaskMark("completed", ENDED, "review")}, (), ("t1",), False),
+        ({"t1": TaskMark("running", None, "other")}, (), ("t1",), False),
+        ({}, (), ("t1",), False),
+        ({"t1": PENDING_REVIEW}, (), ("t2",), False),
+        (
+            {"t1": PENDING_REVIEW},
+            (REVIEW_TASK.model_copy(update={"status": "completed"}),),
+            (),
+            True,
+        ),
+        ({"t1": PENDING_REVIEW}, (REVIEW_TASK,), (), False),
+        ({}, (), (), False),
+    ],
+)
+def test_a_review_settles_when_its_task_ends_or_is_removed_before_it_ends(
+    marks: dict[str, TaskMark],
+    changed: tuple[TaskState, ...],
+    removed: tuple[str, ...],
+    expected: bool,
+) -> None:
+    assert has_any_review_settled(marks, changed, removed) is expected
 
 
 LOOKED_AT = NOW - timedelta(minutes=10)

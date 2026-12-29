@@ -356,7 +356,9 @@ A report no trigger took, as when the `suggestions-pending` guard held it back w
 waiting, marks nothing and adds no notice: the test's report stays pending, and is tried again,
 reading the folder afresh, when that set's next round ends or when a review task of the workspace
 settles (a task of a review's batch, or one Orbit queued as a review, reaching a final status,
-which `hear` sees as `has_review_settled`), whichever comes first. Each test has at most one read
+or removed, as when you delete it, before it reached one, which `hear` sees as
+`has_any_review_settled` from the `TaskMark`s, each noting whether its task is a review's),
+whichever comes first. Each test has at most one read
 and report going at a time, a round's end that comes meanwhile reading again after it, so a
 problem goes out once even when both happen. A workspace no longer served tries nothing, and
 dropping it cancels its reads and forgets its pending reports. The store's keys outlast a

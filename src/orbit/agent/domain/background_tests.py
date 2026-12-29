@@ -419,6 +419,8 @@ def find_wake_at(
 
 DueChange = Literal["none", "due", "branch"]
 
+TaskRole = Literal["review", "other"]
+
 _DUE_ONLY_CHANGES = (MessageSent, OwnershipTaken, OwnershipDeclined)
 
 _BRANCH_CHANGES = (TaskListChanged, TaskMerged, HabitatChanged)
@@ -445,10 +447,11 @@ def _find_task_due_change(task: TaskState) -> DueChange:
 class TaskMark:
     status: TaskStatus
     ended_at: datetime | None
+    role: TaskRole
 
 
 def mark_task(task: TaskState) -> TaskMark:
-    return TaskMark(task.status, task.ended_at)
+    return TaskMark(task.status, task.ended_at, "review" if is_review_task(task) else "other")
 
 
 def find_task_change(previous: TaskMark | None, task: TaskState) -> DueChange:
@@ -464,6 +467,24 @@ def has_review_settled(previous: TaskMark | None, task: TaskState) -> bool:
     """Whether ``task`` is a review's task that reached a final status since ``previous``."""
     was_final = previous is not None and previous.status in FINAL_STATUSES
     return is_review_task(task) and task.status in FINAL_STATUSES and not was_final
+
+
+def is_review_withdrawn(previous: TaskMark | None) -> bool:
+    """Whether removing the task ``previous`` marked takes away a review's task that wasn't
+    final yet."""
+    return (
+        previous is not None and previous.role == "review" and previous.status not in FINAL_STATUSES
+    )
+
+
+def has_any_review_settled(
+    marks: Mapping[str, TaskMark], changed: Iterable[TaskState], removed: Iterable[str]
+) -> bool:
+    """Whether a review's task settled among ``changed``, against the ``marks`` noted before,
+    or was withdrawn among the ``removed`` ids."""
+    return any(has_review_settled(marks.get(task.id), task) for task in changed) or any(
+        is_review_withdrawn(marks.get(task_id)) for task_id in removed
+    )
 
 
 def is_look_stale(

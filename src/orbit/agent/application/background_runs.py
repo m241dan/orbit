@@ -57,7 +57,7 @@ from orbit.agent.domain.background_tests import (
     find_task_change,
     find_waiting,
     find_wake_at,
-    has_review_settled,
+    has_any_review_settled,
     is_due,
     is_look_stale,
     is_round_unwanted,
@@ -83,7 +83,6 @@ from orbit.protocol import (
     RunningAgent,
     TaskChanged,
     TaskListChanged,
-    TaskState,
 )
 from orbit.tracing import (
     AttributeKey,
@@ -224,17 +223,13 @@ async def _read_fresh(stale: Iterable[BackgroundWorkspace]) -> dict[str, str]:
     }
 
 
-def _list_changed_tasks(event: Event) -> tuple[TaskState, ...]:
+def _find_review_settled(marks: Mapping[str, TaskMark], event: Event) -> bool:
     match event:
         case TaskChanged(task=task):
-            return (task,)
-        case TaskListChanged(changed=changed):
-            return tuple(changed)
-    return ()
-
-
-def _find_review_settled(marks: Mapping[str, TaskMark], event: Event) -> bool:
-    return any(has_review_settled(marks.get(task.id), task) for task in _list_changed_tasks(event))
+            return has_any_review_settled(marks, (task,), ())
+        case TaskListChanged(changed=changed, removed=removed):
+            return has_any_review_settled(marks, changed, removed)
+    return False
 
 
 def _drop_workspace[T](
@@ -313,7 +308,8 @@ class BackgroundRuns:
     def hear(self, workspace_id: str, event: Event) -> None:
         """Look again at the workspace ``workspace_id`` after its ``event`` if it can change
         which tests are due, reading its branch commit afresh only if it may have moved the
-        branch; a review's task settling there retries the findings reports guards held back."""
+        branch; a review's task settling there, or removed before it settled, retries the findings
+        reports guards held back."""
         settled = _find_review_settled(self._marks.get(workspace_id, {}), event)
         match self._find_change(workspace_id, event):
             case "branch":
