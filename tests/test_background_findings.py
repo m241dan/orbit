@@ -1,9 +1,12 @@
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from orbit.agent.domain.background_findings import (
     MAX_FINDING_BYTES,
     MAX_FINDING_FILES,
     FindingFile,
+    FindingsExtent,
     FindingsRead,
     PendingReport,
     choose_finding_names,
@@ -19,6 +22,44 @@ from orbit.agent.domain.background_findings import (
 from orbit.agent.domain.verification import MAX_OUTPUT_CHARACTERS
 
 LONGEST_KEY = "k" * 64
+
+KEY_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
+
+_PROPERTY_SETTINGS = settings(database=None, max_examples=50)
+
+_KEYS = st.from_regex(r"[a-z0-9-]{1,64}", fullmatch=True)
+
+_NAMES = st.one_of(
+    _KEYS.map(lambda key: f"{key}.md"),
+    _KEYS,
+    st.sampled_from([0, 1, 64, 65]).map(lambda size: f"{'k' * size}.md"),
+    st.builds(
+        lambda key, place, wrong: f"{key[:place]}{wrong}{key[place:]}.md",
+        _KEYS,
+        st.integers(0, 64),
+        st.sampled_from("AZ_./ é\n"),
+    ),
+    st.text(max_size=70),
+)
+
+_FINDING_BYTES = st.one_of(
+    st.binary(max_size=64),
+    st.text(max_size=64).map(str.encode),
+    st.integers(MAX_FINDING_BYTES - 1, MAX_FINDING_BYTES + 1).map(lambda size: b"T" * size),
+)
+
+
+def is_finding_name(name: str) -> bool:
+    key = name[: -len(".md")]
+    return name.endswith(".md") and 1 <= len(key) <= 64 and set(key) <= KEY_CHARACTERS
+
+
+def is_titled_utf8(data: bytes) -> bool:
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return text.split("\n", 1)[0].strip() != ""
 
 
 @pytest.mark.parametrize(
@@ -37,6 +78,14 @@ def test_a_name_outside_the_contract_gives_no_key(name: str) -> None:
     assert parse_finding_key(name) is None
 
 
+@_PROPERTY_SETTINGS
+@given(_NAMES)
+def test_a_name_gives_its_key_exactly_when_it_is_a_short_lowercase_key_and_md(name: str) -> None:
+    key = parse_finding_key(name)
+
+    assert key == (name.removesuffix(".md") if is_finding_name(name) else None)
+
+
 @pytest.mark.parametrize(("name", "temporary"), [(".a.md.tmp", True), ("a.md", False)])
 def test_a_name_starting_with_a_dot_is_temporary(name: str, temporary: bool) -> None:
     assert is_temporary_name(name) is temporary
@@ -48,6 +97,18 @@ def test_a_name_starting_with_a_dot_is_temporary(name: str, temporary: bool) -> 
 )
 def test_an_oversized_undecodable_or_untitled_finding_is_refused(data: bytes) -> None:
     assert parse_finding("a", data) is None
+
+
+@_PROPERTY_SETTINGS
+@given(_FINDING_BYTES)
+def test_any_bytes_are_read_as_a_finding_exactly_when_titled_utf8_within_the_limit(
+    data: bytes,
+) -> None:
+    finding = parse_finding("a", data)
+
+    accepted = len(data) <= MAX_FINDING_BYTES and is_titled_utf8(data)
+    assert (finding is not None) is accepted
+    assert finding is None or (finding.text.encode() == data and finding.title != "")
 
 
 def test_a_finding_of_exactly_the_limit_is_read() -> None:
@@ -159,6 +220,28 @@ def test_a_report_holds_the_first_unreported_findings_by_key_and_the_reported_ke
     read: FindingsRead, reported: set[str], report: PendingReport
 ) -> None:
     assert choose_report("fuzz", read, frozenset(reported), 2) == report
+
+
+_REPORT_KEYS = st.text(st.sampled_from("abcdef"), min_size=1, max_size=2)
+
+
+@_PROPERTY_SETTINGS
+@given(
+    lengths=st.dictionaries(_REPORT_KEYS, st.integers(0, MAX_FINDING_BYTES), max_size=8),
+    reported=st.frozensets(_REPORT_KEYS, max_size=8),
+    extent=st.sampled_from(["whole", "cut"]),
+    limit=st.integers(min_value=1, max_value=10),
+)
+def test_a_report_never_holds_a_reported_key_nor_more_than_the_limit_nor_a_read_key_gone(
+    lengths: dict[str, int], reported: frozenset[str], extent: FindingsExtent, limit: int
+) -> None:
+    findings = tuple(_finding(key, length) for key, length in lengths.items())
+
+    report = choose_report("fuzz", FindingsRead(findings, (), extent), reported, limit)
+
+    assert reported.isdisjoint(each.key for each in report.new)
+    assert len(report.new) <= limit
+    assert report.gone.isdisjoint(lengths)
 
 
 def _choose_new(*findings: FindingFile) -> tuple[FindingFile, ...]:

@@ -2,27 +2,105 @@ import json
 from typing import Any, get_args
 
 import pytest
-from pydantic import ValidationError
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from pydantic import BaseModel, ValidationError
 
 from orbit.protocol import (
+    AnswerScenario,
+    ApproveScenarios,
     AutoEnded,
+    BatchDeleted,
     Command,
+    CommandAccepted,
     CommandEnvelope,
+    CommandRefused,
     Event,
     EventEnvelope,
+    FireTrigger,
     HabitatChanged,
+    Hello,
     HistoryPage,
     Notice,
     ProtocolError,
+    SendMessage,
     Snapshot,
     TasksChanged,
     TaskSpec,
     TaskState,
+    Welcome,
     decode_command,
     decode_event,
     encode,
 )
+from orbit.protocol.models import message_types
 from tests.protocol_examples import EXAMPLES
+
+_PROPERTY_SETTINGS = settings(database=None, max_examples=50)
+
+_JSON_VALUES = st.recursive(
+    st.none() | st.booleans() | st.integers() | st.floats(allow_nan=False) | st.text(max_size=12),
+    lambda children: (
+        st.lists(children, max_size=3) | st.dictionaries(st.text(max_size=8), children, max_size=3)
+    ),
+    max_leaves=12,
+)
+
+
+def build_payloads(union: Any) -> st.SearchStrategy[dict[str, Any]]:
+    fields = sorted(
+        {
+            name
+            for member in members(union)
+            if issubclass(member, BaseModel)
+            for name in member.model_fields
+        }
+    )
+    return st.builds(
+        lambda kind, rest: {**rest, "type": kind},
+        st.sampled_from(sorted(message_types(union))),
+        st.dictionaries(st.sampled_from(fields) | st.text(max_size=8), _JSON_VALUES, max_size=4),
+    )
+
+
+def build_envelope_texts(union: Any) -> st.SearchStrategy[str]:
+    envelopes = st.dictionaries(
+        st.sampled_from(["command_id", "seq", "session", "workspace", "traceparent", "x"]),
+        _JSON_VALUES,
+        max_size=4,
+    )
+    return st.builds(
+        lambda envelope, payload: json.dumps({**envelope, "payload": payload}),
+        envelopes,
+        build_payloads(union) | _JSON_VALUES,
+    )
+
+
+def build_texts(union: Any) -> st.SearchStrategy[str]:
+    return st.one_of(
+        st.text(max_size=40), _JSON_VALUES.map(json.dumps), build_envelope_texts(union)
+    )
+
+
+_SESSIONS = st.none() | st.text(max_size=8)
+
+_COMMANDS = st.one_of(
+    st.from_type(Hello),
+    st.from_type(AnswerScenario),
+    st.from_type(FireTrigger),
+    st.builds(SendMessage, agent=st.text(min_size=1, max_size=8), text=st.text(min_size=1)),
+    st.builds(
+        ApproveScenarios,
+        scenario_ids=st.lists(st.integers(min_value=1), min_size=1, max_size=3).map(tuple),
+    ),
+)
+
+_EVENTS = st.one_of(
+    *(
+        st.from_type(kind)
+        for kind in (Notice, CommandAccepted, CommandRefused, BatchDeleted, AutoEnded, Welcome)
+    )
+)
 
 
 def members(union: Any) -> set[type]:
@@ -363,3 +441,52 @@ def test_the_remembered_seq_leaves_the_encoded_json_unchanged(kind: str) -> None
 
     assert decoded is not None
     assert json.loads(encode(decoded))["payload"] == {**data["payload"], NESTED_FIELDS[kind]: []}
+
+
+@_PROPERTY_SETTINGS
+@given(build_texts(Command))
+def test_any_text_decodes_to_a_command_or_is_refused_with_a_protocol_error(text: str) -> None:
+    try:
+        envelope = decode_command(text)
+    except ProtocolError:
+        return
+    assert isinstance(envelope, CommandEnvelope)
+
+
+@_PROPERTY_SETTINGS
+@given(build_texts(Event))
+def test_any_text_decodes_to_an_event_or_none_or_is_refused_with_a_protocol_error(
+    text: str,
+) -> None:
+    try:
+        envelope = decode_event(text)
+    except ProtocolError:
+        return
+    assert envelope is None or isinstance(envelope, EventEnvelope)
+
+
+@_PROPERTY_SETTINGS
+@given(
+    command_id=st.text(min_size=1, max_size=8),
+    session=_SESSIONS,
+    workspace=_SESSIONS,
+    payload=_COMMANDS,
+)
+def test_an_encoded_command_decodes_to_the_same_command(
+    command_id: str, session: str | None, workspace: str | None, payload: Command
+) -> None:
+    envelope = CommandEnvelope(
+        command_id=command_id, session=session, workspace=workspace, payload=payload
+    )
+
+    assert decode_command(encode(envelope)) == envelope
+
+
+@_PROPERTY_SETTINGS
+@given(seq=st.integers(min_value=1), session=_SESSIONS, payload=_EVENTS)
+def test_an_encoded_event_decodes_to_the_same_event(
+    seq: int, session: str | None, payload: Event
+) -> None:
+    envelope = EventEnvelope(seq=seq, session=session, payload=payload)
+
+    assert decode_event(encode(envelope)) == envelope

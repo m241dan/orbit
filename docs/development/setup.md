@@ -178,8 +178,15 @@ escape. Messages printed outside `--help` don't go through rich and keep plain b
 leaves a `[` unescaped before a lowercase letter or another `[`, naming the command and parameter,
 so a snapshot regenerated with a dropped bracket can't pass.
 
-Property-based tests use Hypothesis, at its default example count and with no example database
-(`settings(database=None)`), so a run never replays examples an earlier one saved.
+Property-based tests use Hypothesis, with no example database (`settings(database=None)`), so a
+run never replays examples an earlier one saved. Most run at its default example count; those over
+the untrusted text orbit reads run 50 examples each, so they stay quick among the unit tests:
+`tests/test_wire.py` decodes any text or JSON as a command or an event, which gives a model, `None`
+for an unknown event type, or a `ProtocolError`, and decodes an encoded command or event to the
+same one; `tests/test_config.py` loads generated TOML tables, and `tests/test_config_file.py`
+reads any text as the project's `.orbit/config.toml`, each giving a config or a `ConfigError`;
+`tests/test_background_findings.py` and `tests/test_findings_folder.py` hold the findings
+folder's contract over generated names, bytes, reports and folders.
 
 The hot paths' benchmarks live in `benchmarks/`, apart from the tests, and use pytest-benchmark,
 which doesn't time under xdist, so they run unspread:

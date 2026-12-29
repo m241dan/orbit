@@ -4,11 +4,14 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from collections.abc import Iterable, Mapping
 from datetime import date
 from pathlib import Path
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from orbit.agent.application.ports import ChecksUnreadable
 from orbit.agent.domain import mapped_paths
@@ -110,6 +113,42 @@ SHIPPED_SKILLS = {
 CLAUDES_ALIASES = (
     "the runtime claude takes the aliases fable, opus, sonnet, haiku or a full id starting with"
     ' "claude-"'
+)
+
+
+_CONFIG_LINES = st.sampled_from(
+    [
+        "[roles.coder]",
+        "[roles.helper]",
+        "[verification]",
+        "[[verification.steps]]",
+        "[verification.sets.nightly]",
+        "[triggers.lessons]",
+        "[triggers.mine]",
+        "[setup]",
+        "[spec]",
+        "[habitat]",
+        "[[skills]]",
+        'name = "lint"',
+        'command = ["ruff", "check"]',
+        'instructions = "helper.md"',
+        'instructions = "../../outside.md"',
+        'model = "sonnet"',
+        "model = 1",
+        'on = "task_landed"',
+        'prompt = "x.md"',
+        "steps = []",
+        "fix_attempts = 0",
+        'paths = ["src/**"]',
+        'use = ["code-style"]',
+        "background = true",
+        'roles = "x"',
+    ]
+)
+
+_CONFIG_TEXTS = st.one_of(
+    st.text(max_size=40),
+    st.lists(_CONFIG_LINES | st.text(max_size=12), max_size=8).map("\n".join),
 )
 
 
@@ -1922,3 +1961,15 @@ def test_a_users_runtime_refusing_a_project_model_names_the_project_file(
     with pytest.raises(ConfigError) as raised:
         read_config(str(tmp_path), config_dir)
     assert str(raised.value).startswith(f'{path}: roles.coder.model = "opus"')
+
+
+@settings(database=None, max_examples=50, deadline=None)
+@given(_CONFIG_TEXTS)
+def test_any_text_reads_as_the_projects_config_or_raises_a_config_error(text: str) -> None:
+    with tempfile.TemporaryDirectory() as root:
+        write(Path(root), text)
+        try:
+            config = read_config(root, Path(root) / "config")
+        except ConfigError:
+            return
+    assert isinstance(config, OrbitConfig)

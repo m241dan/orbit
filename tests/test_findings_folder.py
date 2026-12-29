@@ -1,7 +1,10 @@
 import os
+import tempfile
 from pathlib import Path
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from orbit.agent.application.ports import FindingsUnread, ReadFindingsFolder
 from orbit.agent.domain.background_findings import (
@@ -10,9 +13,18 @@ from orbit.agent.domain.background_findings import (
     NO_FINDINGS,
     FindingFile,
     FindingsRead,
+    parse_finding_key,
 )
 from orbit.agent.external import findings_folder
 from orbit.agent.external.findings_folder import read_findings_folder
+
+_FILE_NAMES = st.one_of(
+    st.from_regex(r"[a-z0-9-]{1,64}\.md", fullmatch=True),
+    st.text(st.sampled_from("aZ9-_.mdé "), min_size=1, max_size=20),
+    st.text(st.characters(codec="utf-8", exclude_characters="/\x00"), min_size=1, max_size=20),
+).filter(lambda name: name not in (".", ".."))
+
+_CONTENTS = st.one_of(st.binary(max_size=40), st.text(max_size=40).map(str.encode))
 
 
 def write_findings(folder: Path, *names: str) -> None:
@@ -185,3 +197,19 @@ def test_a_folder_that_cant_be_opened_is_unread(tmp_path: Path) -> None:
 
     with pytest.raises(FindingsUnread, match="Couldn't open"):
         read_findings_folder(str(unopenable))
+
+
+@settings(database=None, max_examples=50)
+@given(st.dictionaries(_FILE_NAMES, _CONTENTS, max_size=6))
+def test_any_folder_of_files_reads_without_raising_as_findings_named_by_their_keys(
+    contents: dict[str, bytes],
+) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        for name, data in contents.items():
+            (Path(folder) / name).write_bytes(data)
+
+        read = read_findings_folder(folder)
+
+    keys = {parse_finding_key(name) for name in contents} - {None}
+    assert {finding.key for finding in read.findings} <= keys
+    assert all(each.text.encode() == contents[f"{each.key}.md"] for each in read.findings)

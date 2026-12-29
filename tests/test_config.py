@@ -1,12 +1,14 @@
 import re
 import tomllib
-from collections.abc import Callable
-from typing import cast
+from collections.abc import Callable, Iterable
+from typing import Any, cast
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.checks import Setup, TestPathEntry
+from orbit.agent.domain.checks import Setup, TestPathEntry, VerificationConfig, VerificationSet
 from orbit.agent.domain.config import (
     LayeredConfig,
     OrbitConfig,
@@ -36,6 +38,7 @@ from orbit.agent.domain.roles import (
 )
 from orbit.agent.domain.runtimes import CLAUDE, RuntimeRules
 from orbit.agent.domain.skills import SkillMapping
+from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
@@ -54,6 +57,71 @@ from tests.agent_fakes import CLAUDE_MODELS, EVERYTHING, KNOWN_RULES, LIMITED_RU
 
 INSTRUCTIONS = {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 BUILT_IN_ROLES = built_in_roles(read_built_in_roles(), INSTRUCTIONS)
+
+BUILT_IN_TRIGGERS = read_built_in_triggers()
+
+_SETTING_NAMES = sorted(
+    {
+        *OrbitConfig.model_fields,
+        *Role.model_fields,
+        *Trigger.model_fields,
+        *VerificationConfig.model_fields,
+        *VerificationSet.model_fields,
+        *Setup.model_fields,
+        *TestPathEntry.model_fields,
+        *BUILT_IN_ROLE_NAMES,
+        *BUILT_IN_TRIGGERS,
+        "name",
+        "command",
+        "servers",
+        "url",
+    }
+)
+
+_TOML_KEYS = st.sampled_from(_SETTING_NAMES) | st.text(max_size=8)
+
+_TOML_SCALARS = st.one_of(
+    st.text(max_size=12),
+    st.integers(min_value=-(2**63), max_value=2**63 - 1),
+    st.floats(),
+    st.booleans(),
+    st.dates(),
+    st.datetimes(),
+    st.times(),
+)
+
+_TOML_VALUES = st.recursive(
+    _TOML_SCALARS,
+    lambda children: (
+        st.lists(children, max_size=3) | st.dictionaries(_TOML_KEYS, children, max_size=4)
+    ),
+    max_leaves=16,
+)
+
+
+def build_fields(fields: Iterable[str]) -> st.SearchStrategy[dict[str, Any]]:
+    return st.dictionaries(st.sampled_from(sorted(fields)) | _TOML_KEYS, _TOML_VALUES, max_size=4)
+
+
+def build_named_tables(
+    names: Iterable[str], fields: Iterable[str]
+) -> st.SearchStrategy[dict[str, Any]]:
+    tables = build_fields(fields) | _TOML_VALUES
+    return st.dictionaries(st.sampled_from(sorted(names)) | _TOML_KEYS, tables, max_size=3)
+
+
+_KNOWN_TABLES = st.fixed_dictionaries(
+    {},
+    optional={
+        "roles": build_named_tables(BUILT_IN_ROLE_NAMES, Role.model_fields),
+        "triggers": build_named_tables(BUILT_IN_TRIGGERS, Trigger.model_fields),
+        "verification": build_fields(VerificationConfig.model_fields),
+        "setup": build_fields(Setup.model_fields),
+        "fix_attempts": _TOML_VALUES,
+    },
+)
+
+_TOML_DOCUMENTS = st.dictionaries(_TOML_KEYS, _TOML_VALUES, max_size=5) | _KNOWN_TABLES
 
 
 def test_defaults_without_a_file() -> None:
@@ -1840,3 +1908,15 @@ def test_a_users_server_refusal_beside_a_skipped_key_is_unchanged() -> None:
     with pytest.raises(UserConfigError) as raised:
         with_servers(f"colour = 1\n{GITHUB_PROJECT}", '[mcp.github]\nheaders = { A = "1" }')
     assert str(raised.value) == "mcp.github.headers: headers go with a url, not a command"
+
+
+@settings(database=None, max_examples=50)
+@given(_TOML_DOCUMENTS)
+def test_any_toml_document_loads_as_a_config_or_raises_a_config_error(
+    data: dict[str, Any],
+) -> None:
+    try:
+        layered = load_layered(data, Package(BUILT_IN_ROLES, BUILT_IN_TRIGGERS))
+    except ConfigError:
+        return
+    assert isinstance(layered.config, OrbitConfig)
