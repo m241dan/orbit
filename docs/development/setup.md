@@ -213,6 +213,11 @@ scenario at a time would show.
 repositories, and then a message in one of them, through the look that follows, so a turn that
 read the branch commits again, woke the owner or looked again at workspaces it didn't concern
 would show.
+`benchmarks/test_background_catalog.py` times a change to the background settings, through the
+`Catalog` it sends, with three workspaces each keeping 50 saved sessions of 200 tasks in SQLite, so
+a background change that listed every saved session again would show. It borrows the tests'
+hosts and connection helpers, which `pythonpath = ["."]` in `pyproject.toml` lets `benchmarks/`
+import.
 
 `.orbit/config.toml` runs them as the `bench` set every 10 landings, through `tools/benchmarks.sh`:
 its first run saves the baseline and passes, and each later run fails when a mean is more than 10%

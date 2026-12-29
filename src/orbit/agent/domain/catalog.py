@@ -291,3 +291,15 @@ def has_background_changed(shown: BackgroundView, view: BackgroundView) -> bool:
         for workspace_id, entries in view.entries.items()
         if workspace_id in shown.entries
     )
+
+
+def show_background(listed: Catalog, view: BackgroundView) -> Catalog:
+    """The ``listed`` catalog with ``view``'s settings and, for each workspace both list,
+    ``view``'s background sets; the rest as ``listed`` has them."""
+    workspaces = tuple(
+        entry.model_copy(update={"background_sets": view.entries[entry.id]})
+        if entry.id in view.entries
+        else entry
+        for entry in listed.workspaces
+    )
+    return listed.model_copy(update={"workspaces": workspaces, "background": view.settings})

@@ -537,7 +537,11 @@ sends every connection a new `Catalog` then, only when the settings or a workspa
 differ from those the last Catalog it sent to them all carried (`has_background_changed` in
 `orbit.agent.domain.catalog`, comparing `BackgroundView`s); a workspace served or no longer
 served has its own Catalog. A Catalog sent to one connection alone, as on joining, changes
-nothing of that comparison. The web app doesn't show these yet.
+nothing of that comparison. Such a Catalog is the last one the plane sent them all, with only each
+workspace's background sets, the settings and the batches kept now replaced
+(`show_background`), so a background change, which comes on a timer even while Orbit is idle,
+lists no saved session again; the first, and every Catalog a workspace, session or batch change
+sends, is built whole and becomes the one later background changes start from. The web app doesn't show these yet.
 
 `orbit status` shows them in a `Background tests` section after its agents (see [Checking on a
 server](../serving/status.md)): the number allowed at once (`At most 2 at once.`, or `Any

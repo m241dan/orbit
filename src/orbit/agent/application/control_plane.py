@@ -62,6 +62,7 @@ from orbit.agent.domain.catalog import (
     catalog,
     find_shown_background,
     has_background_changed,
+    show_background,
 )
 from orbit.agent.domain.command_targets import find_named_task
 from orbit.agent.domain.containers import UNNAMED_ORBIT, label_run
@@ -273,6 +274,7 @@ class ControlPlane:
             changed=self._tell_background,
         )
         self._background_shown = self._find_background_view()
+        self._shown: Catalog | None = None
         self._pairs = self._make_pairs(parts)
         self._habitat = parts.habitat
         self._orbit_id = parts.orbit_id
@@ -431,7 +433,17 @@ class ControlPlane:
         return listed.model_copy(update={"batches": batches, "background": background})
 
     async def _build_shown_catalog(self, changed: WorkspaceEntry | None = None) -> Catalog:
-        listed = await self._catalog(changed)
+        return self._keep_shown(await self._catalog(changed))
+
+    async def _show_background(self) -> Catalog:
+        if self._shown is None:
+            return await self._build_shown_catalog()
+        batches = await self._list_batches()
+        listed = show_background(self._shown, self._find_background_view())
+        return self._keep_shown(listed.model_copy(update={"batches": batches}))
+
+    def _keep_shown(self, listed: Catalog) -> Catalog:
+        self._shown = listed
         self._background_shown = find_shown_background(listed)
         return listed
 
@@ -449,7 +461,7 @@ class ControlPlane:
     async def _tell_background(self) -> None:
         if not has_background_changed(self._background_shown, self._find_background_view()):
             return
-        await self._events.put(await self._build_shown_catalog())
+        await self._events.put(await self._show_background())
 
     async def _list_batches(self) -> tuple[BatchSummary, ...]:
         if self._batches is None:

@@ -120,6 +120,7 @@ files = ["src", "tests", "skills", "tools", "benchmarks"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 addopts = "-ra -n auto --dist worksteal"
 tmp_path_retention_policy = "failed"
 asyncio_mode = "auto"

@@ -181,7 +181,8 @@ activation, a rename or a delete, reaches every listening connection, not just t
 command made the change, so every frontend's picker follows new, renamed and deleted sessions;
 the connection that asked gets it once, before its `Snapshot`. Every listening connection also
 gets a Catalog when a workspace's background sets or the background settings differ from those
-the last Catalog sent to them all carried. Orbit sends no Catalog when only a
+the last Catalog sent to them all carried; that Catalog is the last one with only those and the
+batches kept replaced, its sessions as they were listed then. Orbit sends no Catalog when only a
 session's state changes.
 A frontend replaces the conversation it shows with every Snapshot's transcript, so joining
 shows where the session left off and a switch shows the session switched to.
