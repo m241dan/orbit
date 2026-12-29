@@ -145,8 +145,8 @@ publishes a `Notice` to it, and `publish`, which publishes any event to it. What
 when it last became waiting, when its last round started and whether it's settled, is kept in
 memory only, and forgotten when its workspace is removed. Domain owns every change to it:
 `note_due` has a test not running wait from when it first became due and stop waiting once not
-due, `start_round` records a round's start and ends the wait, and `end_round` and
-`settle_cancelled` apply its ending; `find_waiting` hands `choose_starts` each test waiting. A test's wait so counts from when its last round ended, never
+due, `start_round` records a round's start and ends the wait, and `close_round` applies its
+ending; `find_waiting` hands `choose_starts` each test waiting. A test's wait so counts from when its last round ended, never
 from before it, so one that finished or broke on a branch that moved during its round waits behind
 those that waited while it ran.
 
@@ -185,7 +185,11 @@ like `can_be_due`; `BackgroundRuns` only asks it:
   of its workspace (`STOPPING_READINESSES`) cancels it, counting as `stopped`, and it may start again once the workspace
   is ready.
 
-How a round ends (`end_round`):
+How a round ends: `close_round` takes how it came out, a `RoundOutcome` (`RoundEnded` with its
+`RoundEnding`, `RoundCancelled` by the user or by Orbit, or `RoundRaised`), with the commit it
+started on, if it started, and returns a `RoundClosing`: the test's next `Standing`, the agent's
+exit reason, and the note the workspace hears, if any. `BackgroundRuns` only applies it. For an
+ending, `end_round` gives the standing:
 
 - `finished`: settled at its commit (or, for a round that never started, the commit it was due
   at); it starts again once the branch moves.
@@ -218,9 +222,9 @@ panel, and publishes no `VerificationChanged`.
 When the round really starts, at its `RoundStart`, `BackgroundRuns` publishes to its workspace
 alone `AgentStarted` with that id, the role `checker` and the task `STARTUP_TASK`; a round still
 waiting for memory is no agent yet. When it ends, however it ends, it publishes `AgentExited`, its
-reason from `find_exit_reason`: `finished` for `finished`, `more` and `overtime`, `crashed` for
-`broken` and for a round that raised, `killed` for `stopped` and for every cancel. A round
-cancelled or ended before it started publishes neither.
+reason from `close_round` (for an ending, `find_exit_reason`): `finished` for `finished`, `more`
+and `overtime`, `crashed` for `broken` and for a round that raised, `killed` for `stopped` and for
+every cancel. A round cancelled or ended before it started publishes neither.
 
 While it runs, `BackgroundRuns.find_agents(workspace_id)` lists it as a `RunningAgent`, and the
 workspace's `Snapshot` lists it among its `agents`, after the sets' runs and before the other

@@ -301,6 +301,75 @@ def find_exit_reason(ending: RoundEnding) -> AgentExitReason:
             assert_never(unexpected)
 
 
+CancelledBy = Literal["user", "orbit"]
+
+
+@dataclass(frozen=True)
+class RoundEnded:
+    ending: RoundEnding
+    commit: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class RoundCancelled:
+    by: CancelledBy
+
+
+@dataclass(frozen=True)
+class RoundRaised:
+    pass
+
+
+RoundOutcome = RoundEnded | RoundCancelled | RoundRaised
+
+
+@dataclass(frozen=True)
+class RoundClosing:
+    standing: Standing
+    exit_reason: AgentExitReason | None
+    note: str | None
+
+
+def close_round(
+    standing: Standing,
+    outcome: RoundOutcome,
+    started_on: str | None,
+    set_name: str,
+    now: datetime,
+) -> RoundClosing:
+    """What the round of ``set_name``'s test, started on the commit ``started_on`` or not
+    started, leaves once it came out ``outcome`` at ``now``: the test's standing, how its agent
+    exits, if it showed as one, and what the workspace hears, if anything."""
+    match outcome:
+        case RoundEnded(ending, commit, reason):
+            return RoundClosing(
+                end_round(standing, ending, commit, now),
+                find_started_exit(started_on, find_exit_reason(ending)),
+                word_round_broken(set_name, reason) if ending == "broken" else None,
+            )
+        case RoundCancelled(by):
+            return close_cancelled(standing, by, started_on, set_name)
+        case RoundRaised():
+            return RoundClosing(standing, find_started_exit(started_on, "crashed"), None)
+        case unexpected:
+            assert_never(unexpected)
+
+
+def close_cancelled(
+    standing: Standing, by: CancelledBy, started_on: str | None, set_name: str
+) -> RoundClosing:
+    if by == "orbit" or started_on is None:
+        return RoundClosing(standing, find_started_exit(started_on, "killed"), None)
+    return RoundClosing(
+        settle_cancelled(standing, started_on), "killed", word_round_cancelled(set_name)
+    )
+
+
+def find_started_exit(started_on: str | None, reason: AgentExitReason) -> AgentExitReason | None:
+    return None if started_on is None else reason
+
+
 def find_wake_at(
     now: datetime, restarts: Iterable[datetime | None], uses: Iterable[UseState]
 ) -> datetime | None:

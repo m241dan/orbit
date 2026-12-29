@@ -3,7 +3,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
-from typing import Literal, Protocol
+from typing import Protocol
 
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import RoundEnd, RoundRequest, RoundStart, TreeFailed
@@ -12,15 +12,19 @@ from orbit.agent.domain.background_tests import (
     ROUND_LENGTH,
     BackgroundEnabled,
     BackgroundTest,
+    CancelledBy,
     DueInputs,
     Readiness,
+    RoundCancelled,
+    RoundEnded,
+    RoundOutcome,
+    RoundRaised,
     Standing,
     UseState,
     Waiting,
     can_be_due,
     choose_starts,
-    end_round,
-    find_exit_reason,
+    close_round,
     find_restart_at,
     find_waiting,
     find_wake_at,
@@ -28,10 +32,7 @@ from orbit.agent.domain.background_tests import (
     is_round_unwanted,
     name_background_agent,
     note_due,
-    settle_cancelled,
     start_round,
-    word_round_broken,
-    word_round_cancelled,
 )
 from orbit.agent.domain.verification import CheckSet
 from orbit.execution.cancelling import stop_all
@@ -40,14 +41,11 @@ from orbit.execution.sleeping import Sleep
 from orbit.protocol import (
     STARTUP_TASK,
     AgentExited,
-    AgentExitReason,
     AgentStarted,
     Event,
     RunningAgent,
 )
 from orbit.tracing import no_span
-
-_Cancel = Literal["kept", "cancelled"]
 
 
 class BackgroundWorkspace(Protocol):
@@ -81,7 +79,7 @@ class _Round:
     task: asyncio.Task[None]
     commit: str
     start: RoundStart | None = None
-    cancel: _Cancel = "kept"
+    cancelled_by: CancelledBy = "orbit"
 
 
 def _show_agent(test: BackgroundTest) -> RunningAgent:
@@ -226,7 +224,7 @@ class BackgroundRuns:
         )
         if found is None:
             return False
-        cancelled = replace(self._rounds[found], cancel="cancelled")
+        cancelled = replace(self._rounds[found], cancelled_by="user")
         self._rounds[found] = cancelled
         cancelled.task.cancel()
         return True
@@ -388,32 +386,30 @@ class BackgroundRuns:
         try:
             end = await workspace.run_background_round(request, started)
         except asyncio.CancelledError:
-            self._end_cancelled(test, workspace)
+            self._close_round(test, workspace, RoundCancelled(self._rounds[test].cancelled_by))
             raise
         except Exception:
-            self._publish_exit(test, workspace, "crashed")
+            self._close_round(test, workspace, RoundRaised())
             raise
-        ended_on = end.commit or commit
-        standing = end_round(self._find_standing(test), end.ending, ended_on, self._clock())
-        self._standings[test] = standing
-        self._publish_exit(test, workspace, find_exit_reason(end.ending))
-        if end.ending == "broken":
-            workspace.note(word_round_broken(test.set_name, end.reason))
+        self._close_round(test, workspace, RoundEnded(end.ending, end.commit or commit, end.reason))
 
-    def _end_cancelled(self, test: BackgroundTest, workspace: BackgroundWorkspace) -> None:
-        each = self._rounds[test]
-        self._publish_exit(test, workspace, "killed")
-        if each.start is None or each.cancel == "kept":
-            return
-        self._standings[test] = settle_cancelled(self._find_standing(test), each.start.commit)
-        workspace.note(word_round_cancelled(test.set_name))
-
-    def _publish_exit(
-        self, test: BackgroundTest, workspace: BackgroundWorkspace, reason: AgentExitReason
+    def _close_round(
+        self, test: BackgroundTest, workspace: BackgroundWorkspace, outcome: RoundOutcome
     ) -> None:
-        if self._rounds[test].start is None:
-            return
-        workspace.publish(AgentExited(agent_id=name_background_agent(test.set_name), reason=reason))
+        start = self._rounds[test].start
+        closing = close_round(
+            self._find_standing(test),
+            outcome,
+            None if start is None else start.commit,
+            test.set_name,
+            self._clock(),
+        )
+        self._standings[test] = closing.standing
+        if closing.exit_reason is not None:
+            agent_id = name_background_agent(test.set_name)
+            workspace.publish(AgentExited(agent_id=agent_id, reason=closing.exit_reason))
+        if closing.note is not None:
+            workspace.note(closing.note)
 
     def _hear_start(
         self, test: BackgroundTest, workspace: BackgroundWorkspace, start: RoundStart
