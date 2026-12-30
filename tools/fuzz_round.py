@@ -13,12 +13,8 @@ from xml.etree import ElementTree
 
 from hypothesis.database import DirectoryBasedExampleDatabase
 
-from orbit.agent.domain.background_findings import (
-    FINDINGS_FOLDER,
-    MAX_FINDING_BYTES,
-    parse_finding_key,
-)
-from orbit.agent.domain.background_tests import BACKGROUND_SECONDS_VARIABLE, MORE_EXIT
+from orbit.agent.domain.background_findings import MAX_FINDING_BYTES, parse_finding_key
+from orbit.agent.domain.background_tests import MORE_EXIT
 from orbit.wording import CUT_MARK, keep_head_bytes
 
 ROOT = Path(__file__).parent.parent
@@ -26,19 +22,20 @@ if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
 
 from tools.background_round import (  # noqa: E402
-    BAD_BUDGET,
     BROKEN_EXIT,
     Broken,
     Clock,
     CommandResult,
     Finished,
+    Ran,
     Stopping,
     TimedOut,
     delete_findings,
-    find_kept,
+    find_findings,
+    find_sibling_command,
     make_key,
-    parse_budget,
     read_monotonic,
+    run_entry,
     run_process,
     word_broken,
     write_finding,
@@ -89,11 +86,6 @@ class Failure:
 @dataclass(frozen=True)
 class Fuzzed:
     failing: int
-
-
-@dataclass(frozen=True)
-class Ran:
-    output: str
 
 
 type RoundOutcome = Fuzzed | Broken
@@ -336,10 +328,6 @@ def settle_examples(storage: Path) -> None:
     shutil.rmtree(storage / FRESH_EXAMPLES, ignore_errors=True)
 
 
-def find_hypothesis() -> str:
-    return str(Path(sys.executable).with_name("hypothesis"))
-
-
 @dataclass(frozen=True)
 class Ports:
     run: RunCommand
@@ -377,11 +365,14 @@ class Round:
 
     @property
     def findings(self) -> Path:
-        return self.kept / FINDINGS_FOLDER
+        return find_findings(self.kept)
 
 
 REAL_PORTS = Ports(
-    run=run_command, clock=read_monotonic, python=sys.executable, hypothesis=find_hypothesis()
+    run=run_command,
+    clock=read_monotonic,
+    python=sys.executable,
+    hypothesis=find_sibling_command("hypothesis"),
 )
 
 
@@ -494,14 +485,15 @@ def main(
     ports: Ports = REAL_PORTS,
     max_examples_bytes: int = MAX_EXAMPLES_BYTES,
 ) -> int:
-    budget = parse_budget(environ.get(BACKGROUND_SECONDS_VARIABLE))
-    if budget is None:
-        print(BAD_BUDGET, flush=True)
-        return BROKEN_EXIT
-    limits = Limits(budget, max_examples_bytes)
-    outcome = start_round(root, find_kept(arguments), ports, environ, limits)
-    print(word_outcome(outcome), flush=True)
-    return find_exit_code(outcome)
+    return run_entry(
+        arguments,
+        environ,
+        lambda kept, budget: start_round(
+            root, kept, ports, environ, Limits(budget, max_examples_bytes)
+        ),
+        word_outcome,
+        find_exit_code,
+    )
 
 
 if __name__ == "__main__":

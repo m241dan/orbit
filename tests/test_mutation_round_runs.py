@@ -103,6 +103,23 @@ def test_a_mutant_no_test_reaches_becomes_a_finding_as_a_surviving_one_does(
     assert list_findings(tmp_path / "kept") == [f"{ADULT_KEY}.md"]
 
 
+def test_a_failed_show_breaks_the_round_without_showing_the_survivors_after_it(
+    project: Path, tmp_path: Path
+) -> None:
+    second = ADULT_MUTANT.replace("_1", "_2")
+    mutmut = FakeMutmut(
+        RULES_PATH,
+        {
+            ADULT_MUTANT: PlannedMutant(2, ADULT_DIFF, (0,)),
+            second: PlannedMutant(2, ADULT_DIFF, (0,)),
+        },
+        results={1: Finished(2, "show failed")},
+    )
+    assert run_round(project, mutmut, tmp_path / "kept") == 1
+    assert mutmut.commands == [list(MUTMUT_RUN), SHOW]
+    assert list_findings(tmp_path / "kept") == []
+
+
 def test_mutmut_runs_in_the_kept_folder_with_the_file_s_config_and_one_worker(
     project: Path, tmp_path: Path
 ) -> None:

@@ -10,18 +10,15 @@ import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial, reduce
 from itertools import takewhile
 from pathlib import Path, PurePosixPath
 from typing import assert_never
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from orbit.agent.domain.background_findings import FINDINGS_FOLDER, MAX_FINDING_BYTES
-from orbit.agent.domain.background_tests import (
-    BACKGROUND_SECONDS_VARIABLE,
-    FINISHED_EXIT,
-    MORE_EXIT,
-)
+from orbit.agent.domain.background_findings import MAX_FINDING_BYTES
+from orbit.agent.domain.background_tests import FINISHED_EXIT, MORE_EXIT
 from orbit.wording import CUT_MARK, keep_head_bytes, shorten_commit
 
 ROOT = Path(__file__).parent.parent
@@ -42,19 +39,20 @@ from tools.affected_tests import (  # noqa: E402
     walk_edges,
 )
 from tools.background_round import (  # noqa: E402
-    BAD_BUDGET,
     BROKEN_EXIT,
     Broken,
     Clock,
     CommandResult,
     Finished,
+    Ran,
     Stopping,
     TimedOut,
     delete_findings,
-    find_kept,
+    find_findings,
+    find_sibling_command,
     make_key,
-    parse_budget,
     read_monotonic,
+    run_entry,
     run_process,
     word_broken,
     write_atomically,
@@ -173,11 +171,6 @@ class FileDone:
 @dataclass(frozen=True)
 class Stopped:
     pass
-
-
-@dataclass(frozen=True)
-class Ran:
-    output: str
 
 
 type FileOutcome = FileDone | Stopped | Broken
@@ -615,7 +608,8 @@ def is_reportable(survivor: Survivor | None, fingerprint: str) -> bool:
 
 
 def keep_first[T](items: Sequence[T], name: Callable[[T], object]) -> tuple[T, ...]:
-    return tuple({name(each): each for each in reversed(items)}.values())
+    first_indexes = {name(each): index for index, each in reversed(tuple(enumerate(items)))}
+    return tuple(each for index, each in enumerate(items) if first_indexes[name(each)] == index)
 
 
 def pick_findings(
@@ -629,12 +623,7 @@ def pick_findings(
         ),
         key=lambda each: (each.mutant.line, number_mutant(each.mutant.name)),
     )
-    one_per_line = sorted(
-        keep_first(reportable, lambda each: each.mutant.line), key=lambda each: each.mutant.line
-    )
-    return tuple(
-        sorted(keep_first(one_per_line, lambda each: each.key), key=lambda each: each.mutant.line)
-    )
+    return keep_first(keep_first(reportable, lambda each: each.mutant.line), lambda each: each.key)
 
 
 def finish_progress(
@@ -779,10 +768,6 @@ def list_folders(root: Path) -> frozenset[str]:
     return frozenset(child.name for child in root.iterdir() if child.is_dir())
 
 
-def find_mutmut() -> str:
-    return str(Path(sys.executable).with_name("mutmut"))
-
-
 @dataclass(frozen=True)
 class Ports:
     run: RunCommand
@@ -807,10 +792,15 @@ class Round:
 
     @property
     def findings(self) -> Path:
-        return self.kept / FINDINGS_FOLDER
+        return find_findings(self.kept)
 
 
-REAL_PORTS = Ports(run=run_command, clock=read_monotonic, read_tree=read_tree, mutmut=find_mutmut())
+REAL_PORTS = Ports(
+    run=run_command,
+    clock=read_monotonic,
+    read_tree=read_tree,
+    mutmut=find_sibling_command("mutmut"),
+)
 
 
 def run_mutmut(round_: Round, step: str, arguments: Sequence[str]) -> MutmutOutcome:
@@ -824,13 +814,17 @@ def run_mutmut(round_: Round, step: str, arguments: Sequence[str]) -> MutmutOutc
 def describe_survivors(
     round_: Round, path: str, survivors: Sequence[Mutant]
 ) -> tuple[Candidate, ...] | Stopped | Broken:
-    candidates: list[Candidate] = []
-    for mutant in survivors:
-        described = describe_survivor(round_, path, mutant)
-        if not isinstance(described, Candidate):
-            return described
-        candidates.append(described)
-    return tuple(candidates)
+    nothing_yet: tuple[Candidate, ...] | Stopped | Broken = ()
+    return reduce(partial(describe_next_survivor, round_, path), survivors, nothing_yet)
+
+
+def describe_next_survivor(
+    round_: Round, path: str, described: tuple[Candidate, ...] | Stopped | Broken, mutant: Mutant
+) -> tuple[Candidate, ...] | Stopped | Broken:
+    if not isinstance(described, tuple):
+        return described
+    candidate = describe_survivor(round_, path, mutant)
+    return (*described, candidate) if isinstance(candidate, Candidate) else candidate
 
 
 def describe_survivor(round_: Round, path: str, mutant: Mutant) -> Candidate | Stopped | Broken:
@@ -949,11 +943,11 @@ def run_round(root: Path, kept: Path, ports: Ports, deadline: timedelta) -> Roun
     graph = build_graph(ports.read_tree(root))
     blobs = read_blobs(root, commit)
     fingerprints = fingerprint_files(graph, paths, blobs)
-    stage = kept / MUTATION_FOLDER
-    progress = load_progress(stage)
-    delete_findings(kept / FINDINGS_FOLDER, list_gone_findings(progress, paths))
-    save_progress(stage, start_progress(progress, fingerprints))
-    return mutate_files(Round(root, kept, ports, deadline, commit, graph, fingerprints), paths)
+    round_ = Round(root, kept, ports, deadline, commit, graph, fingerprints)
+    progress = load_progress(round_.stage)
+    delete_findings(round_.findings, list_gone_findings(progress, paths))
+    save_progress(round_.stage, start_progress(progress, fingerprints))
+    return mutate_files(round_, paths)
 
 
 def run_round_unless_git_fails(
@@ -971,14 +965,13 @@ def main(
     root: Path = ROOT,
     ports: Ports = REAL_PORTS,
 ) -> int:
-    budget = parse_budget(environ.get(BACKGROUND_SECONDS_VARIABLE))
-    if budget is None:
-        print(BAD_BUDGET, flush=True)
-        return BROKEN_EXIT
-    kept = find_kept(arguments)
-    outcome = run_round_unless_git_fails(root, kept, ports, ports.clock() + budget)
-    print(word_outcome(outcome), flush=True)
-    return find_exit_code(outcome)
+    return run_entry(
+        arguments,
+        environ,
+        lambda kept, budget: run_round_unless_git_fails(root, kept, ports, ports.clock() + budget),
+        word_outcome,
+        find_exit_code,
+    )
 
 
 if __name__ == "__main__":

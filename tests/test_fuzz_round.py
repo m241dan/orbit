@@ -13,7 +13,7 @@ from tests.fuzz_fakes import (
     Case,
     word_results,
 )
-from tools.background_round import Broken, Finished, TimedOut
+from tools.background_round import Broken, Finished, Ran, TimedOut
 from tools.fuzz_profile import STORAGE_VARIABLE
 from tools.fuzz_round import (
     MAX_LAST_RUN,
@@ -21,7 +21,6 @@ from tools.fuzz_round import (
     TESTS_TOO_SLOW,
     Failure,
     Fuzzed,
-    Ran,
     build_environ,
     choose_findings,
     choose_kept_keys,

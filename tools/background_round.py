@@ -3,6 +3,7 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
@@ -10,7 +11,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from orbit.agent.domain.background_findings import FINDING_SUFFIX
+from orbit.agent.domain.background_findings import FINDING_SUFFIX, FINDINGS_FOLDER
 from orbit.agent.domain.background_tests import BACKGROUND_SECONDS_VARIABLE
 from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.wording import word_os_error
@@ -40,6 +41,11 @@ class TimedOut:
 class Broken:
     reason: str
     output: str = ""
+
+
+@dataclass(frozen=True)
+class Ran:
+    output: str
 
 
 @dataclass(frozen=True)
@@ -78,6 +84,33 @@ def word_broken(reason: str, output: str) -> str:
 
 def find_kept(arguments: Sequence[str]) -> Path:
     return Path(arguments[0]) if arguments else Path(KEPT_TARGET)
+
+
+def find_findings(kept: Path) -> Path:
+    return kept / FINDINGS_FOLDER
+
+
+def find_sibling_command(name: str) -> str:
+    return str(Path(sys.executable).with_name(name))
+
+
+def run_entry[T](
+    arguments: Sequence[str],
+    environ: Mapping[str, str],
+    start: Callable[[Path, timedelta], T],
+    word_outcome: Callable[[T], str],
+    find_exit_code: Callable[[T], int],
+) -> int:
+    """Read the round's length from ``environ`` and its kept folder from ``arguments``, run
+    ``start`` with them, print its outcome's words and return its exit code; a bad length
+    prints :data:`BAD_BUDGET` and returns :data:`BROKEN_EXIT` without starting."""
+    budget = parse_budget(environ.get(BACKGROUND_SECONDS_VARIABLE))
+    if budget is None:
+        print(BAD_BUDGET, flush=True)
+        return BROKEN_EXIT
+    outcome = start(find_kept(arguments), budget)
+    print(word_outcome(outcome), flush=True)
+    return find_exit_code(outcome)
 
 
 def run_process(

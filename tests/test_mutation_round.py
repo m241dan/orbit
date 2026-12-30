@@ -23,6 +23,7 @@ from tools.affected_tests import ROOT
 from tools.background_round import (
     Broken,
     Finished,
+    Ran,
     TimedOut,
     find_kept,
     make_key,
@@ -36,7 +37,6 @@ from tools.mutation_round import (
     Finding,
     Mutant,
     Progress,
-    Ran,
     RoundFinished,
     RoundMore,
     Shown,
@@ -58,6 +58,7 @@ from tools.mutation_round import (
     is_surviving,
     is_unreached,
     judge_mutmut,
+    keep_first,
     list_change_lines,
     list_domain_modules,
     list_domain_paths,
@@ -559,6 +560,10 @@ def test_two_survivors_on_one_line_give_one_finding_the_first_mutant() -> None:
         }
     )
     assert pick_findings(progress, [second, later, first], FINGERPRINT) == (first, later)
+
+
+def test_keeping_the_first_of_each_name_keeps_the_input_order() -> None:
+    assert keep_first(["b1", "a1", "b2", "c1", "a2"], lambda each: each[0]) == ("b1", "a1", "c1")
 
 
 def test_two_survivors_with_one_key_give_one_finding() -> None:

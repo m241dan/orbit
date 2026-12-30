@@ -21,9 +21,13 @@ Orbit keeps two round scripts, background commands following
 `uv run python tools/mutation_round.py [kept folder]`, ready for a `mutation` background set, and
 `uv run python tools/fuzz_round.py [kept folder]`, ready for a `fuzz` set. Orbit's own
 `.orbit/config.toml` has neither set yet, for the owner to add. Each one's kept folder defaults to
-the container's `/work/.orbit-kept` (`KEPT_TARGET`). What both share, reading the round's length,
-running a command in a process group of its own and stopping it, keying a finding and writing it
-under a `.` temporary name before renaming it, lives in `tools/background_round.py`.
+the container's `/work/.orbit-kept` (`KEPT_TARGET`). What both share lives in `tools/background_round.py`:
+the entry steps (`run_entry`: reading the round's length, printing `BAD_BUDGET` and exiting 1 when
+it isn't whole seconds, finding the kept folder, then printing the round's outcome and exiting with
+its code, so each script's `main` names only its own outcome's wording and exit code), finding a
+tool installed beside the running Python (`find_sibling_command`), running a command in a process
+group of its own and stopping it, the findings folder in the kept folder (`find_findings`), and
+keying a finding and writing it under a `.` temporary name before renaming it.
 
 ## The mutation round
 
