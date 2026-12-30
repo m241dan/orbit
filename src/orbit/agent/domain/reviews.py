@@ -52,11 +52,11 @@ from orbit.protocol import (
 )
 from orbit.wording import (
     DIFF_CUT_MARK,
-    ELLIPSIS,
     MESSAGES_CUT_MARK,
     counted,
     join_in_words,
     keep_head,
+    list_capped,
     shorten_commit,
 )
 
@@ -1156,8 +1156,7 @@ def _review_title(job: ReviewJob) -> str:
 
 
 def _capped_list(heading: str, items: Sequence[str], limit: int) -> str:
-    more = [f"{ELLIPSIS} and {len(items) - limit} more"] if len(items) > limit else []
-    return "\n".join([heading, *_items(items[:limit]), *more])
+    return "\n".join([heading, *_items(list_capped(items, limit))])
 
 
 def _items(items: Sequence[str]) -> list[str]:

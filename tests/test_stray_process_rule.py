@@ -77,7 +77,7 @@ def test_the_strays_are_the_processes_now_beyond_a_known_baseline(
         (["sleep 100"], "sleep 100"),
         (["make", "cargo build"], "cargo build, make"),
         ([f"job {number}" for number in range(5)], "job 0, job 1, job 2, job 3, job 4"),
-        ([f"job {number}" for number in range(6)], "job 0, job 1, job 2, job 3, job 4, and 1 more"),
+        ([f"job {number}" for number in range(6)], "job 0, job 1, job 2, job 3, job 4 and 1 more"),
         (["x" * 100], "x" * 79 + "…"),
         (["x" * 80], "x" * 80),
     ],
@@ -108,7 +108,7 @@ def test_strays_without_a_command_are_sorted_by_pid_as_a_number() -> None:
 def test_seven_strays_without_a_command_list_five_pids_and_the_rest_as_a_count() -> None:
     strays = {ProcessIdentity(pid, 1) for pid in range(7)}
 
-    assert word_strays(strays) == "pid 0, pid 1, pid 2, pid 3, pid 4, and 2 more"
+    assert word_strays(strays) == "pid 0, pid 1, pid 2, pid 3, pid 4 and 2 more"
 
 
 @pytest.mark.parametrize(

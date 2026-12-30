@@ -19,7 +19,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from orbit.agent.domain.background_findings import MAX_FINDING_BYTES
 from orbit.agent.domain.background_tests import FINISHED_EXIT, MORE_EXIT
-from orbit.wording import CUT_MARK, keep_head_bytes, shorten_commit
+from orbit.wording import CUT_MARK, keep_head_bytes, list_capped, shorten_commit
 
 ROOT = Path(__file__).parent.parent
 if __name__ == "__main__":
@@ -467,9 +467,7 @@ def strip_show_heading(output: str) -> str:
 
 
 def word_tests(tests: Sequence[str]) -> str:
-    listed = "\n".join(f"- {test}" for test in tests[:MAX_LISTED_TESTS])
-    unlisted = len(tests) - MAX_LISTED_TESTS
-    return f"{listed}\n- and {unlisted} more" if unlisted > 0 else listed
+    return "\n".join(f"- {line}" for line in list_capped(tests, MAX_LISTED_TESTS))
 
 
 def word_finding(finding: Finding) -> str:

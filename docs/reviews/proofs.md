@@ -478,7 +478,7 @@ If every proof passes (Domain's `classify_prerun`, in `orbit.agent.domain.proofs
 the task ends `completed` without a commit, with the reason `Already fixed: its proofs pass at the
 base.` and a detail listing the subjects of the commits landed on the base since the reviewed
 commit of its earliest proof (`CoderTree.landed_since`, `word_landed_since`), at most 20, then
-`and N more`:
+`- and N more`:
 
 ```text
 Landed since 1a2b3c4, the commit its proofs were made at:

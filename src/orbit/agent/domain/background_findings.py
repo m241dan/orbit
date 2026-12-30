@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from orbit.agent.domain.verification import MAX_OUTPUT_CHARACTERS
-from orbit.wording import counted, strip_controls
+from orbit.wording import counted, join_capped, strip_controls
 
 FINDINGS_FOLDER = "findings"
 
@@ -90,9 +90,7 @@ def collect_findings(
 
 
 def word_findings_skipped(set_name: str, names: Sequence[str]) -> str:
-    shown = ", ".join(strip_controls(name) for name in names[:MAX_LISTED_SKIPPED])
-    unshown = len(names) - MAX_LISTED_SKIPPED
-    listed = f"{shown} and {unshown} more" if unshown > 0 else shown
+    listed = join_capped([strip_controls(name) for name in names], MAX_LISTED_SKIPPED)
     return (
         f"Background test {set_name} wrote files Orbit skipped in its findings folder: {listed}. "
         f"Each finding is one plain file named <key>.md (lowercase letters, digits and dashes, "

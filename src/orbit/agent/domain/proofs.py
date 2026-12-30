@@ -14,7 +14,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol import TaskState
-from orbit.wording import shorten_commit
+from orbit.wording import list_capped, shorten_commit
 
 ProofKind = Literal["test", "rule"]
 ProofRecordState = Literal["confirmed", "landed", "retired"]
@@ -372,10 +372,8 @@ def word_landed_since(commit: str, subjects: Sequence[str]) -> str:
     since = f"since {shorten_commit(commit)}, the commit its proofs were made at"
     if not subjects:
         return f"Nothing landed {since}."
-    shown = [f"- {subject}" for subject in subjects[:MAX_LANDED_SUBJECTS]]
-    unshown = len(subjects) - MAX_LANDED_SUBJECTS
-    more = [f"and {unshown} more"] if unshown > 0 else []
-    return "\n".join([f"Landed {since}:", *shown, *more])
+    listed = [f"- {line}" for line in list_capped(subjects, MAX_LANDED_SUBJECTS)]
+    return "\n".join([f"Landed {since}:", *listed])
 
 
 def word_landed_unlisted(commit: str, error: str) -> str:

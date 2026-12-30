@@ -11,6 +11,7 @@ from orbit.wording import (
     TAIL_CUT_MARK,
     counted,
     cut_to_close_frame,
+    join_capped,
     join_ends,
     join_in_words,
     keep_ends,
@@ -18,6 +19,7 @@ from orbit.wording import (
     keep_head_and_tail,
     keep_head_bytes,
     keep_tail,
+    list_capped,
     noun,
     shorten_commit,
     strip_controls,
@@ -61,6 +63,38 @@ def test_join_in_words_with_or_joins_the_last_with_or_and_the_rest_with_commas(
     words: tuple[str, ...], joined: str
 ) -> None:
     assert join_in_words(words, conjunction="or") == joined
+
+
+@pytest.mark.parametrize(
+    ("items", "joined"),
+    [
+        ((), ""),
+        (("a",), "a"),
+        (("a", "b"), "a, b"),
+        (("a", "b", "c"), "a, b and 1 more"),
+        (("a", "b", "c", "d", "e"), "a, b and 3 more"),
+    ],
+)
+def test_join_capped_joins_up_to_the_limit_with_commas_then_counts_the_rest(
+    items: tuple[str, ...], joined: str
+) -> None:
+    assert join_capped(items, 2) == joined
+
+
+@pytest.mark.parametrize(
+    ("items", "lines"),
+    [
+        ((), []),
+        (("a",), ["a"]),
+        (("a", "b"), ["a", "b"]),
+        (("a", "b", "c"), ["a", "b", "and 1 more"]),
+        (("a", "b", "c", "d", "e"), ["a", "b", "and 3 more"]),
+    ],
+)
+def test_list_capped_lists_up_to_the_limit_then_a_line_counting_the_rest(
+    items: tuple[str, ...], lines: list[str]
+) -> None:
+    assert list_capped(items, 2) == lines
 
 
 @pytest.mark.parametrize(

@@ -260,7 +260,7 @@ async def test_a_fix_whose_one_proof_passes_at_the_base_ends_completed_with_no_a
     assert task.reason_detail.splitlines() == [
         "Landed since c1, the commit its proofs were made at:",
         *(f"- {subject}" for subject in LANDED[:20]),
-        "and 2 more",
+        "- and 2 more",
     ]
 
 

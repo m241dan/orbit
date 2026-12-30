@@ -320,7 +320,7 @@ def test_the_commits_landed_since_are_listed_up_to_the_limit_then_counted() -> N
     )
     assert word_landed_since("1a2b3c4d5e", subjects).splitlines()[-2:] == [
         f"- Add {MAX_LANDED_SUBJECTS - 1}",
-        "and 1 more",
+        "- and 1 more",
     ]
     assert len(word_landed_since("c1", subjects[:-1]).splitlines()) == MAX_LANDED_SUBJECTS + 1
 

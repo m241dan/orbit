@@ -432,7 +432,7 @@ def test_a_reviews_values_name_only_so_many_queued_tasks_and_count_the_rest() ->
     job = ReviewJob(commits=("abc1234def",), round=0, kind=SuperReview())
     pending = tuple(f"Task {n}" for n in range(MAX_PENDING + 3))
     names = [f"- {line}" for line in pending[:MAX_PENDING]]
-    assert review_values(job, 10, pending)["queued"] == "\n".join([QUEUED, *names, "… and 3 more"])
+    assert review_values(job, 10, pending)["queued"] == "\n".join([QUEUED, *names, "- and 3 more"])
 
 
 def test_a_reviews_values_list_exactly_the_limit_without_a_count() -> None:
@@ -446,7 +446,7 @@ def test_a_reviews_values_name_only_so_many_landed_commits_and_count_the_rest() 
     landed = tuple(f"Commit {n}" for n in range(MAX_LANDED + 5))
     names = [f"- {line}" for line in landed[:MAX_LANDED]]
     listed = review_values(job, 5, (), LandedSince(landed))["landed_since"]
-    assert listed == "\n".join([LANDED, *names, "… and 5 more"])
+    assert listed == "\n".join([LANDED, *names, "- and 5 more"])
     assert MAX_LANDED == 40
 
 
@@ -474,7 +474,7 @@ def test_a_reviews_values_told_that_too_many_landed_name_only_so_many() -> None:
     subjects = tuple(f"Commit {n}" for n in range(MAX_LANDED + 5))
     listed = tell_landed_since(VALUES, subjects)["landed_since"].split(f"{LANDED}\n", 1)[1]
     names = [f"- {line}" for line in subjects[:MAX_LANDED]]
-    assert listed == "\n".join([*names, "… and 5 more"])
+    assert listed == "\n".join([*names, "- and 5 more"])
 
 
 SINCE_SUPER = "Commits since the last super review:"
@@ -575,7 +575,7 @@ def test_a_super_reviews_values_name_only_so_many_files_and_count_the_rest() -> 
     files = tuple(f"src/f{n:03}.py" for n in range(MAX_FILES + 20))
     values = review_values(SUPER, 10, (), LandedSince(("Add F",), files[::-1]))
     names = [f"- {path}" for path in files[:MAX_FILES]]
-    assert values["changed_files"] == "\n".join([FILES, *names, "… and 20 more"])
+    assert values["changed_files"] == "\n".join([FILES, *names, "- and 20 more"])
     assert MAX_FILES == 100
 
 

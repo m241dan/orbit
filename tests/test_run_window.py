@@ -364,5 +364,5 @@ async def test_a_claim_with_many_strays_lists_five_and_counts_the_rest() -> None
     run_window = await baselined(RUNTIME, RUNTIME | strays)
 
     assert await claim(run_window) == ReuseStop(
-        "strays", "sleep 0, sleep 1, sleep 2, sleep 3, sleep 4, and 2 more", 7
+        "strays", "sleep 0, sleep 1, sleep 2, sleep 3, sleep 4 and 2 more", 7
     )

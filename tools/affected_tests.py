@@ -19,6 +19,7 @@ from coverage.files import GlobMatcher, abs_file
 from grimp.exceptions import GrimpException
 
 from orbit.agent.domain.proofs import SPEC_FOLDER, is_spec_path
+from orbit.wording import join_capped
 
 CONFTEST = "tests.conftest"
 CONFTEST_PATH = "tests/conftest.py"
@@ -403,8 +404,7 @@ def word_imports(test: str, reach: Reach) -> str | None:
     ]
     if not imported:
         return None
-    more = f" (and {len(imported) - 1} more)" if len(imported) > 1 else ""
-    return f"imports {imported[0]}{more}"
+    return f"imports {join_capped(imported, 1)}"
 
 
 def word_reads(test: str, reach: Reach) -> str | None:

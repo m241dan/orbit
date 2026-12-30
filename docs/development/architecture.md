@@ -79,7 +79,10 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   does, takes from it and `orbit.telemetry.metrics` reads; a
   contract in `tests/test_contracts.py` fails on an `orbit.` name spelled anywhere else.
 - `orbit.wording`: wording the backend's domain and the frontend's view share, standard library
-  only, such as: `join_in_words` joins words as `a, b and c`; `noun` and `counted` make a noun
+  only, such as: `join_in_words` joins words as `a, b and c`; `join_capped` and `list_capped`
+  cap a list at a limit and count the rest, inline as `a, b and 3 more` or as lines ending
+  `and 3 more`, each worded by `word_unlisted`, for skipped findings, stray processes, landed
+  commits, a review's capped lists, skipped reviews and the round scripts; `noun` and `counted` make a noun
   plural unless its count is one (`commit`, `2 commits`); `word_unpassed`, `word_unfixed` and
   `word_undone` say which sets haven't passed and which lenses' findings aren't fixed;
   `shorten_commit` gives a commit's short form; `strip_controls` drops control characters

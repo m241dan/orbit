@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- A list capped at a limit counts the rest one way, through `orbit.wording`'s `join_capped` (`a, b and 3 more`) and `list_capped` (lines ending `and 3 more`, bulleted `- and 3 more` where the items are): skipped findings, stray processes (no comma before `and` any more), the subjects landed since a proof, a review's capped lists (`- and 3 more` where it was `… and 3 more`), skipped reviews' titles, the mutation round's tests and the affected tests' imports (`imports orbit.a and 2 more`, no parentheses) ([Architecture](development/architecture.md)).
 - The verb-name ratchet reads `tools/`, `scripts/` and `benchmarks/` as well as `src/orbit`, and exempts pytest's hooks, tests and fixtures and `@override` methods. What it caught is renamed: the fuzz round's `make_failure_key`, `run_fuzzer` and `prune_examples`, its plugin's `set_database_keys`, `trim_output` in `tools/background_round.py`, `find_module` and `find_reasons` in `tools/affected_tests.py`, the benchmarks' helpers and the Kiro capture script's functions; `fingerprint` and `mutate` join the verbs, so three `fingerprint` entries leave the nouns baseline. Behaviour is unchanged ([Code types](development/code-types.md#function-names)).
 - The findings key's length limit is written once, `MAX_FINDING_KEY_CHARACTERS` in
   `orbit.agent.domain.background_findings`: the key rule, the skipped-findings advice and the

@@ -23,6 +23,21 @@ def join_in_words(words: Sequence[str], *, conjunction: Conjunction = "and") -> 
     return f"{', '.join(words[:-1])} {conjunction} {words[-1]}"
 
 
+def word_unlisted(count: int) -> str:
+    return f"and {count} more"
+
+
+def list_capped(items: Sequence[str], limit: int) -> list[str]:
+    unlisted = len(items) - limit
+    return [*items[:limit], *([word_unlisted(unlisted)] if unlisted > 0 else [])]
+
+
+def join_capped(items: Sequence[str], limit: int) -> str:
+    listed = ", ".join(items[:limit])
+    unlisted = len(items) - limit
+    return f"{listed} {word_unlisted(unlisted)}" if unlisted > 0 else listed
+
+
 def noun(count: int, singular: str, plural: str | None = None) -> str:
     return singular if count == 1 else f"{singular}s" if plural is None else plural
 

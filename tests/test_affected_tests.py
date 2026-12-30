@@ -418,7 +418,7 @@ def test_a_test_reached_many_ways_gives_its_reasons_in_order_and_names_the_first
                 "tests/test_x.py",
                 (
                     "changed",
-                    "imports orbit.a (and 2 more)",
+                    "imports orbit.a and 2 more",
                     "reads docs/a.md",
                     "starts a Python subprocess",
                 ),
@@ -434,7 +434,7 @@ def test_a_test_reached_many_ways_gives_its_reasons_in_order_and_names_the_first
 def test_a_picked_selection_is_worded_with_its_counts_modules_and_reasons() -> None:
     selection = RunPicked(
         picked=(
-            PickedTest("tests/test_x.py", ("changed", "imports orbit.a (and 2 more)")),
+            PickedTest("tests/test_x.py", ("changed", "imports orbit.a and 2 more")),
             PickedTest("tests/test_y.py", ("imports orbit.b",)),
         ),
         changed_modules=("orbit.a", "orbit.b"),
@@ -444,7 +444,7 @@ def test_a_picked_selection_is_worded_with_its_counts_modules_and_reasons() -> N
     assert word_selection(selection) == (
         "Affected tests only (2 of 595 modules); verification runs the full suite.",
         "Changed modules: orbit.a, orbit.b",
-        "tests/test_x.py: changed; imports orbit.a (and 2 more)",
+        "tests/test_x.py: changed; imports orbit.a and 2 more",
         "tests/test_y.py: imports orbit.b",
     )
 

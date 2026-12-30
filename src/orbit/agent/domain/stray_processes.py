@@ -2,7 +2,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Literal, TypeIs
 
-from orbit.wording import ELLIPSIS, keep_head
+from orbit.wording import ELLIPSIS, join_capped, keep_head
 
 
 @dataclass(frozen=True)
@@ -42,9 +42,7 @@ def word_stray(stray: ProcessIdentity) -> str:
 
 def word_strays(strays: Iterable[ProcessIdentity]) -> str:
     ordered = sorted(strays, key=lambda stray: (stray.command, stray.pid, stray.start_ticks))
-    listed = ", ".join(word_stray(stray) for stray in ordered[:MAX_LISTED_STRAYS])
-    unlisted = len(ordered) - MAX_LISTED_STRAYS
-    return f"{listed}, and {unlisted} more" if unlisted > 0 else listed
+    return join_capped([word_stray(stray) for stray in ordered], MAX_LISTED_STRAYS)
 
 
 def is_scanned(scan: ProcessScan) -> TypeIs[frozenset[ProcessIdentity]]:

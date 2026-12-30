@@ -94,7 +94,7 @@ from orbit.protocol import (
     has_bundle,
     is_orbit_review,
 )
-from orbit.wording import join_in_words, shorten_commit
+from orbit.wording import join_capped, join_in_words, shorten_commit
 
 EventName = Literal[
     "session_started",
@@ -865,9 +865,8 @@ def note_skipped_reviews(
     )
     if not lenses or not prompts:
         return None
-    title = extract_title(prompts[0])
-    more = f" and {len(prompts) - 1} more" if len(prompts) > 1 else ""
-    return f'Skipped the {join_in_words(lenses)} reviews of "{title}"{more}: it changed no code.'
+    titles = join_capped([f'"{extract_title(prompt)}"' for prompt in prompts], 1)
+    return f"Skipped the {join_in_words(lenses)} reviews of {titles}: it changed no code."
 
 
 LENS_SUFFIX = "-reviewer"
