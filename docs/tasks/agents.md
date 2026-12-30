@@ -35,7 +35,11 @@ single step itself with `run_check` (up to 20 times per task), which replies wit
 if it failed and just its last line if it passed. Called with no step, or an empty one, `run_check`
 runs every check verification would run now, its spec steps then the task checks in config order, stopping at the first that doesn't
 pass, as one of those 20 runs, and replies with each step's result and `<step>: not run` for each
-after the stop (see [Verification steps](../verification/steps.md#steps-for-some-paths)); note what it's doing with `report_progress`; or
+after the stop (see [Verification steps](../verification/steps.md#steps-for-some-paths)); in a
+workspace `[habitats] pod_commands` lists, run a command line with `run_command`, which takes
+turns with `run_check` (see
+[Running commands in a Forge pod](../runtimes/role-tools.md#running-commands-in-a-forge-pod));
+note what it's doing with `report_progress`; or
 call `give_up` with a reason when the task can't be done. Every list of step names an agent sees,
 in `get_task`'s reply and in `run_check`'s refusal of a name that isn't a step (`No step by that
 name; the steps are: …`), quotes each name in backticks (`` `Ruff lint`, `Unit tests` ``), so a

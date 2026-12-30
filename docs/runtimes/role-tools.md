@@ -1,11 +1,13 @@
 ---
 type: concept
 title: What a role's agents may use
-description: A role's [roles.<name>.tools] table, orbit's tools, the workspace level, web access and MCP servers, merged across the layers field by field.
+description: A role's [roles.<name>.tools] table, orbit's tools, the workspace level, web access and MCP servers, merged across the layers field by field, and run_command, which a shell-level agent gets in a workspace pod_commands lists.
 covers:
   - src/orbit/agent/domain/roles.py
   - src/orbit/agent/domain/tools.py
   - src/orbit/agent/application/desk.py
+  - src/orbit/agent/application/agent_run.py
+  - src/orbit/agent/domain/command_places.py
   - src/orbit/agent/domain/verification.py
   - src/orbit/cli/options.py
 ---
@@ -42,7 +44,9 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   (see [The arbiter](../verification/scenarios.md#the-arbiter)).
   `fetch_page` comes with `web`: every role with web access is granted it, in place of its
   runtime's own page fetching (see [Fetching pages](../habitats/network.md#fetching-pages)); a
-  role mustn't list it either.
+  role mustn't list it either. `run_command` comes with the `shell` level in a workspace
+  `[habitats] pod_commands` lists (see [Running commands in a Forge pod](#running-commands-in-a-forge-pod));
+  a role mustn't list it either.
 - `workspace`: what its agents may do in their workspace, its **workspace level**: `none`, `read`
   (the default), `write` or `shell` (see the levels under
   [Workspace levels and web access](workspace-levels.md)). The `coder`, the
@@ -84,9 +88,36 @@ on `orbit serve` sets the level new tasks start with, `none`, `read`, `write` or
 web access. It shows a task's or a conversational role's as the level followed by ` + web` with
 web access, as in `read + web`. A task at the level `none` can't change files, so it isn't verified.
 
+## Running commands in a Forge pod
+
+In a workspace `[habitats] pod_commands` lists, every agent whose task is at the `shell` level,
+of a built-in role or one of your own, has no shell of its own and is granted `run_command` by
+its launch (`AgentDesk.grant_tools`), at the `write` level (see
+[Workspace levels and web access](workspace-levels.md)); no role's configuration changes. The
+forge smith, at `write`, never gets it. `run_command` takes `command`, any shell command line,
+and `timeout_minutes`, 10 unless given and at most 25 (`RUN_COMMAND_MAX_TIMEOUT`); a command
+that isn't a non-empty string, or a timeout that isn't a whole number from 1 to 25, is refused
+without running anything. The command runs with `sh -c` in a fresh Forge pod, through the step
+runner a check goes through (see
+[How a turn runs in a container](../habitats/runs.md#a-command-in-a-forge-pod)), holding the
+run's step lock, so a command and a check called at once take turns. The reply gives the exit
+status and the output, cut to 30,000 bytes (`MAX_COMMAND_OUTPUT_BYTES`) with both ends kept, and
+names the file under `/tmp` holding the whole output. It's an error reply when the command
+exited non-zero, ran out of memory (it says so, naming `memory_mb`), passed its timeout, or
+couldn't start. When a program wasn't found (exit status 127, or the shell saying `not found`),
+the reply names `needs_habitat`, if the role has it. Waiting for memory, or for a check, doesn't
+count against the timeout, but the call answers after 28 minutes in all
+(`RUN_COMMAND_ANSWER_LIMIT`), the command stopped, saying whether it had started. A held call is
+answered when the run ends, is cancelled or orbit shuts down (`The run ended before the command
+finished.`), or its agent is restarted after running out of memory. As any call but `get_task`,
+`report_progress`, `complete_task` and `run_check`, it clears the check passes recorded before it
+(see [Reused steps](../verification/steps.md#reused-steps)). The wording lives in
+`orbit.agent.domain.command_places`.
+
 ## Calls a role doesn't allow
 
-An agent calling a tool its role doesn't have gets an error reply (the CLI only allows its role's
+An agent calling a tool its role doesn't have gets an error reply, `Your role (coder) can't use
+run_command.` for `run_command` called by an agent whose launch didn't grant it (the CLI only allows its role's
 tools, too, and orbit's others are disallowed so the agent doesn't see them). A role asking for a
 workspace level or web access its runtime can't give is refused as the configuration loads (see
 [A role's runtime](../configuration/runtime.md)), and `workspace = "checkout"` can't have a level

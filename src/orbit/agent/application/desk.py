@@ -30,6 +30,13 @@ from orbit.agent.application.failures import unexpected
 from orbit.agent.application.gateway_link import GatewayLink, GatewayRoute
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.page_fetching import PageFetching, build_fetch_page
+from orbit.agent.application.pod_commands import (
+    CommandSite,
+    CommandsRun,
+    PodCommands,
+    enter_pod_commands,
+    hold_command_memory,
+)
 from orbit.agent.application.ports import (
     AgentHost,
     AgentLaunch,
@@ -75,6 +82,11 @@ from orbit.agent.domain.appeals import Appeal
 from orbit.agent.domain.autopilot import FINISHED_GOAL, FinishAnswer
 from orbit.agent.domain.background_tests import AskAnswer, AskedLength
 from orbit.agent.domain.checks import ConfiguredChecks
+from orbit.agent.domain.command_places import (
+    CommandPlace,
+    choose_command_place,
+    choose_launch_level,
+)
 from orbit.agent.domain.contract_changes import (
     add_contract_change,
     read_change_request,
@@ -112,12 +124,14 @@ from orbit.agent.domain.tools import (
     PEER_TOOLS,
     READ_SKILL,
     REQUEST_CONTRACT_CHANGE,
+    RUN_COMMAND,
     SEND_TO_PEER,
     ProverJob,
     withhold_prover_tools,
 )
 from orbit.agent.domain.triggers import Trigger
 from orbit.execution.cancelling import cancel_and_wait
+from orbit.execution.sleeping import Sleep
 from orbit.protocol import (
     DEFAULT_PLANNER_DEPTH,
     INTERNAL,
@@ -215,7 +229,7 @@ def progress_note(text: str) -> str:
 
 async def dispatch(
     role_name: str,
-    role: Role,
+    granted: Collection[str],
     tools: Mapping[str, Tool],
     tool: str,
     arguments: dict[str, Any],
@@ -223,7 +237,7 @@ async def dispatch(
     if tool not in ORBIT_TOOLS:
         return Reply(f"Orbit has no tool {tool!r}.", is_error=True)
     answer = tools.get(tool)
-    if answer is None or tool not in role.granted_tools:
+    if answer is None or tool not in granted:
         return Reply(f"Your role ({role_name}) can't use {tool}.", is_error=True)
     return await answer(arguments)
 
@@ -332,6 +346,15 @@ class DeskWorkspace:
     turn_memory: TurnMemoryLog
 
 
+@dataclass(frozen=True)
+class RunCommands:
+    """A run's ``commands`` in Forge pods, and the ``sleep`` a wait for one of them waits
+    through."""
+
+    commands: PodCommands
+    sleep: Sleep
+
+
 class CallTarget(Protocol):
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply: ...
 
@@ -392,6 +415,9 @@ class AgentDesk:
         self.take_proposal: TakeProposal | None = None
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
         self.run_site: RunSite | None = None
+        self.command_site: CommandSite | None = None
+        self.pod_commands: Collection[str] = ()
+        self._command_places: dict[str, CommandPlace] = {}
         self.container_memory: Callable[[], ContainerMemory] = lambda: UNLIMITED
         self.pairs: WorkspacePairs = NO_WORKSPACE_PAIRS
         self._pairings: dict[str, Pairing] = {}
@@ -491,7 +517,11 @@ class AgentDesk:
         url = await self.url()
         await self._find_pairing(agent, role)
         await self._find_appealing(agent, role)
-        own = role.launch_settings(settings).model_copy(update={"model": model})
+        place = self._command_places[agent.id] = self.find_command_place(settings)
+        level = choose_launch_level(settings.workspace_level, place)
+        own = role.launch_settings(settings).model_copy(
+            update={"model": model, "workspace_level": level}
+        )
         launch = LaunchPlan(
             agent,
             url,
@@ -517,6 +547,27 @@ class AgentDesk:
 
     def find_pairing(self, agent_id: str) -> Pairing | None:
         return self._pairings.get(agent_id)
+
+    def find_command_place(self, settings: Settings) -> CommandPlace:
+        return choose_command_place(settings.workspace_level, self._workspace_id, self.pod_commands)
+
+    @asynccontextmanager
+    async def enter_commands(
+        self, agent: Agent, settings: Settings, place: RunPlace
+    ) -> AsyncIterator[RunCommands | None]:
+        """The commands of ``agent``'s run at ``place``, for a run at ``settings`` whose commands
+        run in Forge pods, closed however the block ends; none for any other run."""
+        site = self.command_site
+        if site is None or self.find_command_place(settings) != "pod":
+            yield None
+            return
+        image = site.images.choose_check_image(place.binds)
+        hold = hold_command_memory(
+            self.container_memory(), self._workspace_id, self.session(), agent.task_id
+        )
+        with site.images.hold_image(image):
+            async with enter_pod_commands(site, CommandsRun(agent.id, place, image, hold)) as run:
+                yield RunCommands(run, site.sleep)
 
     async def _find_appealing(self, agent: Agent, role: Role) -> None:
         offered = APPEAL_SPEC in role.granted_tools and await self.appealable(agent.task_id)
@@ -602,7 +653,13 @@ class AgentDesk:
 
     def grant_tools(self, role: Role, agent_id: str | None = None) -> tuple[str, ...]:
         withheld = self._list_withheld(agent_id or "")
-        return tuple(tool for tool in role.granted_tools if tool not in withheld)
+        granted = tuple(tool for tool in role.granted_tools if tool not in withheld)
+        return (*granted, *self.grant_launch_tools(agent_id or ""))
+
+    def grant_launch_tools(self, agent_id: str) -> tuple[str, ...]:
+        """The tools agent ``agent_id``'s launch adds to its role's: ``run_command`` when its
+        commands run in Forge pods."""
+        return (RUN_COMMAND,) if self._command_places.get(agent_id) == "pod" else ()
 
     def _list_withheld(self, agent_id: str) -> frozenset[str]:
         peers = frozenset() if self.find_pairing(agent_id) else PEER_TOOLS
@@ -734,6 +791,7 @@ class AgentDesk:
         self._turn_costs.pop(agent.id, None)
         self._pairings.pop(agent.id, None)
         self._appealing.discard(agent.id)
+        self._command_places.pop(agent.id, None)
         for launcher in self.agents.launchers.values():
             launcher.set_conversation(agent.id, None)
 

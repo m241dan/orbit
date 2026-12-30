@@ -2,6 +2,7 @@ import asyncio
 import secrets
 import socket
 from collections.abc import Awaitable, Callable, Mapping
+from datetime import timedelta
 from typing import Any, Literal, NotRequired, TypedDict
 
 import uvicorn
@@ -26,6 +27,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.domain.background_tests import ASKED_LENGTH, HOUR, MAX_ASKED_LENGTH
 from orbit.agent.domain.board import FINISHED_PER_PAGE
+from orbit.agent.domain.command_places import RUN_COMMAND_DEFAULT_TIMEOUT, RUN_COMMAND_MAX_TIMEOUT
 from orbit.agent.domain.egress import (
     MCP_LOOPBACK,
     MCP_PATH,
@@ -79,6 +81,7 @@ from orbit.agent.domain.tools import (
     REVISE_CONTRACT,
     RUN_BACKGROUND_TESTS,
     RUN_CHECK,
+    RUN_COMMAND,
     SAVE_REPORT,
     SAVE_SCENARIO,
     SEND_TO_PEER,
@@ -340,6 +343,18 @@ class PairTask(TypedDict):
     prompt: str
 
 
+MINUTE = timedelta(minutes=1)
+
+DEFAULT_COMMAND_MINUTES = RUN_COMMAND_DEFAULT_TIMEOUT // MINUTE
+
+RUN_COMMAND_DESCRIPTION = (
+    "Run any shell command line, command, with sh -c in a fresh container sharing the project"
+    " folder and a /tmp kept for the whole run, and get its exit status and output, the whole"
+    " output also in a file under /tmp. The command is stopped after timeout_minutes, at most"
+    f" {RUN_COMMAND_MAX_TIMEOUT // MINUTE}; whatever it starts ends with it. Commands and"
+    " run_check take turns."
+)
+
 ToolCall = Callable[[Context, str, dict[str, Any]], Awaitable[str]]
 
 
@@ -534,6 +549,14 @@ def _add_habitat_tools(server: MCPServer, call: ToolCall) -> None:
     @server.tool(name=NEEDS_HABITAT, structured_output=False, description=NEEDS_HABITAT_DESCRIPTION)
     async def ask_for_habitat(needs: list[str], reason: str, ctx: Context) -> str:
         return await call(ctx, NEEDS_HABITAT, {"needs": needs, "reason": reason})
+
+    @server.tool(structured_output=False, description=RUN_COMMAND_DESCRIPTION)
+    async def run_command(
+        command: str, ctx: Context, timeout_minutes: int = DEFAULT_COMMAND_MINUTES
+    ) -> str:
+        return await call(
+            ctx, RUN_COMMAND, {"command": command, "timeout_minutes": timeout_minutes}
+        )
 
     @server.tool(structured_output=False, description=PROPOSE_PAIRED_TASK_DESCRIPTION)
     async def propose_paired_task(

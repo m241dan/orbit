@@ -1367,6 +1367,17 @@ async def test_a_foreign_call_after_a_check_clears_the_window_and_is_in_flight()
     assert agent_run._run_window.window.in_flight == frozenset({"bash"})
 
 
+async def test_a_run_command_call_after_a_check_clears_its_pass_as_a_shell_call_does() -> None:
+    agent_run = await run_streaming(
+        CHECK_STARTED,
+        finished_call("check"),
+        started_call("command", "mcp__orbit__run_command", command="make"),
+    )
+
+    assert agent_run._run_window.window.entries == ()
+    assert agent_run._run_window.window.in_flight == frozenset({"command"})
+
+
 async def test_a_foreign_call_is_out_of_flight_once_it_finishes() -> None:
     agent_run = await run_streaming(
         CHECK_STARTED, started_call("bash", "Bash", command="ls"), finished_call("bash")

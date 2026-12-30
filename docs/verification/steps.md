@@ -56,8 +56,8 @@ when Orbit can show its pass is the run verification would make now:
   start processes, by the names its stream reports, as `read_only_tools`: Claude Code's `Read`,
   `Grep`, `Glob`, `TodoWrite`, `TaskCreate`, `TaskGet`, `TaskUpdate` and `TaskList`, and Kiro's
   `read`, `fs_read`, `glob`, `grep`, `read_file`, `list_directory`, `file_search` and
-  `grep_search` (its 2.x and 3.x names). Any other tool, Bash, Edit, Write, a subagent and a tool
-  Orbit doesn't know included, still clears the checks before it.
+  `grep_search` (its 2.x and 3.x names). Any other tool, Bash, Edit, Write, Orbit's `run_command`, a
+  subagent and a tool Orbit doesn't know included, still clears the checks before it.
 - The files git sees are the same as when it ran, before and after it, and it ran the step's
   command as configured, in the environment verification runs in, from the same slice digest
   (see [In the habitat](#in-the-habitat)).

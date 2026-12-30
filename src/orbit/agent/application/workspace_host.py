@@ -76,6 +76,7 @@ from orbit.agent.application.outbox import Outbox, Shown
 from orbit.agent.application.pair_parking import PairParking, PodParts
 from orbit.agent.application.planner_seat import SeatHooks
 from orbit.agent.application.planner_trace import PlannerTracing
+from orbit.agent.application.pod_commands import CommandSite
 from orbit.agent.application.ports import (
     BackgroundFindingStore,
     CoderTree,
@@ -623,7 +624,12 @@ class WorkspaceHost:
         return made
 
     def _make_step_images(self, parts: HostParts) -> StepImages:
-        return _choose_step_images(parts, self._habitat, self._run_site, self._find_run_env)
+        made = _choose_step_images(parts, self._habitat, self._run_site, self._find_run_env)
+        self._desk.command_site = CommandSite(
+            made, parts.verification.run_step, self._events.put, parts.clock, parts.sleep
+        )
+        self._desk.pod_commands = parts.habitats.pod_commands
+        return made
 
     def _make_habitat_builder(self, parts: HostParts) -> HabitatBuilder | None:
         site = self._make_builder_site(parts)

@@ -31,6 +31,7 @@ from orbit.agent.domain.tools import (
     READ_SKILL,
     REPORT_PROGRESS,
     RUN_CHECK,
+    RUN_COMMAND,
 )
 from orbit.protocol import (
     BUILT_IN_ROLE_NAMES,
@@ -97,6 +98,10 @@ _GRANTED_APART = {
     READ_SKILL: f"{READ_SKILL} comes with every role; leave it out of tools.",
     CONSULT: f"{CONSULT} comes with consults, not tools",
     FETCH_PAGE: f"{FETCH_PAGE} comes with web; leave it out of tools.",
+    RUN_COMMAND: (
+        f'{RUN_COMMAND} comes with workspace = "shell" in a workspace [habitats] pod_commands'
+        " lists; leave it out of tools."
+    ),
 }
 
 

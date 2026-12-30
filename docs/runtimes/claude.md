@@ -45,6 +45,13 @@ processes, are `Read`, `Grep`, `Glob` and the todo tools `TodoWrite`, `TaskCreat
 `complete_task` leaves those checks to be reused (see
 [Reused steps](../verification/steps.md#reused-steps)).
 
+In a workspace `[habitats] pod_commands` lists, a `shell`-level agent, such as the coder, is
+launched at `write`: `--permission-mode acceptEdits` under `--restricted`, `Bash`, `PowerShell`
+and `Monitor` disallowed, and `mcp__orbit__run_command` allowed, with which it runs commands in
+a Forge pod (see [What a role's agents may use](role-tools.md#running-commands-in-a-forge-pod)).
+An unlisted workspace's launch is as it was, but for `mcp__orbit__run_command` among the
+disallowed tools, as every orbit tool an agent isn't granted is.
+
 Each turn's CLI runs in a container of its own (see
 [How a turn runs in a container](../habitats/runs.md)) through the `ContainerSpawner`: its MCP URL
 is the gateway's; at the workspace levels `read` and `write` (`RESTRICTED_LEVELS`) it passes

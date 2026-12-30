@@ -1,12 +1,13 @@
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractContextManager, nullcontext, suppress
+from contextlib import AbstractContextManager, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass, replace
 from typing import Any, Literal, assert_never
 
 from orbit.agent.application.desk import (
     AgentDesk,
     OpenAppeal,
+    RunCommands,
     dispatch,
     refuse_arguments,
     report_progress,
@@ -75,6 +76,20 @@ from orbit.agent.domain.check_reuse import (
     is_pass_asked,
     read_check_step,
     read_summary,
+)
+from orbit.agent.domain.command_endings import CommandRun
+from orbit.agent.domain.command_places import (
+    COMMAND_INTERRUPTED,
+    COMMAND_RESTARTED,
+    NO_POD_COMMANDS,
+    RUN_COMMAND_ANSWER_LIMIT,
+    CommandAnswer,
+    CommandRequest,
+    CommandStart,
+    HabitatAsking,
+    read_command_request,
+    word_command_answer,
+    word_command_unanswered,
 )
 from orbit.agent.domain.endings import (
     Ending,
@@ -166,6 +181,7 @@ from orbit.agent.domain.tools import (
     REPORT_FINDING,
     REPORT_PROGRESS,
     RUN_CHECK,
+    RUN_COMMAND,
     SAVE_SCENARIO,
     SUGGEST_TASK,
     VERIFY_FINDING,
@@ -191,6 +207,7 @@ from orbit.agent.domain.verification import (
 )
 from orbit.execution.cancelling import cancelling, stop, waited_out
 from orbit.execution.crew import Crew
+from orbit.execution.racing import Interrupted, run_unless
 from orbit.protocol import (
     AGENT_FAILED,
     NOT_CONFIGURED,
@@ -248,9 +265,21 @@ def _check_run(step: VerificationStep, checked: CheckedStep, image: StepImage) -
     )
 
 
+class _CommandStart:
+    def __init__(self) -> None:
+        self.start: CommandStart = "unstarted"
+
+    def note(self) -> None:
+        self.start = "started"
+
+
 @dataclass(frozen=True)
 class _Exit:
     reason: AgentExitReason
+
+
+async def _wait_out_answer(commands: RunCommands) -> None:
+    await commands.sleep(RUN_COMMAND_ANSWER_LIMIT)
 
 
 def _answer(claim: asyncio.Future[Reply] | None, reply: Reply) -> None:
@@ -325,10 +354,12 @@ class AgentRun:
         self._root = desk.agents.root
         self._place = RunPlace(self._root, self._root, ())
         self._image: StepImage = StepsRefused(word_work_refusal(HABITAT_NOT_READY))
+        self._commands: RunCommands | None = None
         self._tools: dict[str, Tool] = {
             GET_TASK: self._get_task,
             COMPLETE_TASK: self._complete_task,
             RUN_CHECK: self._run_check,
+            RUN_COMMAND: self._run_command,
             CHECK_MY_WORK: self._check_my_work,
             REPORT_PROGRESS: self._report_progress,
             GIVE_UP: self._give_up,
@@ -391,15 +422,26 @@ class AgentRun:
         with self._hold_image():
             self._agent = self._desk.open(self, task.role, self._task_id, task.skills, self._tab)
             try:
-                await self._see_through(before)
+                async with self._enter_commands(place):
+                    try:
+                        await self._see_through(before)
+                    finally:
+                        self._desk.close(self.agent)
+                        self._drain()
+                        await self._end_checks()
             finally:
-                self._desk.close(self.agent)
-                self._drain()
-                try:
-                    await self._end_checks()
-                finally:
-                    await self._desk.remove_run_conversation(self.agent)
+                await self._desk.remove_run_conversation(self.agent)
         return self._make_outcome()
+
+    @asynccontextmanager
+    async def _enter_commands(self, place: RunPlace) -> AsyncIterator[None]:
+        settings = self._work.task.settings
+        async with self._desk.enter_commands(self.agent, settings, place) as commands:
+            self._commands = commands
+            try:
+                yield
+            finally:
+                self._commands = None
 
     def _hold_image(self) -> AbstractContextManager[None]:
         if self._verifier is None:
@@ -470,8 +512,9 @@ class AgentRun:
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
         name = self._work.task.role
         tools = {**self._tools, **self._desk.tools(name, self.agent.id)}
+        granted = (*self.role.granted_tools, *self._desk.grant_launch_tools(self.agent.id))
         await self._run_window.see_orbit_call()
-        return await dispatch(name, self.role, tools, tool, arguments)
+        return await dispatch(name, granted, tools, tool, arguments)
 
     def start_turn(self, container_id: str) -> None:
         self._run_window.start_turn(self._desk.agents.container_scanner(container_id))
@@ -896,6 +939,47 @@ class AgentRun:
                 StepStart(before, changed_since),
                 StepContext(request, self._image),
             )
+
+    async def _run_command(self, arguments: dict[str, Any]) -> Reply:
+        """The answer to a ``run_command`` call, given once the command ends, the run ends or its
+        agent restarts first, or :data:`RUN_COMMAND_ANSWER_LIMIT` passes."""
+        request = read_command_request(arguments)
+        if isinstance(request, ArgumentsRefused):
+            return refuse_arguments(request)
+        commands = self._commands
+        if commands is None:
+            return Reply(NO_POD_COMMANDS, is_error=True)
+        turn = self._turn
+        try:
+            answer = await self._checks_in_flight.run(self._answer_command(commands, request))
+        except asyncio.CancelledError:
+            if cancelling():
+                raise
+            stopped = COMMAND_INTERRUPTED if turn == self._turn else COMMAND_RESTARTED
+            return Reply(stopped, is_error=True)
+        return Reply(answer.text, is_error=answer.is_error)
+
+    async def _answer_command(
+        self, commands: RunCommands, request: CommandRequest
+    ) -> CommandAnswer:
+        start = _CommandStart()
+        raced = await run_unless(
+            self._run_in_turn(commands, request, start),
+            _wait_out_answer(commands),
+        )
+        if isinstance(raced, Interrupted):
+            return word_command_unanswered(start.start)
+        return word_command_answer(raced.result, request, self._find_habitat_asking())
+
+    async def _run_in_turn(
+        self, commands: RunCommands, request: CommandRequest, start: _CommandStart
+    ) -> CommandRun:
+        async with self._step_lock:
+            return await commands.commands.run(request.command, request.timeout, start.note)
+
+    def _find_habitat_asking(self) -> HabitatAsking:
+        granted = self._desk.grant_tools(self.role, self.agent.id)
+        return "granted" if NEEDS_HABITAT in granted else "withheld"
 
     async def _report_progress(self, arguments: dict[str, Any]) -> Reply:
         return await report_progress(self._publish, self.agent.id, self._task_id, arguments)

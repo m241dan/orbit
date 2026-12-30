@@ -1233,6 +1233,28 @@
     "name": "run_check"
   },
   {
+    "description": "Run any shell command line, command, with sh -c in a fresh container sharing the project folder and a /tmp kept for the whole run, and get its exit status and output, the whole output also in a file under /tmp. The command is stopped after timeout_minutes, at most 25; whatever it starts ends with it. Commands and run_check take turns.",
+    "input_schema": {
+      "properties": {
+        "command": {
+          "title": "Command",
+          "type": "string"
+        },
+        "timeout_minutes": {
+          "default": 10,
+          "title": "Timeout Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "title": "run_commandArguments",
+      "type": "object"
+    },
+    "name": "run_command"
+  },
+  {
     "description": "Save a finding that will matter later as a report for this workspace: a short title,\nand a Markdown body of at most 200 KB. Returns the report's id.",
     "input_schema": {
       "properties": {

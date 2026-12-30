@@ -18,7 +18,7 @@ def test_no_agent_tool_retires_a_scenario_as_retiring_is_the_owners_alone() -> N
     assert [tool for tool in ORBIT_TOOLS if "retire" in tool] == []
 
 
-def test_orbit_tools_are_the_forty_four_in_order() -> None:
+def test_orbit_tools_are_the_forty_six_in_order() -> None:
     assert ORBIT_TOOLS == (
         "get_task",
         "complete_task",
@@ -65,6 +65,7 @@ def test_orbit_tools_are_the_forty_four_in_order() -> None:
         "read_scenario",
         "judge_scenario",
         "run_background_tests",
+        "run_command",
     )
 
 
@@ -126,6 +127,7 @@ def test_an_orbit_tool_grant_gives_the_roles_tools_and_withholds_orbits_others()
         "read_scenario",
         "judge_scenario",
         "run_background_tests",
+        "run_command",
     )
 
 

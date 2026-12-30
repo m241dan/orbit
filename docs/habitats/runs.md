@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/domain/turn_specs.py
   - src/orbit/agent/application/control_plane.py
   - src/orbit/agent/application/pod_commands.py
+  - src/orbit/agent/domain/command_places.py
   - src/orbit/agent/domain/command_endings.py
 ---
 
@@ -249,11 +250,18 @@ memory; `show_memory_use` puts them in a `MemoryUse` in whole megabytes.
 ## A command in a Forge pod
 
 A local Forge pod is a fresh container for each command, sharing the agent's own files; `/tmp` is
-kept for the whole run. Processes a command leaves running end with the command. Nothing calls it
-yet: the `run_command` tool, in a workspace `[habitats] pod_commands` lists, is built on it.
+kept for the whole run. Processes a command leaves running end with the command. In a workspace
+`[habitats] pod_commands` lists, an agent at the `shell` level runs commands only this way, with
+the `run_command` tool (see
+[What a role's agents may use](../runtimes/role-tools.md#running-commands-in-a-forge-pod)); its
+own turn is launched at `write`, starts from the bootstrap slice and holds `agent_memory_mb` as
+an `agent` lending nothing, scenario-writers and arbiters included.
 
 `PodCommands` (in `orbit.agent.application.pod_commands`) is made per run, from the run's place,
-the check image the run chose and the workspace's `StepImages`. Its `run(command, timeout)` runs
+the check image the run chose and the workspace's `StepImages`: `AgentDesk.enter_commands` makes
+one for each run whose agent's commands run in a pod, holding its check image while the run
+lasts, and closes it once the run's checks and commands have stopped. Its
+`run(command, timeout, on_start)` runs
 the command line with `sh -c` in a fresh container, through the same code as a check step
 (`StepImages.make_runner` and the run's step runner), as a `VerificationStep` whose `command` is
 `("sh", "-c", <the line>)`, with the role's own checkout, writable, or read-only for a role whose
@@ -280,6 +288,12 @@ never a login, the agent's token or home folder, the test Podman or a hidden tes
   `/tmp`, `orbit-output-<n>.txt` for its `n`th command, holding its whole output, which nothing
   on this path cuts to `MAX_OUTPUT_CHARACTERS`. A timed-out command's output is empty, as the
   step runner gives output only once a command ends.
+- **Its call.** `AgentRun` runs each `run_command` under the run's step lock and its checks in
+  flight, so commands and checks take turns, and a cancel, an out-of-memory restart and the
+  run's end answer a held call as they answer a check. The call answers within
+  `RUN_COMMAND_ANSWER_LIMIT`, 28 minutes from the call, waiting for the lock and for memory
+  included, stopping the command and saying whether it had started (`on_start` notes it); the
+  reply's words are `orbit.agent.domain.command_places`'.
 
 ## The environment
 

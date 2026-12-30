@@ -1,10 +1,11 @@
 ---
 type: concept
 title: Workspace levels and web access
-description: The four workspace levels, none, read, write and shell, and web access, as Claude Code's tools and modes give them, the older tool access they map to, and picking them for a session.
+description: The four workspace levels, none, read, write and shell, and web access, as Claude Code's tools and modes give them, a shell level launched at write with run_command in a workspace pod_commands lists, the older tool access they map to, and picking them for a session.
 covers:
   - src/orbit/agent/external/claude_cli.py
   - src/orbit/protocol/models.py
+  - src/orbit/agent/domain/command_places.py
 ---
 
 # Workspace levels and web access
@@ -30,6 +31,19 @@ does:
 - `shell`: also run commands. Every tool call is auto-approved (`--permission-mode
   bypassPermissions`), so Claude can edit files and run commands without asking.
 
+In a workspace `[habitats] pod_commands` lists (see [Habitat settings](../habitats/settings.md)),
+an agent at the `shell` level has no shell of its own: it's launched at the `write` level, with
+orbit's `run_command` tool, which runs any shell command line in a fresh Forge pod sharing the
+project folder (see [What a role's agents may use](role-tools.md#running-commands-in-a-forge-pod)).
+Its turn then starts from the bootstrap slice and holds `agent_memory_mb`, as a `write` level's
+does. One rule, `choose_command_place` in `orbit.agent.domain.command_places`, says from the
+level, the workspace and `pod_commands` how an agent runs commands: not at all (`none`, `read`
+and `write`), in its own shell (`shell`, unlisted) or with `run_command` in a pod (`shell`,
+listed); `choose_launch_level` gives the level it's launched at. A level the user picks applies
+the same way: a `shell`-level task in a listed workspace runs at `write` with `run_command`. In
+an unlisted workspace, or while `pod_commands` is empty, as it is by default, every launch is as
+it was.
+
 Without web access, `WebSearch` and `WebFetch` are disallowed at every level. An agent with web
 access is granted orbit's `fetch_page` in its place, so `WebFetch` is
 disallowed at every level too, and at `none` it gets `--tools "WebSearch"` alone; `WebSearch`,
@@ -40,7 +54,8 @@ Older frontends and saved sessions speak of **tool access** instead, which orbit
 without web, `restricted` is `read` with web and `full` is `shell` with web; `write` reads as
 `full` to them. A role sets its level and web access in its `[roles.<name>.tools]` table (see
 [What a role's agents may use](role-tools.md)); every shipped role but the
-`lessons-writer`, the `scenario-writer` and the `arbiter` has web, and every one has `read` or `shell`. On Kiro, the levels name Kiro's own built-ins (see
+`lessons-writer`, the `scenario-writer` and the `arbiter` has web, and every one has `read` or
+`shell` but the forge smith (`habitat-builder`), which has `write`. On Kiro, the levels name Kiro's own built-ins (see
 [Kiro's agent configs](kiro-agent-configs.md)).
 
 ## Picking them for a session

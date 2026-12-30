@@ -1013,6 +1013,7 @@ ORBIT_DENIED = (
     "mcp__orbit__read_scenario",
     "mcp__orbit__judge_scenario",
     "mcp__orbit__run_background_tests",
+    "mcp__orbit__run_command",
 )
 
 READING = ("Read", "Glob", "Grep")

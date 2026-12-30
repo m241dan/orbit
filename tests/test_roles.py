@@ -547,6 +547,11 @@ def test_fetch_page_among_a_roles_tools_is_refused() -> None:
         RoleTools(orbit=("get_task", "fetch_page"))
 
 
+def test_run_command_among_a_roles_tools_is_refused_as_it_comes_with_pod_commands() -> None:
+    with pytest.raises(ValidationError, match=r"run_command comes with workspace = \"shell\""):
+        RoleTools(orbit=("get_task", "run_command"))
+
+
 def test_consult_among_a_roles_tools_is_refused() -> None:
     with pytest.raises(ValidationError, match="consult comes with consults, not tools"):
         RoleTools(orbit=("consult",))

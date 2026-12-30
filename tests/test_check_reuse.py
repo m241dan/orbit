@@ -73,6 +73,7 @@ def _run(step: str, result: CheckResult = "passed") -> CheckRun:
         ("complete_task", {"summary": 3}, CompletionCall(None)),
         ("suggest_task", {}, ForeignCall("mcp__orbit__x")),
         ("give_up", {"reason": "stuck"}, ForeignCall("mcp__orbit__x")),
+        ("run_command", {"command": "make"}, ForeignCall("mcp__orbit__x")),
         (None, {"file_path": "a.py"}, ForeignCall("mcp__orbit__x")),
         (None, {"step": "Unit tests"}, ForeignCall("mcp__orbit__x")),
     ],

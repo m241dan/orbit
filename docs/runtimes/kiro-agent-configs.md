@@ -42,5 +42,11 @@ in AWS rather than from the client, is allowed as before (see
 tool the config didn't allow, is rejected (see [Running agents on Kiro](kiro.md)). The levels
 themselves are in [Workspace levels and web access](workspace-levels.md).
 
+In a workspace `[habitats] pod_commands` lists, a `shell`-level agent, such as the coder, is
+launched at `write` instead: its config has the `read` and `write` selectors and no `@builtin`,
+so no shell, and its tools include `@orbit/run_command`, with which it runs commands in a Forge
+pod (see [What a role's agents may use](role-tools.md#running-commands-in-a-forge-pod)). An
+unlisted workspace's config is as it was.
+
 The [Kiro runtime plan](../plans/00032-feature-kiro-runtime.md) records the requirements, and the
 [ACP runtime plan](../plans/00057-feature-acp-runtime.md) the V3 configs.

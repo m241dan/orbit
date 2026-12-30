@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -38,6 +38,7 @@ from orbit.agent.domain.command_endings import (
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.step_images import DigestSteps, StepImage, StepsRefused, add_step_binds
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
+from orbit.execution import ignore_change
 from orbit.execution.cancelling import waited_out
 from orbit.execution.racing import Interrupted, run_unless
 from orbit.execution.sleeping import Sleep
@@ -81,6 +82,13 @@ class _TimedOut(Exception):
     pass
 
 
+@dataclass(frozen=True)
+class _Line:
+    command: str
+    timeout: timedelta
+    on_start: Callable[[], None]
+
+
 class _Stopwatch:
     def __init__(self) -> None:
         self.started: datetime | None = None
@@ -119,22 +127,23 @@ class PodCommands:
         self._making = asyncio.Lock()
         self._count = 0
 
-    async def run(self, command: str, timeout: timedelta) -> CommandRun:
+    async def run(
+        self, command: str, timeout: timedelta, on_start: Callable[[], None] = ignore_change
+    ) -> CommandRun:
         """How the command line ``command`` came out, its container stopped and removed once its
         shell exits or ``timeout`` after it started, however it ends, its memory held only from
-        just before its container starts until it's removed."""
+        just before its container starts until it's removed; ``on_start`` is called as its shell
+        starts."""
         asked = self._site.clock()
         match self._run.image:
             case StepsRefused(message=message):
                 return self._end_unstarted(message, asked)
             case DigestSteps() as image:
-                return await self._run_from(image, command, timeout, asked)
+                return await self._run_from(image, _Line(command, timeout, on_start), asked)
             case unexpected:
                 assert_never(unexpected)
 
-    async def _run_from(
-        self, image: DigestSteps, command: str, timeout: timedelta, asked: datetime
-    ) -> CommandRun:
+    async def _run_from(self, image: DigestSteps, line: _Line, asked: datetime) -> CommandRun:
         self._count += 1
         number = self._count
         try:
@@ -146,7 +155,7 @@ class PodCommands:
         stopwatch = _Stopwatch()
         tmp = add_step_binds(image, (BindMount(workroom, COMMAND_TMP, "writable"),))
         runner = self._images.make_runner(
-            self._wrap_in_time(stopwatch, timeout),
+            self._wrap_in_time(stopwatch, line),
             tmp,
             self._mode,
             self._env,
@@ -154,18 +163,20 @@ class PodCommands:
         )
         async with self._run.hold(self._images.memory):
             held = self._site.clock()
-            ending = await _end(runner, build_command_step(command), self._run.place.root)
+            ending = await _end(runner, build_command_step(line.command), self._run.place.root)
         times = self._measure(asked, held, stopwatch.started)
         output_file = await self._write_output(workroom, number, ending)
         return CommandRun(ending, times, output_file)
 
-    def _wrap_in_time(self, stopwatch: _Stopwatch, timeout: timedelta) -> StepRunner:
+    def _wrap_in_time(self, stopwatch: _Stopwatch, line: _Line) -> StepRunner:
         async def run_in_time(
             step: VerificationStep, root: str, place: ContainerPlace
         ) -> StepOutcome:
             stopwatch.started = self._site.clock()
+            line.on_start()
             raced = await run_unless(
-                _await(self._site.run_step(step, root, place)), _await(self._site.sleep(timeout))
+                _await(self._site.run_step(step, root, place)),
+                _await(self._site.sleep(line.timeout)),
             )
             if isinstance(raced, Interrupted):
                 raise _TimedOut
