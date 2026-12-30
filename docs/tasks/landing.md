@@ -126,6 +126,14 @@ task starts and stashes the work. The task is kept in the session's `unchecked`,
 keeps it too, and the lane's next run starts with it, keeping its work: its agent's prompt opens
 `Your earlier attempt's work is kept in the checkout: Orbit couldn't make a checkout of its own
 to check it. Confirm the work is ready, then claim it again with complete_task.`, and its claim
-is checked and lands as any other. The task leaves `unchecked` once that run ends any way but
-cancelled, or once it's removed. A check that fails on the work itself, and git failing to read
-the coder's own work, fail as before.
+is checked and lands as any other. When that rerun's claim can't be checked either
+(`choose_unchecked_end`), the failure is taken to last, as a full disk or a mirror that can never
+fetch the commit would, and the task ends in error rather than waiting again: its reason is
+`Error: Orbit couldn't make a checkout of its own to check the work again: <why>`, its detail says
+the work is put aside as unverified orbit work (see `git stash list`) when the next task starts
+and that editing the task runs it again, and the lane goes on to the next task. Unlike other
+tasks in error, later runs leave it alone (`is_left_unchecked`) until you edit it, which runs it
+afresh, so a failure that never clears runs each task at most twice.
+The task leaves `unchecked` once that run ends any way but cancelled, or once it's removed; a
+rerun stopped by the owner keeps it there, to check again. A check that fails on the work itself,
+and git failing to read the coder's own work, fail as before.

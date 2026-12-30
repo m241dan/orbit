@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from typing import Literal, assert_never
 
@@ -126,8 +126,10 @@ from orbit.agent.domain.spec_folder import (
 )
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.unchecked_work import (
+    choose_unchecked_end,
     drop_unchecked,
     keep_unchecked,
+    word_unchecked_again,
     word_unchecked_rerun_prompt,
 )
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
@@ -739,11 +741,19 @@ class WorkLane:
         self, task_id: str, outcome: Outcome, place: RunPlace, before: Tree
     ) -> Outcome:
         verifier = self._verifier
+        if outcome.unchecked is not None:
+            return self._end_unchecked(task_id, outcome.unchecked, outcome)
         if outcome.status == "completed":
             outcome = await self._land(task_id, outcome, place)
         if outcome.failure is not None and outcome.status == "unverified":
             await self._queue_fix(verifier, task_id, outcome.failure, before)
         return outcome
+
+    def _end_unchecked(self, task_id: str, failure: str, outcome: Outcome) -> Outcome:
+        if choose_unchecked_end(self._unchecked, task_id) == "kept":
+            return outcome
+        reason, detail = word_unchecked_again(failure)
+        return replace(outcome, status="error", reason=reason, detail=detail, unchecked=None)
 
     async def _use_checks(self, checks: ConfiguredChecks, tree: CoderTree) -> None:
         self._desk.use_checks(checks)

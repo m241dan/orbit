@@ -27,7 +27,9 @@ hit its runtime's usage limit or found its runtime's API not answering (see
 task it stopped at, ahead of any that failed before it, and any run, even after switching sessions
 or reopening orbit, starts with a fix that ended in error or was cancelled. A task whose claim
 Orbit couldn't check, for want of a checkout of its own, stops the run too, waiting, with its work
-kept; the next run, after reopening orbit too, starts with it, keeping its work (see
+kept; the next run, after reopening orbit too, starts with it, keeping its work, and when that
+claim can't be checked either the task ends in error, which later runs leave alone until you
+edit the task, and the run goes on to the next task (see
 [How work lands](landing.md#work-orbit-couldnt-check)).
 
 ## Stopping, rerunning and editing
@@ -37,8 +39,9 @@ Running again skips tasks that completed, failed verification or were given up o
 ending statuses, `FINAL_STATUSES` in `orbit.protocol`, but for those cut short, in error or
 cancelled: `CUT_SHORT_STATUSES`; the rest are `ENDED_FOR_GOOD_STATUSES`), and an arbiter's or a
 fix's task cancelled as its hidden scenario was retired, which never runs again
-(`is_retired_work`, in `orbit.agent.domain.scenario_judging`); editing a task makes it pending
-again. Tasks added while a run is going join it; the running task can't be
+(`is_retired_work`, in `orbit.agent.domain.scenario_judging`), and a task in error as Orbit
+couldn't check its kept work again (`is_left_unchecked`, in `orbit.agent.domain.unchecked_work`);
+editing a task makes it pending again. Tasks added while a run is going join it; the running task can't be
 edited.
 
 ## When a task ran

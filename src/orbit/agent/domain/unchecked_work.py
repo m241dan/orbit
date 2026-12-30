@@ -1,6 +1,13 @@
+from typing import Literal
+
 from orbit.agent.domain.agent_task import STOP
+from orbit.agent.domain.endings import Ending, error
+from orbit.protocol import TaskState
+
+UncheckedEnd = Literal["kept", "failed"]
 
 UNCHECKED_WAIT = "Waiting: Orbit couldn't check the work, which is kept to check again"
+UNCHECKED_AGAIN = "Orbit couldn't make a checkout of its own to check the work again"
 
 
 def word_unchecked_reply(failure: str) -> str:
@@ -29,3 +36,22 @@ def keep_unchecked(unchecked: tuple[str, ...], task_id: str) -> tuple[str, ...]:
 
 def drop_unchecked(unchecked: tuple[str, ...], task_id: str) -> tuple[str, ...]:
     return tuple(kept for kept in unchecked if kept != task_id)
+
+
+def choose_unchecked_end(unchecked: tuple[str, ...], task_id: str) -> UncheckedEnd:
+    return "failed" if task_id in unchecked else "kept"
+
+
+def word_unchecked_again(failure: str) -> Ending:
+    return error(
+        f"{UNCHECKED_AGAIN}: {failure}\n\n"
+        "The work is put aside as unverified orbit work when the next task starts; see git stash"
+        " list. Edit the task to run it again."
+    )
+
+
+def is_left_unchecked(state: TaskState) -> bool:
+    """Whether ``state`` ended in error as its rerun's claim couldn't be checked either, so it
+    runs again only once edited."""
+    head = error(UNCHECKED_AGAIN)[0]
+    return state.status == "error" and state.reason.startswith(f"{head}: ")

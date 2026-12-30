@@ -20,6 +20,7 @@ from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.task_times import requeue_times, retime
 from orbit.agent.domain.tool_arguments import read_optional_text, read_text
 from orbit.agent.domain.tools import LIST_TASKS
+from orbit.agent.domain.unchecked_work import is_left_unchecked
 from orbit.protocol import (
     ACTIVE_STATUSES,
     BUSY,
@@ -86,6 +87,10 @@ def _cancelled(state: TaskState, now: datetime) -> TaskState:
 
 def _in_roles(role: str, roles: Collection[str] | None, exclude: Collection[str]) -> bool:
     return role not in exclude and (roles is None or role in roles)
+
+
+def _is_left_alone(state: TaskState) -> bool:
+    return is_retired_work(state) or is_left_unchecked(state)
 
 
 def _cut_short(state: TaskState) -> bool:
@@ -362,7 +367,7 @@ class TaskBoard:
             state
             for state in self._tasks
             if state.status not in LEFT_BY_RUN_STATUSES
-            and not is_retired_work(state)
+            and not _is_left_alone(state)
             and state.id not in skip
             and _in_roles(state.task.role, roles, exclude)
         ]

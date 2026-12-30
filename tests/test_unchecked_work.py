@@ -1,3 +1,4 @@
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -7,7 +8,15 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.unchecked_work import UNCHECKED_WAIT, word_unchecked_rerun_prompt
 from orbit.agent.domain.verification import StepFailure, StepOutcome, VerificationStep
-from orbit.protocol import CODER, AddTask, RemoveTask, RunTasks, TaskSpec, TurnEndReason
+from orbit.protocol import (
+    CODER,
+    AddTask,
+    CancelTurn,
+    RemoveTask,
+    RunTasks,
+    TaskSpec,
+    TurnEndReason,
+)
 from tests.agent_fakes import (
     STEP,
     TRIGGERS,
@@ -51,14 +60,21 @@ class CheckoutSteps:
 
 @dataclass
 class Claims:
-    """Scripts that note the prompt each agent was given and the reply to each of its claims."""
+    """Scripts that note the prompt each agent was given and the reply to each of its claims; the
+    agents whose turn, counted from 1, is in :attr:`held` set :attr:`holding` and work until
+    stopped instead of claiming."""
 
     prompts: list[str] = field(default_factory=list)
     replies: list[str] = field(default_factory=list)
+    held: set[int] = field(default_factory=set)
+    holding: asyncio.Event = field(default_factory=asyncio.Event)
 
     def claims(self) -> Script:
         async def script(call: Call) -> TurnEndReason:
             self.prompts.append((await call("get_task")).text)
+            if len(self.prompts) in self.held:
+                self.holding.set()
+                await asyncio.Event().wait()
             self.replies.append((await call("complete_task", summary="Fix parsing")).text)
             return "completed"
 
@@ -182,6 +198,27 @@ async def test_the_kept_work_runs_first_though_a_task_before_it_waits_to_run_aga
 
     assert rig.tree.prepared == [False, False, True, False]
     assert rig.claims.prompts[1].startswith(word_unchecked_rerun_prompt(FIX.prompt))
+    await rig.session.close()
+
+
+async def test_a_rerun_stopped_by_the_owner_keeps_the_work_to_check_again() -> None:
+    rig = await unchecked_rig()
+    rig.checkouts.make_failure = None
+    rig.claims.held.add(2)
+
+    await send(rig.session, RunTasks())
+    await asyncio.wait_for(rig.claims.holding.wait(), 5)
+    await send(rig.session, CancelTurn())
+    await eventually(lambda: not rig.session._turns.running)
+
+    lane = work_lane_of(rig.session)
+    assert lane is not None and lane.unchecked == ("1",)
+    assert rig.status("1") != "error"
+    await send(rig.session, RunTasks())
+    await eventually(lambda: rig.status("1") == "completed")
+
+    assert rig.tree.prepared[2] is True
+    assert rig.claims.prompts[2].startswith(word_unchecked_rerun_prompt(FIX.prompt))
     await rig.session.close()
 
 
