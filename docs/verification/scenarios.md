@@ -311,7 +311,8 @@ project's existing test helpers that build them, and the signatures a scenario c
 changes any of it updates the interface in the record in the same task, besides its
 `Interface changed:` line, and its prompt's Done says both. Orbit's own plans bring Orbit up as a
 started control plane over the workspace host, with a proven habitat, through the test helpers
-`.orbit/skills/orbit/SKILL.md` names. After proposing a phase's tasks, it calls
+`.orbit/skills/orbit/SKILL.md` names, whose module paths, parameters and return types a test
+checks against the helpers' code. After proposing a phase's tasks, it calls
 `propose_scenario` once per line, `needs` naming the draft ids of the tasks that deliver it and
 `interface` what it calls, so each line is stored with author `planner`, as a waiting draft. The
 **Done** part of each task's prompt cites the sentences of the scenarios it helps deliver. The

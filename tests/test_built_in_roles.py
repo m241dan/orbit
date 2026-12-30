@@ -1,7 +1,9 @@
 import functools
+import inspect
 import re
 import tomllib
-from collections.abc import Collection
+import typing
+from collections.abc import Callable, Collection
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -45,6 +47,7 @@ from orbit.protocol import (
     SUPER_LENS_REVIEWERS,
     PlannerDepth,
 )
+from tests import agent_fakes, habitat_path
 
 FOLDER = files("orbit.agent.external") / "instructions"
 READS = ["docs/configuration/roles.md"]
@@ -1398,6 +1401,61 @@ def test_orbits_own_skill_gives_orbits_bring_up_as_the_example() -> None:
     assert "## Scenarios" in text
     for name in ("`ControlPlane`", "`served(", "`session_for(", "`prove_habitat(", "start()"):
         assert name in text, name
+
+
+BRING_UP_HELPERS = (
+    agent_fakes.session_for,
+    agent_fakes.served,
+    agent_fakes.greet,
+    agent_fakes.send,
+    agent_fakes.payloads,
+    habitat_path.prove_habitat,
+)
+
+
+def find_call_form(text: str, name: str) -> re.Match[str]:
+    call_form = re.search(
+        rf"`{name}\((?P<parameters>[^`]*?)\)(?: -> (?P<returns>[^`]+))?`.*?"
+        r"\(`(?P<path>tests/[\w/]+\.py)`\)",
+        text,
+    )
+    assert call_form is not None, name
+    return call_form
+
+
+def name_parameter(parameter: inspect.Parameter) -> str:
+    match parameter.kind:
+        case inspect.Parameter.VAR_POSITIONAL:
+            return f"*{parameter.name}"
+        case inspect.Parameter.VAR_KEYWORD:
+            return f"**{parameter.name}"
+        case _:
+            return parameter.name
+
+
+def name_annotation(annotation: Any) -> str:
+    arguments = typing.get_args(annotation)
+    origin = typing.get_origin(annotation)
+    return (
+        f"{origin.__name__}[{', '.join(name_annotation(argument) for argument in arguments)}]"
+        if origin is not None
+        else annotation.__name__
+    )
+
+
+@pytest.mark.parametrize("helper", BRING_UP_HELPERS, ids=lambda helper: helper.__name__)
+def test_orbits_own_skill_names_each_bring_up_helper_as_its_code_defines_it(
+    helper: Callable[..., Any],
+) -> None:
+    text = " ".join(ORBIT_SKILL.read_text(encoding="utf-8").split())
+    call_form = find_call_form(text, helper.__name__)
+    signature = inspect.signature(helper)
+    named = [part.split("=")[0].strip() for part in call_form["parameters"].split(",")]
+    returns = call_form["returns"]
+
+    assert Path(inspect.getfile(helper)) == ORBIT_SKILL.parents[3] / call_form["path"]
+    assert named == [name_parameter(parameter) for parameter in signature.parameters.values()]
+    assert returns is None or returns == name_annotation(signature.return_annotation)
 
 
 def test_the_planner_proposes_a_line_per_behaviour_and_cites_it_in_the_done_part() -> None:
