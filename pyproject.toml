@@ -153,7 +153,7 @@ exclude_also = [
 
 # Keep frontend and backend apart; they meet only in orbit.cli via orbit.protocol.
 [tool.importlinter]
-root_package = "orbit"
+root_packages = ["orbit", "tools"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
@@ -466,7 +466,7 @@ forbidden_modules = [
 ]
 
 # A headless frontend's rules are Domain: they do no I/O and run nothing. Each new headless
-# rules module is listed here.
+# rules module is listed here and in the "Domain modules" contract below.
 [[tool.importlinter.contracts]]
 name = "Headless rules do no I/O"
 type = "forbidden"
@@ -493,6 +493,67 @@ forbidden_modules = [
     "uuid",
     "time",
 ]
+
+# Which modules are Domain, written once: the mutation round mutates these modules, and each new
+# Domain module outside orbit.agent.domain is listed here. Like every Domain module, they run no
+# work of their own, start no process and read neither the clock nor ids, and stay off the edges.
+[[tool.importlinter.contracts]]
+name = "Domain modules"
+type = "forbidden"
+source_modules = [
+    "orbit.agent.domain",
+    "orbit.protocol",
+    "orbit.tracing.redaction",
+    "orbit.web.rules",
+    "orbit.web.closes",
+    "orbit.headless.overview_progress",
+    "orbit.headless.overview_policy",
+    "orbit.headless.bundle_progress",
+    "orbit.headless.task_landing",
+    "orbit.headless.batch_status",
+    "orbit.headless.batch_progress",
+    "orbit.headless.habitat_progress",
+    "orbit.headless.exchange_progress",
+    "orbit.headless.status_progress",
+    "orbit.headless.status_report",
+    "orbit.headless.drive_progress",
+]
+forbidden_modules = [
+    "orbit.execution",
+    "orbit.cli",
+    "orbit.client",
+    "orbit.telemetry",
+    "orbit.profiling",
+    "asyncio",
+    "subprocess",
+    "uuid",
+    "time",
+]
+
+# The round scripts in tools/ run orbit's background rounds and narrow its test runs. Of orbit
+# they import only the domain's shared rules and constants (background_findings,
+# background_tests, mounts, proofs, spec_folder, verification) and the shared wording; what
+# those import in turn is theirs.
+[[tool.importlinter.contracts]]
+name = "Tools import only the domain and the shared wording"
+type = "forbidden"
+source_modules = ["tools"]
+forbidden_modules = [
+    "orbit.agent.api",
+    "orbit.agent.application",
+    "orbit.agent.external",
+    "orbit.headless",
+    "orbit.protocol",
+    "orbit.cli",
+    "orbit.client",
+    "orbit.telemetry",
+    "orbit.profiling",
+    "orbit.tracing",
+    "orbit.execution",
+    "orbit.web",
+    "orbit.__main__",
+]
+allow_indirect_imports = true
 
 # MCP, the web server it runs on and the HTTP client are details of the external adapters.
 # The CLI wires the adapters up, so it reaches them indirectly.

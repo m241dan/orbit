@@ -18,6 +18,7 @@ from typing import Any, Literal, TypeIs
 import pytest
 
 import orbit
+import orbit.agent
 from tools.affected_tests import InvalidReads, find_reads, is_matched
 
 TESTS = Path(__file__).parent
@@ -25,6 +26,7 @@ PYPROJECT = TESTS.parent / "pyproject.toml"
 TRACING_CONTRACT = "Tracing imports no orbit package but the shared wording"
 EXECUTION_CONTRACT = "Execution imports no orbit package"
 WORDING_CONTRACT = "Shared wording imports no orbit package"
+TOOLS_CONTRACT = "Tools import only the domain and the shared wording"
 
 
 def _contract(name: str) -> dict[str, Any]:
@@ -1699,6 +1701,17 @@ def test_private_imports_are_found_however_they_are_written() -> None:
         ("orbit.cli.options", "_hidden"),
         ("orbit.protocol.models", "_Message"),
     ]
+
+
+def test_tools_import_no_orbit_package_but_the_domain_and_the_shared_wording() -> None:
+    contract = _contract(TOOLS_CONTRACT)
+    assert contract["source_modules"] == ["tools"]
+    agent = pkgutil.iter_modules(orbit.agent.__path__, prefix="orbit.agent.")
+    others = (_top_level() - {"orbit.agent", "orbit.wording"}) | {
+        module.name for module in agent if module.name != "orbit.agent.domain"
+    }
+    missing = sorted(others - set(contract["forbidden_modules"]))
+    assert not missing, f"{TOOLS_CONTRACT!r} doesn't forbid {', '.join(missing)}"
 
 
 def test_neither_the_domain_nor_the_protocol_may_import_execution() -> None:

@@ -11,7 +11,7 @@ from tools.background_round import (
     Finished,
 )
 from tools.mutation_round import (
-    HEADLESS_RULES_CONTRACT,
+    DOMAIN_MODULES_CONTRACT,
     MUTANTS_FOLDER,
     MUTMUT_RESULTS_SUFFIX,
     MUTMUT_RUN,
@@ -35,15 +35,15 @@ PACKAGE_INITS = (
 )
 
 
-def word_pyproject(headless_rules: Sequence[str]) -> str:
-    modules = ", ".join(f'"{module}"' for module in headless_rules)
+def word_pyproject(domain_modules: Sequence[str]) -> str:
+    modules = ", ".join(f'"{module}"' for module in domain_modules)
     return (
-        f'[[tool.importlinter.contracts]]\nname = "{HEADLESS_RULES_CONTRACT}"\n'
+        f'[[tool.importlinter.contracts]]\nname = "{DOMAIN_MODULES_CONTRACT}"\n'
         f"source_modules = [{modules}]\n"
     )
 
 
-PYPROJECT = word_pyproject(())
+PYPROJECT = word_pyproject(("orbit.agent.domain",))
 
 
 class FakeClock:

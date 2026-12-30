@@ -261,13 +261,13 @@ def test_files_without_tests_or_functions_are_done_without_running_mutmut(
     )
 
 
-def test_the_round_mutates_the_headless_rules_its_checkout_s_contract_names(
+def test_the_round_mutates_the_domain_modules_its_checkout_s_contract_names(
     tmp_path: Path,
 ) -> None:
     project = make_project(
         tmp_path / "project",
         {
-            "pyproject.toml": word_pyproject(("orbit.headless.new_rules",)),
+            "pyproject.toml": word_pyproject(("orbit.agent.domain", "orbit.headless.new_rules")),
             "src/orbit/headless/new_rules.py": RULES,
             "src/orbit/headless/status.py": RULES,
         },

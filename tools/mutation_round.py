@@ -61,14 +61,7 @@ from tools.background_round import (  # noqa: E402
     write_finding,
 )
 
-HEADLESS_RULES_CONTRACT = "Headless rules do no I/O"
-OTHER_DOMAIN_MODULES = (
-    "orbit.agent.domain",
-    "orbit.protocol",
-    "orbit.tracing.redaction",
-    "orbit.web.rules",
-    "orbit.web.closes",
-)
+DOMAIN_MODULES_CONTRACT = "Domain modules"
 REPORT_AFTER_RUNS = 3
 SURVIVING_EXITS = frozenset({0, 33})
 UNREACHED_MARK = "could not find any test case for any mutant"
@@ -215,14 +208,10 @@ class GitFailed(Exception):
     pass
 
 
-def list_headless_rules(pyproject: str) -> tuple[str, ...]:
-    contracts = tomllib.loads(pyproject)["tool"]["importlinter"]["contracts"]
-    headless = next(each for each in contracts if each["name"] == HEADLESS_RULES_CONTRACT)
-    return tuple(headless["source_modules"])
-
-
 def list_domain_modules(pyproject: str) -> tuple[str, ...]:
-    return OTHER_DOMAIN_MODULES + list_headless_rules(pyproject)
+    contracts = tomllib.loads(pyproject)["tool"]["importlinter"]["contracts"]
+    domain = next(each for each in contracts if each["name"] == DOMAIN_MODULES_CONTRACT)
+    return tuple(domain["source_modules"])
 
 
 def is_domain_module(module: str, domain_modules: Sequence[str]) -> bool:

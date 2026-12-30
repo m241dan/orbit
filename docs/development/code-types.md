@@ -24,6 +24,7 @@ Domain at the bottom.
 | External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; `orbit.web.relay` (the web relay's server and its upstream opener) |
 | Execution | `orbit.execution` (see [Execution](execution.md)) |
 | Entry | `orbit.cli` and `orbit.__main__` |
+| Round scripts | `tools/`: the scripts that run orbit's background rounds (`background_round.py`, `mutation_round.py`, `fuzz_round.py` and its pytest plugin `fuzz_profile.py`), narrow a test run to what a change affects (`affected_tests.py`) and run the spec folder's checks (`spec_checks.py`). Of `orbit` they import only `orbit.agent.domain`, the modules they use today being `background_findings`, `background_tests`, `mounts`, `proofs`, `spec_folder` and `verification`, and `orbit.wording`; the "Tools import only the domain and the shared wording" contract holds them to it. |
 | The backend's door | `orbit.agent.api`: the names of the backend's three layers the CLI wires and runs, gathered in one module; the CLI's only way into `orbit.agent`. A name the CLI newly needs is added here. Tests import names from their defining modules. |
 | Ports and tools | `orbit.tracing` (the tracing port, standard library and `orbit.wording` only, with the Domain rules of `orbit.tracing.redaction` beside it, and `orbit.tracing.names`, telemetry's span names and attribute keys, written once) and `orbit.profiling` (wired in by the CLI) |
 | Shared wording | `orbit.wording`: pure helpers for words both the backend's domain and a frontend's view use, such as `join_in_words`. Standard library only. A new shared word goes here when it needs only the standard library, and in the protocol module beside the wire model it words when it words one, as `orbit.protocol.batches`' and `orbit.protocol.attachments`' `word_*` functions do. |
@@ -41,7 +42,14 @@ get it, with where new ports, adapters, messages and tests go.
   `orbit.cli`, through `orbit.protocol`, which imports none of them. `orbit.headless` uses
   neither `orbit.client` nor a UI library, and its rules (`overview_progress`,
   `overview_policy`, `bundle_progress`, `task_landing`, `batch_status`, `batch_progress`,
-  `habitat_progress`, `exchange_progress`, `status_progress`, `status_report`, `drive_progress`) do no I/O; each new headless rules module joins that contract's `source_modules` in `pyproject.toml`, the one list of them, which the mutation round's `list_domain_modules` reads from the checkout it mutates, and is named in the Domain row above.
+  `habitat_progress`, `exchange_progress`, `status_progress`, `status_report`, `drive_progress`)
+  do no I/O; each new headless rules module joins that contract's `source_modules` and the
+  "Domain modules" contract's.
+- Which modules are Domain is written once, as the `source_modules` of the "Domain modules"
+  contract in `pyproject.toml`, which holds them to no `orbit.execution`, CLI, client,
+  telemetry, profiling, `asyncio`, `subprocess`, `uuid` or `time`. The mutation round's
+  `list_domain_modules` reads that list from the checkout it mutates. A new Domain module outside
+  `orbit.agent.domain` joins that contract, and is named in the Domain row above.
 - The backend is layered external > application > domain, and uses no UI library (textual,
   rich, typer). The domain does no I/O.
 - `orbit.agent.domain.habitats` doesn't import `orbit.agent.domain.spec_folder`: the habitat's
@@ -64,6 +72,9 @@ get it, with where new ports, adapters, messages and tests go.
   imports no orbit package but the protocol, `orbit.execution` and `orbit.wording`.
 - `orbit.execution` imports no orbit package, and neither the domain nor the protocol imports it.
 - `orbit.wording` imports no orbit package, so the domain and the view may both use it.
+- `tools/` imports of `orbit` only `orbit.agent.domain` and `orbit.wording`, directly; what
+  those import in turn is theirs (`allow_indirect_imports`). `lint-imports` reads `tools` as a
+  second root package beside `orbit`.
 - `orbit.web`, the relay carrying the web frontend's WebSocket to the control plane, may use
   `orbit.client`, `orbit.protocol`, `orbit.execution`, the standard library and websockets, and
   not `orbit.agent`, `orbit.headless`, `orbit.cli`, telemetry, tracing, profiling,

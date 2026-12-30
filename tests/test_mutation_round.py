@@ -29,9 +29,8 @@ from tools.background_round import (
     parse_budget,
 )
 from tools.mutation_round import (
-    HEADLESS_RULES_CONTRACT,
+    DOMAIN_MODULES_CONTRACT,
     MIN_STEP,
-    OTHER_DOMAIN_MODULES,
     RESERVE,
     Candidate,
     Finding,
@@ -64,7 +63,6 @@ from tools.mutation_round import (
     list_domain_paths,
     list_fingerprinted_paths,
     list_gone_findings,
-    list_headless_rules,
     list_imported_roots,
     list_read_roots,
     list_reruns,
@@ -142,15 +140,34 @@ def test_domain_paths_are_listed_sorted_without_the_others() -> None:
     assert list_domain_paths(paths, read_domain_modules()) == expected
 
 
-HEADLESS_FRAGMENT = """
+DOMAIN_FRAGMENT = """
 [[tool.importlinter.contracts]]
 name = "Something else"
 source_modules = ["orbit.cli"]
 
 [[tool.importlinter.contracts]]
-name = "Headless rules do no I/O"
-source_modules = ["orbit.headless.status_report", "orbit.headless.new_rules"]
+name = "Domain modules"
+source_modules = ["orbit.agent.domain", "orbit.headless.status_report", "orbit.headless.new_rules"]
 """
+
+TODAYS_DOMAIN_MODULES = {
+    "orbit.agent.domain",
+    "orbit.protocol",
+    "orbit.tracing.redaction",
+    "orbit.web.rules",
+    "orbit.web.closes",
+    "orbit.headless.overview_progress",
+    "orbit.headless.overview_policy",
+    "orbit.headless.bundle_progress",
+    "orbit.headless.task_landing",
+    "orbit.headless.batch_status",
+    "orbit.headless.batch_progress",
+    "orbit.headless.habitat_progress",
+    "orbit.headless.exchange_progress",
+    "orbit.headless.status_progress",
+    "orbit.headless.status_report",
+    "orbit.headless.drive_progress",
+}
 
 
 MUTATION_ROUND = ROOT / "tools" / "mutation_round.py"
@@ -160,29 +177,41 @@ def read_domain_modules() -> tuple[str, ...]:
     return list_domain_modules((ROOT / "pyproject.toml").read_text())
 
 
-def read_headless_contract() -> set[str]:
+def read_contract_modules(name: str) -> set[str]:
     settings = tomllib.loads((ROOT / "pyproject.toml").read_text())
     contracts = settings["tool"]["importlinter"]["contracts"]
-    headless = next(each for each in contracts if each["name"] == HEADLESS_RULES_CONTRACT)
-    return set(headless["source_modules"])
+    contract = next(each for each in contracts if each["name"] == name)
+    return set(contract["source_modules"])
 
 
-def test_the_domain_modules_are_the_others_and_exactly_the_headless_contracts_modules() -> None:
-    headless = read_headless_contract()
-    assert set(read_domain_modules()) - set(OTHER_DOMAIN_MODULES) == headless
-    assert not headless & set(OTHER_DOMAIN_MODULES)
+def test_the_domain_modules_are_exactly_the_domain_contracts_modules() -> None:
+    assert set(read_domain_modules()) == read_contract_modules(DOMAIN_MODULES_CONTRACT)
 
 
-def test_a_module_added_to_the_headless_contract_is_a_domain_module() -> None:
-    domain_modules = list_domain_modules(HEADLESS_FRAGMENT)
+def test_the_domain_modules_are_the_ones_mutated_before_the_contract_owned_them() -> None:
+    assert set(read_domain_modules()) == TODAYS_DOMAIN_MODULES
+
+
+def test_every_headless_rules_module_is_a_domain_module() -> None:
+    headless = read_contract_modules("Headless rules do no I/O")
+    assert headless <= set(read_domain_modules())
+
+
+def test_a_module_added_to_the_domain_contract_is_a_domain_module() -> None:
+    domain_modules = list_domain_modules(DOMAIN_FRAGMENT)
     assert is_domain_module("orbit.headless.new_rules", domain_modules)
     assert not is_domain_module("orbit.cli", domain_modules)
 
 
-def test_a_module_added_to_the_headless_contract_has_its_path_listed() -> None:
+def test_a_module_added_to_the_domain_contract_has_its_path_listed() -> None:
     paths = ["src/orbit/headless/new_rules.py", "src/orbit/headless/status.py"]
     expected = ("src/orbit/headless/new_rules.py",)
-    assert list_domain_paths(paths, list_domain_modules(HEADLESS_FRAGMENT)) == expected
+    assert list_domain_paths(paths, list_domain_modules(DOMAIN_FRAGMENT)) == expected
+
+
+def test_the_domain_modules_are_read_from_their_contract_alone() -> None:
+    expected = ("orbit.agent.domain", "orbit.headless.status_report", "orbit.headless.new_rules")
+    assert list_domain_modules(DOMAIN_FRAGMENT) == expected
 
 
 def refuse_reading(*arguments: object, **keywords: object) -> None:
@@ -198,12 +227,7 @@ def test_importing_the_round_reads_no_file(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(Path, "read_text", refuse_reading)
     monkeypatch.setattr(Path, "read_bytes", refuse_reading)
     spec.loader.exec_module(module)
-    assert module.list_domain_modules(HEADLESS_FRAGMENT)
-
-
-def test_the_headless_rules_are_read_from_their_contract_alone() -> None:
-    expected = ("orbit.headless.status_report", "orbit.headless.new_rules")
-    assert list_headless_rules(HEADLESS_FRAGMENT) == expected
+    assert module.list_domain_modules(DOMAIN_FRAGMENT)
 
 
 def test_the_last_change_of_each_file_is_its_newest_commit() -> None:

@@ -12,6 +12,7 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
 | External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; `orbit.web.relay` (the web relay's server and its upstream opener) |
 | Execution | `orbit.execution`: cancelling and shielding, `Background`, `SideBySide`, `TurnSlot`, `ThreadedSession`, `KeyedJobs` (at most one task per key), `PendingWrites` (readers of a key wait for the open writes naming it), `Crew` (many tasks owned together, each forgotten as it ends, all stopped on close), `Slots` and its `Seat` (a capped first-come, first-served line), racing (`read_next_before`: the next item of an async iterator before a pending future settles; `run_unless`: a piece of work, unless an interrupt ends first), sleeping (`sleep_for`, through a port tests replace), binding (`strip_bind_address`: a failed bind's `OSError` with the OS's bare reason, without the address `socket.create_server` and asyncio wrap it in), `ignore_change`, the shared no-op for any sync callback no one watches, and `ignore_awaited`, its async twin for any awaited callback no one watches, both taking whatever arguments they're called with. It imports no orbit package; a new generic helper goes here. |
 | Entry | `orbit.cli` and `orbit.__main__` |
+| Round scripts | `tools/`: the scripts that run orbit's background rounds (`background_round.py`, `mutation_round.py`, `fuzz_round.py` and its pytest plugin `fuzz_profile.py`), narrow a test run to what a change affects (`affected_tests.py`) and run the spec folder's checks (`spec_checks.py`). Of `orbit` they import only `orbit.agent.domain`, the modules they use today being `background_findings`, `background_tests`, `mounts`, `proofs`, `spec_folder` and `verification`, and `orbit.wording`; the "Tools import only the domain and the shared wording" contract holds them to it. |
 | The backend's door | `orbit.agent.api`: the names of the backend's three layers the CLI wires and runs, gathered in one module; the CLI's only way into `orbit.agent`. A name the CLI newly needs is added here. Tests import names from their defining modules. |
 | Ports and tools | `orbit.tracing` (the tracing port, standard library and `orbit.wording` only, with the Domain rules of `orbit.tracing.redaction` beside it, and `orbit.tracing.names`, telemetry's span names and attribute keys, written once) and `orbit.profiling` (wired in by the CLI) |
 | Shared wording | `orbit.wording`: pure helpers for words both the backend's domain and a frontend's view use, such as `join_in_words`. Standard library only. A new shared word goes here when it needs only the standard library, and in the protocol module beside the wire model it words when it words one, as `orbit.protocol.batches`' and `orbit.protocol.attachments`' `word_*` functions do. |
@@ -29,9 +30,13 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
   `habitat_progress`, `exchange_progress`, `status_progress`, `status_report`,
   `drive_progress`) do no
   I/O; each new
-  headless rules module joins that contract's `source_modules` in `pyproject.toml`, the
-  one list of them, which `tools/mutation_round.py`'s `list_domain_modules` reads, and is named in
-  the Domain row above.
+  headless rules module joins that contract's `source_modules` and the "Domain modules"
+  contract's, and is named in the Domain row above.
+- Which modules are Domain is written once, as the `source_modules` of the "Domain modules"
+  contract in `pyproject.toml`, which holds them to no `orbit.execution`, CLI, client,
+  telemetry, profiling, `asyncio`, `subprocess`, `uuid` or `time`. The mutation round's
+  `list_domain_modules` reads that list from the checkout it mutates. A new Domain module outside
+  `orbit.agent.domain` joins that contract, and is named in the Domain row above.
 - The backend is layered external > application > domain, and uses no UI library (textual,
   rich, typer).
 - `orbit.agent.domain.habitats` doesn't import `orbit.agent.domain.spec_folder`: the habitat's
@@ -53,6 +58,9 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
   `orbit.client`.
 - `orbit.execution` imports no orbit package, and neither the domain nor the protocol imports it.
 - `orbit.wording` imports no orbit package, so the domain and the view may both use it.
+- `tools/` imports of `orbit` only `orbit.agent.domain` and `orbit.wording`, directly; what
+  those import in turn is theirs (`allow_indirect_imports`). `lint-imports` reads `tools` as a
+  second root package beside `orbit`.
 - `orbit.web`, the relay carrying the web frontend's WebSocket to the control plane, may use
   `orbit.client`, `orbit.protocol`, `orbit.execution`, the standard library and websockets, and
   not `orbit.agent`, `orbit.headless`, `orbit.cli`, telemetry, tracing, profiling,
@@ -65,6 +73,9 @@ A change that adds a package or an outside dependency adds its contract.
 
 ## Where new things go
 
+- **A Domain module** outside `orbit.agent.domain`: the "Domain modules" contract's
+  `source_modules` in `pyproject.toml`, the one list the mutation round reads, and the Domain
+  row above.
 - **A port**: `application/ports.py`, with its exceptions. A one-function port is a documented
   `Callable` alias there.
 - **An adapter**: `orbit.agent.external`, named technology first. The CLI chooses and wires the
