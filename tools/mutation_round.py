@@ -35,6 +35,7 @@ from tools.affected_tests import (  # noqa: E402
     TestTree,
     build_dependencies,
     is_matched,
+    list_imports,
     module_for_path,
     name_path,
     read_tree,
@@ -360,6 +361,25 @@ def list_read_roots(graph: Graph, tests: Iterable[str]) -> tuple[str, ...]:
         PurePosixPath(glob).parts[0] for module in used for glob in graph.reads.get(module, ())
     }
     return tuple(sorted(root for root in roots - COPIED_BY_MUTMUT if SAFE_ROOT.fullmatch(root)))
+
+
+def list_import_roots(source: str, package: str) -> frozenset[str]:
+    return frozenset(name.split(".")[0] for name in list_imports(ast.parse(source), package))
+
+
+def list_test_modules_used(graph: Graph, tests: Iterable[str]) -> tuple[str, ...]:
+    used = walk_edges(graph.dependencies, frozenset(tests)) | list_conftest_helpers(graph)
+    return tuple(sorted(module for module in used if is_test_helper(module)))
+
+
+def pick_stage_roots(imported: Iterable[str], folders: frozenset[str]) -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            root
+            for root in set(imported) & folders
+            if root not in COPIED_BY_MUTMUT and SAFE_ROOT.fullmatch(root)
+        )
+    )
 
 
 def find_step_timeout(deadline: timedelta, now: timedelta) -> timedelta | None:
@@ -758,6 +778,28 @@ def prepare_stage(stage: Path, root: Path, links: Sequence[str], config: str) ->
     clear_copies(stage / MUTANTS_FOLDER)
 
 
+def list_module_files(root: Path, module: str) -> tuple[tuple[Path, str], ...]:
+    package = module.rpartition(".")[0]
+    return (
+        (root / name_path(module), package),
+        (root / name_path(f"{module}.__init__"), module),
+    )
+
+
+def read_test_imports(root: Path, modules: Iterable[str]) -> frozenset[str]:
+    files = (each for module in modules for each in list_module_files(root, module))
+    return frozenset(
+        name
+        for file, package in files
+        if file.is_file()
+        for name in list_import_roots(file.read_text(encoding="utf-8"), package)
+    )
+
+
+def list_folders(root: Path) -> frozenset[str]:
+    return frozenset(child.name for child in root.iterdir() if child.is_dir())
+
+
 def find_mutmut() -> str:
     return str(Path(sys.executable).with_name("mutmut"))
 
@@ -874,13 +916,19 @@ def report_file(
     return FileDone()
 
 
+def list_imported_roots(round_: Round, tests: Iterable[str]) -> tuple[str, ...]:
+    imported = read_test_imports(round_.root, list_test_modules_used(round_.graph, tests))
+    return pick_stage_roots(imported, list_folders(round_.root))
+
+
 def mutate_file(round_: Round, path: str) -> FileOutcome:
     modules = pick_file_tests(round_.graph, path)
     tests = tuple(name_path(module) for module in modules)
     if not tests or not has_functions((round_.root / path).read_text(encoding="utf-8")):
         return report_file(round_, path, (), ())
     print(f"{path}: mutating, with {len(tests)} test modules.", flush=True)
-    also_copy = list_read_roots(round_.graph, modules)
+    roots = {*list_read_roots(round_.graph, modules), *list_imported_roots(round_, modules)}
+    also_copy = tuple(sorted(roots))
     config = word_mutmut_config(path, tests, also_copy)
     prepare_stage(round_.stage, round_.root, (*STAGE_LINKS, *also_copy), config)
     first = run_mutmut(round_, "run", MUTMUT_RUN)

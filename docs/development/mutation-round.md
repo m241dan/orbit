@@ -38,7 +38,9 @@ the checkout it mutates, so a new headless rules module is added there alone; `i
 commit touching it, and skips a file with no function or no test reaching it. For each file it runs
 only the test modules that import it, directly or through others, from
 `tools/affected_tests.py`'s import graph (`read_tree`, `build_dependencies`, `turn_edges`,
-`walk_edges`), and copies in the top folders those tests' `READS` name.
+`walk_edges`), and copies in the top folders those tests' `READS` name and the top folders of the
+checkout that they, their helpers and `tests/conftest.py` import from, such as `tools/`, read from
+each module's imports, since that graph follows only `orbit` and `tests`.
 
 ### When a file is redone
 
@@ -69,12 +71,13 @@ it too.
 
 mutmut (3.10 or later, a dev dependency) reads its settings from the folder it runs in, so the
 round makes that folder in the kept folder, `mutation/`: links to the checkout's `src`, `tests`,
-`pyproject.toml`, `uv.lock` and the folders the tests read, and a `setup.cfg` naming the file
-(`only_mutate`), its tests, `mutants_dir = mutants`, `-n 0` for pytest, string mutations left out
-and git's change detection off. mutmut's mutants, results and progress live in `mutation/mutants`,
-so nothing is copied in or out of the checkout, which the round leaves untouched. Before each
-mutmut call the round deletes mutmut's copies of the sources there, keeping its `.meta` results,
-so every call copies the checkout afresh. Every call runs with one worker
+`pyproject.toml`, `uv.lock` and the folders the tests read or import, and a `setup.cfg` naming the
+file (`only_mutate`), its tests, those same folders (`also_copy`, so mutmut copies them beside
+`src` and `tests` in `mutants/`, where pytest runs), `mutants_dir = mutants`, `-n 0` for pytest,
+string mutations left out and git's change detection off. mutmut's mutants, results and progress
+live in `mutation/mutants`, so nothing is copied in or out of the checkout, which the round leaves
+untouched. Before each mutmut call the round deletes mutmut's copies of the sources there, keeping
+its `.meta` results, so every call copies the checkout afresh. Every call runs with one worker
 (`mutmut run --max-children 1`).
 
 A first `mutmut run` tests the mutants mutmut hasn't yet. mutmut saves each result as it goes, so a

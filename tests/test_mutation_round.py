@@ -65,9 +65,11 @@ from tools.mutation_round import (
     list_fingerprinted_paths,
     list_gone_findings,
     list_headless_rules,
+    list_import_roots,
     list_read_roots,
     list_reruns,
     list_stale_findings,
+    list_test_modules_used,
     name_function,
     number_mutant,
     order_by_change,
@@ -76,6 +78,7 @@ from tools.mutation_round import (
     parse_mutants,
     pick_file_tests,
     pick_findings,
+    pick_stage_roots,
     record_first_runs,
     record_reruns,
     record_shown,
@@ -253,6 +256,45 @@ def test_the_roots_the_tests_read_are_copied_but_for_src_tests_and_wildcards() -
     }
     graph = build_graph(tree.__class__(**{**tree.__dict__, "reads": reads}))
     assert list_read_roots(graph, [RULES_TEST]) == ("docs", "pyproject.toml", "skills")
+
+
+def test_a_source_s_import_roots_are_the_top_names_it_imports_relative_ones_resolved() -> None:
+    source = (
+        "import os.path, tools.ages as ages\n"
+        "from tests.helper import x\n"
+        "from . import sibling\n"
+        "from ..near import y\n"
+        "def f() -> None:\n"
+        "    import web.page\n"
+    )
+    assert list_import_roots(source, "tests.helpers") == frozenset({"os", "tools", "tests", "web"})
+
+
+def test_the_test_modules_used_are_the_tests_their_helpers_and_the_conftest_s() -> None:
+    graph = build_graph(
+        make_tree(
+            {
+                RULES_TEST: frozenset({"tests.helper", RULES_MODULE}),
+                "tests.helper": frozenset(),
+                "tests.conftest": frozenset({"tests.stand_ins"}),
+                "tests.stand_ins": frozenset(),
+                "tests.test_other": frozenset({"tests.unused"}),
+            }
+        )
+    )
+    assert list_test_modules_used(graph, [RULES_TEST]) == (
+        "tests",
+        "tests.conftest",
+        "tests.helper",
+        "tests.stand_ins",
+        RULES_TEST,
+    )
+
+
+def test_the_stage_roots_are_the_imported_folders_but_src_tests_and_unsafe_names() -> None:
+    imported = {"tools", "os", "tests", "src", "web", "a b", "orbit"}
+    folders = frozenset({"tools", "tests", "src", "web", "a b", "docs"})
+    assert pick_stage_roots(imported, folders) == ("tools", "web")
 
 
 @pytest.mark.parametrize(

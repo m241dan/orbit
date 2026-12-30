@@ -14,6 +14,7 @@ from tests.mutation_fakes import (
     ADULT_MUTANT,
     RULES,
     RULES_PATH,
+    RULES_TEST,
     RULES_TREE,
     FakeMutmut,
     PlannedMutant,
@@ -115,6 +116,31 @@ def test_mutmut_runs_in_the_kept_folder_with_the_file_s_config_and_one_worker(
     assert (stage / MUTANTS_FOLDER / f"{RULES_PATH}.meta").exists()
     assert mutmut.commands == [["run", "--max-children", "1"]]
     assert mutmut.timeouts == [BUDGET - RESERVE]
+
+
+def test_the_stage_and_mutmut_carry_the_folders_the_tests_read_and_import(
+    tmp_path: Path,
+) -> None:
+    project = make_project(
+        tmp_path / "project",
+        {
+            RULES_PATH: RULES,
+            "docs/a.md": "",
+            "tools/__init__.py": "",
+            "web/a.ts": "",
+            "tests/__init__.py": "from web import page\n",
+            "tests/test_rules.py": "import tools.ages\n",
+        },
+    )
+    mutmut = plan(1)
+    tree = replace(RULES_TREE, reads={RULES_TEST: ("docs/*.md",)})
+    ports = Ports(run=mutmut, clock=mutmut.clock, read_tree=lambda root: tree, mutmut="mm")
+    main([str(tmp_path / "kept")], ENVIRON, project, ports)
+    stage = tmp_path / "kept" / "mutation"
+    assert (stage / "docs").readlink() == project / "docs"
+    assert (stage / "tools").readlink() == project / "tools"
+    assert (stage / "web").readlink() == project / "web"
+    assert "also_copy =\n    docs\n    tools\n    web\n" in (stage / "setup.cfg").read_text()
 
 
 def test_a_killed_mutant_leaves_no_finding(project: Path, tmp_path: Path) -> None:

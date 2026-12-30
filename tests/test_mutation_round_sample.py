@@ -36,6 +36,19 @@ PLANTED_TESTS = (
     "    assert is_adult(30)\n"
     "    assert not is_adult(3)\n"
 )
+HELPED_TESTS = (
+    "from orbit.agent.domain.planted import double, is_adult\n"
+    "from tools.ages import pick_age\n"
+    "\n"
+    "\n"
+    "def test_double() -> None:\n"
+    "    assert double(3) == 6\n"
+    "\n"
+    "\n"
+    "def test_adult() -> None:\n"
+    "    assert is_adult(pick_age())\n"
+    "    assert not is_adult(3)\n"
+)
 GAP_CLOSED = PLANTED_TESTS + "    assert is_adult(18)\n"
 TITLE = "Untested: orbit.agent.domain.planted.is_adult >= became >"
 ENVIRON = {"ORBIT_BACKGROUND_SECONDS": "600"}
@@ -98,3 +111,20 @@ def test_a_real_round_killed_partway_carries_on_from_its_saved_results(
     assert {name: read_durations(kept)[name] for name in killed} == {
         name: durations[name] for name in killed
     }
+
+
+def test_a_real_round_whose_test_imports_a_top_level_package_reports_the_planted_gap(
+    sample: Path, tmp_path: Path
+) -> None:
+    write_files(
+        sample,
+        {
+            "tools/__init__.py": "",
+            "tools/ages.py": "def pick_age() -> int:\n    return 30\n",
+            "tests/test_planted.py": HELPED_TESTS,
+        },
+    )
+    commit_all(sample, "test through a helper")
+    kept = tmp_path / "kept"
+    assert main([str(kept)], ENVIRON, sample, PORTS) == 0
+    assert read_titles(kept) == [TITLE]
