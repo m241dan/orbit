@@ -27,11 +27,15 @@ Every plan's first task writes the plan's record: a numbered requirements docume
 them out. It opens with front matter (`type: plan`, `title`, `status: in-progress`, `date`), and
 the same task lists it in `docs/plans/index.md` and adds a line to `docs/log.md`, creating either when it's missing. Every plan's last task sets its
 `status: done`; when a plan is replaced, the replacement plan's last task does, and no task other
-than the first and the last touches the record. Every other task's prompt opens with `Plan: docs/plans/<file>`
+than the first and the last touches the record, but one changing the declared interface, which
+updates that section. Every other task's prompt opens with `Plan: docs/plans/<file>`
 pointing at it, so coders and reviewers read the same record (see
 [Lens reviews](../reviews/lens-reviews.md)).
 A record also declares the plan's interface, the commands, events, CLI and signatures its
-hidden scenarios may call, and lists each scenario's title and Given/When/Then sentence; each
+hidden scenarios may call and, when it has scenarios, how a test brings the system up to the
+state they start from and down again: the entry point, every part it needs, their order with any
+start step, what must be true first, the project's test helpers that build them and the
+signatures a scenario calls. It lists each scenario's title and Given/When/Then sentence; each
 task's Done part cites the sentences it helps deliver (see
 [The planner's scenario lines](../verification/scenarios.md#the-planners-scenario-lines)).
 The scenario writer queued beside a phase is given the record's text from the first task's

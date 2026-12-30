@@ -184,7 +184,11 @@ list_scenarios shows any proposed since.` A scenario's files and command never g
 lists the phase's tasks as `- <id>: <title>`, ids and titles only, never their prompts, so the
 writer works from the plan record rather than from the planner's reading of it; then reminds it
 to name in each scenario's `needs` the tasks that deliver it. Its instructions (`scenario-writer.md`) tell it to bind only
-to the interface the plan declares, to propose what the plan requires that no line covers, to
+to the interface the plan declares, to bring the system up and down exactly as that interface
+says, through the helpers and signatures it names, checked against the code in its copy, and,
+when that part is missing or doesn't match the code, to write no scenario that depends on a
+guess and say what's missing or wrong, naming the plan's record, in its `complete_task` summary,
+or in `give_up`'s reason when no scenario of the phase can be written, a repair included; to propose what the plan requires that no line covers, to
 write plain tests under `.orbit-hidden/` whose docstrings are the scenarios' sentences, to need
 no network, and to keep every file, value and output out of its reports, notes and summary,
 which name scenarios by title only.
@@ -300,7 +304,14 @@ command.
 The planner writes one Given/When/Then line per behaviour with its plan. Its record gains a
 **Declared interface** section, the commands, events, CLI and signatures scenarios may call, and
 a **Scenarios** section, each scenario's title and sentence; a goal with no component boundary
-declares no interface and proposes no scenarios. After proposing a phase's tasks, it calls
+declares no interface and proposes no scenarios. When a plan has scenarios, its interface also
+says how a test brings the system up to the state they start from and down again: the entry point
+to call, every part it needs, their order with any start step, what must be true first, the
+project's existing test helpers that build them, and the signatures a scenario calls. A task that
+changes any of it updates the interface in the record in the same task, besides its
+`Interface changed:` line, and its prompt's Done says both. Orbit's own plans bring Orbit up as a
+started control plane over the workspace host, with a proven habitat, through the test helpers
+`.orbit/skills/orbit/SKILL.md` names. After proposing a phase's tasks, it calls
 `propose_scenario` once per line, `needs` naming the draft ids of the tasks that deliver it and
 `interface` what it calls, so each line is stored with author `planner`, as a waiting draft. The
 **Done** part of each task's prompt cites the sentences of the scenarios it helps deliver. The

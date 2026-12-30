@@ -1,6 +1,6 @@
 ---
 name: orbit
-description: Orbit's own rules — agents, tokens and held MCP calls; git, worktrees and the user's checkout; Orbit's modes; the protocol, sessions and schema; telemetry; and test stand-ins. Use when writing or reviewing Orbit's code.
+description: Orbit's own rules — agents, tokens and held MCP calls; git, worktrees and the user's checkout; Orbit's modes; the protocol, sessions and schema; telemetry; test stand-ins; and how a plan's scenarios bring Orbit up. Use when writing or reviewing Orbit's code.
 ---
 
 # Orbit
@@ -96,6 +96,21 @@ those lists only shrink.
 - One real process per real boundary (the launcher, git, the runner's shell scripts, sockets,
   interpreter start-up); the other cases test the pure rule behind it.
 - Remove a test only when another named test fails for the same mistakes.
+
+## Scenarios
+
+A plan with hidden scenarios says in its declared interface how a test brings Orbit up and down.
+Orbit's is a started `ControlPlane` over the workspace host, with a proven habitat:
+
+- `session_for(*scripts, reviewers=(), usage=None, **options) -> tuple[WorkspaceHost, FakeHost,
+  ScriptedLauncher]` (`tests/agent_fakes.py`) builds the workspace host, its agents playing
+  `scripts`, on the habitat path with a proven habitat kept in its store, from
+  `prove_habitat(workspace_id, config, files) -> HabitatRecord` (`tests/habitat_path.py`).
+- `served(host, usage=None, parts=None) -> ControlPlane` (`tests/agent_fakes.py`) puts the
+  control plane around that host; `await plane.start()` opens its sessions before any command,
+  and `await plane.close()` brings it down.
+- `greet(session)`, `send(session, command)` and `payloads(session)` (`tests/agent_fakes.py`)
+  attach a frontend, send it commands and read the events it gets.
 
 ## Languages
 

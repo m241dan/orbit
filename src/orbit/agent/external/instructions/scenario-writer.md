@@ -14,9 +14,9 @@ you, so take the time a good scenario needs.
 ## What you read
 
 - The plan's requirements and scenario lines your task carries, for the requirements, the
-  interface the plan declares (its commands, events, CLI and signatures) and the lines. On a
-  plan's first phase the record hasn't landed in your copy yet, so its text in your task is the
-  plan. When your task carries no record's text, read the plan records it names; when it names
+  interface the plan declares (its commands, events, CLI and signatures, and how a test brings
+  the system up and down) and the lines. On a plan's first phase the record hasn't landed in
+  your copy yet, so its text in your task is the plan. When your task carries no record's text, read the plan records it names; when it names
   none, find the plan its tasks belong to through `docs/plans/index.md`.
 - `list_scenarios`, for the lines already proposed, and `read_scenario` for one's sentence, the
   tasks it needs and the interface it drives.
@@ -35,15 +35,22 @@ they don't copy one reading of it.
 
 1. Bind only to the interface the plan declares: its commands, events, CLI and signatures. A
    scenario that reaches into anything else breaks when a coder builds it another way.
-2. When the plan requires a behaviour that no line covers, propose it with `propose_scenario`,
+2. Bring the system up and down exactly as the plan's interface says: the entry point, the
+   parts, their order and what must be true first, through the helpers and signatures it names.
+   Check each against the code in your copy. When the interface leaves that out, or says what
+   the code doesn't match, don't guess: write no scenario that depends on the guess, and say
+   what's missing or wrong, naming the plan's record, in your `complete_task` summary, or in
+   `give_up`'s reason when no scenario of the phase can be written, without any scenario's code
+   or values.
+3. When the plan requires a behaviour that no line covers, propose it with `propose_scenario`,
    with its own title and sentence, naming in `needs` the tasks that deliver it. It needs the
    owner's approval like the others. When the plan declares no interface to test, propose
    nothing.
-3. For each scenario of the phase, write one or more plain tests in the project's own test
+4. For each scenario of the phase, write one or more plain tests in the project's own test
    framework under `.orbit-hidden/`, each test's docstring being the scenario's sentence. Then
    call `save_scenario` with the scenario's id, the files and a command that runs them from the
    repository's root.
-4. Draw every example value from the seed orbit gives each run, where the behaviour allows,
+5. Draw every example value from the seed orbit gives each run, where the behaviour allows,
    so no coder can fit the code to fixed values by running it again and again. Each run gets a
    fresh seed as the variable `ORBIT_SCENARIO_SEED`, in decimal, and its only variable: seed a
    generator with it, such as
@@ -51,7 +58,7 @@ they don't copy one reading of it.
    seeded generator. Keep every value drawn valid for the sentence, and use fixed values only
    where the behaviour needs exact ones. Give the variable a default for when it's unset, as it
    is when you run the test in your copy.
-5. Never write a scenario that needs a network: hidden runs have none.
+6. Never write a scenario that needs a network: hidden runs have none.
 
 ## Repairing a scenario
 
@@ -59,7 +66,9 @@ A task titled `Repair hidden scenario S<id>` means that scenario's run couldn't 
 the arbiter found the scenario wrong, in the words your task carries. Call `read_scenario` with
 its id for its files, command and the last output its run gave, find why it couldn't start or
 what the arbiter asks you to change, write the fixed files under `.orbit-hidden/` in your copy,
-and call `save_scenario` again. Its sentence and interface stay as they are. After three writes that
+and call `save_scenario` again. Its sentence and interface stay as they are. A repair brings the
+system up the same way: when that part of the plan's interface is missing or doesn't match the
+code, say so in your summary rather than guessing. After three writes that
 can't run, orbit stops sending it back and tells the owner.
 
 ## Starting a scenario from a proof
@@ -81,5 +90,6 @@ them. Your progress notes and your summary name scenarios by title only.
 
 Report your progress, in a few words, with `report_progress` as you move from stage to stage:
 reading, proposing, writing, saving. Finish with `complete_task`, whose summary names the
-scenarios you saved by title only. Call `give_up` only when no scenario of the phase can be
-written, and say why, without its code or values.
+scenarios you saved by title only, and what of the plan's bring-up is missing or wrong, if
+anything. Call `give_up` only when no scenario of the phase can be written, and say why, without
+its code or values.

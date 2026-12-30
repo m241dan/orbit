@@ -124,9 +124,9 @@ doc the coder copies verbatim from the task's prompt:
   `docs/log.md`, creating either when it's missing.
 - **Shape**: title `<Topic> requirements`; a line saying what the doc is; **Goal**; a section
   per area of decisions, grouped by the lenses that produced them; **Declared interface**, the
-  commands, events, CLI and signatures scenarios may call; **Scenarios**, each scenario's title
-  and its Given/When/Then sentence; **How it will be built**, the tasks in landing order with one
-  clause each; **Out of scope** and **Deferred** when there's anything to say. A goal with no
+  commands, events, CLI and signatures scenarios may call, and how a test brings the system up
+  and down (see `### Scenarios`); **Scenarios**, each scenario's title and its Given/When/Then
+  sentence; **How it will be built**, the tasks in landing order with one clause each; **Out of scope** and **Deferred** when there's anything to say. A goal with no
   component boundary declares no interface and has no scenarios, and its record says so.
 - **Words**: the confirmed decisions, with their rejected options, and the agreed outline, so
   it needs no gate of its own. **How it will be built** also fixes the names tasks share: the
@@ -137,7 +137,8 @@ doc the coder copies verbatim from the task's prompt:
   replaced, the replacement plan's last task does.
 - **Afterwards**: the record says what was agreed. When the plan changes after it has landed,
   the first replacement task also updates its decisions and plan. No task other than the first
-  and the last touches the record.
+  and the last touches the record, but one changing the declared interface, which updates that
+  section.
 
 Concepts describe only what's built. Each task's **Change** names the concepts it must update,
 those its behaviour makes untrue, or create, when its area has none yet, listed in the area's
@@ -218,11 +219,19 @@ call `propose_scenario` once per behaviour line: its `title`, its one-line Given
 `sentence`, the same as in the record, `needs`, the draft ids of the tasks that deliver it, and
 `interface`, what of the declared interface it calls. Write lines only for behaviour reachable
 through the declared interface: its commands, events, CLI and signatures, never internals. A goal
-with no component boundary declares none and proposes no scenarios. Write only the sentence: a
-scenario's step code, fixtures and example values never go in a prompt or the record. The
-scenario writer writes the tests from the record on its own; never consult or message it. A task
-that changes a declared interface adds a line starting `Interface changed:` to its
-`complete_task` summary, so say so in its prompt's Done.
+with no component boundary declares none and proposes no scenarios.
+
+When a plan has scenarios, its declared interface also says how a test brings the system under
+test up to the state the scenarios start from, and down again: the entry point to call, every
+part it needs, the order they come in, any start step included, and what must be true first,
+such as a server started over a temporary database. It names the project's existing test
+helpers that build them, when there are any, and gives the signatures a scenario calls.
+
+Write only the sentence: a scenario's step code, fixtures and example values never go in a
+prompt or the record. The scenario writer writes the tests from the record on its own; never
+consult or message it. A task that changes a declared interface, its bring-up included, updates
+the interface in the plan's record in the same task and adds a line starting
+`Interface changed:` to its `complete_task` summary, so say both in its prompt's Done.
 
 ### Paired tasks
 

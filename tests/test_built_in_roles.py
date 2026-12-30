@@ -49,6 +49,7 @@ from orbit.protocol import (
 FOLDER = files("orbit.agent.external") / "instructions"
 READS = ["docs/configuration/roles.md"]
 ROLES_DOC = Path(__file__).parent.parent / "docs" / "configuration" / "roles.md"
+ORBIT_SKILL = Path(__file__).parent.parent / ".orbit" / "skills" / "orbit" / "SKILL.md"
 INSTRUCTION_FILES = {
     **{name: f"{name}.md" for name in PINNED_ROLE_NAMES},
     **dict.fromkeys(LENS_REVIEWERS, "lens-reviewer.md"),
@@ -872,7 +873,8 @@ PLANNER_WRITES_THE_BUNDLE = (
     "- **Status**: the plan's last task's prompt sets the record's `status: done`; when the plan"
     " is replaced, the replacement plan's last task does.",
     "the first replacement task also updates its decisions and plan. No task other than the first"
-    " and the last touches the record.",
+    " and the last touches the record, but one changing the declared interface, which updates"
+    " that section.",
     "Each task's **Change** names the concepts it must update",
     "When the project has no `docs/index.md`, the plan opens, after its record, with bootstrap"
     " tasks: a survey of the code naming its areas; one task per area writing that area's"
@@ -1338,10 +1340,64 @@ def test_the_planners_record_declares_its_interface_and_lists_its_scenarios() ->
     text = planner_text()
 
     assert (
-        "**Declared interface**, the commands, events, CLI and signatures scenarios may call;"
-        " **Scenarios**, each scenario's title and its Given/When/Then sentence; **How it will be"
-        " built**" in text
+        "**Declared interface**, the commands, events, CLI and signatures scenarios may call, and"
+        " how a test brings the system up and down (see `### Scenarios`); **Scenarios**, each"
+        " scenario's title and its Given/When/Then sentence; **How it will be built**" in text
     )
+
+
+PLANNER_BRING_UP_RULES = (
+    "When a plan has scenarios, its declared interface also says how a test brings the system"
+    " under test up to the state the scenarios start from, and down again: the entry point to"
+    " call, every part it needs, the order they come in, any start step included, and what must"
+    " be true first, such as a server started over a temporary database.",
+    "It names the project's existing test helpers that build them, when there are any, and gives"
+    " the signatures a scenario calls.",
+    "A task that changes a declared interface, its bring-up included, updates the interface in"
+    " the plan's record in the same task and adds a line starting `Interface changed:` to its"
+    " `complete_task` summary, so say both in its prompt's Done.",
+)
+
+
+def test_the_planners_interface_says_how_a_test_brings_the_system_up_and_down() -> None:
+    text = planner_text()
+    for passage in PLANNER_BRING_UP_RULES:
+        assert passage in text, passage
+
+
+SCENARIO_WRITER_BRING_UP_RULES = (
+    "the interface the plan declares (its commands, events, CLI and signatures, and how a test"
+    " brings the system up and down)",
+    "Bring the system up and down exactly as the plan's interface says: the entry point, the"
+    " parts, their order and what must be true first, through the helpers and signatures it"
+    " names. Check each against the code in your copy.",
+    "When the interface leaves that out, or says what the code doesn't match, don't guess: write"
+    " no scenario that depends on the guess, and say what's missing or wrong, naming the plan's"
+    " record, in your `complete_task` summary, or in `give_up`'s reason when no scenario of the"
+    " phase can be written, without any scenario's code or values.",
+    "A repair brings the system up the same way: when that part of the plan's interface is"
+    " missing or doesn't match the code, say so in your summary rather than guessing.",
+)
+
+
+def test_the_scenario_writer_brings_the_system_up_as_the_interface_says_and_never_guesses() -> None:
+    text = " ".join((FOLDER / "scenario-writer.md").read_text(encoding="utf-8").split())
+    for passage in SCENARIO_WRITER_BRING_UP_RULES:
+        assert passage in text, passage
+
+
+@pytest.mark.parametrize("name", ["planner.md", "scenario-writer.md"])
+@pytest.mark.parametrize("orbit_name", ["ControlPlane", "WorkspaceHost", "Control plane"])
+def test_the_bring_up_rule_names_nothing_of_orbit_itself(name: str, orbit_name: str) -> None:
+    text = (FOLDER / name).read_text(encoding="utf-8")
+    assert orbit_name not in text
+
+
+def test_orbits_own_skill_gives_orbits_bring_up_as_the_example() -> None:
+    text = " ".join(ORBIT_SKILL.read_text(encoding="utf-8").split())
+    assert "## Scenarios" in text
+    for name in ("`ControlPlane`", "`served(", "`session_for(", "`prove_habitat(", "start()"):
+        assert name in text, name
 
 
 def test_the_planner_proposes_a_line_per_behaviour_and_cites_it_in_the_done_part() -> None:
