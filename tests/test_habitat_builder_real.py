@@ -37,10 +37,12 @@ from tests.git_repo import commit_file, init_repo
 from tests.real_podman import (
     IMAGE,
     TEST_LABEL,
+    ImageOwner,
     PodmanRun,
     build_env,
+    label_dockerfile,
     needs_podman,
-    remove_images,
+    owning_images,
 )
 from tests.runner_sockets import served
 from tests.waiting import eventually
@@ -53,16 +55,18 @@ READS_SETUP = VerificationStep("Reads setup", ("sh", "-c", "grep -q ready made.t
 MISSING = VerificationStep("Missing program", ("sh", "-c", "orbit-not-installed --version"))
 
 
-@dataclass
+@dataclass(frozen=True)
 class Rig:
     client: RunnerClient
     store: FakeStore
-    images: list[str]
+    owner: ImageOwner
+    tools: str
 
 
-def write_repository(root: Path) -> Path:
+def write_repository(root: Path, owner: ImageOwner) -> Path:
     init_repo(root)
-    commit_file(root, "Dockerfile", f"FROM {IMAGE}\nRUN touch /built\n", "Add the habitat")
+    dockerfile = label_dockerfile(f"FROM {IMAGE}\nRUN touch /built\n", owner)
+    commit_file(root, "Dockerfile", dockerfile, "Add the habitat")
     return root
 
 
@@ -79,22 +83,23 @@ async def runner_for(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
     runner_id = f"test{uuid.uuid4().hex}"
     podman_runner = PodmanRunner(run.podman, runner_id, [str(scratch)])
     network = name_run_network(runner_id, "w1")
-    podman(run, "network", "create", "--internal", network)
     socket_path = scratch / "r.sock"
     tools = scratch / "tools"
     tools.mkdir()
-    (tools / "Dockerfile").write_text("FROM scratch\nCOPY hello /opt/orbit-tools/bin/hello\n")
     (tools / "hello").write_text("#!/bin/sh\necho hello\n")
-    rig = Rig(RunnerClient(socket_path), FakeStore(workspace_id="w1"), [])
-    try:
-        async with served(socket_path, podman_runner):
-            spec = BuildSpec(str(tools), "Dockerfile", None, {TEST_LABEL: run.run_id})
-            rig.images.append(await rig.client.build(spec, ignore_change))
-            yield rig
-    finally:
-        await podman_runner.remove_leftovers()
-        podman(run, "network", "rm", "--force", network)
-        remove_images(run, rig.images)
+    client = RunnerClient(socket_path)
+    with owning_images(run) as owner:
+        tools_dockerfile = "FROM scratch\nCOPY hello /opt/orbit-tools/bin/hello\n"
+        (tools / "Dockerfile").write_text(label_dockerfile(tools_dockerfile, owner))
+        podman(run, "network", "create", "--internal", network)
+        try:
+            async with served(socket_path, podman_runner):
+                spec = BuildSpec(str(tools), "Dockerfile", None, {TEST_LABEL: run.run_id})
+                tools_image = await client.build(spec, ignore_change)
+                yield Rig(client, FakeStore(workspace_id="w1"), owner, tools_image)
+        finally:
+            await podman_runner.remove_leftovers()
+            podman(run, "network", "rm", "--force", network)
 
 
 async def build_in(
@@ -110,7 +115,7 @@ async def build_in(
     run_step = build_step_runner(ContainerSpawner(rig.client))
     site = BuilderSite(
         RunSite(rig.client, addresses=RunAddresses()),
-        rig.images[0],
+        rig.tools,
         NumberedCheckouts(checkouts, "w1"),
         str(mirror.path),
         tree,
@@ -126,15 +131,14 @@ async def build_in(
     await eventually(lambda: builder.activity == "idle", timeout=BUILD_WAIT, poll=0.1)
     record = detection.record
     assert record is not None
-    rig.images += [digest for digest in (record.habitat_digest, record.slice_digest) if digest]
     return record
 
 
 async def test_a_repositorys_checks_passing_in_its_habitat_prove_it(
     test_podman: PodmanRun, scratch_dir: Path
 ) -> None:
-    repository = write_repository(scratch_dir / "repo")
     async with runner_for(test_podman, scratch_dir) as rig:
+        repository = write_repository(scratch_dir / "repo", rig.owner)
         record = await build_in(rig, scratch_dir, repository, (READS_SETUP,))
 
     assert (record.state, record.last_failure) == ("proven", None)
@@ -145,8 +149,8 @@ async def test_a_repositorys_checks_passing_in_its_habitat_prove_it(
 async def test_a_check_calling_a_program_the_habitat_lacks_breaks_it(
     test_podman: PodmanRun, scratch_dir: Path
 ) -> None:
-    repository = write_repository(scratch_dir / "repo")
     async with runner_for(test_podman, scratch_dir) as rig:
+        repository = write_repository(scratch_dir / "repo", rig.owner)
         record = await build_in(rig, scratch_dir, repository, (READS_SETUP, MISSING))
 
     assert record.state == "broken"

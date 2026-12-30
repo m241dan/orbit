@@ -56,10 +56,12 @@ from tests.podman_rigs import BUILD_WAIT, runner_for
 from tests.real_podman import (
     IMAGE,
     TEST_LABEL,
+    ImageOwner,
     PodmanRun,
+    label_dockerfile,
     needs_podman,
     needs_podman_userns,
-    remove_images,
+    owning_images,
 )
 from tests.waiting import eventually, eventually_awaited, never_awaited
 
@@ -304,16 +306,11 @@ async def test_a_checks_in_memory_tmp_is_a_tmpfs_of_its_size_that_runs_scripts(
     assert b"No space left on device" in filled
 
 
-UNSHARED_BUILD_LABEL = "orbit.test.scratch"
-
-
-def write_agent_dockerfile(scratch_dir: Path) -> Path:
+def write_agent_dockerfile(scratch_dir: Path, owner: ImageOwner) -> Path:
     context = scratch_dir / "agent-image"
     context.mkdir()
-    (context / "Dockerfile").write_text(
-        f"FROM {IMAGE}\nLABEL {UNSHARED_BUILD_LABEL}={scratch_dir.name}\n"
-        "RUN useradd --create-home --uid 1000 orbit-agent\n"
-    )
+    dockerfile = f"FROM {IMAGE}\nRUN useradd --create-home --uid 1000 orbit-agent\n"
+    (context / "Dockerfile").write_text(label_dockerfile(dockerfile, owner))
     return context
 
 
@@ -321,14 +318,11 @@ def write_agent_dockerfile(scratch_dir: Path) -> Path:
 async def agent_image(
     runner: PodmanRunner, test_podman: PodmanRun, scratch_dir: Path
 ) -> AsyncIterator[str]:
-    """The image is removed when the test ends."""
-    context = write_agent_dockerfile(scratch_dir)
-    spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: test_podman.run_id})
-    image_id = await runner.build(spec, ignore_awaited)
-    try:
-        yield image_id
-    finally:
-        remove_images(test_podman, [image_id])
+    """The image is removed when the test ends, with the containers started from it."""
+    with owning_images(test_podman) as owner:
+        context = write_agent_dockerfile(scratch_dir, owner)
+        spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: test_podman.run_id})
+        yield await runner.build(spec, ignore_awaited)
 
 
 CONVERSING = ("ws1", "planner")

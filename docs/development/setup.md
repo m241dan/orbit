@@ -272,7 +272,26 @@ same path, the only place the tests bind from. They reach Podman with `podman-re
 (or `podman --remote --url`), never plain `CONTAINER_HOST`, label what they start
 `orbit.test=<run id>`, and remove it when they end; the first of a run removes what a crashed
 run left: another run's containers created more than six hours ago, longer than any test run, so
-runs sharing a test Podman never remove each other's live containers. For Orbit's own development, the stack's `podman-test` service
+runs sharing a test Podman never remove each other's live containers.
+
+The images they build go too, failed builds' steps included. Podman puts a build's `--label` on
+its last image alone, and a failed build leaves its finished steps as untagged images nobody knows
+the ids of, so a test builds inside `owning_images` (`tests/real_podman.py`), entered before its
+first build, and writes its Dockerfiles through `label_dockerfile`, which adds `LABEL
+orbit.test=<run id> orbit.test.build=<owner id>` after each `FROM`: every step after it carries
+both labels, and no other test's build can share it. When the block ends, however it ends, it
+removes the containers carrying its `orbit.test.build`, then its dangling images, pass by pass
+until their parents are gone too. Which images go is decided by the pure rules beside
+`choose_crashed` (`choose_owned_images`, `choose_left_images`), over `podman images --all --format
+json`, and only the ids chosen are removed, with `image rm --no-prune`, never a parent with them: a
+cleanup through `podman image prune --filter label=…` and `podman ps --filter label=…`, tried
+first, removed images other tests were still using. A tagged image, such as the base images the
+tests pull, is never chosen. A test killed by its timeout runs no `finally`, so
+the run's end, once every worker is done, removes the run's own dangling images (a worker that used
+the test Podman tells the controller its run id), and the first of a run removes another run's
+dangling images older than six hours, as it does its containers.
+
+For Orbit's own development, the stack's `podman-test` service
 (`deploy/compose.habitat-dev.yaml`) provides the socket and the scratch, and shares them with the
 `runner` service alone, which it starts with `--test-socket /run/podman-test/podman.sock
 --test-scratch /var/lib/orbit-test`; the `orbit` service gets neither. Orbit's own

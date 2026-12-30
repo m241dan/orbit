@@ -18,7 +18,7 @@ from orbit.agent.domain.runner_networks import (
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.execution import ignore_awaited
 from tests.gateway_images import PYTHON, write_gateway_context
-from tests.real_podman import TEST_LABEL, PodmanRun, build_env, needs_podman, remove_images
+from tests.real_podman import TEST_LABEL, PodmanRun, build_env, needs_podman, owning_images
 
 pytestmark = [pytest.mark.podman, needs_podman]
 
@@ -77,22 +77,25 @@ async def gateway_runner(
     """A runner of its own with a gateway image built for it, a pool of its own, and its id;
     its containers, networks and image are removed when the test ends."""
     context = scratch_dir / "gateway"
-    write_gateway_context(context)
     runner_id = f"test{uuid.uuid4().hex[:12]}"
     builder = PodmanRunner(test_podman.podman, runner_id, [str(scratch_dir)])
     labels = {TEST_LABEL: test_podman.run_id}
-    image = await builder.build(
-        BuildSpec(str(context), "Containerfile", None, labels), ignore_awaited
-    )
-    pool = IPv4Network(f"10.{random.randrange(214, 250)}.0.0/16")
-    runner = PodmanRunner(
-        test_podman.podman, runner_id, [], RunnerSettings(gateway=GatewaySettings(image, pool))
-    )
-    try:
-        yield runner, runner_id
-    finally:
-        await runner.remove_leftovers()
-        remove_images(test_podman, [image])
+    with owning_images(test_podman) as owner:
+        write_gateway_context(context, owner)
+        image = await builder.build(
+            BuildSpec(str(context), "Containerfile", None, labels), ignore_awaited
+        )
+        pool = IPv4Network(f"10.{random.randrange(214, 250)}.0.0/16")
+        runner = PodmanRunner(
+            test_podman.podman,
+            runner_id,
+            [],
+            RunnerSettings(gateway=GatewaySettings(image, pool)),
+        )
+        try:
+            yield runner, runner_id
+        finally:
+            await runner.remove_leftovers()
 
 
 async def run_client(runner: PodmanRunner, container_id: str, url: str) -> str:

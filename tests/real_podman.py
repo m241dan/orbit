@@ -1,15 +1,19 @@
 """The test Podman the real-Podman tests reach, and how they reach it: never through plain
 ``CONTAINER_HOST``, with a ``HOME`` and ``XDG_RUNTIME_DIR`` of their own, binding only under
-``$ORBIT_TEST_SCRATCH`` and labelling what they start ``orbit.test=<run id>``."""
+``$ORBIT_TEST_SCRATCH``, labelling what they start ``orbit.test=<run id>`` and removing the images
+they build, failed builds' steps included."""
 
 import json
 import os
 import shutil
 import subprocess
+import tempfile
 import uuid
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -24,12 +28,41 @@ from orbit.agent.domain.inherited_env import (
 IMAGE = "docker.io/library/debian:bookworm-slim"
 
 TEST_LABEL = "orbit.test"
-"""The label on every container a real-Podman test starts, its value the test run's id."""
+"""The label on every container a real-Podman test starts and every image it builds, its value the
+test run's id."""
+
+BUILD_LABEL = "orbit.test.build"
+"""The label on each step of every image a real-Podman test builds, its value the building test's
+own, so the test removes what its builds left and nothing another test is building on. Podman puts
+a build's ``--label`` on its last image alone, so :func:`label_dockerfile` writes both labels into
+the Dockerfile."""
 
 CRASHED_RUN_AGE = timedelta(hours=6)
 """How long ago another run's container must have been created before pruning takes it for a
 crashed run's: comfortably longer than any test run, so runs sharing a test Podman never remove
-each other's live containers."""
+each other's live containers. Another run's images go by the same age."""
+
+LEFT_IMAGE_PASSES = 32
+"""How many times removing a run's leftover images lists and removes the dangling ones, each pass
+leaving their parents dangling for the next: more than any test build has steps."""
+
+RUN_OUTPUT = "orbit_podman_run_id"
+"""The key under which a worker that used the test Podman tells the controller its run's id."""
+
+USED_RUN = pytest.StashKey[str]()
+"""The id of the run that used the test Podman in this session, which its end removes the images
+of."""
+
+
+class WhoseImages(Enum):
+    CRASHED_RUNS = "crashed runs'"
+    THIS_AND_CRASHED_RUNS = "this run's and crashed runs'"
+
+
+@dataclass(frozen=True)
+class ImageOwner:
+    run_id: str
+    build_id: str
 
 
 def is_enabled(env: Mapping[str, str]) -> bool:
@@ -94,17 +127,83 @@ def build_env(home: Path) -> dict[str, str]:
     return {**inherited, "HOME": str(home), "XDG_RUNTIME_DIR": str(home)}
 
 
+def is_crashed(listed: Mapping[str, Any], run_id: str, now: datetime) -> bool:
+    label = (listed.get("Labels") or {}).get(TEST_LABEL)
+    return (
+        label is not None
+        and label != run_id
+        and datetime.fromtimestamp(listed["Created"], UTC) < now - CRASHED_RUN_AGE
+    )
+
+
 def choose_crashed(
     containers: Sequence[Mapping[str, Any]], run_id: str, now: datetime
 ) -> list[str]:
-    cutoff = now - CRASHED_RUN_AGE
+    return [container["Id"] for container in containers if is_crashed(container, run_id, now)]
+
+
+def is_left_unused(image: Mapping[str, Any]) -> bool:
+    return (
+        bool(image.get("Dangling"))
+        and not image.get("Names")
+        and not image.get("RepoTags")
+        and not image.get("Containers")
+    )
+
+
+def is_runs_own(image: Mapping[str, Any], run_id: str, whose: WhoseImages) -> bool:
+    return (
+        whose is WhoseImages.THIS_AND_CRASHED_RUNS
+        and (image.get("Labels") or {}).get(TEST_LABEL) == run_id
+    )
+
+
+def choose_left_images(
+    images: Sequence[Mapping[str, Any]], run_id: str, now: datetime, whose: WhoseImages
+) -> list[str]:
     return [
-        container["Id"]
-        for container in containers
-        if (label := (container.get("Labels") or {}).get(TEST_LABEL)) is not None
-        and label != run_id
-        and datetime.fromtimestamp(container["Created"], UTC) < cutoff
+        image["Id"]
+        for image in images
+        if is_left_unused(image)
+        and (is_runs_own(image, run_id, whose) or is_crashed(image, run_id, now))
     ]
+
+
+def list_test_images(run: PodmanRun) -> list[dict[str, Any]]:
+    listing = subprocess.run(
+        [*run.podman, "images", "--all", "--format", "json", "--filter", f"label={TEST_LABEL}"],
+        env=build_env(run.home),
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    images: list[dict[str, Any]] = json.loads(listing.stdout)
+    return images
+
+
+def remove_chosen_images(
+    run: PodmanRun, choose: Callable[[Sequence[Mapping[str, Any]]], list[str]]
+) -> None:
+    """Remove the images ``choose`` picks of the test images listed, pass by pass, each pass's
+    parents left for the next: only the ids chosen, never a parent with them, and never through
+    Podman's own filters, so a rule this module tests decides what goes."""
+    for _ in range(LEFT_IMAGE_PASSES):
+        chosen = choose(list_test_images(run))
+        if not chosen:
+            return
+        subprocess.run(
+            [*run.podman, "image", "rm", "--no-prune", "--ignore", *chosen],
+            env=build_env(run.home),
+            capture_output=True,
+            check=True,
+            timeout=120,
+        )
+
+
+def remove_left_images(run: PodmanRun, whose: WhoseImages) -> None:
+    remove_chosen_images(
+        run, lambda images: choose_left_images(images, run.run_id, datetime.now(UTC), whose)
+    )
 
 
 def prune_crashed_runs(run: PodmanRun) -> None:
@@ -119,30 +218,113 @@ def prune_crashed_runs(run: PodmanRun) -> None:
     left = choose_crashed(json.loads(listing.stdout), run.run_id, datetime.now(UTC))
     if left:
         subprocess.run([*run.podman, "rm", "--force", *left], env=env, check=True, timeout=30)
+    remove_left_images(run, WhoseImages.CRASHED_RUNS)
 
 
-def remove_images(run: PodmanRun, image_ids: Sequence[str]) -> None:
+def label_dockerfile(dockerfile: str, owner: ImageOwner) -> str:
+    label = f"LABEL {TEST_LABEL}={owner.run_id} {BUILD_LABEL}={owner.build_id}"
+    return "".join(
+        f"{line}\n{label}\n" if line.startswith("FROM ") else f"{line}\n"
+        for line in dockerfile.splitlines()
+    )
+
+
+def is_owned(listed: Mapping[str, Any], owner: ImageOwner) -> bool:
+    return (listed.get("Labels") or {}).get(BUILD_LABEL) == owner.build_id
+
+
+def choose_owned_images(images: Sequence[Mapping[str, Any]], owner: ImageOwner) -> list[str]:
+    return [image["Id"] for image in images if is_left_unused(image) and is_owned(image, owner)]
+
+
+def choose_owned_containers(
+    containers: Sequence[Mapping[str, Any]], owner: ImageOwner
+) -> list[str]:
+    return [container["Id"] for container in containers if is_owned(container, owner)]
+
+
+def list_owned_images(run: PodmanRun, owner: ImageOwner) -> list[str]:
+    return [image["Id"] for image in list_test_images(run) if is_owned(image, owner)]
+
+
+def remove_owned_images(run: PodmanRun, owner: ImageOwner) -> None:
+    """Remove the containers started from ``owner``'s images, which carry their image's labels,
+    then every image of ``owner``'s, each once those built on it are gone."""
     env = build_env(run.home)
-    for image_id in reversed(image_ids):
+    listing = subprocess.run(
+        [*run.podman, "ps", "--all", "--format", "json", "--filter", f"label={TEST_LABEL}"],
+        env=env,
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    containers = choose_owned_containers(json.loads(listing.stdout), owner)
+    if containers:
         subprocess.run(
-            [*run.podman, "image", "rm", "--force", "--ignore", image_id],
+            [*run.podman, "rm", "--force", "--ignore", *containers],
             env=env,
             capture_output=True,
             check=True,
-            timeout=60,
+            timeout=120,
         )
+    remove_chosen_images(run, lambda images: choose_owned_images(images, owner))
+
+
+@contextmanager
+def owning_images(run: PodmanRun) -> Iterator[ImageOwner]:
+    """An owner for the images built in the block from Dockerfiles :func:`label_dockerfile`
+    labelled with it; they, and what a failed or interrupted build of theirs left, are removed when
+    the block ends, however it ends."""
+    owner = ImageOwner(run.run_id, uuid.uuid4().hex)
+    try:
+        yield owner
+    finally:
+        remove_owned_images(run, owner)
+
+
+def open_run(run_id: str, home: Path) -> PodmanRun:
+    return PodmanRun(
+        podman=choose_client(os.environ["ORBIT_TEST_CONTAINER_HOST"]),
+        run_id=run_id,
+        scratch=Path(os.environ["ORBIT_TEST_SCRATCH"]),
+        home=home,
+    )
+
+
+def record_run(config: pytest.Config, run_id: str) -> None:
+    config.stash[USED_RUN] = run_id
+    worker_output = getattr(config, "workeroutput", None)
+    if worker_output is not None:
+        worker_output[RUN_OUTPUT] = run_id
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node: Any, error: object) -> None:
+    run_id = getattr(node, "workeroutput", {}).get(RUN_OUTPUT)
+    if run_id is not None:
+        node.config.stash[USED_RUN] = run_id
+
+
+def pytest_sessionfinish(session: pytest.Session) -> None:
+    """Remove what the run that used the test Podman left, once every worker is done, so no
+    worker of the run is still building on it: on a worker, nothing."""
+    if hasattr(session.config, "workerinput"):
+        return
+    run_id = session.config.stash.get(USED_RUN, None)
+    if run_id is None:
+        return
+    with tempfile.TemporaryDirectory(prefix="podman-home-") as home:
+        remove_left_images(open_run(run_id, Path(home)), WhoseImages.THIS_AND_CRASHED_RUNS)
 
 
 @pytest.fixture(scope="session")
-def podman_run(tmp_path_factory: pytest.TempPathFactory, testrun_uid: str) -> PodmanRun:
+def podman_run(
+    tmp_path_factory: pytest.TempPathFactory, testrun_uid: str, pytestconfig: pytest.Config
+) -> PodmanRun:
     if not ENABLED:
         pytest.skip("the real-Podman tests aren't asked for")
-    run = PodmanRun(
-        podman=choose_client(os.environ["ORBIT_TEST_CONTAINER_HOST"]),
-        run_id=testrun_uid,
-        scratch=Path(os.environ["ORBIT_TEST_SCRATCH"]),
-        home=tmp_path_factory.mktemp("podman-home"),
-    )
+    run = open_run(testrun_uid, tmp_path_factory.mktemp("podman-home"))
+    record_run(pytestconfig, run.run_id)
     prune_crashed_runs(run)
     return run
 

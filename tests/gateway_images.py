@@ -1,8 +1,8 @@
 import shutil
-import uuid
 from pathlib import Path
 
 import orbit
+from tests.real_podman import ImageOwner, label_dockerfile
 
 PYTHON = "docker.io/library/python:3.14-slim"
 """The image the gateway starts from, the same Python as this environment's."""
@@ -61,12 +61,11 @@ ENV PYTHONPATH=/opt/egress
 """
 
 
-def write_gateway_context(context: Path) -> None:
-    """Lay out the gateway image's build context in ``context``, with a mark of its own, so no test
-    removing its gateway image removes a layer another test's build uses."""
+def write_gateway_context(context: Path, owner: ImageOwner) -> None:
+    """Lay out the gateway image's build context in ``context``, its Containerfile labelled with
+    ``owner``, so no test removing its gateway image removes a layer another test's build uses."""
     site = context / "site"
     site.mkdir(parents=True)
-    (site / "orbit-test-build").write_text(uuid.uuid4().hex)
     for library in LIBRARIES:
         found = __import__(library).__file__
         assert found is not None
@@ -85,4 +84,4 @@ def write_gateway_context(context: Path) -> None:
             shutil.copy(source / part, site / "orbit" / part)
     (context / "orbit").write_text(SHIM)
     (context / "orbit").chmod(0o755)
-    (context / "Containerfile").write_text(CONTAINERFILE)
+    (context / "Containerfile").write_text(label_dockerfile(CONTAINERFILE, owner))

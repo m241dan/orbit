@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import signal
+import subprocess
 import uuid
 from dataclasses import replace
 from pathlib import Path
@@ -12,9 +13,20 @@ from orbit.agent.domain.cgroup_memory import NO_PEAKS, ProcessEnding
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_rules import IMAGE_ID_PREFIX
-from orbit.agent.external.podman_runner import PodmanRunner
+from orbit.agent.external.podman_runner import PodmanFailed, PodmanRunner
 from orbit.agent.external.runner_client import RunnerClient
-from tests.real_podman import IMAGE, TEST_LABEL, PodmanRun, needs_podman, remove_images
+from orbit.execution import ignore_awaited
+from tests.real_podman import (
+    IMAGE,
+    TEST_LABEL,
+    ImageOwner,
+    PodmanRun,
+    build_env,
+    label_dockerfile,
+    list_owned_images,
+    needs_podman,
+    owning_images,
+)
 from tests.runner_sockets import WAIT, ask, encode, read_frames, served
 
 pytestmark = [pytest.mark.podman, needs_podman]
@@ -181,9 +193,11 @@ WHO_AND_HOME = (
 )
 
 
-def write_context(directory: Path, dockerfile: str, files: dict[str, str] | None = None) -> Path:
+def write_context(
+    directory: Path, dockerfile: str, owner: ImageOwner, files: dict[str, str] | None = None
+) -> Path:
     directory.mkdir()
-    (directory / "Dockerfile").write_text(dockerfile)
+    (directory / "Dockerfile").write_text(label_dockerfile(dockerfile, owner))
     for name, text in (files or {}).items():
         (directory / name).write_text(text)
         (directory / name).chmod(0o755)
@@ -209,36 +223,39 @@ async def test_builds_and_slices_give_images_with_the_tools_on_path_and_a_uid_10
     client = RunnerClient(socket_path)
     labels = {TEST_LABEL: test_podman.run_id}
     spec = ContainerSpec(IMAGE, "root", (), {}, "none", None, labels)
-    habitat = write_context(
-        scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /step\nRUN touch /built\n"
-    )
-    tools = write_context(
-        scratch_dir / "tools",
-        "FROM scratch\nCOPY hello /opt/orbit-tools/bin/hello\n",
-        {"hello": TOOL},
-    )
-    owned = write_context(scratch_dir / "owned", f"FROM {IMAGE}\nRUN useradd -m -u 1000 dev\n")
     built: list[str] = []
     lines: list[str] = []
 
-    try:
-        async with served(socket_path, podman_runner):
-            for context in (habitat, tools, owned):
-                built.append(
-                    await client.build(
-                        BuildSpec(str(context), "Dockerfile", None, labels), lines.append
+    with owning_images(test_podman) as owner:
+        habitat = write_context(
+            scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /step\nRUN touch /built\n", owner
+        )
+        tools = write_context(
+            scratch_dir / "tools",
+            "FROM scratch\nCOPY hello /opt/orbit-tools/bin/hello\n",
+            owner,
+            {"hello": TOOL},
+        )
+        owned = write_context(
+            scratch_dir / "owned", f"FROM {IMAGE}\nRUN useradd -m -u 1000 dev\n", owner
+        )
+        try:
+            async with served(socket_path, podman_runner):
+                for context in (habitat, tools, owned):
+                    built.append(
+                        await client.build(
+                            BuildSpec(str(context), "Dockerfile", None, labels), lines.append
+                        )
                     )
-                )
-            habitat_id, tools_id, owned_id = built
-            built.append(await client.add_slice(habitat_id, tools_id, labels, lines.append))
-            built.append(await client.add_slice(owned_id, tools_id, labels, lines.append))
-            sliced, owned_sliced = built[3:]
-            has_built = await run_in(client, spec, habitat_id, "test -f /built && echo yes")
-            hello = await run_in(client, spec, sliced, f"hello && {WHO_AND_HOME}")
-            kept = await run_in(client, spec, owned_sliced, WHO_AND_HOME)
-    finally:
-        await podman_runner.remove_leftovers()
-        remove_images(test_podman, built)
+                habitat_id, tools_id, owned_id = built
+                built.append(await client.add_slice(habitat_id, tools_id, labels, lines.append))
+                built.append(await client.add_slice(owned_id, tools_id, labels, lines.append))
+                sliced, owned_sliced = built[3:]
+                has_built = await run_in(client, spec, habitat_id, "test -f /built && echo yes")
+                hello = await run_in(client, spec, sliced, f"hello && {WHO_AND_HOME}")
+                kept = await run_in(client, spec, owned_sliced, WHO_AND_HOME)
+        finally:
+            await podman_runner.remove_leftovers()
 
     assert lines
     assert has_built == b"yes\n"
@@ -262,36 +279,87 @@ async def test_removing_a_slice_keeps_its_habitat_and_a_habitat_goes_with_its_sl
     workspace = f"w-{uuid.uuid4().hex}"
     labels = {TEST_LABEL: test_podman.run_id, WORKSPACE_LABEL: workspace}
     spec = ContainerSpec(IMAGE, "root", (), {}, "none", None, {TEST_LABEL: test_podman.run_id})
-    habitat = write_context(
-        scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /step\nRUN touch /built\n"
-    )
     built: list[str] = []
     lines: list[str] = []
 
-    async def build_slice(name: str) -> str:
-        dockerfile = f"FROM {built[0]}\nRUN touch /{name}-step\nRUN touch /{name}\n"
-        context = write_context(scratch_dir / name, dockerfile)
-        return await client.build(BuildSpec(str(context), "Dockerfile", None, labels), lines.append)
+    with owning_images(test_podman) as owner:
+        habitat = write_context(
+            scratch_dir / "habitat", f"FROM {IMAGE}\nRUN touch /step\nRUN touch /built\n", owner
+        )
 
-    try:
-        async with served(socket_path, podman_runner):
-            built.append(
-                await client.build(
-                    BuildSpec(str(habitat), "Dockerfile", None, labels), lines.append
+        async def build_slice(name: str) -> str:
+            dockerfile = f"FROM {built[0]}\nRUN touch /{name}-step\nRUN touch /{name}\n"
+            context = write_context(scratch_dir / name, dockerfile, owner)
+            slice_spec = BuildSpec(str(context), "Dockerfile", None, labels)
+            return await client.build(slice_spec, lines.append)
+
+        try:
+            async with served(socket_path, podman_runner):
+                built.append(
+                    await client.build(
+                        BuildSpec(str(habitat), "Dockerfile", None, labels), lines.append
+                    )
                 )
-            )
-            built.append(await build_slice("first"))
-            slice_only = await client.remove_images(workspace, {built[0]})
-            has_built = await run_in(client, spec, built[0], "test -f /built && echo yes")
-            built.append(await build_slice("second"))
-            both = await client.remove_images(workspace, set())
-            left = await client.remove_images(workspace, set())
-    finally:
-        await podman_runner.remove_leftovers()
-        remove_images(test_podman, built)
+                built.append(await build_slice("first"))
+                slice_only = await client.remove_images(workspace, {built[0]})
+                has_built = await run_in(client, spec, built[0], "test -f /built && echo yes")
+                built.append(await build_slice("second"))
+                both = await client.remove_images(workspace, set())
+                left = await client.remove_images(workspace, set())
+        finally:
+            await podman_runner.remove_leftovers()
 
     assert strip_ids(frozenset({built[1]})) <= strip_ids(slice_only)
     assert strip_ids(frozenset({built[0]})).isdisjoint(strip_ids(slice_only))
     assert has_built == b"yes\n"
     assert strip_ids(frozenset({built[0], built[2]})) <= strip_ids(both)
     assert left == frozenset()
+
+
+def has_image(run: PodmanRun, image: str) -> bool:
+    exists = subprocess.run(
+        [*run.podman, "image", "exists", image],
+        env=build_env(run.home),
+        capture_output=True,
+        timeout=60,
+    )
+    return exists.returncode == 0
+
+
+async def test_the_steps_a_build_failing_midway_left_go_when_its_owner_ends(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    runner = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)])
+    dockerfile = f"FROM {IMAGE}\nRUN touch /one\nRUN touch /two\nRUN exit 3\n"
+    labels = {TEST_LABEL: test_podman.run_id}
+    with owning_images(test_podman) as owner:
+        context = write_context(scratch_dir / "failing", dockerfile, owner)
+        with pytest.raises(PodmanFailed):
+            await runner.build(BuildSpec(str(context), "Dockerfile", None, labels), ignore_awaited)
+        left_by_the_build = list_owned_images(test_podman, owner)
+
+    assert len(left_by_the_build) == 3
+    assert list_owned_images(test_podman, owner) == []
+    assert has_image(test_podman, IMAGE)
+
+
+async def test_a_built_image_its_steps_and_a_container_on_it_go_when_its_owner_ends(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    runner = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)])
+    dockerfile = f"FROM {IMAGE}\nRUN touch /one\nRUN touch /two\n"
+    labels = {TEST_LABEL: test_podman.run_id}
+    try:
+        with owning_images(test_podman) as owner:
+            context = write_context(scratch_dir / "passing", dockerfile, owner)
+            spec = BuildSpec(str(context), "Dockerfile", None, labels)
+            image = await runner.build(spec, ignore_awaited)
+            built = list_owned_images(test_podman, owner)
+            await runner.start(ContainerSpec(image, "root", (), {}, "none", None, labels))
+    finally:
+        await runner.remove_leftovers()
+
+    assert len(built) == 4
+    assert not has_image(test_podman, image)
+    assert list_owned_images(test_podman, owner) == []
+    assert has_image(test_podman, IMAGE)

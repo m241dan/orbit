@@ -43,13 +43,16 @@ from tests.gateway_images import PYTHON, write_gateway_context
 from tests.real_podman import (
     IMAGE,
     TEST_LABEL,
+    ImageOwner,
     PodmanRun,
     build_env,
     find_upstream_host,
+    label_dockerfile,
+    list_owned_images,
     needs_podman,
     needs_podman_userns,
     needs_upstream,
-    remove_images,
+    owning_images,
 )
 from tests.runner_sockets import served
 from tests.telemetry_helpers import Traced
@@ -129,7 +132,7 @@ class Rig:
     host_url: str
     traced: Traced
     reported: list[tuple[str, str]]
-    images: list[str] = field(default_factory=list)
+    owner: ImageOwner
     workspaces: list[str] = field(default_factory=list)
 
 
@@ -144,15 +147,14 @@ def podman(run: PodmanRun, *arguments: str) -> subprocess.CompletedProcess[bytes
 
 
 async def clean_up(rig: Rig, podman_runner: PodmanRunner) -> None:
-    """Remove what ``rig``'s runner left: its containers, then its networks and the images built,
-    each removed though an earlier removal fails."""
+    """Remove what ``rig``'s runner left: its containers, then its networks, each removed though an
+    earlier removal fails; the images built go as ``rig``'s owner ends."""
     networks = [name_run_network(rig.runner_id, workspace) for workspace in rig.workspaces]
     try:
         await podman_runner.remove_leftovers()
     finally:
         for network in (*networks, name_egress_network(rig.runner_id)):
             podman(rig.run, "network", "rm", "--force", network)
-        remove_images(rig.run, rig.images)
 
 
 @asynccontextmanager
@@ -160,20 +162,9 @@ async def rigged(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
     """A runner of its own serving ``run`` from a socket in ``scratch``, with a gateway image built
     for it, and Orbit's MCP host taking its refusal reports; what it started and built is removed
     when the block ends."""
-    write_gateway_context(scratch / "gateway")
     runner_id = f"test{uuid.uuid4().hex[:12]}"
     builder = PodmanRunner(run.podman, runner_id, [str(scratch)])
     labels = {TEST_LABEL: run.run_id}
-    gateway = await builder.build(
-        BuildSpec(str(scratch / "gateway"), "Containerfile", None, labels), ignore_awaited
-    )
-    pool = IPv4Network(f"10.{random.randrange(214, 250)}.0.0/16")
-    podman_runner = PodmanRunner(
-        run.podman,
-        runner_id,
-        [str(scratch)],
-        RunnerSettings(gateway=GatewaySettings(gateway, pool)),
-    )
     socket_path = scratch / "r.sock"
     addresses = RunAddresses()
     traced = Traced()
@@ -186,13 +177,25 @@ async def rigged(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
 
     host = McpHost("0.0.0.0", RefusalReports(TOKEN, record))
     runtime = RunnerClient(socket_path)
-    async with AsyncExitStack() as cleanup:
-        host_url = await host.start(answer_nothing)
-        cleanup.push_async_callback(host.stop)
-        rig = Rig(run, runner_id, runtime, addresses, host_url, traced, reported, [gateway])
-        cleanup.push_async_callback(clean_up, rig, podman_runner)
-        await cleanup.enter_async_context(served(socket_path, podman_runner))
-        yield rig
+    with owning_images(run) as owner:
+        write_gateway_context(scratch / "gateway", owner)
+        gateway = await builder.build(
+            BuildSpec(str(scratch / "gateway"), "Containerfile", None, labels), ignore_awaited
+        )
+        pool = IPv4Network(f"10.{random.randrange(214, 250)}.0.0/16")
+        podman_runner = PodmanRunner(
+            run.podman,
+            runner_id,
+            [str(scratch)],
+            RunnerSettings(gateway=GatewaySettings(gateway, pool)),
+        )
+        async with AsyncExitStack() as cleanup:
+            host_url = await host.start(answer_nothing)
+            cleanup.push_async_callback(host.stop)
+            rig = Rig(run, runner_id, runtime, addresses, host_url, traced, reported, owner)
+            cleanup.push_async_callback(clean_up, rig, podman_runner)
+            await cleanup.enter_async_context(served(socket_path, podman_runner))
+            yield rig
 
 
 async def find_route(rig: Rig, settings: HabitatSettings) -> tuple[str, GatewayRoute]:
@@ -215,14 +218,12 @@ async def is_proxying(rig: Rig) -> bool:
 async def build_curl_image(rig: Rig, context: Path) -> str:
     """The id of the image built from :data:`CURL_DOCKERFILE` in ``context``; skips the test when it
     can't be built, as without a network."""
-    (context / "Dockerfile").write_text(CURL_DOCKERFILE)
+    (context / "Dockerfile").write_text(label_dockerfile(CURL_DOCKERFILE, rig.owner))
     spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: rig.run.run_id})
     try:
-        image = await rig.runtime.build(spec, ignore_change)
+        return await rig.runtime.build(spec, ignore_change)
     except RuntimeFailed as error:
         pytest.skip(f"the test Podman couldn't build the curl image: {error}")
-    rig.images.append(image)
-    return image
 
 
 @asynccontextmanager
@@ -451,7 +452,6 @@ async def build_habitat(rig: Rig, context: Path, workspace_id: str, args: dict[s
         image = await rig.runtime.build(spec, lines.append)
     except RuntimeFailed as error:
         raise RuntimeFailed(f"{error}\n" + "\n".join(lines)) from error
-    rig.images.append(image)
     return image
 
 
@@ -468,7 +468,7 @@ async def mirrored(
         context = scratch / "habitat"
         context.mkdir()
         (context / "mirror-ca.pem").write_text((site / "mirror.pem").read_text())
-        (context / "Dockerfile").write_text(PIP_DOCKERFILE)
+        (context / "Dockerfile").write_text(label_dockerfile(PIP_DOCKERFILE, rig.owner))
         settings = HabitatSettings(
             network="mirrors-only",
             mirror_hosts=(mirror,),
@@ -501,3 +501,4 @@ async def test_in_mirrors_only_a_build_installing_from_pypi_fails(
             await build_habitat(rig, context, workspace_id, args)
 
     assert "Tunnel connection failed: 403" in str(failed.value)
+    assert list_owned_images(test_podman, rig.owner) == []

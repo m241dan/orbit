@@ -10,7 +10,7 @@ from orbit.agent.domain.runner_networks import name_run_network
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import RunnerClient
 from orbit.execution import ignore_change
-from tests.real_podman import TEST_LABEL, PodmanRun, build_env, remove_images
+from tests.real_podman import TEST_LABEL, PodmanRun, build_env, label_dockerfile, owning_images
 from tests.runner_sockets import served
 
 BUILD_WAIT = 600
@@ -41,18 +41,16 @@ async def runner_for(run: PodmanRun, scratch: Path) -> AsyncIterator[Rig]:
     runner_id = f"test{uuid.uuid4().hex}"
     podman_runner = PodmanRunner(run.podman, runner_id, [str(scratch)])
     network = name_run_network(runner_id, "w1")
-    podman(run, "network", "create", "--internal", network)
     context = scratch / "habitat"
     context.mkdir()
-    (context / "Dockerfile").write_text(GIT_DOCKERFILE)
     client = RunnerClient(scratch / "r.sock")
-    images: list[str] = []
-    try:
-        async with served(scratch / "r.sock", podman_runner):
-            spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: run.run_id})
-            images.append(await client.build(spec, ignore_change))
-            yield Rig(client, podman_runner, images[0])
-    finally:
-        await podman_runner.remove_leftovers()
-        podman(run, "network", "rm", "--force", network)
-        remove_images(run, images)
+    with owning_images(run) as owner:
+        (context / "Dockerfile").write_text(label_dockerfile(GIT_DOCKERFILE, owner))
+        podman(run, "network", "create", "--internal", network)
+        try:
+            async with served(scratch / "r.sock", podman_runner):
+                spec = BuildSpec(str(context), "Dockerfile", None, {TEST_LABEL: run.run_id})
+                yield Rig(client, podman_runner, await client.build(spec, ignore_change))
+        finally:
+            await podman_runner.remove_leftovers()
+            podman(run, "network", "rm", "--force", network)
