@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
+from functools import partial
 from typing import Any
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
@@ -18,10 +19,11 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.workspace_pairs import WorkspacePairs
+from orbit.agent.domain.fix_chains import find_root_id
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
-from orbit.agent.domain.peer_mail import Pairing, find_first_fixed
+from orbit.agent.domain.peer_mail import Pairing
 from orbit.execution import ignore_change
-from orbit.protocol import TurnEndReason
+from orbit.protocol import TaskState, TurnEndReason
 from tests.agent_fakes import (
     Call,
     FakeHost,
@@ -212,14 +214,14 @@ class PairedMail(WorkspacePairs):
     """The mail of the workspace ``w1``, whose tasks ``paired``, and their fixes, are sides of a
     working pair; each task whose work it's told is parked is noted in :attr:`parked`."""
 
-    def __init__(self, paired: set[str], find_fixed: Callable[[str], str | None]) -> None:
-        super().__init__("w1", lambda: "s1", ignore_change, find_fixed)
+    def __init__(self, paired: set[str], find: Callable[[str], TaskState | None]) -> None:
+        super().__init__("w1", lambda: "s1", ignore_change, partial(find_root_id, find=find))
         self.paired = paired
-        self.fixed = find_fixed
+        self.find = find
         self.parked: list[str] = []
 
     async def find_pairing(self, task_id: str) -> Pairing | None:
-        first = find_first_fixed(task_id, self.fixed)
+        first = find_root_id(task_id, self.find)
         if first not in self.paired:
             return None
         task = TaskRef("w1", "s1", first)

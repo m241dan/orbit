@@ -449,7 +449,7 @@ def parking_lane(changing: Changing) -> tuple[WorkLane, str]:
     tree = HistoryTree(("src/api.py",))
     summary = partial(claims_done, summary=SUMMARY)
     desk = desk_for(ignore_awaited, summary, tree=tree, triggers=NO_REVIEW)
-    desk.pairs = PairedMail({paired}, lambda task_id: tasks.board.get(task_id).fixes)
+    desk.pairs = PairedMail({paired}, tasks.board.find)
     verifying = checking((), PlacedSteps()).verification
     verifier = Verifier(verifying, tuple, tasks, ignore_awaited, tree)
     parts = HoldParts(

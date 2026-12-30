@@ -728,7 +728,7 @@ async def hold_paired_task_parked() -> tuple[SpecLanding, PairedMail]:
     landing.write_puts()
     board = landing.tasks.board
     board.remove(landing.task_ids[1])
-    mail = PairedMail({landing.task_ids[0]}, lambda task_id: board.get(task_id).fixes)
+    mail = PairedMail({landing.task_ids[0]}, board.find)
     landing.desk.pairs = mail
     await landing.run()
     return landing, mail

@@ -6,13 +6,13 @@ from orbit.agent.application.task_pairs import TaskPairs
 from orbit.agent.domain.contract_changes import REQUEST_GONE, ChangeRequest
 from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE, PairProposed
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
-from orbit.agent.domain.peer_mail import PAIR_GONE, Pairing, find_first_fixed, word_mail
+from orbit.agent.domain.peer_mail import PAIR_GONE, Pairing, word_mail
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.execution import ignore_change
 
 
-def _find_nothing_fixed(task_id: str) -> str | None:
-    return None
+def _find_own_root(task_id: str) -> str:
+    return task_id
 
 
 def _find_no_revisions() -> int | None:
@@ -25,13 +25,13 @@ class WorkspacePairs:
         workspace_id: str,
         session_id: Callable[[], str],
         pairs: Callable[[], TaskPairs | None],
-        find_fixed: Callable[[str], str | None] = _find_nothing_fixed,
+        find_root: Callable[[str], str] = _find_own_root,
         contract_revisions: Callable[[], int | None] = _find_no_revisions,
     ) -> None:
         self._workspace_id = workspace_id
         self._session_id = session_id
         self._pairs = pairs
-        self._find_fixed = find_fixed
+        self._find_root = find_root
         self._contract_revisions = contract_revisions
 
     def _make_task_ref(self, task_id: str) -> TaskRef:
@@ -76,22 +76,22 @@ class WorkspacePairs:
         pairs = self._pairs()
         if pairs is None:
             return None
-        first = find_first_fixed(task_id, self._find_fixed)
-        return await pairs.find_pairing(self._make_task_ref(first))
+        root = self._find_root(task_id)
+        return await pairs.find_pairing(self._make_task_ref(root))
 
     async def find_contract(self, task_id: str) -> Contract | None:
         pairs = self._pairs()
         if pairs is None:
             return None
-        first = find_first_fixed(task_id, self._find_fixed)
-        return await pairs.find_contract(self._make_task_ref(first))
+        root = self._find_root(task_id)
+        return await pairs.find_contract(self._make_task_ref(root))
 
     async def find_escalated(self, task_id: str) -> TaskPair | None:
         pairs = self._pairs()
         if pairs is None:
             return None
-        first = find_first_fixed(task_id, self._find_fixed)
-        return await pairs.find_escalated(self._make_task_ref(first))
+        root = self._find_root(task_id)
+        return await pairs.find_escalated(self._make_task_ref(root))
 
     async def send(self, pairing: Pairing, text: str) -> str | ArgumentsRefused:
         pairs = self._pairs()

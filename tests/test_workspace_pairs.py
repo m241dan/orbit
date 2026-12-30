@@ -1,16 +1,18 @@
 from collections.abc import Mapping
 from dataclasses import replace
+from functools import partial
 from typing import Any
 
 from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.task_pairs import TaskPairs
 from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, WorkspacePairs
 from orbit.agent.domain.contract_changes import REQUEST_GONE, ChangeRequest
+from orbit.agent.domain.fix_chains import find_root_id
 from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE, PairProposed
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import NO_MAIL, PAIR_GONE, Pairing
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.protocol import INTERNAL, ErrorOccurred
+from orbit.protocol import INTERNAL, ErrorOccurred, TaskSpec, TaskState
 from tests.pair_fakes import FakePairStore, find_no_side
 
 PROVIDER = TaskRef("api", "api-1", "3")
@@ -90,9 +92,13 @@ class FakeTaskPairs(TaskPairs):
         return "Asked."
 
 
-def given(pairs: TaskPairs | None, fixes: Mapping[str, str] | None = None) -> WorkspacePairs:
-    found = dict(fixes or {})
-    return WorkspacePairs("api", lambda: "api-1", lambda: pairs, found.get, lambda: 3)
+def given(pairs: TaskPairs | None, board: Mapping[str, str | None] | None = None) -> WorkspacePairs:
+    found = {
+        task_id: TaskState(id=task_id, task=TaskSpec(prompt="Fix it."), fixes=fixes)
+        for task_id, fixes in (board or {}).items()
+    }
+    find_root = partial(find_root_id, find=found.get)
+    return WorkspacePairs("api", lambda: "api-1", lambda: pairs, find_root, lambda: 3)
 
 
 async def test_a_proposal_and_a_revision_reach_the_pairs_from_this_workspace() -> None:
@@ -131,7 +137,7 @@ async def test_each_draft_command_names_the_task_in_the_open_session() -> None:
 
 async def test_a_fixs_pairing_and_escalation_are_those_of_the_task_its_fixes_started_from() -> None:
     pairs = FakeTaskPairs()
-    workspace = given(pairs, {"5": "4", "4": "3"})
+    workspace = given(pairs, {"5": "4", "4": "3", "3": None})
 
     assert await workspace.find_pairing("5") == PAIRING
     assert await workspace.find_contract("5") == CONTRACT
@@ -141,6 +147,22 @@ async def test_a_fixs_pairing_and_escalation_are_those_of_the_task_its_fixes_sta
         ("find_contract", PROVIDER),
         ("find_escalated", PROVIDER),
     ]
+
+
+async def test_a_fix_of_a_cycle_of_fixes_finds_a_pairing_once_the_cycle_ends() -> None:
+    pairs = FakeTaskPairs()
+    workspace = given(pairs, {"5": "3", "3": "5"})
+
+    assert await workspace.find_pairing("5") == PAIRING
+    assert pairs.calls == [("find_pairing", PROVIDER)]
+
+
+async def test_a_fix_whose_root_was_removed_from_the_board_finds_the_roots_pairing() -> None:
+    pairs = FakeTaskPairs()
+    workspace = given(pairs, {"5": "4", "4": "3"})
+
+    assert await workspace.find_pairing("5") == PAIRING
+    assert pairs.calls == [("find_pairing", PROVIDER)]
 
 
 async def test_mail_is_sent_read_counted_parked_and_asked_of_through_the_pairs() -> None:

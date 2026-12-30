@@ -12,7 +12,6 @@ from orbit.agent.domain.peer_mail import (
     Pairing,
     add_mail_waiting,
     describe_message,
-    find_first_fixed,
     find_pairing,
     read_peer_text,
     word_mail,
@@ -54,21 +53,6 @@ def test_a_task_of_a_pair_that_doesnt_work_has_no_pairing(state: PairState) -> N
 
 def test_a_task_of_no_pair_has_no_pairing() -> None:
     assert find_pairing(None, PROVIDER, CONTRACT) is None
-
-
-@pytest.mark.parametrize(
-    ("task_id", "fixes", "first"),
-    [
-        ("1", {}, "1"),
-        ("3", {"3": "2", "2": "1"}, "1"),
-        ("2", {"2": "1", "1": "2"}, "1"),
-    ],
-    ids=["fixes none", "a chain", "a loop"],
-)
-def test_a_task_finds_the_first_task_of_its_chain_of_fixes(
-    task_id: str, fixes: dict[str, str], first: str
-) -> None:
-    assert find_first_fixed(task_id, fixes.get) == first
 
 
 def test_the_pair_brief_holds_the_contract_its_version_its_mount_and_the_peer_tools() -> None:

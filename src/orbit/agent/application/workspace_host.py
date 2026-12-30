@@ -170,6 +170,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import ListedRole, list_roles, trigger_entries
 from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.contract_changes import SideEnd, SideStop, find_side_end
+from orbit.agent.domain.fix_chains import find_root_id
 from orbit.agent.domain.habitat_proofs import choose_test_access, choose_tmp_size
 from orbit.agent.domain.habitat_settings import (
     HabitatConfig,
@@ -740,7 +741,7 @@ class WorkspaceHost:
         task = role_task(PROVER, role, prompt)
         task_id = await self._tasks.change(lambda board: board.add_first(task, APPEAL_ORIGIN))
         self._lanes.kick_for(PROVER)
-        return task_id
+        return find_root_id(task_id, self._board.find)
 
     async def _see_habitat(self, waits: HabitatWaits, record: HabitatRecord) -> None:
         await waits.see(record)
@@ -880,16 +881,15 @@ class WorkspaceHost:
             workspace_id,
             lambda: self._keeper.id,
             lambda: self.task_pairs,
-            self._find_fixed,
+            self._find_pairing_root,
             self._find_contract_revisions,
         )
 
     def _find_contract_revisions(self) -> int:
         return self._desk.agents.limits.contract_revisions
 
-    def _find_fixed(self, task_id: str) -> str | None:
-        state = self._board.find(task_id)
-        return None if state is None else state.fixes
+    def _find_pairing_root(self, task_id: str) -> str:
+        return find_root_id(task_id, self._board.find)
 
     def _make_mount_contract(self) -> MountContract:
         mounts = self._desk.agents.mounts

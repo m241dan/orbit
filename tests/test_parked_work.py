@@ -201,7 +201,7 @@ def parking(
     task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(len(changes))]
     scripts = (*([claims_done] * len(changes)), *fixes)
     desk = desk_for(seen, *scripts, tree=history, triggers=NO_REVIEW)
-    mail = PairedMail({task_ids[0]}, lambda task_id: tasks.board.get(task_id).fixes)
+    mail = PairedMail({task_ids[0]}, tasks.board.find)
     desk.pairs = mail
     verifier = (
         FixRecordingVerifier(tasks, seen, history)

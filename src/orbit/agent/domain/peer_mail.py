@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
@@ -40,15 +40,6 @@ def find_pairing(pair: TaskPair | None, task: TaskRef, contract: Contract) -> Pa
     if not is_working(pair):
         return None
     return Pairing(pair, task, name_side(pair, task), contract)
-
-
-def find_first_fixed(
-    task_id: str, find_fixed: Callable[[str], str | None], seen: frozenset[str] = frozenset()
-) -> str:
-    fixed = find_fixed(task_id)
-    if fixed is None or fixed in seen:
-        return task_id
-    return find_first_fixed(fixed, find_fixed, seen | {task_id})
 
 
 def word_pair_brief(contract: Contract, side: PairSideName) -> str:

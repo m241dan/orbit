@@ -55,7 +55,10 @@ a merge hold's fix root (`find_fix_root`, the chain's last task, or the task its
 nothing) start from the state, so a fix removed after it completed still marks the findings filed
 in it and in the tasks it fixes fixed when it lands, and a removed fix of a fix still finds the
 root on the board. `mark_fixed`, a batch review's tasks and the proofs a task carries
-(`find_carrying_tasks`) start from an id.
+(`find_carrying_tasks`) start from an id. `find_root_id` walks the same chain from an id but keeps
+the first task it doesn't find (`MissingLink`, `kept` rather than `left_out`), naming the root even
+once it's removed from the board: a fix finds its [pair](../habitats/pairs.md#paired-coders) by
+it, since a pair names its sides by id.
 The same setting caps the fixes a [merge hold](merge-holds.md) queues for its failing set, and
 the fix tasks a failing hidden scenario gets before the owner is told it still fails (see
 [The arbiter](scenarios.md#the-arbiter)).
