@@ -245,6 +245,11 @@ class TreeFailed(Exception):
     pass
 
 
+class CheckoutFailed(TreeFailed):
+    """Raised when Orbit can't make a checkout of its own from the workspace's mirror, the mirror's
+    sync included: Orbit's failure, not the work's."""
+
+
 class ContractFilesFailed(TreeFailed):
     """Raised when a pair's contract files can't be written for its task's run, which then fails
     as it would for want of its checkout."""
@@ -968,7 +973,8 @@ class Checkouts(Protocol):
 
     async def make(self, workspace_id: str, commit: str, name: str) -> str:
         """Make the checkout ``name`` at ``commit``, from the mirror caught up with the
-        repository; returns its path. A name already in use fails."""
+        repository; returns its path. A name already in use fails. Raises
+        :class:`CheckoutFailed` when it can't be made."""
         ...
 
     async def make_workroom(self, workspace_id: str, name: str) -> str:

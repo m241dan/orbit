@@ -24,17 +24,31 @@ shared checkouts from that mirror. The coder always works in one,
 
 `GitMirror` (`orbit.agent.external.git_mirror`) keeps the mirror at
 `<state>/mirrors/<workspace-id>.git`. Its `sync` makes it on first use, a bare repository whose
-remote `origin` is the workspace's main checkout, and then runs `git fetch --prune origin`;
+remote `origin` is the workspace's main checkout, and then runs
+`git fetch --prune --atomic origin` with the refspecs below;
 it's built under a name of its own beside that path and renamed into place, so a creation
 that stops partway leaves nothing there and the next `sync` starts afresh. The mirror and the
 checkouts below are both made through `moved_dirs.build_in_place`, the one owner of building
 in a hidden directory, renaming it into place and deleting it, off the event loop, on every
 path, cancellation included.
 
-Its fetch refspecs are exactly `+refs/heads/*:refs/heads/*` and `+refs/tags/*:refs/tags/*`,
-not `git clone --mirror`'s `+refs/*:refs/*`: a pruning fetch then deletes only branches and
-tags the main checkout no longer has, and leaves `refs/orbit/*` alone. Those are orbit's, and
-they keep every object a checkout borrows reachable. `gc.auto` is 0, and orbit never runs
+Its configured fetch refspecs are exactly `+refs/heads/*:refs/heads/*` and
+`+refs/tags/*:refs/tags/*`, not `git clone --mirror`'s `+refs/*:refs/*`: a pruning fetch then
+deletes only branches and tags the main checkout no longer has, and leaves the rest of
+`refs/orbit/*` alone. Those are orbit's, and they keep every object a checkout borrows reachable.
+
+`sync` passes its refspecs on the command line (`SYNCED`), the two above and one more,
+`+refs/orbit/coder*:refs/orbit/held/coder*`, so a mirror made by an older orbit, whose config
+names only the first two, fetches the same without being rebuilt. The third brings in the work
+[the coder's checkout](#the-coders-checkout) published to your repository, `refs/orbit/coder`
+and `refs/orbit/coder-head`, under `refs/orbit/held/coder` and `refs/orbit/held/coder-head`, a
+namespace of the mirror's own that clashes with none of its other refs. While a set holds merges
+(see [Merge holds](../verification/merge-holds.md)) a task's finished commit stays on
+`orbit/coder`, on no branch of your repository, and the next task starts on it; with these refs
+every checkout orbit makes at that commit (a fails-before check's, a proof's, a reviewer's
+snapshot, a set run's) finds it in the mirror. The fetch is atomic, so one that can't fetch
+them, or can't update any one ref, leaves every ref as it was and fails; the make then fails as
+any make whose sync fails does. A ref the repository no longer publishes is pruned. `gc.auto` is 0, and orbit never runs
 `gc --prune=now` or `repack -a -d` in a mirror.
 
 The mirror fetches before each checkout is made from it, and, for the coder's checkout, before
@@ -76,7 +90,11 @@ an id or name that can't name one, and purging asks them rather than rebuilding 
   once no make holds or waits on it, so each run's name leaves none behind; and the ref is
   written only if it still names what the make read, and put back only if it still names the
   make's commit; so a duplicated or retried make that loses never touches the ref of the
-  checkout that landed, and every checkout's commit stays kept by its ref.
+  checkout that landed, and every checkout's commit stays kept by its ref. Whatever stops a
+  make, a sync that fails or a commit the mirror lacks (`The mirror … has no commit …`)
+  included, raises `CheckoutFailed`, the `TreeFailed` of Orbit's own checkout, with the same
+  message; checking a claim tells it apart from the work's own failure (see
+  [How work lands](../tasks/landing.md#work-orbit-couldnt-check)).
 - `make_workroom(workspace_id, name)` makes an empty directory at the checkout path `name`, for
   a run that works in no checkout (see [A run's mounts](mounts.md#making-them)): it deletes what
   an earlier orbit left there as `drop` does, then makes the directory under a hidden name

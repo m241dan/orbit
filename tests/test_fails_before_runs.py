@@ -18,7 +18,7 @@ from orbit.agent.application.landing import (
     Rechecks,
     Stacked,
 )
-from orbit.agent.application.ports import ContainerPlace, TreeFailed
+from orbit.agent.application.ports import Checkouts, ContainerPlace, TreeFailed
 from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
@@ -707,9 +707,16 @@ async def test_the_host_checks_a_running_tasks_new_tests_from_where_its_run_star
 class Landed:
     """A fix's landing from a real coder tree over the git repository at ``repo``, its recheck
     failing, then its next claim in the session, both by a real verifier whose fails-before check
-    reads the start the work lane would record in :attr:`starts`, moved by the lander."""
+    reads the start the work lane would record in :attr:`starts`, moved by the lander; its proofs
+    run in ``proof_checkouts``, or else in :attr:`checkouts`."""
 
-    def __init__(self, repo: Path, tree: CheckoutCoderTree, path: Path) -> None:
+    def __init__(
+        self,
+        repo: Path,
+        tree: CheckoutCoderTree,
+        path: Path,
+        proof_checkouts: Checkouts | None = None,
+    ) -> None:
         self.repo = repo
         self.tree = tree
         self.path = path
@@ -718,6 +725,7 @@ class Landed:
         self.log.outcomes[LINT.name] = StepFailed("lint failed", 1)
         self.starts: dict[str, str] = {}
         self.checkouts = FakeCheckouts()
+        self.proof_checkouts: Checkouts = proof_checkouts or self.checkouts
         self.slots = CheckSlots(1)
         self.tasks = Tasks(TaskBoard(), self.publish)
         self.task_id = self.tasks.board.add(TaskSpec(prompt="Fix parsing.", role="coder"))
@@ -749,15 +757,15 @@ class Landed:
     def _proofs(self) -> ProofSite:
         record = prove_habitat("ws", None, ("Dockerfile",))
         run = RunSite(LocalRuntime(), addresses=RunAddresses())
-        images = StepImages(ContainerSite(run, "ws", LOCAL_MIRROR, lambda: record, self.checkouts))
+        site = ContainerSite(run, "ws", LOCAL_MIRROR, lambda: record, self.proof_checkouts)
         store = FakeStore(workspace_id="ws")
         return ProofSite(
             self.tree,
-            self.checkouts,
+            self.proof_checkouts,
             self.log,
             self.publish,
             self.seat(),
-            images,
+            StepImages(site),
             partial(store.list_kept_proof_paths, "s1"),
             partial(store.list_offered_commands, "s1"),
             None,
@@ -888,3 +896,47 @@ async def test_a_fix_replayed_alone_onto_the_base_checks_from_that_base(landed: 
     assert landed.ran_before == [(*PYTEST, NEW_TEST)]
     assert landed.checkouts.made == [(landed.fresh, base)]
     assert landed.starts[landed.task_id] == base != started
+
+
+class NotedCheckouts(GitCheckouts):
+    """Real checkouts, noting the name and commit of each made in :attr:`made`."""
+
+    def __init__(self, state: Path, mirror: GitMirror) -> None:
+        super().__init__(state, lambda _: mirror)
+        self.made: list[tuple[str, str]] = []
+
+    async def make(
+        self, workspace_id: str, commit: str, name: str, *, branch: str | None = None
+    ) -> str:
+        self.made.append((name, commit))
+        return await super().make(workspace_id, commit, name, branch=branch)
+
+
+async def test_a_fix_stacked_on_held_work_checks_its_new_test_at_the_held_commit_and_lands(
+    repo: Path, state: Path, git_identity: None
+) -> None:
+    (repo / "tests").mkdir()
+    commit_file(repo, "tests/test_old.py", "def test_old():\n    assert True\n", "Old test")
+    commit_file(repo, "src.py", "x = 1\n", "Source")
+    mirror = GitMirror(state, "ws1", str(repo))
+    proof_checkouts = NotedCheckouts(state, mirror)
+    tree = CheckoutCoderTree(
+        GitCoderTree(str(repo)), mirror, GitCheckouts(state, lambda _: mirror), "ws1"
+    )
+    held = Landed(repo, tree, Path(await tree.prepare(keep=False)), proof_checkouts)
+    waiting = await stack_waiting_work(held)
+    start = await held.start_run()
+    held.write_fix()
+
+    claimed = await held.claim()
+    landing = await held.land((waiting,))
+
+    assert claimed is None
+    assert proof_checkouts.made == [(f"fails-before-{held.task_id}", start)]
+    assert held.ran_before == [(*PYTEST, NEW_TEST)]
+    assert landing.failure is None
+    assert git(repo, "log", "--format=%s", "-3", "main").splitlines() == [
+        "Fix parsing",
+        "Add the fuzz round",
+        "Source",
+    ]

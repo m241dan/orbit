@@ -25,6 +25,7 @@ class Outcome:
     detail: str = ""
     habitat: HabitatNeed | None = None
     appeal: str | None = None
+    unchecked: str | None = None
 
 
 def ended(status: TaskStatus, why: Ending) -> Outcome:
@@ -110,4 +111,5 @@ async def _run_from_start(
 
 
 def is_waiting(outcome: Outcome) -> bool:
-    return outcome.habitat is not None or outcome.appeal is not None
+    waits = (outcome.habitat, outcome.appeal, outcome.unchecked)
+    return any(wait is not None for wait in waits)

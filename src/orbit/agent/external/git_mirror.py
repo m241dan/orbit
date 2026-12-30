@@ -9,6 +9,11 @@ from orbit.wording import word_os_error
 
 MIRRORS_DIR = "mirrors"
 FETCHED = ("+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*")
+PUBLISHED = "refs/orbit/coder"
+PUBLISHED_HEAD = f"{PUBLISHED}-head"
+HELD_WORK_REFS = "refs/orbit/held/"
+FETCHED_HELD_WORK = f"+{PUBLISHED}*:{HELD_WORK_REFS}coder*"
+SYNCED = (*FETCHED, FETCHED_HELD_WORK)
 
 _LOCK_BY_MIRROR_PATH: dict[Path, asyncio.Lock] = {}
 
@@ -36,14 +41,15 @@ class GitMirror:
 
     async def sync(self) -> str:
         """Catch the mirror up with the main checkout, making it first if there's none, and
-        return its path. Raises ``TreeFailed`` when the workspace id isn't one path segment, or
-        git fails."""
+        return its path; the commits of held work the coder's checkout published come along, so a
+        checkout can be made at them. The fetch is atomic: one that fails leaves every ref as it
+        was. Raises ``TreeFailed`` when the workspace id isn't one path segment, or git fails."""
         if self._found is None:
             raise TreeFailed(f"{self._workspace_id!r} can't name a mirror.")
         async with self.lock:
             if not self.path.is_dir():
                 await self._create()
-            await read_git(self.path, "fetch", "--prune", "--quiet", "origin")
+            await read_git(self.path, "fetch", "--prune", "--atomic", "--quiet", "origin", *SYNCED)
         return str(self.path)
 
     async def _create(self) -> None:

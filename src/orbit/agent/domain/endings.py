@@ -37,6 +37,7 @@ STATUSES: dict[Phase, TaskStatus] = {
     "proposed": "unverified",
     "habitat": "pending",
     "appealed": "pending",
+    "unchecked": "pending",
 }
 
 PHASE_ERRORS: dict[Phase, str] = {

@@ -88,6 +88,7 @@ def test_each_phase_ends_its_task_as_its_status() -> None:
         "proposed": "unverified",
         "habitat": "pending",
         "appealed": "pending",
+        "unchecked": "pending",
     }
 
 

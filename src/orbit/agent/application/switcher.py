@@ -173,6 +173,7 @@ class SessionSwitcher:
             habitat_wait=work.habitat_wait,
             appeals=work.appeals,
             parked=work.parked,
+            unchecked=work.unchecked,
             reviews=lane.snapshot() if lane else self._kept_reviews,
             spent=self.spent,
             planner_notes=self._parts.seats.notes,
@@ -280,7 +281,13 @@ class SessionSwitcher:
     def _hold_record(self, record: SessionRecord) -> None:
         parts = self._parts
         self._replace_board(interrupted(record.tasks, record.last_active)[0], record.last_task)
-        parts.work.reset(record.waiting, record.habitat_wait, record.parked, load_appeals(record))
+        parts.work.reset(
+            record.waiting,
+            record.habitat_wait,
+            record.parked,
+            load_appeals(record),
+            record.unchecked,
+        )
         parts.tool_calls.replace(record.last_tool_call)
         parts.autopilot.restore(load_autopilot(record))
         parts.seats.replace(

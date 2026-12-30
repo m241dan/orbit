@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import TreeFailed
-from orbit.agent.external.git_mirror import GitMirror, find_mirror_path
+from orbit.agent.external.git_mirror import (
+    HELD_WORK_REFS,
+    PUBLISHED,
+    PUBLISHED_HEAD,
+    GitMirror,
+    find_mirror_path,
+)
 from tests.git_repo import commit_file, git
 from tests.os_errors import DENIED
 
@@ -44,6 +50,95 @@ async def test_sync_again_fetches_new_commits_and_prunes_but_keeps_orbit_refs(
 
     assert git(path, "rev-parse", "refs/heads/main") == git(repo, "rev-parse", "HEAD")
     assert refs(path) == {"refs/heads/main", "refs/orbit/checkouts/x"}
+
+
+def hold_work(repo: Path) -> str:
+    """Publish a commit on no branch of ``repo`` as the coder's held work, and return it."""
+    git(repo, "checkout", "-q", "-b", "held")
+    commit_file(repo, "held.txt", "held\n", "Held work")
+    held = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-ref", PUBLISHED, held)
+    git(repo, "update-ref", PUBLISHED_HEAD, held)
+    git(repo, "checkout", "-q", "main")
+    git(repo, "branch", "-q", "-D", "held")
+    return held
+
+
+async def test_sync_fetches_the_held_work_the_coders_checkout_published(
+    repo: Path, tmp_path: Path
+) -> None:
+    held = hold_work(repo)
+
+    path = Path(await GitMirror(tmp_path / "state", "ws1", str(repo)).sync())
+
+    assert refs(path) == {
+        "refs/heads/main",
+        f"{HELD_WORK_REFS}coder",
+        f"{HELD_WORK_REFS}coder-head",
+    }
+    assert git(path, "cat-file", "-t", held) == "commit"
+
+
+async def test_a_mirror_made_with_the_old_config_finds_held_work_on_its_next_sync(
+    repo: Path, tmp_path: Path
+) -> None:
+    mirror = GitMirror(tmp_path / "state", "ws1", str(repo))
+    path = Path(await mirror.sync())
+    config = git(path, "config", "--get-all", "remote.origin.fetch")
+    held = hold_work(repo)
+
+    await mirror.sync()
+
+    assert git(path, "cat-file", "-t", held) == "commit"
+    assert git(path, "rev-parse", f"{HELD_WORK_REFS}coder") == held
+    assert git(path, "config", "--get-all", "remote.origin.fetch") == config
+
+
+async def test_sync_prunes_held_work_the_repository_no_longer_publishes(
+    repo: Path, tmp_path: Path
+) -> None:
+    hold_work(repo)
+    mirror = GitMirror(tmp_path / "state", "ws1", str(repo))
+    path = Path(await mirror.sync())
+    git(repo, "update-ref", "-d", PUBLISHED)
+    git(repo, "update-ref", "-d", PUBLISHED_HEAD)
+
+    await mirror.sync()
+
+    assert refs(path) == {"refs/heads/main"}
+
+
+async def test_a_sync_that_cant_fetch_the_held_work_leaves_the_mirror_as_it_was(
+    repo: Path, tmp_path: Path
+) -> None:
+    mirror = GitMirror(tmp_path / "state", "ws1", str(repo))
+    path = Path(await mirror.sync())
+    before = git(path, "for-each-ref")
+    commit_file(repo, "b.txt", "two\n", "second")
+    (repo / ".git" / "refs" / "orbit").mkdir(parents=True)
+    (repo / ".git" / "refs" / "orbit" / "coder").write_text(f"{'1' * 40}\n")
+
+    with pytest.raises(TreeFailed, match="git fetch failed"):
+        await mirror.sync()
+
+    assert git(path, "for-each-ref") == before
+
+
+async def test_a_sync_that_cant_update_one_held_ref_updates_none(
+    repo: Path, tmp_path: Path
+) -> None:
+    hold_work(repo)
+    mirror = GitMirror(tmp_path / "state", "ws1", str(repo))
+    path = Path(await mirror.sync())
+    before = git(path, "for-each-ref")
+    commit_file(repo, "b.txt", "two\n", "second")
+    hold_work(repo)
+    (path / HELD_WORK_REFS / "coder-head.lock").write_text("")
+
+    with pytest.raises(TreeFailed, match="git fetch failed"):
+        await mirror.sync()
+
+    assert git(path, "for-each-ref") == before
 
 
 async def test_sync_refuses_a_workspace_id_that_isnt_one_segment(

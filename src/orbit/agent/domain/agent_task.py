@@ -38,6 +38,7 @@ Phase = Literal[
     "proposed",
     "habitat",
     "appealed",
+    "unchecked",
 ]
 
 TaskEnd = Literal["claim", "proposal", "proof", "judgement"]
@@ -49,7 +50,7 @@ ScenarioCheck = Literal["hidden", "none"]
 ExitOutcome = Literal["verify", "crashed", "unfetched", "settled", "unproposed"]
 
 FINISHED: frozenset[Phase] = frozenset(
-    {"done", "fallback", "gave_up", "crashed", "proposed", "habitat", "appealed"}
+    {"done", "fallback", "gave_up", "crashed", "proposed", "habitat", "appealed", "unchecked"}
 )
 
 STOP = "End your turn now."
@@ -69,6 +70,7 @@ REFUSALS: dict[Phase, str] = {
     "proposed": "This task is finished. " + STOP,
     "habitat": "This task waits for the habitat. " + STOP,
     "appealed": "This task waits for the answer to its appeal. " + STOP,
+    "unchecked": "Orbit keeps your work to check it again. " + STOP,
 }
 NO_STEPS = "No verification steps are configured."
 NO_SUGGESTIONS = "Orbit isn't taking suggestions."
@@ -404,6 +406,10 @@ class AgentTask:
 
     def end_appealed(self, reply: str) -> str:
         self.phase = "appealed"
+        return reply
+
+    def keep_unchecked(self, reply: str) -> str:
+        self.phase = "unchecked"
         return reply
 
     def confirm_proof(self, reply: str) -> str:

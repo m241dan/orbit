@@ -25,7 +25,10 @@ the work it fixes stays in the coder's tree until the fix runs again, and so doe
 hit its runtime's usage limit or found its runtime's API not answering (see
 [Usage limits](usage-limits.md) and [API outages](api-outages.md)). The next run starts with the
 task it stopped at, ahead of any that failed before it, and any run, even after switching sessions
-or reopening orbit, starts with a fix that ended in error or was cancelled.
+or reopening orbit, starts with a fix that ended in error or was cancelled. A task whose claim
+Orbit couldn't check, for want of a checkout of its own, stops the run too, waiting, with its work
+kept; the next run, after reopening orbit too, starts with it, keeping its work (see
+[How work lands](landing.md#work-orbit-couldnt-check)).
 
 ## Stopping, rerunning and editing
 

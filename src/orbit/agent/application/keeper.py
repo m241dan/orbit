@@ -195,6 +195,7 @@ class Contents:
     habitat_wait: HabitatWait | None = None
     parked: tuple[SavedParked, ...] = ()
     appeals: AppealBook = NO_APPEALS_BOOK
+    unchecked: tuple[str, ...] = ()
     changed: TaskRows = field(default=NO_ROWS, compare=False)
 
 
@@ -328,6 +329,7 @@ class SessionKeeper:
             habitat_wait=contents.habitat_wait,
             appeals=contents.appeals.appeals,
             last_appeal=contents.appeals.last,
+            unchecked=contents.unchecked,
             reviews=contents.reviews,
             spent=contents.spent,
             role_spent=contents.spend.by_role,

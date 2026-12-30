@@ -36,7 +36,7 @@ from orbit.protocol import (
 )
 from orbit.wording import counted, noun
 
-FORMAT_VERSION = 57
+FORMAT_VERSION = 58
 
 OLDEST_READABLE_VERSION = 44
 
@@ -130,7 +130,8 @@ class SavedAutopilot(BaseModel):
 class SessionRecord(BaseModel):
     """``last_task`` is the highest id handed out, removed tasks included, and ``last_appeal`` the
     number of the last appeal; ``waiting`` is in the order it lands, ``parked`` in the order it
-    parked, ``appeals`` oldest first, and ``copies`` is read but saved empty."""
+    parked, ``appeals`` oldest first, ``unchecked`` the tasks whose kept work Orbit couldn't check,
+    oldest first, and ``copies`` is read but saved empty."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -156,6 +157,7 @@ class SessionRecord(BaseModel):
     habitat_wait: HabitatWait | None = None
     appeals: tuple[Appeal, ...] = ()
     last_appeal: int = Field(default=0, ge=0)
+    unchecked: tuple[str, ...] = ()
     reviews: LaneSnapshot | None = None
     spent: Usage = Usage()
     role_spent: dict[str, Usage] = Field(default={})

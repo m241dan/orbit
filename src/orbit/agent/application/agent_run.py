@@ -15,6 +15,7 @@ from orbit.agent.application.outcomes import Outcome, ended
 from orbit.agent.application.ports import (
     AgentLaunch,
     AttachProof,
+    CheckoutFailed,
     JudgeScenario,
     KilledForMemory,
     LaunchPlan,
@@ -174,6 +175,7 @@ from orbit.agent.domain.tools import (
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.triggers import trigger_tab
+from orbit.agent.domain.unchecked_work import word_unchecked_reply, word_unchecked_wait
 from orbit.agent.domain.verification import (
     CHECK_INTERRUPTED,
     CHECK_RESTARTED,
@@ -295,6 +297,7 @@ class AgentRun:
         self._unlanded_ending: Ending | None = None
         self._habitat_need: HabitatNeed | None = None
         self._appeal: Appeal | None = None
+        self._unchecked: str | None = None
         self._scenario_proposals = ScenarioProposals()
         state = self._board.get(task_id)
         self._role: Role | None = desk.agents.roles.get(state.task.role)
@@ -411,11 +414,22 @@ class AgentRun:
         reason, detail = self._unlanded_ending or self._word_waiting() or ending
         summaries = tuple(self._work.summaries)
         appeal = None if self._appeal is None else self._appeal.id
-        return Outcome(status, self._failure, summaries, reason, detail, self._habitat_need, appeal)
+        return Outcome(
+            status,
+            self._failure,
+            summaries,
+            reason,
+            detail,
+            self._habitat_need,
+            appeal,
+            self._unchecked,
+        )
 
     def _word_waiting(self) -> Ending | None:
         if self._appeal is not None:
             return word_appeal_wait(self._appeal), ""
+        if self._unchecked is not None:
+            return word_unchecked_wait(self._unchecked)
         return None if self._habitat_need is None else word_waiting_reason(self._habitat_need)
 
     async def _noting(self, event: Event) -> None:
@@ -641,10 +655,20 @@ class AgentRun:
             raise
         _answer(answer, Reply(reply))
 
+    def _keep_unchecked(self, failure: CheckoutFailed) -> str:
+        self._unchecked = str(failure)
+        self._span.event(
+            SpanEventName.WORK_UNCHECKED, {AttributeKey.ERROR_MESSAGE: self._unchecked}
+        )
+        return self._work.keep_unchecked(word_unchecked_reply(self._unchecked))
+
     async def _judge(self, before: Tree, claim: _Claim | None) -> str:
         reuse = await self._find_reuse(claim)
         request = None if claim is None else claim.request
-        failure = await self._check(before, request, reuse)
+        try:
+            failure = await self._check(before, request, reuse)
+        except CheckoutFailed as exc:
+            return self._keep_unchecked(exc)
         return self._work.passed() if failure is None else await self._failed(failure)
 
     async def _check(

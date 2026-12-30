@@ -125,6 +125,11 @@ from orbit.agent.domain.spec_folder import (
     word_spec_unwritten,
 )
 from orbit.agent.domain.trees import Tree
+from orbit.agent.domain.unchecked_work import (
+    drop_unchecked,
+    keep_unchecked,
+    word_unchecked_rerun_prompt,
+)
 from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE, Outages, RuntimeStop, clears_outage
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -151,7 +156,14 @@ from orbit.protocol import (
 from orbit.tracing import AttributeKey, NoSpan, Span, SpanEventName, current_span
 
 RunEnd = Literal[
-    "finished", "cancelled", "limited", "api_unavailable", "fix_failed", "habitat", "appeal"
+    "finished",
+    "cancelled",
+    "limited",
+    "api_unavailable",
+    "fix_failed",
+    "habitat",
+    "appeal",
+    "unchecked",
 ]
 
 Seating = Literal["seated", "unneeded", "dropped"]
@@ -221,6 +233,7 @@ class WorkLane:
         self._interfaces = beside.interfaces
         self._waiting_in_tree: list[SavedWaiting] = []
         self._parked_by_side: dict[str, SavedParked] = {}
+        self._unchecked: tuple[str, ...] = ()
         self._stacked: list[tuple[TaskState, str | None]] = []
         self._tree_lock = asyncio.Lock()
         self._releasing = Background("landing", desk.publish)
@@ -244,12 +257,14 @@ class WorkLane:
         habitat_wait: HabitatWait | None = None,
         parked: Sequence[SavedParked] = (),
         appeals: AppealBook = NO_APPEALS_BOOK,
+        unchecked: tuple[str, ...] = (),
     ) -> None:
         """Forget what the session left ran, whose task ids the next one reuses, and take on the
         work the session opened saved; the session left keeps its own work waiting and parked, as
         saved as the switch began."""
         self._waits.restore(habitat_wait)
         self._appeals.restore(appeals)
+        self._unchecked = unchecked
         self._fallbacks = FallbackFixes()
         self._stopped_at = None
         self._merged_commit_by_task.clear()
@@ -283,6 +298,17 @@ class WorkLane:
     @property
     def appeals(self) -> AppealBook:
         return self._appeals.book
+
+    @property
+    def unchecked(self) -> tuple[str, ...]:
+        """The tasks whose finished work Orbit couldn't check, kept to check again, oldest
+        first."""
+        return self._unchecked
+
+    async def forget_unchecked(self, task_id: str) -> None:
+        if task_id in self._unchecked:
+            self._unchecked = drop_unchecked(self._unchecked, task_id)
+            await self._save()
 
     def release(self) -> None:
         """Land the work waiting, and tell the pairs of the work parked again, in the background
@@ -344,7 +370,9 @@ class WorkLane:
 
     def _find_waiting_task(self) -> str | None:
         wait = self._waits.wait
-        return self._appeals.find_rerun_task() if wait is None else wait.task_id
+        if wait is not None:
+            return wait.task_id
+        return self._appeals.find_rerun_task() or next(iter(self._unchecked), None)
 
     @property
     def disabled_waiting(self) -> str | None:
@@ -453,9 +481,18 @@ class WorkLane:
         return False
 
     async def _find_wait(self, task_id: str, outcome: Outcome) -> RunEnd | None:
+        if outcome.unchecked is not None:
+            return await self._keep_unchecked(task_id)
+        await self.forget_unchecked(task_id)
         if outcome.appeal is not None:
             return await self._wait_for_appeal(task_id)
         return "habitat" if await self._wait_for_habitat(task_id, outcome) else None
+
+    async def _keep_unchecked(self, task_id: str) -> RunEnd:
+        await self._waits.settle(task_id)
+        self._unchecked = keep_unchecked(self._unchecked, task_id)
+        await self._save()
+        return "unchecked"
 
     async def _wait_for_appeal(self, task_id: str) -> RunEnd | None:
         await self._waits.settle(task_id)
@@ -588,7 +625,12 @@ class WorkLane:
 
     def _find_run_kind(self, task_id: str) -> RunKind:
         fixing = self._board.get(task_id).fixes is not None
-        keeping = fixing or self._has_wait(task_id) or self._appeals.has_appeal(task_id)
+        keeping = (
+            fixing
+            or self._has_wait(task_id)
+            or self._appeals.has_appeal(task_id)
+            or task_id in self._unchecked
+        )
         return "keeping" if keeping else "fresh"
 
     def _find_verification(self, task_id: str) -> RoleVerification:
@@ -633,11 +675,16 @@ class WorkLane:
         with self._tracing.run() as run:
             fixing = self._fallbacks.find_target(task_id)
             agent = AgentRun(task_id, self._tasks, verifier, self._desk, fixing)
-            rerun = self._waits.rerun_prompt(task_id, task.prompt) or task.prompt
+            rerun = self._waits.rerun_prompt(task_id, task.prompt) or self._recheck_prompt(
+                task_id, task.prompt
+            )
             agent.replace_prompt(self._appeals.add_brief(task_id, rerun))
             outcome = await self._agent.run_alone(agent.run(before, root, run, place=place))
             self._heard_from(task.role, outcome)
             return await self._settle(task_id, outcome, place, before)
+
+    def _recheck_prompt(self, task_id: str, prompt: str) -> str:
+        return word_unchecked_rerun_prompt(prompt) if task_id in self._unchecked else prompt
 
     async def _end_emptied(self, task_id: str, task: RunTask) -> Outcome | None:
         tree = self._desk.agents.tree

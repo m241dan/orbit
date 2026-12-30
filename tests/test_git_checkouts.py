@@ -9,7 +9,13 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import Checkouts, CopyChanges, FilesTooLarge, TreeFailed
+from orbit.agent.application.ports import (
+    CheckoutFailed,
+    Checkouts,
+    CopyChanges,
+    FilesTooLarge,
+    TreeFailed,
+)
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.external import confined_files, git_checkouts, git_tree
 from orbit.agent.external.git import GitResult
@@ -20,7 +26,7 @@ from orbit.agent.external.git_checkouts import (
     find_checkout_path,
     find_checkouts_dir,
 )
-from orbit.agent.external.git_mirror import GitMirror
+from orbit.agent.external.git_mirror import PUBLISHED, PUBLISHED_HEAD, GitMirror
 from orbit.agent.external.git_tree import read_git
 from orbit.agent.external.pinned_config import PINNED_CONFIG
 from tests.git_repo import commit_file, git
@@ -132,10 +138,53 @@ async def test_make_refuses_a_name_in_use(repo: Path, tmp_path: Path) -> None:
 async def test_make_refuses_a_commit_the_mirror_lacks(repo: Path, tmp_path: Path) -> None:
     state = tmp_path / "state"
 
-    with pytest.raises(TreeFailed, match="has no commit nope"):
+    with pytest.raises(CheckoutFailed, match="has no commit nope"):
         await checkouts_of(repo, state).make("ws1", "nope", "run-1")
 
     assert not (state / "checkouts").exists()
+
+
+def publish_held_work(repo: Path) -> str:
+    """Publish a commit on no branch of ``repo`` as the coder's checkout publishes held work, and
+    return it."""
+    git(repo, "checkout", "-q", "-b", "held")
+    commit_file(repo, "held.txt", "held\n", "Held work")
+    held = git(repo, "rev-parse", "HEAD")
+    git(repo, "update-ref", PUBLISHED, held)
+    git(repo, "update-ref", PUBLISHED_HEAD, held)
+    git(repo, "checkout", "-q", "main")
+    git(repo, "branch", "-q", "-D", "held")
+    return held
+
+
+async def test_make_checks_out_held_work_on_no_branch_of_the_repository(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    await checkouts.make("ws1", "main", "first")
+    held = publish_held_work(repo)
+
+    path = Path(await checkouts.make("ws1", held, "fails-before-2"))
+
+    assert git(path, "rev-parse", "HEAD") == held
+    assert (path / "held.txt").read_text() == "held\n"
+
+
+async def test_a_make_whose_mirror_cant_fetch_the_held_work_fails_as_orbits_own(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+    checkouts = checkouts_of(repo, state)
+    await checkouts.make("ws1", "main", "first")
+    before = set(git(state / "mirrors" / "ws1.git", "for-each-ref").splitlines())
+    held = publish_held_work(repo)
+    (repo / ".git" / "refs" / "orbit" / "coder").write_text(f"{'1' * 40}\n")
+
+    with pytest.raises(CheckoutFailed, match="git fetch failed"):
+        await checkouts.make("ws1", held, "fails-before-2")
+
+    assert set(git(state / "mirrors" / "ws1.git", "for-each-ref").splitlines()) == before
+    assert not (state / "checkouts" / "ws1" / "fails-before-2").exists()
 
 
 async def test_a_checkout_that_fails_partway_is_deleted_with_its_ref(

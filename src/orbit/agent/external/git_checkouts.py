@@ -6,7 +6,7 @@ import weakref
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
-from orbit.agent.application.ports import CopyChanges, FilesTooLarge, TreeFailed
+from orbit.agent.application.ports import CheckoutFailed, CopyChanges, FilesTooLarge, TreeFailed
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.domain.proving import is_repository_path
@@ -116,7 +116,14 @@ class GitCheckouts:
     ) -> str:
         """Make the checkout ``name`` at ``commit``, detached or on a new ``branch``, and return
         its path; one that fails or is cancelled partway leaves nothing at its path and its ref
-        as it was. Makes of one name take turns."""
+        as it was. Makes of one name take turns. Raises :class:`CheckoutFailed` when it can't be
+        made."""
+        try:
+            return await self._make(workspace_id, commit, name, branch)
+        except TreeFailed as error:
+            raise CheckoutFailed(str(error)) from error
+
+    async def _make(self, workspace_id: str, commit: str, name: str, branch: str | None) -> str:
         target = self._build_path(workspace_id, name)
         async with _MAKE_LOCK_BY_CHECKOUT_PATH.setdefault(target, asyncio.Lock()):
             if target.exists():

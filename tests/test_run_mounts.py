@@ -75,6 +75,7 @@ class Habitats:
         mirror = GitMirror(state, "ws1", str(repo))
         checkouts = GitCheckouts(state, lambda _: mirror)
         tree = CheckoutCoderTree(GitCoderTree(str(repo)), mirror, checkouts, "ws1")
+        self.tree = tree
         self.mirror = str(mirror.path)
         self.uploads = str(repo / ".orbit" / "uploads")
         self.checkouts_dir = state / "checkouts" / "ws1"
@@ -193,6 +194,20 @@ async def test_any_other_review_reads_the_reviewed_commit_read_only(
         assert (place.root, place.binds[0]) == (path, BindMount(path, path, "read-only"))
         assert (Path(path) / "a.txt").read_text() == "one\n"
     assert not Path(path).exists()
+
+
+async def test_a_snapshot_review_reads_held_work_on_no_branch_of_the_repository(
+    habitats: Habitats, repo: Path
+) -> None:
+    coder = Path(await habitats.tree.prepare(keep=False))
+    (coder / "held.txt").write_text("held\n")
+    await habitats.tree.commit("Held work")
+    held = await habitats.tree.head()
+
+    async with enter_review_place(habitats.desk, "snapshot", held) as place:
+        assert git(Path(place.root), "rev-parse", "HEAD") == held
+        assert (Path(place.root) / "held.txt").read_text() == "held\n"
+    assert git(repo, "branch", "--contains", held) == ""
 
 
 @pytest.mark.parametrize("where", ["copy", "snapshot"])

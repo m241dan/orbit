@@ -25,7 +25,7 @@ from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.external.confined_files import read_confined, update_confined, write_confined
 from orbit.agent.external.git_checkouts import GitCheckouts, confine_checkout_errors, pin_config
-from orbit.agent.external.git_mirror import GitMirror
+from orbit.agent.external.git_mirror import PUBLISHED, PUBLISHED_HEAD, GitMirror
 from orbit.agent.external.git_tree import (
     BRANCH,
     IGNORE_HEADER,
@@ -58,8 +58,6 @@ from orbit.agent.external.git_tree import (
 NAME = "coder"
 STAMP = Path(".git") / "coder.synced"
 EXCLUDE = Path(".git") / "info" / "exclude"
-PUBLISHED = f"refs/orbit/{NAME}"
-PUBLISHED_HEAD = f"refs/orbit/{NAME}-head"
 ORIGIN_REFSPEC = "+refs/heads/*:refs/remotes/origin/*"
 KEPT_WORK_MESSAGE = "The coder's work, kept by orbit"
 

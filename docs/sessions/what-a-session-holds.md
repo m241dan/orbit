@@ -51,6 +51,10 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   asked, the habitat's slice digest and when it was last proven as it last asked, and whether
   it's paused or rerunning, so a restart is paused for it again (see
   [Habitat needs](../habitats/needs.md));
+- the tasks whose finished work Orbit couldn't check, for want of a checkout of its own, kept in
+  the coder's checkout to check again, oldest first (`unchecked`), so after a restart the next run
+  still starts with that work, keeping it (see
+  [How work lands](../tasks/landing.md#work-orbit-couldnt-check));
 - the coders' appeals of spec tests, oldest first, and the number of the last one handed out,
   so an open appeal still holds its task waiting after a restart and is still answerable (see
   [Appeals](../reviews/appeals.md));
@@ -96,8 +100,10 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 57 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves with each task the fix whose landed work completed
+Each record carries a format version, 58 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves the tasks whose work Orbit couldn't check
+(`unchecked`); version 57 kept none, and opens with none, every other field as saved. Since
+version 57 it saves with each task the fix whose landed work completed
 it (`landed_fix`, see [Hidden scenarios](../verification/scenarios.md)); version 56 kept none,
 and its tasks open with one filled in from their chains of fixes (`fill_landed_fixes`): each
 completed task with no landed work of its own names the first task in run order with landed

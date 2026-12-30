@@ -43,6 +43,7 @@ class SpanEventName:
     VERIFY_STEP: Final = "orbit.verify.step"
     TASK_GAVE_UP: Final = "orbit.task.gave_up"
     HABITAT_NEEDED: Final = "orbit.task.habitat_needed"
+    WORK_UNCHECKED: Final = "orbit.task.work_unchecked"
     SPEC_APPEALED: Final = "orbit.task.spec_appealed"
     SPEC_APPEAL_ANSWERED: Final = "orbit.task.spec_appeal_answered"
     MERGE_CONFLICT: Final = "orbit.merge.conflict"

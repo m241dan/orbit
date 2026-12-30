@@ -7,6 +7,7 @@ covers:
   - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/external/git_tree.py
   - src/orbit/agent/external/checkout_tree.py
+  - src/orbit/agent/domain/unchecked_work.py
 ---
 
 # How work lands
@@ -103,10 +104,28 @@ the tree as it was only when git can't apply them either, provider first, and re
 
 When a new task starts, changes a failed task left in the checkout are stashed (`git stash list`
 shows them as `orbit: unverified work …`); a fallback fix carries on from the work it fixes instead
-(see [Fixing failed checks](../verification/fixes.md)). At startup orbit mentions unmerged commits
+(see [Fixing failed checks](../verification/fixes.md)), and so does the next run of a task whose
+work Orbit couldn't check (below). At startup orbit mentions unmerged commits
 on `orbit/coder` and stashes it left behind, in the checkout and in your repository, and the snapshot
 worktrees in `.git/orbit` that an older orbit, which ran reviews and named sets there, left
 behind. It leaves those for you to remove with `git worktree remove`; the only worktrees orbit
 makes there now are the throwaway copies in `.git/orbit/copies` that a paired integration check
 runs in, each a side's parked work copied out of its tree (see [Paired
 tasks](../habitats/pairs.md)).
+
+### Work Orbit couldn't check
+
+Checking a claim can need a checkout of Orbit's own, made from the workspace's mirror: a
+fails-before check's, a proof's (see [Mirrors and checkouts](../habitats/mirrors.md)). When that
+make fails (`CheckoutFailed`), the work isn't at fault, so the claim doesn't fail. The agent is
+told `Orbit couldn't make a checkout of its own to check your work: <why>`, that this is Orbit's
+failure and not its work's, and that its work is kept for a new agent to check again; the run
+ends with the task `pending`, its reason `Waiting: Orbit couldn't check the work, which is kept
+to check again` and the failure in its detail, and the run of the lane stops there, so no other
+task starts and stashes the work. The task is kept in the session's `unchecked`, so a restart
+keeps it too, and the lane's next run starts with it, keeping its work: its agent's prompt opens
+`Your earlier attempt's work is kept in the checkout: Orbit couldn't make a checkout of its own
+to check it. Confirm the work is ready, then claim it again with complete_task.`, and its claim
+is checked and lands as any other. The task leaves `unchecked` once that run ends any way but
+cancelled, or once it's removed. A check that fails on the work itself, and git failing to read
+the coder's own work, fail as before.

@@ -50,7 +50,11 @@ as the fix's, and its tests run with the waiting work in place. When the fix's l
 the stack onto a moved base, that start moves to the rebased tip of the waiting work, just beneath
 the fix's own commits; when the waiting work is refused and set aside, and the fix's own work is
 replayed alone onto the base, it moves to that base (see
-[Finding proofs](../reviews/proofs.md#new-tests-fail-before-the-fix)). Once the fix lands, the set runs again
+[Finding proofs](../reviews/proofs.md#new-tests-fail-before-the-fix)). A task stacked on waiting
+work can carry a proof: the waiting work's commits are on no branch of your repository, but the
+workspace's mirror fetches them from `refs/orbit/coder` and `refs/orbit/coder-head`, so the fresh
+checkouts its proof and fails-before check run in are made at them (see
+[Mirrors and checkouts](../habitats/mirrors.md#the-mirror)). Once the fix lands, the set runs again
 on the new commit: passing lifts its hold (`Merges resumed: benchmarks passed.`), and once no hold is
 left the waiting work lands, in order, a conflict handled as any merge's (see
 [How work lands](../tasks/landing.md)). Waiting work that doesn't land stays in the tree, and each

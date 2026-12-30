@@ -153,6 +153,7 @@ class WorkTurns:
         await self._lift_wait(word_appeal_resuming(appeal_id))
 
     async def drop_task(self, task_id: str) -> None:
+        await self._parts.work.forget_unchecked(task_id)
         if await self._parts.waits.cancel(task_id):
             await self._lift_wait(WAIT_DROPPED_NOTE)
         elif self._parts.appeals.find_pending(task_id) is not None:

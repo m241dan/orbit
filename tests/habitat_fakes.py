@@ -8,6 +8,7 @@ from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import RunEnv
 from orbit.agent.application.ports import (
     PLAIN_READING,
+    CheckoutFailed,
     ContainerInfo,
     ContainerPlace,
     CopyChanges,
@@ -459,8 +460,9 @@ class FakeCheckouts:
     """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``, noting each made,
     dropped and written in its lists; those in :attr:`left` are found as left from earlier. A
     ``make_failure``, ``drop_failure`` or ``read_failure`` has making, dropping (once it's noted) or
-    reading changes raise :class:`TreeFailed`, as :attr:`keep_failure` has keeping a directory;
-    :attr:`asked` notes the names each read of files asked for."""
+    reading changes raise :class:`TreeFailed`, a checkout's make :class:`CheckoutFailed`, as
+    :attr:`keep_failure` has keeping a directory; :attr:`asked` notes the names each read of files
+    asked for."""
 
     def __init__(self, drop_failure: str | None = None, make_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
@@ -478,7 +480,7 @@ class FakeCheckouts:
 
     async def make(self, workspace_id: str, commit: str, name: str) -> str:
         if self.make_failure is not None:
-            raise TreeFailed(self.make_failure)
+            raise CheckoutFailed(self.make_failure)
         path = f"{CHECKOUTS}/{workspace_id}/{name}"
         self.calls.append(("make", path))
         self.made.append((path, commit))

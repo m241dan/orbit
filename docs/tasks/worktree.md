@@ -35,7 +35,9 @@ worktrees under `.git/orbit` one command at a time, as git fails on one while an
 registering or removing a worktree, across all the sessions one orbit runs. The checkout's
 `orbit/coder` is fetched into your repository under `refs/orbit/coder` whenever it moves, and its
 `HEAD` under `refs/orbit/coder-head`, so the commits of work not yet landed are read there too,
-wherever the agent left the checkout's `HEAD`. While an appeal of the coder's task is repaired, its
+wherever the agent left the checkout's `HEAD`, and the workspace's mirror fetches both from there,
+so the checkouts orbit makes at such a commit find it (see
+[Mirrors and checkouts](../habitats/mirrors.md#the-mirror)). While an appeal of the coder's task is repaired, its
 work, `HEAD` with every change in it, untracked files included, is committed through an index of
 its own and kept under `refs/orbit/appeals/<id>`, leaving the checkout, its index and its branch as
 they were, until the appeal no longer waits on its repair (see [Repairing an appeal](../reviews/provers.md#repairing-an-appeal)).
