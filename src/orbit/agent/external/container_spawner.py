@@ -20,7 +20,8 @@ class ContainerSpawner:
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
     ) -> AsyncIterator[RunningProcess]:
         """Raises :class:`OSError` with the runtime's message when ``command`` fails to start, as
-        the block opens or, as the runner answers an exec only once it's waited on, inside it."""
+        the block opens or, as the runner answers an unwatched exec only once it's waited on,
+        inside it."""
         started = self.runtime.spawn(
             place.container_id,
             command,

@@ -1,7 +1,8 @@
 from dataclasses import fields
+from typing import Literal
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from orbit.agent.application.ports import ContainerInfo
 from orbit.agent.domain.containers import BindMount, RunNetwork
@@ -32,9 +33,12 @@ from orbit.agent.external.runner_wire import (
     StartRequest,
     StdinFrame,
     StdoutFrame,
+    WatchingFrame,
     WireProcess,
     WireSpec,
+    describe_invalid,
     encode_frame,
+    is_refused_for_memory_watch,
     parse_client_frame,
     parse_request,
     parse_runner_frame,
@@ -85,6 +89,43 @@ def test_a_watched_exec_request_survives_the_wire_with_its_memory_watch() -> Non
 
     assert b'"memory_watch":"watched"' in line
     assert parse_request(line) == request
+
+
+class OlderExecRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    request: Literal["exec"]
+    container_id: str
+    command: tuple[str, ...]
+    cwd: str
+    env: dict[str, str] = Field(default_factory=dict)
+
+
+def test_a_runner_a_version_older_refuses_a_watched_exec_for_its_memory_watch() -> None:
+    request = ExecRequest(
+        request="exec", container_id="c1", command=("true",), cwd="/", memory_watch="watched"
+    )
+    with pytest.raises(ValidationError) as raised:
+        OlderExecRequest.model_validate_json(encode_frame(request), strict=False)
+
+    assert is_refused_for_memory_watch(describe_invalid(raised.value))
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "memory_watch: Input should be 'watched' or 'unwatched'",
+        "env: Extra inputs are not permitted",
+        "cwd: the path isn't absolute",
+        "",
+    ],
+)
+def test_a_refusal_for_anything_else_isnt_one_for_the_memory_watch(reason: str) -> None:
+    assert not is_refused_for_memory_watch(reason)
+
+
+def test_a_watching_frame_survives_the_wire() -> None:
+    assert parse_runner_frame(encode_frame(WatchingFrame())) == WatchingFrame()
 
 
 def test_bytes_go_on_the_wire_as_base64() -> None:

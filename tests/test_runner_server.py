@@ -375,6 +375,7 @@ async def test_a_watched_exec_killed_for_memory_says_so_on_its_exited_frame(
         before = len(read_calls(scenario))
         frames = await run_closed_exec(socket_path, {**EXEC, "memory_watch": "watched"})
 
+    assert frames[0] == {"frame": "watching"}
     assert frames[-1] == {"frame": "exited", "status": 137, "ending": "killed_for_memory"}
     execs = [call for call in read_calls(scenario)[before:] if call[0] == "exec"]
     reads = list(build_memory_events_arguments("own"))
@@ -391,7 +392,7 @@ async def test_an_exec_without_a_memory_watch_reads_no_memory_events_and_ends_ex
         before = len(read_calls(scenario))
         frames = await run_closed_exec(socket_path, EXEC)
 
-    assert frames[-1] == {"frame": "exited", "status": 137}
+    assert frames == [{"frame": "exited", "status": 137}]
     calls = read_calls(scenario)[before:]
     assert list(build_memory_events_arguments("own")) not in calls
     assert [is_relay(call) for call in calls].count(True) == 1

@@ -39,6 +39,7 @@ MAX_LINE_BYTES = 1024 * 1024
 CHUNK = 64 * 1024
 
 MAX_WIRE_INTEGER = 2**63 - 1
+OLDER_RUNNER_MEMORY_WATCH_REFUSAL = "memory_watch: Extra inputs are not permitted"
 
 
 def _decode_chunk(value: object) -> bytes:
@@ -109,7 +110,8 @@ class StopPodRequest(_Closed):
 
 class ExecRequest(_Closed):
     """``memory_watch`` is left out when it's ``"unwatched"``, so a runner a version older reads
-    the request, and a request without it reads as ``"unwatched"``."""
+    the request, and a request without it reads as ``"unwatched"``. A runner a version older
+    refuses a ``"watched"`` one, as :func:`is_refused_for_memory_watch` tells."""
 
     request: Literal["exec"]
     container_id: str
@@ -304,6 +306,10 @@ class StderrFrame(_Closed):
     data: Chunk
 
 
+class WatchingFrame(_Closed):
+    frame: Literal["watching"] = "watching"
+
+
 class ExitedFrame(_Closed):
     """``ending`` is left out when it's ``"exited"``, so a peer a version older reads the frame,
     and a frame without it reads as ``"exited"``."""
@@ -341,6 +347,7 @@ RunnerFrame = Annotated[
     | MemoryUseFrame
     | StdoutFrame
     | StderrFrame
+    | WatchingFrame
     | ExitedFrame
     | RefusedFrame
     | FailedFrame,
@@ -358,6 +365,7 @@ Outcome = (
     | GatewayFrame
     | CapacityFrame
     | MemoryUseFrame
+    | WatchingFrame
     | ExitedFrame
     | RefusedFrame
     | FailedFrame
@@ -391,6 +399,10 @@ def describe_invalid(error: ValidationError) -> str:
     first = error.errors(include_url=False, include_input=False)[0]
     where = ".".join(str(part) for part in first["loc"])
     return f"{where}: {first['msg']}" if where else first["msg"]
+
+
+def is_refused_for_memory_watch(reason: str) -> bool:
+    return reason == OLDER_RUNNER_MEMORY_WATCH_REFUSAL
 
 
 def encode_frame(frame: BaseModel) -> bytes:

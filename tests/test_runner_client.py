@@ -560,6 +560,33 @@ async def test_a_command_the_runner_refuses_fails_its_wait(tmp_path: Path) -> No
     assert process.returncode is None
 
 
+async def test_a_watched_spawn_of_another_runners_container_fails_as_it_opens(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        with pytest.raises(RuntimeFailed, match="refused"):
+            async with RunnerClient(socket_path).spawn(
+                "theirs", ["cat"], "/", {}, ProcessReading(memory_watch="watched")
+            ):
+                pass
+
+
+async def test_a_watched_spawn_the_runner_drops_before_answering_fails_as_it_opens(
+    tmp_path: Path,
+) -> None:
+    socket_path = tmp_path / "r.sock"
+
+    async with answering(socket_path, b"x" * (MAX_LINE_BYTES + 1) + b"\n"):
+        with pytest.raises(RuntimeFailed, match="Lost the runner"):
+            async with RunnerClient(socket_path).spawn(
+                "own", ["cat"], "/", {}, ProcessReading(memory_watch="watched")
+            ):
+                pass
+
+
 async def test_the_runner_failing_a_command_fails_its_communicate(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, {"exec": {"hang": True}})
     socket_path = tmp_path / "r.sock"

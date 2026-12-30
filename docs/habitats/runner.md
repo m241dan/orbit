@@ -186,7 +186,14 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   any other network; a failed read removes the container and fails the request.
 - `exec`: `container_id`, `command`, `cwd`, `env` and `memory_watch`, `"watched"` or
   `"unwatched"`, the default, which is left off the request, so a runner a version older reads it,
-  and a request without it reads as `"unwatched"`. The connection stays open for the session:
+  and a request without it reads as `"unwatched"`. A `"watched"` request is answered first with
+  `{"frame": "watching"}` once the command has started, and the client waits for that frame before
+  handing the process on. A runner a version older has no `memory_watch` and refuses a watched
+  request with `memory_watch: Extra inputs are not permitted`, which `runner_wire`'s
+  `is_refused_for_memory_watch` tells apart from every other refusal; the client then sends the
+  exec again unwatched on a new connection, so the command runs and only its memory ending is
+  lost, its `exited` frame reading as `"exited"`. Any other refusal fails the spawn with its
+  reason, unretried. The connection stays open for the session:
   the client sends `stdin` (`data`), `close_stdin` and `signal` (`number`) frames, and the runner
   sends `stdout` and `stderr` frames (`data`) and finally `{"frame": "exited", "status": …}`. A
   signal reaches the command, not the container, and only the six the runner forwards are

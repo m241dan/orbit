@@ -70,6 +70,7 @@ from orbit.agent.external.runner_wire import (
     StdoutFrame,
     StopPodRequest,
     StopRequest,
+    WatchingFrame,
     WireProcess,
     WireSpec,
     encode_frame,
@@ -195,7 +196,7 @@ class _Connection:
         except ValueError:
             return RefusedFrame(reason=word_too_long())
 
-    async def send(self, frame: StdoutFrame | StderrFrame) -> None:
+    async def send(self, frame: StdoutFrame | StderrFrame | WatchingFrame) -> None:
         self._writer.write(encode_frame(frame))
         await self._writer.drain()
 
@@ -487,6 +488,8 @@ async def _run_exec(
     request: ExecRequest, connection: _Connection, podman_runner: PodmanRunner
 ) -> Outcome | None:
     async with _start_exec(request, podman_runner) as watched:
+        if request.memory_watch == "watched":
+            await connection.send(WatchingFrame())
         return await _carry_session(watched, connection)
 
 

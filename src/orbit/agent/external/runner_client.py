@@ -63,9 +63,11 @@ from orbit.agent.external.runner_wire import (
     StdoutFrame,
     StopPodRequest,
     StopRequest,
+    WatchingFrame,
     WireSpec,
     describe_invalid,
     encode_frame,
+    is_refused_for_memory_watch,
     parse_runner_frame,
 )
 from orbit.execution.cancelling import stop_all
@@ -107,17 +109,16 @@ class RunnerClient:
         env: Mapping[str, str],
         reading: ProcessReading = PLAIN_READING,
     ) -> AsyncIterator[RunnerProcess]:
-        reader, writer = await self._connect()
+        request = ExecRequest(
+            request="exec",
+            container_id=container_id,
+            command=tuple(command),
+            cwd=cwd,
+            env=dict(env),
+            memory_watch=reading.memory_watch,
+        )
+        reader, writer = await self._open_exec(request)
         try:
-            request = ExecRequest(
-                request="exec",
-                container_id=container_id,
-                command=tuple(command),
-                cwd=cwd,
-                env=dict(env),
-                memory_watch=reading.memory_watch,
-            )
-            writer.write(encode_frame(request))
             process = RunnerProcess(reader, writer, self._socket_path, reading.limit)
             try:
                 yield process
@@ -125,6 +126,27 @@ class RunnerClient:
                 await process.end()
         finally:
             writer.close()
+
+    async def _open_exec(
+        self, request: ExecRequest
+    ) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        """Send ``request`` on a new connection, once its watch is accepted when it asks for one,
+        and unwatched when a runner a version older refuses the watch."""
+        reader, writer = await self._connect()
+        writer.write(encode_frame(request))
+        if request.memory_watch == "unwatched":
+            return reader, writer
+        try:
+            frame = await _read_frame(reader, self._socket_path)
+        except BaseException:
+            writer.close()
+            raise
+        if isinstance(frame, WatchingFrame):
+            return reader, writer
+        writer.close()
+        if isinstance(frame, RefusedFrame) and is_refused_for_memory_watch(frame.reason):
+            return await self._open_exec(request.model_copy(update={"memory_watch": "unwatched"}))
+        raise _fail(frame, self._socket_path, "before the command started")
 
     async def stop(self, container_id: str) -> None:
         await self._ask(StopRequest(request="stop", container_id=container_id), DoneFrame)
