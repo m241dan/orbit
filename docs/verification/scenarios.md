@@ -119,10 +119,12 @@ what waits on the scenario, through the paths that treat a retired scenario so:
 - the arbiters' and fixes' tasks still pending for it are cancelled, in one change of the list,
   with the reason `Cancelled: S<id> was retired` (`list_retired_work`, `word_retired_work`), and
   never run again, as no lane picks one (`is_retired_work`); `hear_retired` returns them, and
-  `WorkCommands` ends each as it ends a removed task: the review lane hears it ended, and a habitat
-  wait or an appeal's wait it held is dropped, lifting the work lane's pause and starting the run
-  again; one already running carries on, but an arbiter's verdict is then refused and a landed fix
-  leaves the scenario retired;
+  `WorkCommands` ends each as it ends a removed task, once every scenario in the command is
+  retired and its pending tasks cancelled, or once a save fails partway, for those retired before
+  it: the review lane hears it ended, and a habitat wait or an appeal's wait it held is dropped,
+  lifting the work lane's pause and starting the run again, so a restarted run never picks a task
+  the same command is about to cancel; one already running carries on, but an arbiter's verdict
+  is then refused and a landed fix leaves the scenario retired;
 - a writer's save or edit for it is refused, as every transition but `retire_scenario`,
   `record_scenario_run` and `wait_scenario` refuses a retired scenario;
 - the goal at auto depth no longer waits for it (`find_goal_scenarios`), deciding afresh as the

@@ -1,10 +1,12 @@
 from dataclasses import replace
 
+from orbit.agent.application.ports import StorageFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_waits import HabitatPaused
 from orbit.agent.domain.roles import role_task
 from orbit.agent.domain.scenario_judging import word_scenario_fix
 from orbit.agent.domain.scenarios import StoredScenario
+from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.protocol import (
     CODER,
     PLANNER_SCENARIO_AUTHOR,
@@ -15,7 +17,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
-from tests.agent_fakes import ROLES, Call, Script, gives_up, send, turns_of
+from tests.agent_fakes import ROLES, Call, FakeStore, Script, gives_up, send, turns_of
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
 from tests.habitat_hosts import TRACKED, builder_tasks, built, opening, tree_tracking
 from tests.scenario_helpers import SCENARIO
@@ -44,10 +46,14 @@ def completes(prompts: list[str]) -> Script:
     return script
 
 
-def hosting(prompts: list[str]) -> WorkspaceHost:
+def hosting(prompts: list[str], store: FakeStore | None = None) -> WorkspaceHost:
     scripts = (asks_for_the_habitat(prompts), gives_up, completes(prompts))
     session, _, _ = opening(
-        FakeBuildRuntime(), PlacedSteps(), tree=tree_tracking(*TRACKED), scripts=scripts
+        FakeBuildRuntime(),
+        PlacedSteps(),
+        tree=tree_tracking(*TRACKED),
+        scripts=scripts,
+        store=store if store is not None else FakeStore(),
     )
     return session
 
@@ -74,6 +80,15 @@ async def run_until_paused(session: WorkspaceHost) -> None:
     await eventually(lambda: [t.status for t in builder_tasks(session)] == ["gave_up"])
 
 
+class SecondRetirementFails(FakeStore):
+    """A store whose save of the second scenario retired fails, and every other works."""
+
+    async def update_scenario(self, stored: StoredScenario) -> bool:
+        if stored.id == 2 and stored.scenario.status == "retired":
+            raise StorageFailed("disk full", "orbit.db", "disk full", StorageErrorKind.UNKNOWN)
+        return await super().update_scenario(stored)
+
+
 async def test_retiring_the_scenario_whose_fix_waits_lifts_the_pause_and_runs_the_next() -> None:
     prompts: list[str] = []
     session = hosting(prompts)
@@ -89,6 +104,25 @@ async def test_retiring_the_scenario_whose_fix_waits_lifts_the_pause_and_runs_th
     assert paused is None
     assert session._board.get(fix_id).status == "cancelled"
     assert prompts[1].startswith(FLAG.prompt)
+    await session.close()
+
+
+async def test_a_later_scenarios_save_failing_still_lifts_the_wait_the_first_ones_fix_held() -> (
+    None
+):
+    prompts: list[str] = []
+    session = hosting(prompts, SecondRetirementFails())
+    await built(session)
+    first_id, first_fix = await queue_scenario_fix(session)
+    second_id, second_fix = await queue_scenario_fix(session)
+    await send(session, AddTask(task=FLAG))
+    await run_until_paused(session)
+
+    await send(session, RetireScenarios(scenario_ids=(first_id, second_id)))
+
+    assert turns_of(session).paused is None
+    assert session._board.get(first_fix).status == "cancelled"
+    assert session._board.get(second_fix).status != "cancelled"
     await session.close()
 
 

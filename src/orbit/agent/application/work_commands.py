@@ -413,10 +413,17 @@ class WorkCommands:
     async def _retire_scenarios(self, scenario_ids: tuple[int, ...]) -> None:
         scenarios = self._parts.scenarios
         _refuse_scenario(check_retirement(scenarios.stored, scenario_ids))
-        for scenario_id in scenario_ids:
-            _refuse_scenario(await scenarios.change(scenario_id, retire_scenario))
-            for state in await self._parts.scenario_retired(scenario_id):
+        cancelled: list[TaskState] = []
+        try:
+            for scenario_id in scenario_ids:
+                cancelled.extend(await self._retire_scenario(scenario_id))
+        finally:
+            for state in cancelled:
                 await self._end_cancelled(state)
+
+    async def _retire_scenario(self, scenario_id: int) -> tuple[TaskState, ...]:
+        _refuse_scenario(await self._parts.scenarios.change(scenario_id, retire_scenario))
+        return await self._parts.scenario_retired(scenario_id)
 
     async def _answer_scenario(self, scenario_id: int, answer: str) -> None:
         check_role_work(self._roles(), ARBITER, self._parts.refuse_work)

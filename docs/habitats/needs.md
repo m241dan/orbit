@@ -121,7 +121,8 @@ Removing the waiting task (`RemoveTask`) drops the wait and lifts the pause; the
 by itself with the next task, saying `Starting the run again: the task waiting for the habitat
 was removed.`, if there's one. Removing any other task leaves the pause as it is. Retiring the
 hidden scenario whose pending fix or arbiter is the waiting task does the same as it cancels that
-task (see [Retiring](../verification/scenarios.md#retiring)); retiring one whose tasks the run
+task, once every scenario the command names is retired, so the restarted run doesn't start
+another of their fixes (see [Retiring](../verification/scenarios.md#retiring)); retiring one whose tasks the run
 doesn't wait on leaves the pause as it is.
 
 The plan's decisions 13–18 are in
