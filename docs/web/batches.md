@@ -182,7 +182,7 @@ failed mark as a warning otherwise. It goes on a click, or after five seconds; s
 The wording and rules, `orbit.protocol.batches`' among them, are pure functions in
 `web/src/view/batches.ts`: `wordBatch`, `wordBatchMeta`, `nameRepo`, `wordStage`,
 `wordRepoDetail`, `REPO_TONES`, `findRepoLook`, `countDone`, `listBatchCounts`, `listRepoChips`,
-`filterRepos`, `wordNoMatch`, `findBatchedWorkspaces`, `findBatchSession`,
+`filterRepos`, `wordNoMatch`, `findBatchSession`,
 `canAct`, `wordStopNow`, `wordDelete`, `putBatch`, `dropBatch` and
 `wordBatchFinish`. The repository states are grouped there once, `RUNNING_STATES` (`running`,
 `cloning`), `WAITING_STATES` (`waiting`, `queued`), `ATTENTION_STATES` (`stuck`, `failed`) and
@@ -197,8 +197,9 @@ repositories × workspaces. The app's state (`web/src/state/app.ts`) keeps the `
 (`web/src/state/batches.ts`: the batch it shows, its filter, its highlight among the rows shown,
 and its note), which `followBatchView` closes once the batch is gone and keeps on its
 repository among the rows shown as the batches change;
-`listPickerRows` and `listUnbatched` give the picker's rows without the workspaces the batches
-hold. `BatchControl` (`web/src/control/batch.ts`), owned by the workspace picker's controller,
+`listPickerRows` gives the picker's rows through `listWorkspaceRows`
+(`web/src/view/workspaces.ts`): every workspace, the batches' among them, then the clones, the
+batches, `start` and `add`. `BatchControl` (`web/src/control/batch.ts`), owned by the workspace picker's controller,
 opens a repository's batch session, sends the batch's commands and binds the view's keys, which
 the picker hands over while the view is open; `findShownBatch` works out the view, its batch and
 the rows its filter keeps, which the app does once per render and hands to the page, while `isBatchShown` says whether the page shows without filtering; `web/src/ui/BatchView.tsx` and

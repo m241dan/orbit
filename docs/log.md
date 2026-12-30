@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- The [Batches](web/batches.md#the-code) concept no longer names `findBatchedWorkspaces` or `listUnbatched`, which `web/src` doesn't have, and says `listPickerRows` lists every workspace, the clones, the batches, `start` and `add`; the [Tabs](web/tabs.md) concept lists **lessons** among the shipped trigger tabs. Behaviour is unchanged.
 - `ConfirmHabitat`'s description, in `orbit.protocol.commands` and the generated schema, no longer promises a `not_configured` refusal: with habitats off it's refused as `invalid`, nothing awaiting, as the host has always answered. Behaviour is unchanged ([Habitats](protocol/habitats.md#confirmhabitat)).
 - The [Wire format](protocol/wire-format.md) concept lists every field `encode` leaves out and what its absence means: `FindingState`'s `kind` and `proof` (`null`) and `TaskState`'s `brief` (`false`) beside `attachments` (an empty list), and covers `orbit.protocol`'s `models.py`, `commands.py` and `events.py`. Behaviour is unchanged.
 - Orbit's own `[[skills]]` entry for `src`, `tests` and `skills` covers `tools` too, so agents working on the round scripts get `application`, `python`, `layers`, `orbit` and `lessons`, and `tools` counts as code for the `code-changed` guard and super reviews' samples; the `layers` skill gains a Tools row and says where a development script goes ([Code types](development/code-types.md); [Mapping paths to skills](skills/mapping.md)).
