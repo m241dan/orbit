@@ -99,7 +99,9 @@ class AutopilotParts:
     """What :class:`Autopilot` works with; among them, the session's ``scenarios``, the fixes each
     may take, ``fix_cap``, the ids of those a run is going or due for, ``running``, which hold
     a goal marked done open until its approved ones pass, and how the last run of those it came
-    out killed or unprepared for did, ``unfinished``, which stops the goal."""
+    out killed or unprepared for did, ``unfinished``, which stops the goal. ``phase_opening`` is
+    told the drafts an accept that opens a phase is about to accept, and then none once it's
+    done, and ``phase_queued`` the drafts it accepted."""
 
     board: TaskBoard
     handle: HandleCommand
@@ -117,6 +119,7 @@ class AutopilotParts:
     announce: Callable[[Event], None]
     save: Callable[[], Awaitable[None]]
     phase_queued: Callable[[Sequence[str]], Awaitable[None]]
+    phase_opening: Callable[[Sequence[str]], None]
     scenarios: Callable[[], Sequence[StoredScenario]]
     fix_cap: Callable[[], int]
     running: Callable[[], frozenset[int]]
@@ -308,6 +311,14 @@ class Autopilot:
         self._parts.carry_on(note)
 
     async def _accept(self, task_ids: tuple[str, ...]) -> None:
+        if is_opening_phase(self._goal, arm_goal(self._goal, task_ids)):
+            self._parts.phase_opening(task_ids)
+        try:
+            await self._accept_drafts(task_ids)
+        finally:
+            self._parts.phase_opening(())
+
+    async def _accept_drafts(self, task_ids: tuple[str, ...]) -> None:
         try:
             self._parts.check()
             accepted, refusal = await self._accept_each(task_ids)

@@ -19,7 +19,7 @@ ScenarioApproval = Literal["draft", "approved"]
 ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
 ScenarioRunResult = Literal["passed", "failed"]
 ScenarioWriting = Literal["unwritten", "written"]
-ScenarioListing = Literal["unlisted", "listed"]
+ScenarioListing = Literal["unlisted", "late", "listed"]
 
 NO_FILES = "Give the scenario at least one file."
 NO_COMMAND = "Give the command that runs the scenario."
@@ -31,6 +31,7 @@ SETTLED_STATUSES: frozenset[ScenarioStatus] = frozenset({DISPUTED_SCENARIO, RETI
 UNWRITTEN_SCENARIO: Final = "unwritten"
 WRITTEN_SCENARIO: Final = "written"
 UNLISTED_SCENARIO: Final = "unlisted"
+LATE_SCENARIO: Final = "late"
 LISTED_SCENARIO: Final = "listed"
 
 
@@ -40,7 +41,8 @@ class Scenario:
     its Given/When/Then ``sentence``, the ``interface`` it drives and the tasks it ``needs``,
     written by ``author`` at ``at``; ``writing`` says whether its files and command are saved,
     which are kept apart, in :class:`ScenarioFiles`, ``listing`` whether a writer's task has
-    ever listed it, kept when that task is removed, and ``question`` is the arbiter's question
+    ever listed it, kept when that task is removed, or it was found late as it was approved and
+    waits for a writer's task of its own, and ``question`` is the arbiter's question
     waiting for the owner's answer, if one is."""
 
     session_id: str

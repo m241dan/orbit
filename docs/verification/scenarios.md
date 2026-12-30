@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, for a line proposed after its needs were queued, from a confirmed test proof and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, the owner retiring a scenario and what that settles, and how its files and last output stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, for a line approved after its needs were queued, from a confirmed test proof and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, the owner retiring a scenario and what that settles, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -197,21 +197,35 @@ auto is held until a message, since it arms nothing. `ScenarioWriting.queue_phas
 (`orbit.agent.application.scenario_writing`), which each workspace's host gives its autopilot as
 `phase_queued`, queues it, and kicks the writer's lane; it queues nothing when the role is
 missing or disabled, nor when no draft was accepted. Off the auto depth, drafts you accept
-yourself queue no writer.
+yourself queue no writer, and nor do they make a line already approved late. While an accept
+opens a phase, from before its first `AcceptTask` until the phase's writer's task is on the
+board, the autopilot holds the drafts it's accepting as the phase opening
+(`ScenarioWriting.open_phase`, `phase_opening` among its parts, `ScenarioWriting.opening`),
+and lets them go once the accept is done, refused or not; `queue_phase` lets them go as it
+adds the writer's task, with no wait between, so a line approved meanwhile is listed by that
+phase's writer alone.
 
-A line proposed after the tasks it needs were queued names no phase still to come, so no
-phase's writer lists it. `ScenarioWriting.queue_late_lines` queues one `scenario-writer` task
-for such lines, with origin `scenarios`, titled `Write hidden scenarios S<id>, …`, its prompt
-worded by `word_writer_prompt` with those lines and their needs' tasks. A line is late
-(`find_late_lines`, `orbit.agent.domain.scenario_writing`) when it's approved, not retired,
-`unwritten` with no writes tried, never marked `listed`, every need is a task on the board
-that's no longer a draft, and no writer's task on the board, in any status, lists it as
-`- S<id>:` (`is_listing_line`).
+A line approved after the tasks it needs were queued names no phase still to come, so no
+phase's writer lists it. Whether a line is late is decided once, as it's approved
+(`approve_line` and `decide_listing`, `orbit.agent.domain.scenario_writing`, the transition
+`WorkCommands` approves with, given the board's tasks and the phase opening): it's late when
+it's live, `unwritten` with no writes tried, not marked `listed`, every need is a task on the
+board that's no longer a draft and none is the phase opening's, and no writer's task on the
+board, in any status, lists it as `- S<id>:` (`is_listing_line`). A late line is marked
+`late` in its `listing`, in the same save as its approval; any other approval marks it
+`unlisted`, and a line marked `listed` stays so. Later events never decide it again: a need
+the owner accepts after the line was approved, an unrelated approval or proposal, a reread
+or a restart leave a line that wasn't late unwritten by any late writer.
+`ScenarioWriting.queue_late_lines` queues one `scenario-writer` task for the late lines, with
+origin `scenarios`, titled `Write hidden scenarios S<id>, …`, its prompt worded by
+`word_writer_prompt` with those lines and their needs' tasks. It lists the lines
+`find_late_lines` finds: marked `late`, still approved, live and `unwritten` with no writes
+tried, and listed by no writer's task on the board.
 The workspace host asks for it when a line is approved, when one is proposed, and when it opens
-or rereads a session's scenarios, so a line stored this way before a restart is picked up; a
-read-only or closing host queues none, and taking the repository over rereads the scenarios. It
-queues nothing with the role missing or disabled, and a second call finds the first task
-listing the line and queues none.
+or rereads a session's scenarios, so a line marked late before a restart, or while the host
+was read-only, closing or without a writer, is picked up; a read-only or closing host queues
+none, and taking the repository over rereads the scenarios. It queues nothing with the role
+missing or disabled, and a second call finds the first task listing the line and queues none.
 
 After queuing a phase's writer or the late lines' writer, the host marks every line a writer's
 task on the board lists as `listed` (`Scenarios.mark_listed`, with `find_unmarked_lines`),

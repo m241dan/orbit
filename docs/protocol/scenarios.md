@@ -89,9 +89,12 @@ commands are: by a read-only view of a saved session (`not_active`) and while st
 It's refused whole, changing nothing, coded `invalid`, when any id isn't one of the session's
 scenarios (`No scenario S<id>.`) or is retired (`Scenario S<id> is retired.`), as
 `check_approval` (`orbit.agent.domain.scenarios`) decides. Otherwise each draft is approved in
-turn through `Scenarios.change` with `approve_draft`, saved and published as a
-`ScenarioChanged`; one already approved is left as it is, publishing nothing, and the command is
-accepted once. Approving changes only the approval, never the status, attempts, files or command.
+turn through `Scenarios.change` with `approve_line`, which approves it as `approve_draft` does
+and decides in the same save whether it's late for a scenario writer (see
+[The scenario writer](../verification/scenarios.md#the-scenario-writer)), saved and published
+as a `ScenarioChanged`; one already approved is left as it is, publishing nothing, and the
+command is accepted once. Approving changes only the approval and that unpublished listing,
+never the status, attempts, files or command.
 A draft approved while `failing` queues the arbiter to judge it (see
 [The arbiter](../verification/scenarios.md#the-arbiter)).
 When a save fails partway, the scenarios approved before it stay approved and the command is

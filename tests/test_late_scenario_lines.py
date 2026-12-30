@@ -5,7 +5,12 @@ from orbit.agent.domain.roles import Role
 from orbit.agent.domain.scenario_tools import ScenarioProposal
 from orbit.agent.domain.scenarios import Scenario, StoredScenario
 from orbit.agent.domain.sessions import SessionRecord
-from orbit.protocol import SCENARIO_WRITER, ApproveScenarios, TaskSpec, TaskState
+from orbit.protocol import (
+    SCENARIO_WRITER,
+    ApproveScenarios,
+    TaskSpec,
+    TaskState,
+)
 from tests.agent_fakes import OWNER, ROLES, FakeLock, FakeStore, Ticks, host_for
 from tests.attach_fakes import EARLIER, OPEN, WHEN
 from tests.connection_helpers import joined, received, say
@@ -71,10 +76,12 @@ async def test_approving_a_late_line_with_the_writer_disabled_queues_nothing() -
     assert list_writers(host) == []
 
 
-async def test_a_proposal_of_an_approved_late_line_queues_its_writer() -> None:
+async def test_a_proposal_queues_the_writer_of_a_line_found_late_before() -> None:
     host = open_host(FakeStore())
     await add_running_need(host)
-    await host.scenarios.add(replace(SCENARIO, session_id=OPEN, approval="approved"))
+    await host.scenarios.add(
+        replace(SCENARIO, session_id=OPEN, approval="approved", listing="late")
+    )
     assert list_writers(host) == []
 
     await propose_draft(host)
@@ -101,7 +108,7 @@ def holding_late_line() -> FakeStore:
 
 
 async def add_late_line(store: FakeStore) -> None:
-    scenario: Scenario = replace(SCENARIO, session_id=EARLIER, approval="approved")
+    scenario: Scenario = replace(SCENARIO, session_id=EARLIER, approval="approved", listing="late")
     await store.add_scenario(scenario)
 
 
@@ -133,7 +140,9 @@ async def test_a_host_opened_over_a_late_line_with_the_writer_disabled_queues_no
 
 async def test_a_started_host_rereading_a_late_line_of_its_open_session_queues_its_writer() -> None:
     store = FakeStore()
-    await store.add_scenario(replace(SCENARIO, session_id=OPEN, approval="approved"))
+    await store.add_scenario(
+        replace(SCENARIO, session_id=OPEN, approval="approved", listing="late")
+    )
     host = open_host(store)
     await add_running_need(host)
 

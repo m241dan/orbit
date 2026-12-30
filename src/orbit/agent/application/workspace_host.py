@@ -214,8 +214,8 @@ from orbit.agent.domain.roles import (
 from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, refuse_workspace_work
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
-from orbit.agent.domain.scenario_writing import word_lines_unmarked
-from orbit.agent.domain.scenarios import StoredScenario
+from orbit.agent.domain.scenario_writing import approve_line, word_lines_unmarked
+from orbit.agent.domain.scenarios import ScenarioRefused, StoredScenario
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.triggers import (
@@ -1163,6 +1163,7 @@ class WorkspaceHost:
             self._refuse_work,
             self._pairs,
             self._scenarios,
+            self._approve_line,
             self._hear_scenario_approved,
             self._judging.hear_retired,
             self._judging.answer,
@@ -1192,6 +1193,7 @@ class WorkspaceHost:
             announce=self._events.put_nowait,
             save=self._save,
             phase_queued=self._queue_phase,
+            phase_opening=self._writing.open_phase,
             scenarios=lambda: self._scenarios.stored,
             fix_cap=lambda: self._verifier.verification.fallback_fixes,
             running=lambda: self._scenario_runs.running,
@@ -1896,6 +1898,9 @@ class WorkspaceHost:
     async def _open_scenarios(self, session_id: str) -> None:
         await self._scenarios.open(session_id)
         await self._queue_late_lines()
+
+    def _approve_line(self, stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+        return approve_line(stored, self._board.tasks, self._writing.opening)
 
     async def _hear_scenario_approved(self, stored: StoredScenario) -> None:
         await self._judging.queue_arbiter(stored)

@@ -35,7 +35,6 @@ from orbit.agent.domain.run_images import (
 from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     StoredScenario,
-    approve_draft,
     check_approval,
     check_retirement,
     retire_scenario,
@@ -142,6 +141,7 @@ class CommandParts:
     refuse_work: Callable[[str | None], WorkRefusal | None]
     pairs: WorkspacePairs
     scenarios: Scenarios
+    approve_line: Callable[[StoredScenario], StoredScenario | ScenarioRefused]
     scenario_approved: Callable[[StoredScenario], Awaitable[None]]
     scenario_retired: Callable[[int], Awaitable[tuple[TaskState, ...]]]
     answer_scenario: Callable[[int, str, Role], Awaitable[ScenarioRefused | None]]
@@ -405,7 +405,7 @@ class WorkCommands:
         _refuse_scenario(check_approval(scenarios.stored, scenario_ids))
         for scenario_id in scenario_ids:
             held = scenarios.find(scenario_id)
-            approved = await scenarios.change(scenario_id, approve_draft)
+            approved = await scenarios.change(scenario_id, self._parts.approve_line)
             _refuse_scenario(approved)
             if isinstance(approved, StoredScenario) and approved != held:
                 await self._parts.scenario_approved(approved)

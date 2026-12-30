@@ -20,6 +20,7 @@ from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
+from orbit.agent.domain.scenarios import approve_draft
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     HANDLED,
@@ -204,6 +205,7 @@ def parts_for(
         refuse_nothing,
         NO_WORKSPACE_PAIRS,
         Scenarios(FakeStore(), recorded.put),
+        approve_draft,
         ignore_awaited,
         cancel_nothing,
         ignore_awaited,

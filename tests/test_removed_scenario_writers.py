@@ -69,7 +69,7 @@ async def holding_late_line() -> FakeStore:
         id=EARLIER, name="old work", created=WHEN, last_active=WHEN, tasks=(need,), last_task=1
     )
     store.saved.append(record)
-    scenario: Scenario = replace(SCENARIO, session_id=EARLIER, approval="approved")
+    scenario: Scenario = replace(SCENARIO, session_id=EARLIER, approval="approved", listing="late")
     await store.add_scenario(scenario)
     return store
 
@@ -130,7 +130,8 @@ async def test_a_listing_the_store_fails_to_save_is_saved_by_the_next_call_queui
     store = FakeStore()
     host = open_host(store)
     await add_running_need(host)
-    added = await host.scenarios.add(replace(SCENARIO, session_id=OPEN, approval="approved"))
+    late = replace(SCENARIO, session_id=OPEN, approval="approved", listing="late")
+    added = await host.scenarios.add(late)
     assert isinstance(added, StoredScenario)
     store.scenario_failure = "disk full"
 
@@ -140,6 +141,6 @@ async def test_a_listing_the_store_fails_to_save_is_saved_by_the_next_call_queui
     await host._queue_late_lines()
     await host.close()
 
-    assert (unmarked, read_listing(store, added.id)) == ("unlisted", "listed")
+    assert (unmarked, read_listing(store, added.id)) == ("late", "listed")
     [writer] = list_writers(host)
     assert writer.task.prompt.startswith("Write hidden scenarios S1\n")

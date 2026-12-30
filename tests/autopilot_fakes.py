@@ -62,6 +62,7 @@ def autopilot_parts(
         announce=ignore_change,
         save=ignore_awaited,
         phase_queued=ignore_awaited,
+        phase_opening=ignore_change,
         scenarios=hold_no_scenarios,
         fix_cap=allow_three_fixes,
         running=run_no_scenarios,

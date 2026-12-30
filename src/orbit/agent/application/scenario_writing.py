@@ -52,9 +52,11 @@ class ScenarioWriting:
     unarmed, so neither the coders nor the phase wait for it. Its prompt carries the plan the
     session holds when the phase is queued: the record's text from the tasks' proposals and the
     lines of the ``scenarios`` proposed for them, so a record that hasn't landed still reaches
-    the writer. An approved line proposed after its needs were queued, which no phase's writer
-    lists, gets a writer's task of its own. A scenario whose run couldn't start gets a writer's
-    task to repair it, until its writes reach the cap."""
+    the writer. While a phase opens, from its first accept until its writer's task is on the
+    board, its tasks are held as :attr:`opening`, so a line approved meanwhile is left to that
+    writer. A line found late as it was approved, which no phase's writer lists, gets a writer's
+    task of its own. A scenario whose run couldn't start gets a writer's task to repair it, until
+    its writes reach the cap."""
 
     def __init__(
         self,
@@ -67,12 +69,23 @@ class ScenarioWriting:
         self._roles = roles
         self._kick = kick
         self._scenarios = scenarios
+        self._opening: frozenset[str] = frozenset()
+
+    @property
+    def opening(self) -> frozenset[str]:
+        return self._opening
+
+    def open_phase(self, task_ids: Collection[str]) -> None:
+        """Hold ``task_ids`` as the tasks of the phase opening, until :meth:`queue_phase` queues
+        its writer or this is called again, with none to let them go."""
+        self._opening = frozenset(task_ids)
 
     def is_writing(self, task_id: str) -> bool:
         found = self._tasks.board.find(task_id)
         return found is not None and is_background_task(found)
 
     async def queue_phase(self, task_ids: Sequence[str], phase: int) -> None:
+        self._opening = frozenset()
         role = self._find_writer()
         if role is None:
             return

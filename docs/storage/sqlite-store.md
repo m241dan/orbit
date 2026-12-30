@@ -56,7 +56,8 @@ nullable `last_seed` column keeps the seed of the last failed or unstarted step,
 cleared with `last_output`, in the same writes, and kept by status-only writes; it's decimal
 text, as SQLite's integers stop short of a 64-bit unsigned seed, and stores from before it
 upgrade with every scenario kept and no seed. A `listing` column, one of the state's, keeps
-whether a scenario writer's task has ever listed the scenario (`unlisted` or `listed`); stores
+whether a scenario writer's task has ever listed the scenario (`unlisted` or `listed`), or it
+was found late as it was approved and waits for a writer's task of its own (`late`); stores
 from before it upgrade with every scenario `unlisted` (migration 42).
 
 A `TaskListChanged` is logged as it is, its `json` holding the tasks that changed and the order,

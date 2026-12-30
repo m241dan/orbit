@@ -13,6 +13,8 @@ from orbit.agent.domain.scenario_writing import (
     NO_PLAN_RECORD,
     NO_SCENARIO_LINES,
     HeldPlan,
+    approve_line,
+    decide_listing,
     decide_repair,
     find_late_lines,
     find_phase_lines,
@@ -30,6 +32,7 @@ from orbit.agent.domain.scenario_writing import (
 )
 from orbit.agent.domain.scenarios import (
     Scenario,
+    ScenarioRefused,
     ScenarioStatus,
     StoredScenario,
 )
@@ -230,6 +233,34 @@ async def test_a_queued_phase_leaves_out_a_task_removed_meanwhile() -> None:
     prompt = board.tasks[-1].task.prompt
     assert "- 1: Add the flag" in prompt
     assert "Document it" not in prompt
+
+
+async def test_an_opening_phase_is_held_until_its_writers_task_is_on_the_board() -> None:
+    board = phase_board()
+    seen: list[tuple[frozenset[str], int]] = []
+
+    async def publish(event: Event) -> None:
+        seen.append((writing.opening, len(board.tasks)))
+
+    writing = ScenarioWriting(Tasks(board, publish), lambda: ROLES, ignore_change, tuple)
+    writing.open_phase(("1", "2"))
+    held = writing.opening
+    await writing.queue_phase(["1", "2"], 1)
+
+    assert held == {"1", "2"}
+    assert seen == [(frozenset(), 4)]
+
+
+async def test_an_opening_phase_with_the_writer_disabled_is_let_go_as_it_would_queue() -> None:
+    roles = with_writer(enabled=False)
+    writing = ScenarioWriting(
+        Tasks(phase_board(), ignore_awaited), lambda: roles, ignore_change, tuple
+    )
+    writing.open_phase(("1",))
+
+    await writing.queue_phase(["1"], 1)
+
+    assert writing.opening == frozenset()
 
 
 async def test_only_the_writers_tasks_are_writing() -> None:
@@ -490,38 +521,86 @@ PHASE_PROMPT = word_writer_prompt(
 @pytest.mark.parametrize(
     ("line", "tasks", "late"),
     [
-        (late_line(), (need("running"),), True),
-        (late_line(), (need("completed"),), True),
-        (late_line(approval="draft"), (need("running"),), False),
-        (late_line(status="retired"), (need("running"),), False),
-        (late_line(writing="written"), (need("running"),), False),
-        (late_line(write_attempts=1), (need("running"),), False),
+        (late_line(listing="late"), (), True),
+        (late_line(), (need("running"),), False),
+        (late_line(listing="late", approval="draft"), (), False),
+        (late_line(listing="late", status="retired"), (), False),
+        (late_line(listing="late", writing="written"), (), False),
+        (late_line(listing="late", write_attempts=1), (), False),
         (late_line(listing="listed"), (need("running"),), False),
-        (late_line(), (), False),
-        (late_line(), (need("draft"),), False),
-        (late_line(), (need("running"), writer_listing(PHASE_PROMPT, "pending")), False),
-        (late_line(), (need("running"), writer_listing(PHASE_PROMPT, "completed")), False),
-        (late_line(320), (need("running"), writer_listing(PHASE_PROMPT, "pending")), True),
+        (late_line(listing="late"), (writer_listing(PHASE_PROMPT, "pending"),), False),
+        (late_line(listing="late"), (writer_listing(PHASE_PROMPT, "completed"),), False),
+        (late_line(320, listing="late"), (writer_listing(PHASE_PROMPT, "pending"),), True),
     ],
     ids=[
-        "needs running",
-        "needs landed",
+        "found late as approved",
+        "never found late, its need since queued",
         "unapproved",
         "retired",
         "written",
         "a write tried",
         "marked listed with no writer left",
-        "a need not on the board",
-        "a need still a draft",
         "a pending writer lists it",
         "a finished writer listed it",
         "a writer lists another line",
     ],
 )
-def test_a_line_is_late_when_approved_unwritten_its_needs_queued_and_no_writer_has_it(
+def test_a_line_is_late_when_found_late_as_approved_unwritten_and_no_writer_has_it(
     line: StoredScenario, tasks: tuple[TaskState, ...], late: bool
 ) -> None:
     assert find_late_lines((line,), tasks) == ((line,) if late else ())
+
+
+@pytest.mark.parametrize(
+    ("line", "tasks", "opening", "listing"),
+    [
+        (late_line(), (need("running"),), (), "late"),
+        (late_line(), (need("completed"),), (), "late"),
+        (late_line(), (), (), "unlisted"),
+        (late_line(), (need("draft"),), (), "unlisted"),
+        (late_line(), (need("running"),), ("1",), "unlisted"),
+        (late_line(), (need("running"),), ("7",), "late"),
+        (late_line(writing="written"), (need("running"),), (), "unlisted"),
+        (late_line(), (need("running"), writer_listing(PHASE_PROMPT, "pending")), (), "unlisted"),
+        (late_line(listing="listed"), (need("running"),), (), "listed"),
+        (late_line(listing="late"), (need("draft"),), (), "unlisted"),
+    ],
+    ids=[
+        "its need running",
+        "its need landed",
+        "a need not on the board",
+        "a need still a draft",
+        "a need of the phase opening",
+        "another phase opening",
+        "written",
+        "a writer lists it",
+        "marked listed",
+        "found late before, its need a draft now",
+    ],
+)
+def test_a_line_is_found_late_as_approved_only_when_its_needs_were_already_queued(
+    line: StoredScenario, tasks: tuple[TaskState, ...], opening: tuple[str, ...], listing: str
+) -> None:
+    assert decide_listing(line, tasks, opening) == listing
+
+
+def test_approving_a_draft_line_whose_needs_are_queued_marks_it_late() -> None:
+    approved = approve_line(late_line(approval="draft"), (need("running"),), ())
+
+    assert isinstance(approved, StoredScenario)
+    assert (approved.scenario.approval, approved.scenario.listing) == ("approved", "late")
+
+
+def test_approving_an_approved_line_leaves_it_as_it_is() -> None:
+    line = late_line()
+
+    assert approve_line(line, (need("running"),), ()) is line
+
+
+def test_approving_a_retired_line_is_refused() -> None:
+    refused = approve_line(late_line(approval="draft", status="retired"), (need("running"),), ())
+
+    assert isinstance(refused, ScenarioRefused)
 
 
 def test_only_a_writers_task_listing_the_lines_name_carries_it() -> None:
@@ -532,10 +611,11 @@ def test_only_a_writers_task_listing_the_lines_name_carries_it() -> None:
 
 
 def test_unmarked_lines_are_those_a_writers_task_lists_not_yet_marked_listed() -> None:
-    listed, marked, unlisted = late_line(32), late_line(32, listing="listed"), late_line(320)
+    listed, late = late_line(32), late_line(32, listing="late")
+    marked, unlisted = late_line(32, listing="listed"), late_line(320)
     tasks = (need("running"), writer_listing(PHASE_PROMPT, "cancelled"))
 
-    assert find_unmarked_lines((listed, marked, unlisted), tasks) == (listed,)
+    assert find_unmarked_lines((listed, late, marked, unlisted), tasks) == (listed, late)
 
 
 def test_late_lines_are_titled_by_their_names() -> None:
@@ -552,7 +632,12 @@ def late_board() -> TaskBoard:
 async def test_late_lines_queue_one_writer_task_naming_them_and_their_needs() -> None:
     board = late_board()
     kicked: list[str] = []
-    lines = (late_line(32), late_line(33, approval="draft"), stored_line(5, ("1",), "waiting"))
+    lines = (
+        late_line(32, listing="late"),
+        late_line(33, approval="draft", listing="late"),
+        late_line(34),
+        stored_line(5, ("1",), "waiting"),
+    )
     writing = ScenarioWriting(
         Tasks(board, ignore_awaited), lambda: ROLES, kicked.append, lambda: lines
     )
@@ -571,7 +656,8 @@ async def test_late_lines_queue_one_writer_task_naming_them_and_their_needs() ->
     assert prompt.startswith("Write hidden scenarios S32\n")
     assert "- S32: Case 32: Given case 32" in prompt
     assert "- 1: Add the flag" in prompt
-    assert ("S33" in prompt, "S5" in prompt, SECRET in prompt) == (False, False, False)
+    assert ("S33" in prompt, "S34" in prompt, "S5" in prompt) == (False, False, False)
+    assert SECRET not in prompt
     assert kicked == [SCENARIO_WRITER]
 
 
@@ -579,7 +665,10 @@ async def test_late_lines_with_the_writer_disabled_queue_nothing() -> None:
     board = late_board()
     roles = with_writer(enabled=False)
     writing = ScenarioWriting(
-        Tasks(board, ignore_awaited), lambda: roles, ignore_change, lambda: (late_line(),)
+        Tasks(board, ignore_awaited),
+        lambda: roles,
+        ignore_change,
+        lambda: (late_line(listing="late"),),
     )
 
     await writing.queue_late_lines()

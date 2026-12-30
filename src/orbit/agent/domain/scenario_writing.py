@@ -1,14 +1,19 @@
 import re
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Final, Literal
 
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.roles import RoleAvailability
 from orbit.agent.domain.scenarios import (
+    LATE_SCENARIO,
+    LISTED_SCENARIO,
     UNLISTED_SCENARIO,
     UNWRITTEN_SCENARIO,
+    ScenarioListing,
+    ScenarioRefused,
     StoredScenario,
+    approve_draft,
     is_retired,
 )
 from orbit.protocol import (
@@ -89,22 +94,63 @@ def find_phase_lines(
     )
 
 
+def approve_line(
+    stored: StoredScenario, tasks: Sequence[TaskState], opening: Collection[str]
+) -> StoredScenario | ScenarioRefused:
+    """``stored`` approved as :func:`approve_draft` approves it, its listing decided as it's
+    approved by :func:`decide_listing` over ``tasks`` and the ``opening`` phase's tasks; an
+    approved line is left as it is."""
+    approved = approve_draft(stored)
+    if not isinstance(approved, StoredScenario) or approved == stored:
+        return approved
+    listing = decide_listing(approved, tasks, opening)
+    return replace(approved, scenario=replace(approved.scenario, listing=listing))
+
+
+def decide_listing(
+    stored: StoredScenario, tasks: Sequence[TaskState], opening: Collection[str]
+) -> ScenarioListing:
+    """The listing ``stored`` takes as it's approved: late when no phase's writer will list it,
+    every need a task of ``tasks`` already queued, none among the ``opening`` phase's tasks,
+    whose writer lists it, and no writer's task of ``tasks`` listing it; a line marked listed
+    stays so."""
+    if stored.scenario.listing == LISTED_SCENARIO:
+        return LISTED_SCENARIO
+    is_late = (
+        _is_awaiting_writer(stored)
+        and _has_needs_queued(stored, tasks, opening)
+        and not _is_listed(stored, tasks)
+    )
+    return LATE_SCENARIO if is_late else UNLISTED_SCENARIO
+
+
+def _has_needs_queued(
+    stored: StoredScenario, tasks: Sequence[TaskState], opening: Collection[str]
+) -> bool:
+    queued = frozenset(state.id for state in tasks if state.status != "draft")
+    needs = frozenset(stored.scenario.needs)
+    return needs <= queued and needs.isdisjoint(opening)
+
+
 def find_late_lines(
     scenarios: Sequence[StoredScenario], tasks: Sequence[TaskState]
 ) -> tuple[StoredScenario, ...]:
-    """The lines of ``scenarios`` no phase's writer will list: approved, live and never written,
-    every need a task of ``tasks`` already queued, never marked listed, and no writer's task
-    carrying them yet."""
-    queued = frozenset(state.id for state in tasks if state.status != "draft")
-    return tuple(stored for stored in scenarios if _is_late(stored, queued, tasks))
+    """The lines of ``scenarios`` found late as they were approved that still wait for a
+    writer: approved, live and never written, and no writer's task of ``tasks`` carrying them
+    yet."""
+    return tuple(stored for stored in scenarios if _is_late(stored, tasks))
 
 
-def _is_late(stored: StoredScenario, queued: frozenset[str], tasks: Sequence[TaskState]) -> bool:
+def _is_late(stored: StoredScenario, tasks: Sequence[TaskState]) -> bool:
     return (
-        _is_awaiting_writer(stored)
-        and queued.issuperset(stored.scenario.needs)
-        and not any(is_listing_line(state, stored.id) for state in tasks)
+        stored.scenario.listing == LATE_SCENARIO
+        and _is_awaiting_writer(stored)
+        and not _is_listed(stored, tasks)
     )
+
+
+def _is_listed(stored: StoredScenario, tasks: Sequence[TaskState]) -> bool:
+    return any(is_listing_line(state, stored.id) for state in tasks)
 
 
 def _is_awaiting_writer(stored: StoredScenario) -> bool:
@@ -114,7 +160,6 @@ def _is_awaiting_writer(stored: StoredScenario) -> bool:
         and not is_retired(stored)
         and scenario.writing == UNWRITTEN_SCENARIO
         and scenario.write_attempts == 0
-        and scenario.listing == UNLISTED_SCENARIO
     )
 
 
@@ -126,8 +171,7 @@ def find_unmarked_lines(
     return tuple(
         stored
         for stored in scenarios
-        if stored.scenario.listing == UNLISTED_SCENARIO
-        and any(is_listing_line(state, stored.id) for state in tasks)
+        if stored.scenario.listing != LISTED_SCENARIO and _is_listed(stored, tasks)
     )
 
 
