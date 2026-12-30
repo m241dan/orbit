@@ -410,10 +410,16 @@ anonymous memory its processes hold (`parse_memory_stat`), `memory.swap.current`
 `parse_memory_sample` reads them, a missing or malformed figure counting 0, and
 `fold_memory_sample` keeps the highest `anon` and swap and the most `max` events of the samples so
 far, a `MemoryPeaks` (all in `orbit.agent.domain.cgroup_memory`). `memory.peak` isn't read, as it
-counts cached files the kernel can drop. A sample that fails, as in a container already gone, is
-skipped quietly. A `memory_use` request samples once more and answers the peaks. Removing the
-container, by a `stop` or a `prune`, stops its task and forgets its peaks, so the runner keeps
-samples only of the containers running, and stopping serving stops every task.
+counts cached files the kernel can drop. A sample that fails sends the task to list the
+container as `_check_own` does: when it's no longer listed as the runner's, as when it was removed
+by hand or Podman's store was reset, the task ends and forgets its peaks; when it's still listed,
+or the listing fails too, the failure was passing, and the task keeps the peaks and samples again
+on its next round. A `memory_use` request samples once more and answers the peaks, or the ones
+before when that sample fails. Removing the container, by a `stop` or a `prune`, stops its task
+and forgets its peaks, and so does a `stop` that fails because the container is already gone: one
+refused as not the runner's, or whose removal fails and whose container is then no longer listed.
+So the runner keeps samples only of the containers that exist, and stopping serving stops every
+task.
 
 ## Pods
 

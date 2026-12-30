@@ -2,8 +2,11 @@ import asyncio
 import json
 from dataclasses import replace
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from orbit.agent.domain.cgroup_memory import (
     MEMORY_EVENTS,
@@ -16,12 +19,12 @@ from orbit.agent.domain.cgroup_memory import (
 from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_rules import build_memory_sample_arguments
-from orbit.agent.external.podman_runner import PodmanRunner
+from orbit.agent.external.podman_runner import ContainerRefused, PodmanFailed, PodmanRunner
 from orbit.agent.external.runner_client import RunnerClient
 from tests.background_fakes import GatedSleep
 from tests.podman_calls import fake_podman_command, read_calls, write_scenario
 from tests.runner_sockets import served
-from tests.waiting import eventually
+from tests.waiting import eventually, never_awaited
 
 RUNNER_ID = "testrunner"
 
@@ -51,6 +54,17 @@ def peaks(anon_mb: int, swap_mb: int, at_limit: int) -> MemoryPeaks:
     return MemoryPeaks(convert_megabytes(anon_mb), convert_megabytes(swap_mb), at_limit)
 
 
+GONE = {"exit": 125, "stderr": "Error: no such container t1"}
+
+LISTED = {
+    "stdout": json.dumps(
+        [{"Id": "t1", "Image": "debian", "Labels": {RUNNER_LABEL: RUNNER_ID}, "State": "running"}]
+    )
+}
+
+NOT_LISTED = {"stdout": "[]"}
+
+
 def make_runner(
     tmp_path: Path, exec_answers: list[dict[str, Any]], **scenario_parts: Any
 ) -> tuple[PodmanRunner, Path, GatedSleep]:
@@ -73,9 +87,17 @@ def count_samples(scenario: Path, container_id: str = "t1") -> int:
     return read_calls(scenario).count(list(build_memory_sample_arguments(container_id)))
 
 
+def count_listings(scenario: Path) -> int:
+    return sum(call[0] == "ps" for call in read_calls(scenario))
+
+
+async def is_sleeping(sleep: GatedSleep) -> bool:
+    return sleep.sleeping
+
+
 async def take_sample(sleep: GatedSleep) -> None:
-    taken = len(sleep.lengths)
     await eventually(lambda: sleep.sleeping)
+    taken = len(sleep.lengths)
     sleep.wake()
     await eventually(lambda: len(sleep.lengths) == taken + 1 and sleep.sleeping)
 
@@ -192,3 +214,92 @@ async def test_a_turn_stopped_while_its_last_sample_is_read_reports_no_use(
     await runner.close()
 
     assert reported == NO_PEAKS
+
+
+async def test_a_turn_removed_outside_the_runner_is_no_longer_sampled_nor_reported(
+    tmp_path: Path,
+) -> None:
+    runner, scenario, sleep = make_runner(tmp_path, [sampled(200, 0, 0), GONE], ps=NOT_LISTED)
+
+    container_id = (await runner.start(TURN)).container_id
+    await take_sample(sleep)
+    sleep.wake()
+    await eventually(lambda: count_listings(scenario) == 1)
+    await never_awaited(partial(is_sleeping, sleep), window=0.5)
+    reported = await runner.read_memory_use(container_id)
+    await runner.close()
+
+    assert (reported, count_samples(scenario), len(sleep.lengths)) == (NO_PEAKS, 2, 2)
+
+
+async def test_a_failed_sample_of_a_turn_still_running_keeps_sampling_and_its_use(
+    tmp_path: Path,
+) -> None:
+    answers: list[dict[str, Any]] = [sampled(200, 4, 1), {"exit": 1}, sampled(100, 0, 0)]
+    runner, scenario, sleep = make_runner(tmp_path, answers)
+
+    container_id = (await runner.start(TURN)).container_id
+    await take_sample(sleep)
+    await take_sample(sleep)
+    await take_sample(sleep)
+    reported = await runner.read_memory_use(container_id)
+    await runner.close()
+
+    assert (reported, count_samples(scenario)) == (peaks(200, 4, 1), 4)
+
+
+async def test_a_failed_sample_whose_container_cant_be_listed_keeps_sampling(
+    tmp_path: Path,
+) -> None:
+    answers: list[dict[str, Any]] = [sampled(200, 4, 1), {"exit": 1}, sampled(100, 0, 0)]
+    runner, scenario, sleep = make_runner(tmp_path, answers, ps={"exit": 1})
+
+    container_id = (await runner.start(TURN)).container_id
+    await take_sample(sleep)
+    await take_sample(sleep)
+    reported = await runner.read_memory_use(container_id)
+    await runner.close()
+
+    assert (reported, count_samples(scenario)) == (peaks(200, 4, 1), 3)
+
+
+async def test_stopping_a_vanished_turn_refuses_and_forgets_its_sampling(tmp_path: Path) -> None:
+    runner, scenario, sleep = make_runner(tmp_path, [sampled(200, 0, 0)], ps=NOT_LISTED)
+
+    container_id = (await runner.start(TURN)).container_id
+    await take_sample(sleep)
+    with pytest.raises(ContainerRefused):
+        await runner.stop(container_id)
+    await eventually(lambda: not sleep.sleeping)
+
+    assert (await runner.read_memory_use(container_id), count_samples(scenario)) == (NO_PEAKS, 1)
+
+
+async def test_a_turn_that_vanishes_as_it_is_removed_fails_the_stop_and_is_forgotten(
+    tmp_path: Path,
+) -> None:
+    runner, scenario, sleep = make_runner(
+        tmp_path, [sampled(200, 0, 0)], ps=[LISTED, NOT_LISTED], rm=GONE
+    )
+
+    container_id = (await runner.start(TURN)).container_id
+    await take_sample(sleep)
+    with pytest.raises(PodmanFailed):
+        await runner.stop(container_id)
+    await eventually(lambda: not sleep.sleeping)
+
+    assert (await runner.read_memory_use(container_id), count_samples(scenario)) == (NO_PEAKS, 1)
+
+
+async def test_a_turn_still_running_whose_removal_fails_is_still_sampled(tmp_path: Path) -> None:
+    runner, _, sleep = make_runner(tmp_path, [sampled(200, 0, 0)], rm={"exit": 1})
+
+    container_id = (await runner.start(TURN)).container_id
+    await take_sample(sleep)
+    with pytest.raises(PodmanFailed):
+        await runner.stop(container_id)
+    await take_sample(sleep)
+    reported = await runner.read_memory_use(container_id)
+    await runner.close()
+
+    assert reported == peaks(200, 0, 0)

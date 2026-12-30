@@ -495,13 +495,21 @@ class PodmanRunner:
     async def _sample_every(self, container_id: str) -> None:
         while True:
             await self._sleep(MEMORY_SAMPLE_INTERVAL)
-            await self._sample_memory(container_id)
+            try:
+                await self._fold_sample(container_id)
+            except PodmanFailed:
+                if await self._is_gone(container_id):
+                    self._forget_memory((container_id,))
+                    return
 
     async def _sample_memory(self, container_id: str) -> MemoryPeaks:
         try:
-            text = await self._run(build_memory_sample_arguments(container_id))
+            return await self._fold_sample(container_id)
         except PodmanFailed:
             return self._peaks.get(container_id, NO_PEAKS)
+
+    async def _fold_sample(self, container_id: str) -> MemoryPeaks:
+        text = await self._run(build_memory_sample_arguments(container_id))
         peaks = self._peaks.get(container_id)
         if peaks is None:
             return NO_PEAKS
@@ -530,8 +538,16 @@ class PodmanRunner:
     async def stop(self, container_id: str) -> None:
         """Raises ``ContainerRefused`` when the container isn't one of the runner's, and
         ``PodmanFailed`` when Podman fails."""
-        await self._check_own(_OWN_CONTAINERS, container_id)
-        await self._run(build_remove_arguments(OwnedKind.CONTAINER, (container_id,)))
+        try:
+            await self._check_own(_OWN_CONTAINERS, container_id)
+            await self._run(build_remove_arguments(OwnedKind.CONTAINER, (container_id,)))
+        except ContainerRefused:
+            self._forget_memory((container_id,))
+            raise
+        except PodmanFailed:
+            if await self._is_gone(container_id):
+                self._forget_memory((container_id,))
+            raise
         self._forget_memory((container_id,))
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
@@ -843,6 +859,15 @@ class PodmanRunner:
         own = select_own(listed, _read_owned_labels, {}, self._runner_id)
         if owned_id not in {item.id for item in own}:
             raise ContainerRefused(word_not_own(owned.kind, owned_id, self._runner_id))
+
+    async def _is_gone(self, container_id: str) -> bool:
+        try:
+            await self._check_own(_OWN_CONTAINERS, container_id)
+        except ContainerRefused:
+            return True
+        except PodmanFailed:
+            return False
+        return False
 
     async def _kill_recorded(self, container_id: str, pid_file: str) -> None:
         with contextlib.suppress(PodmanFailed):
