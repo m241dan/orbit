@@ -1,5 +1,5 @@
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from orbit.agent.application.ports import HeldScenarios, Publish, ReadFailed, StoreFailed
 from orbit.agent.application.scenario_tools import note_unrepaired, note_unsaved
@@ -18,6 +18,7 @@ from orbit.agent.domain.scenario_writing import (
     HeldPlan,
     RepairNext,
     decide_repair,
+    find_late_lines,
     find_phase_lines,
     find_plan_records,
     find_plan_texts,
@@ -25,6 +26,8 @@ from orbit.agent.domain.scenario_writing import (
     is_starting_scenario,
     list_affected_scenarios,
     word_interface_repair,
+    word_late_title,
+    word_phase_title,
     word_proof_scenario,
     word_proof_scenarios_unread,
     word_repair_capped,
@@ -49,8 +52,9 @@ class ScenarioWriting:
     unarmed, so neither the coders nor the phase wait for it. Its prompt carries the plan the
     session holds when the phase is queued: the record's text from the tasks' proposals and the
     lines of the ``scenarios`` proposed for them, so a record that hasn't landed still reaches
-    the writer. A scenario whose run couldn't start gets a writer's task to repair it, until
-    its writes reach the cap."""
+    the writer. An approved line proposed after its needs were queued, which no phase's writer
+    lists, gets a writer's task of its own. A scenario whose run couldn't start gets a writer's
+    task to repair it, until its writes reach the cap."""
 
     def __init__(
         self,
@@ -75,7 +79,26 @@ class ScenarioWriting:
         board = self._tasks.board
         states = [state for state in map(board.find, task_ids) if state is not None]
         plan = _hold_plan(states, self._scenarios())
-        await self._queue(role_task(SCENARIO_WRITER, role, _word_prompt(phase, states, plan)))
+        prompt = _word_prompt(word_phase_title(phase), states, plan)
+        await self._queue(role_task(SCENARIO_WRITER, role, prompt))
+
+    async def queue_late_lines(self) -> None:
+        """Queue one writer's task for the lines :func:`find_late_lines` finds, unless there are
+        none or the role is missing or disabled; once queued, it carries them, so another call
+        queues none for them."""
+        role = self._find_writer()
+        if role is None:
+            return
+        late = find_late_lines(self._scenarios(), self._tasks.board.tasks)
+        if late:
+            await self._queue(role_task(SCENARIO_WRITER, role, self._word_late_prompt(late)))
+
+    def _word_late_prompt(self, late: Sequence[StoredScenario]) -> str:
+        board = self._tasks.board
+        needs = dict.fromkeys(need for stored in late for need in stored.scenario.needs)
+        states = [state for state in map(board.find, needs) if state is not None]
+        plan = replace(_hold_plan(states, self._scenarios()), lines=tuple(late))
+        return _word_prompt(word_late_title(late), states, plan)
 
     def read_writer(self) -> RoleAvailability:
         return read_availability(self._find_writer())
@@ -247,6 +270,6 @@ def _hold_plan(states: Sequence[TaskState], scenarios: Sequence[StoredScenario])
     return HeldPlan(find_plan_texts(prompts), find_plan_records(prompts), lines)
 
 
-def _word_prompt(phase: int, states: Sequence[TaskState], plan: HeldPlan) -> str:
+def _word_prompt(title: str, states: Sequence[TaskState], plan: HeldPlan) -> str:
     tasks = [(state.id, extract_title(state.task.prompt)) for state in states]
-    return word_writer_prompt(phase, tasks, plan)
+    return word_writer_prompt(title, tasks, plan)

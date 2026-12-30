@@ -45,6 +45,7 @@ SCENARIO = replace(
     needs=("3",),
     author=PLANNER_SCENARIO_AUTHOR,
     approval="approved",
+    writing="written",
 )
 SECOND = replace(SCENARIO, title="Resume the download")
 QUESTION = "Does a retry count as a new upload?"

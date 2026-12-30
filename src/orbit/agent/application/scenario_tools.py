@@ -134,10 +134,20 @@ class ScenarioCopies:
         return await self.checkouts.read_files(copy_root, base, names, MAX_PROOF_BYTES)
 
 
+@dataclass(frozen=True)
+class ScenarioHeard:
+    """What hears the scenario tools: ``proposed`` each proposal stored, ``saved`` each save
+    that succeeds."""
+
+    proposed: Callable[[], Awaitable[None]]
+    saved: Callable[[], Awaitable[None]]
+
+
 class ScenarioTools:
     """The scenario tools' answers over the open session's ``scenarios``: proposals are of the
     session ``session`` names, written at the ``clock``'s time, and files are read through
-    ``copies``, none being saved without them; ``saved`` hears each save that succeeds."""
+    ``copies``, none being saved without them; ``heard`` hears each proposal and save that
+    succeeds."""
 
     def __init__(
         self,
@@ -145,13 +155,13 @@ class ScenarioTools:
         session: Callable[[], str],
         clock: Callable[[], datetime],
         copies: ScenarioCopies | None,
-        saved: Callable[[], Awaitable[None]],
+        heard: ScenarioHeard,
     ) -> None:
         self._scenarios = scenarios
         self._session = session
         self._clock = clock
         self._copies = copies
-        self._saved = saved
+        self._heard = heard
 
     async def propose(self, proposal: ScenarioProposal, author: str) -> Reply:
         scenario = Scenario(
@@ -170,6 +180,7 @@ class ScenarioTools:
         if isinstance(stored, ScenarioRefused):
             return refuse_scenario_call(stored.reason)
         record_scenario_call("proposed", stored.id)
+        await self._heard.proposed()
         return Reply(word_scenario_proposed(stored))
 
     async def save(self, save: ScenarioSave, copy_root: str) -> Reply:
@@ -208,7 +219,7 @@ class ScenarioTools:
         if isinstance(changed, ScenarioRefused):
             return refuse_scenario_call(changed.reason, scenario_id)
         record_scenario_call("saved", scenario_id)
-        await self._saved()
+        await self._heard.saved()
         return Reply(word_scenario_saved(scenario_id, len(written.files)))
 
     def list(self) -> Reply:

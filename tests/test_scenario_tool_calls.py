@@ -14,6 +14,7 @@ from orbit.agent.application.ports import CopyChanges, Reply, TreeFailed
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.scenario_tools import (
     ScenarioCopies,
+    ScenarioHeard,
     ScenarioProposals,
     ScenarioTools,
 )
@@ -56,6 +57,7 @@ from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.telemetry_helpers import Traced
 
 SESSION = "session-1"
+UNHEARD = ScenarioHeard(ignore_awaited, ignore_awaited)
 WRITER = "writer"
 COPY = "/state/checkouts/ws/copy-1"
 AT = datetime(2026, 12, 28, 9, 30, tzinfo=UTC)
@@ -119,6 +121,7 @@ class Written:
     published: list[Event]
     scenarios: Scenarios
     saves: int
+    proposals: int
 
 
 async def write(writing: Writing) -> Written:
@@ -126,12 +129,16 @@ async def write(writing: Writing) -> Written:
     errors: list[bool] = []
     published: list[Event] = []
     saves: list[None] = []
+    proposals: list[None] = []
 
     async def publish(event: Event) -> None:
         published.append(event)
 
     async def hear_saved() -> None:
         saves.append(None)
+
+    async def hear_proposed() -> None:
+        proposals.append(None)
 
     async def script(call: Call) -> TurnEndReason:
         await call(GET_TASK)
@@ -153,12 +160,13 @@ async def write(writing: Writing) -> Written:
     telemetry = {} if writing.traced is None else {"telemetry": writing.traced.telemetry}
     desk, _ = build_desk(publish, script, roles=roles, **telemetry)
     copies = ScenarioCopies(FakeTree(), writing.checkouts)
-    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, copies, hear_saved)
+    heard = ScenarioHeard(hear_proposed, hear_saved)
+    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, copies, heard)
     desk.scenario_tools = tools if writing.wired else None
     run = AgentRun(task_id, Tasks(board, publish), None, desk)
     place = RunPlace(COPY, COPY, ())
     await asyncio.wait_for(run.run(NotTaken(), COPY, place=place), 5)
-    return Written(replies, errors, published, scenarios, len(saves))
+    return Written(replies, errors, published, scenarios, len(saves), len(proposals))
 
 
 def find_changes(published: Sequence[Event]) -> list[ScenarioChanged]:
@@ -180,6 +188,7 @@ async def test_a_proposal_is_stored_as_a_waiting_draft_by_the_calling_role() -> 
     assert store.scenarios == {1: replace(SCENARIO, author=WRITER)}
     [changed] = find_changes(written.published)
     assert (changed.scenario_id, changed.approval, changed.status) == (1, "draft", "waiting")
+    assert written.proposals == 1
 
 
 async def test_a_proposal_needing_a_task_not_on_the_board_is_refused_naming_it() -> None:
@@ -318,7 +327,7 @@ async def test_tools_with_no_copies_to_read_refuse_saving() -> None:
     scenarios = Scenarios(FakeStore(), ignore_awaited)
     await scenarios.open(SESSION)
     await scenarios.add(SCENARIO)
-    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, ignore_awaited)
+    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, UNHEARD)
     reply = await tools.save(SAVED, COPY)
     assert reply.text == "Only an agent working in a copy can save a scenario's files."
     assert reply.is_error
@@ -354,7 +363,7 @@ async def test_reading_a_scenario_the_store_cant_read_is_refused_naming_it() -> 
     scenarios = Scenarios(store, ignore_awaited)
     await scenarios.open(SESSION)
     store.scenario_read_failure = "database locked"
-    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, ignore_awaited)
+    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, UNHEARD)
     reply = await tools.read(1)
     assert (reply.text, reply.is_error) == ("Orbit couldn't read S1: database locked", True)
 
@@ -370,6 +379,7 @@ async def test_a_proposal_past_the_sessions_live_cap_is_refused_with_its_wording
     ]
     assert (written.errors, len(store.scenarios)) == ([True], MAX_LIVE_SCENARIOS)
     assert find_changes(written.published) == []
+    assert written.proposals == 0
 
 
 async def test_a_proposal_refused_at_the_live_cap_isnt_counted_against_the_runs_limit() -> None:
@@ -378,7 +388,7 @@ async def test_a_proposal_refused_at_the_live_cap_isnt_counted_against_the_runs_
         await store.add_scenario(SCENARIO)
     scenarios = Scenarios(store, ignore_awaited)
     await scenarios.open(SESSION)
-    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, ignore_awaited)
+    tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, UNHEARD)
     proposals = ScenarioProposals()
     refused = await proposals.propose(tools, PROPOSAL, ["1"], WRITER)
     await scenarios.change(1, retire_scenario)
@@ -613,7 +623,7 @@ async def open_tools(
     for scenario in held:
         await scenarios.add(scenario)
     copies = None if checkouts is None else ScenarioCopies(FakeTree(), checkouts)
-    return ScenarioTools(scenarios, lambda: SESSION, lambda: AT, copies, ignore_awaited)
+    return ScenarioTools(scenarios, lambda: SESSION, lambda: AT, copies, UNHEARD)
 
 
 async def call_traced(call: Callable[[], Awaitable[Reply]]) -> tuple[str, bool, object]:

@@ -105,7 +105,7 @@ from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_judging import JudgingParts, ScenarioJudging
 from orbit.agent.application.scenario_runs import ScenarioRunParts, ScenarioRuns
-from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioTools
+from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioHeard, ScenarioTools
 from orbit.agent.application.scenario_writing import (
     InterfaceChanges,
     ProofScenarios,
@@ -847,7 +847,7 @@ class WorkspaceHost:
             lambda: self._keeper.id,
             parts.clock,
             _make_scenario_copies(parts),
-            self._fire_scenario_saved,
+            ScenarioHeard(self._queue_late_lines, self._fire_scenario_saved),
         )
         desk.held_scenarios = lambda: self._scenarios.stored
         desk.answer_finish_goal = lambda: self._autopilot.answer_finish_goal()
@@ -1125,7 +1125,7 @@ class WorkspaceHost:
             self._tool_calls,
             self._autopilot,
             lambda session, spent: self._usage.fill(self._workspace_id, session, spent),
-            self._scenarios.open,
+            self._open_scenarios,
         )
         return SessionSwitcher(parts, self._settings, self._events, picking)
 
@@ -1161,7 +1161,7 @@ class WorkspaceHost:
             self._refuse_work,
             self._pairs,
             self._scenarios,
-            self._judging.queue_arbiter,
+            self._hear_scenario_approved,
             self._judging.hear_retired,
             self._judging.answer,
             self._hear_message,
@@ -1887,7 +1887,23 @@ class WorkspaceHost:
             await self._review_count.count_on(self._lane.planner)
 
     async def _reread_scenarios(self) -> None:
-        await self._switcher.between_switches(lambda: self._scenarios.reopen(self._keeper.id))
+        await self._switcher.between_switches(self._reopen_scenarios)
+
+    async def _reopen_scenarios(self) -> None:
+        await self._scenarios.reopen(self._keeper.id)
+        await self._queue_late_lines()
+
+    async def _open_scenarios(self, session_id: str) -> None:
+        await self._scenarios.open(session_id)
+        await self._queue_late_lines()
+
+    async def _hear_scenario_approved(self, stored: StoredScenario) -> None:
+        await self._judging.queue_arbiter(stored)
+        await self._queue_late_lines()
+
+    async def _queue_late_lines(self) -> None:
+        if not self._closing and not self._takeover.read_only:
+            await self._writing.queue_late_lines()
 
     async def _reread_saved(self) -> None:
         await self._reread_scenarios()

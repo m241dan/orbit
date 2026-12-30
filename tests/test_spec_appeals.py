@@ -641,7 +641,9 @@ async def test_removing_the_task_waiting_on_its_appeal_starts_the_run_again() ->
 
 def store_fixing_a_scenario() -> FakeStore:
     """A store whose session's task 5 is the fix of its failing scenario S1."""
-    failing = replace(LATE_LOGIN, session_id=SESSION, approval="approved", status="failing")
+    failing = replace(
+        LATE_LOGIN, session_id=SESSION, approval="approved", status="failing", writing="written"
+    )
     prompt = word_scenario_fix(StoredScenario(1, failing), "It never logs in.", ())
     fix = TASKS[-1].model_copy(
         update={"task": TaskSpec(prompt=prompt), "origin": SCENARIO_FIX_ORIGIN}

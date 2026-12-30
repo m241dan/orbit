@@ -14,11 +14,15 @@ from orbit.agent.domain.scenario_writing import (
     NO_SCENARIO_LINES,
     HeldPlan,
     decide_repair,
+    find_late_lines,
     find_phase_lines,
     find_plan_records,
     find_plan_texts,
     is_background_task,
+    is_listing_line,
     word_disputed_repair,
+    word_late_title,
+    word_phase_title,
     word_repair_capped,
     word_scenario_repair,
     word_writer_prompt,
@@ -129,7 +133,9 @@ def test_the_phases_lines_are_those_naming_one_of_its_tasks_and_not_retired() ->
 
 
 def test_the_writers_prompt_names_the_phase_and_its_tasks_by_id_and_title() -> None:
-    prompt = word_writer_prompt(2, [("4", "Add the flag"), ("5", "Document it")], held())
+    prompt = word_writer_prompt(
+        word_phase_title(2), [("4", "Add the flag"), ("5", "Document it")], held()
+    )
     assert prompt.startswith("Write the hidden scenarios of phase 2\n")
     assert "- 4: Add the flag\n- 5: Document it" in prompt
     assert NEEDS_REMINDER in prompt
@@ -138,7 +144,7 @@ def test_the_writers_prompt_names_the_phase_and_its_tasks_by_id_and_title() -> N
 def test_the_writers_prompt_carries_the_plans_requirements_and_lines() -> None:
     line = stored_line(3, ("4", "5"), "waiting")
     plan = held((RECORD,), (RECORD_PATH,), (line,))
-    prompt = word_writer_prompt(1, [("4", "Add the flag")], plan)
+    prompt = word_writer_prompt(word_phase_title(1), [("4", "Add the flag")], plan)
     assert f"The plan's requirements, as its record reads:\n\n{RECORD}" in prompt
     assert (
         "The plan's scenario lines:\n"
@@ -150,13 +156,15 @@ def test_the_writers_prompt_carries_the_plans_requirements_and_lines() -> None:
 
 
 def test_the_writers_prompt_names_the_record_only_when_no_text_is_held() -> None:
-    prompt = word_writer_prompt(2, [("4", "Add the flag")], held(paths=(RECORD_PATH,)))
+    prompt = word_writer_prompt(
+        word_phase_title(2), [("4", "Add the flag")], held(paths=(RECORD_PATH,))
+    )
     assert f"Read the plan records:\n- {RECORD_PATH}" in prompt
     assert NO_PLAN_RECORD not in prompt
 
 
 def test_the_writers_prompt_with_nothing_held_points_at_the_plans_index_and_the_lines() -> None:
-    prompt = word_writer_prompt(1, [("1", "Add the flag")], held())
+    prompt = word_writer_prompt(word_phase_title(1), [("1", "Add the flag")], held())
     assert NO_PLAN_RECORD in prompt
     assert NO_SCENARIO_LINES in prompt
     assert "requirements" not in prompt
@@ -456,3 +464,137 @@ async def test_a_capped_dispute_queues_nothing_and_tells_the_owner_once() -> Non
 
     assert board.tasks == ()
     assert published == [Notice(message=word_repair_capped(stored_repair(3)))]
+
+
+def late_line(scenario_id: int = 32, **fields: object) -> StoredScenario:
+    stored = stored_line(scenario_id, ("1",), "waiting")
+    scenario = replace(stored.scenario, approval="approved", writing="unwritten")
+    return StoredScenario(scenario_id, replace(scenario, **fields))  # type: ignore[arg-type]
+
+
+def need(status: TaskStatus) -> TaskState:
+    return TaskState(id="1", task=TaskSpec(prompt="Add the flag", role=CODER), status=status)
+
+
+def writer_listing(prompt: str, status: TaskStatus) -> TaskState:
+    task = TaskSpec(prompt=prompt, role=SCENARIO_WRITER)
+    return TaskState(id="2", task=task, status=status, origin=SCENARIO_ORIGIN)
+
+
+PHASE_PROMPT = word_writer_prompt(
+    word_phase_title(4), [("1", "Add the flag")], held(lines=(late_line(),))
+)
+
+
+@pytest.mark.parametrize(
+    ("line", "tasks", "late"),
+    [
+        (late_line(), (need("running"),), True),
+        (late_line(), (need("completed"),), True),
+        (late_line(approval="draft"), (need("running"),), False),
+        (late_line(status="retired"), (need("running"),), False),
+        (late_line(writing="written"), (need("running"),), False),
+        (late_line(write_attempts=1), (need("running"),), False),
+        (late_line(), (), False),
+        (late_line(), (need("draft"),), False),
+        (late_line(), (need("running"), writer_listing(PHASE_PROMPT, "pending")), False),
+        (late_line(), (need("running"), writer_listing(PHASE_PROMPT, "completed")), False),
+        (late_line(320), (need("running"), writer_listing(PHASE_PROMPT, "pending")), True),
+    ],
+    ids=[
+        "needs running",
+        "needs landed",
+        "unapproved",
+        "retired",
+        "written",
+        "a write tried",
+        "a need not on the board",
+        "a need still a draft",
+        "a pending writer lists it",
+        "a finished writer listed it",
+        "a writer lists another line",
+    ],
+)
+def test_a_line_is_late_when_approved_unwritten_its_needs_queued_and_no_writer_has_it(
+    line: StoredScenario, tasks: tuple[TaskState, ...], late: bool
+) -> None:
+    assert find_late_lines((line,), tasks) == ((line,) if late else ())
+
+
+def test_only_a_writers_task_listing_the_lines_name_carries_it() -> None:
+    coder = TaskState(id="3", task=TaskSpec(prompt=PHASE_PROMPT, role=CODER), status="pending")
+    named = writer_listing("Mentions S32 in passing", "pending")
+    assert [is_listing_line(state, 32) for state in (coder, named)] == [False, False]
+    assert is_listing_line(writer_listing(PHASE_PROMPT, "cancelled"), 32)
+
+
+def test_late_lines_are_titled_by_their_names() -> None:
+    assert word_late_title((late_line(32), late_line(33))) == "Write hidden scenarios S32, S33"
+
+
+def late_board() -> TaskBoard:
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt=f"Add the flag\n\n{SECRET}", role=CODER))
+    board.set_status(task_id, "running", AT)
+    return board
+
+
+async def test_late_lines_queue_one_writer_task_naming_them_and_their_needs() -> None:
+    board = late_board()
+    kicked: list[str] = []
+    lines = (late_line(32), late_line(33, approval="draft"), stored_line(5, ("1",), "waiting"))
+    writing = ScenarioWriting(
+        Tasks(board, ignore_awaited), lambda: ROLES, kicked.append, lambda: lines
+    )
+
+    await writing.queue_late_lines()
+    await writing.queue_late_lines()
+
+    writer = board.tasks[-1]
+    assert len(board.tasks) == 2
+    assert (writer.task.role, writer.origin, writer.status) == (
+        SCENARIO_WRITER,
+        SCENARIO_ORIGIN,
+        "pending",
+    )
+    prompt = writer.task.prompt
+    assert prompt.startswith("Write hidden scenarios S32\n")
+    assert "- S32: Case 32: Given case 32" in prompt
+    assert "- 1: Add the flag" in prompt
+    assert ("S33" in prompt, "S5" in prompt, SECRET in prompt) == (False, False, False)
+    assert kicked == [SCENARIO_WRITER]
+
+
+async def test_late_lines_with_the_writer_disabled_queue_nothing() -> None:
+    board = late_board()
+    roles = with_writer(enabled=False)
+    writing = ScenarioWriting(
+        Tasks(board, ignore_awaited), lambda: roles, ignore_change, lambda: (late_line(),)
+    )
+
+    await writing.queue_late_lines()
+
+    assert len(board.tasks) == 1
+
+
+async def test_no_late_lines_queue_nothing() -> None:
+    board = late_board()
+    writing = ScenarioWriting(Tasks(board, ignore_awaited), lambda: ROLES, ignore_change, tuple)
+
+    await writing.queue_late_lines()
+
+    assert len(board.tasks) == 1
+
+
+async def test_a_queued_phase_lists_its_lines_approved_or_not_under_the_same_prompt() -> None:
+    board = phase_board()
+    lines = (late_line(32, approval="draft", needs=("2",)), late_line(33, needs=("1",)))
+    writing = ScenarioWriting(
+        Tasks(board, ignore_awaited), lambda: ROLES, ignore_change, lambda: lines
+    )
+
+    await writing.queue_phase(["1", "2"], 3)
+
+    plan = held(paths=("docs/plans/00113-feature-x.md",), lines=lines)
+    tasks = [("1", "Add the flag"), ("2", "Document it")]
+    assert board.tasks[-1].task.prompt == word_writer_prompt(word_phase_title(3), tasks, plan)

@@ -5,8 +5,9 @@ from typing import Final, Literal
 
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.roles import RoleAvailability
-from orbit.agent.domain.scenarios import StoredScenario, is_retired
+from orbit.agent.domain.scenarios import UNWRITTEN_SCENARIO, StoredScenario, is_retired
 from orbit.protocol import (
+    APPROVED_SCENARIO,
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
     UNSETTLED_STATUSES,
@@ -83,6 +84,33 @@ def find_phase_lines(
     )
 
 
+def find_late_lines(
+    scenarios: Sequence[StoredScenario], tasks: Sequence[TaskState]
+) -> tuple[StoredScenario, ...]:
+    """The lines of ``scenarios`` no phase's writer will list: approved, live and never written,
+    every need a task of ``tasks`` already queued, and no writer's task carrying them yet."""
+    queued = frozenset(state.id for state in tasks if state.status != "draft")
+    return tuple(stored for stored in scenarios if _is_late(stored, queued, tasks))
+
+
+def _is_late(stored: StoredScenario, queued: frozenset[str], tasks: Sequence[TaskState]) -> bool:
+    return (
+        _is_awaiting_writer(stored)
+        and queued.issuperset(stored.scenario.needs)
+        and not any(is_listing_line(state, stored.id) for state in tasks)
+    )
+
+
+def _is_awaiting_writer(stored: StoredScenario) -> bool:
+    scenario = stored.scenario
+    return (
+        scenario.approval == APPROVED_SCENARIO
+        and not is_retired(stored)
+        and scenario.writing == UNWRITTEN_SCENARIO
+        and scenario.write_attempts == 0
+    )
+
+
 def list_affected_scenarios(
     scenarios: Sequence[StoredScenario], task_id: str
 ) -> tuple[StoredScenario, ...]:
@@ -100,13 +128,21 @@ def find_interface_changes(summary: str) -> tuple[str, ...]:
     )
 
 
-def word_writer_prompt(phase: int, tasks: Sequence[tuple[str, str]], plan: HeldPlan) -> str:
-    """The scenario writer's prompt for phase ``phase``, whose ``tasks`` are ids and titles,
-    carrying the requirements and scenario lines of ``plan``; it never carries a task's prompt
-    nor a scenario's files."""
+def word_phase_title(phase: int) -> str:
+    return f"Write the hidden scenarios of phase {phase}"
+
+
+def word_late_title(lines: Sequence[StoredScenario]) -> str:
+    return f"Write hidden scenarios {', '.join(name_scenario(stored.id) for stored in lines)}"
+
+
+def word_writer_prompt(title: str, tasks: Sequence[tuple[str, str]], plan: HeldPlan) -> str:
+    """The scenario writer's prompt under ``title``, for the ``tasks`` its lines need, as ids and
+    titles, carrying the requirements and scenario lines of ``plan``; it never carries a task's
+    prompt nor a scenario's files."""
     return "\n\n".join(
         (
-            f"Write the hidden scenarios of phase {phase}",
+            title,
             _word_plan(plan),
             _word_lines(plan.lines),
             _word_tasks(tasks),
@@ -136,7 +172,20 @@ def _word_lines(lines: Sequence[StoredScenario]) -> str:
 def _word_line(stored: StoredScenario) -> str:
     scenario = stored.scenario
     needs = ", ".join(scenario.needs)
-    return f"- {name_scenario(stored.id)}: {scenario.title}: {scenario.sentence} (needs {needs})"
+    return f"{_word_line_head(stored.id)} {scenario.title}: {scenario.sentence} (needs {needs})"
+
+
+def _word_line_head(scenario_id: int) -> str:
+    return f"- {name_scenario(scenario_id)}:"
+
+
+def is_listing_line(state: TaskState, scenario_id: int) -> bool:
+    """Whether ``state`` is a writer's task, in any status, whose prompt lists the line
+    ``scenario_id``."""
+    head = _word_line_head(scenario_id)
+    return state.task.role == SCENARIO_WRITER and any(
+        line.startswith(head) for line in state.task.prompt.splitlines()
+    )
 
 
 def _word_tasks(tasks: Sequence[tuple[str, str]]) -> str:
