@@ -10,7 +10,7 @@ from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.background_findings import FindingsRead
 from orbit.agent.domain.background_tests import RoundEnding
 from orbit.agent.domain.certificate_list import ListedCertificate
-from orbit.agent.domain.cgroup_memory import ProcessEnding
+from orbit.agent.domain.cgroup_memory import MemoryWatch, ProcessEnding
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
@@ -418,7 +418,8 @@ MAX_STREAM_BUFFER_BYTES = 64 * 1024
 @dataclass(frozen=True)
 class SpawnOptions:
     """How a command starts, carrying ``process_tag``, or a fresh one when it's ``None``, with
-    ``stdin``, ``stdout`` and ``stderr`` as ``asyncio.create_subprocess_exec`` takes them."""
+    ``stdin``, ``stdout`` and ``stderr`` as ``asyncio.create_subprocess_exec`` takes them; only a
+    ``"watched"`` ``memory_watch`` tells a process killed for memory from one that exited."""
 
     cwd: str
     env: Mapping[str, str]
@@ -427,6 +428,20 @@ class SpawnOptions:
     stdout: int | None = None
     stderr: int | None = None
     limit: int = MAX_STREAM_BUFFER_BYTES
+    memory_watch: MemoryWatch = "unwatched"
+
+
+@dataclass(frozen=True)
+class ProcessReading:
+    """How a runtime reads a process it spawns: lines of up to ``limit`` bytes, and its
+    ``ending`` telling a kill for memory only when ``memory_watch`` is ``"watched"``, at the cost
+    of reading the container's memory events before it starts and once it has exited."""
+
+    limit: int = MAX_STREAM_BUFFER_BYTES
+    memory_watch: MemoryWatch = "unwatched"
+
+
+PLAIN_READING = ProcessReading()
 
 
 class ProcessInput(Protocol):
@@ -533,12 +548,12 @@ class HabitatRuntime(Protocol):
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = MAX_STREAM_BUFFER_BYTES,
+        reading: ProcessReading = PLAIN_READING,
     ) -> AbstractAsyncContextManager[RunningProcess]:
-        """``command`` running in the container, its stdin, stdout and stderr piped; leaving the
-        block kills it if it still runs. Raises :class:`RuntimeFailed` when the runtime doesn't
-        answer; the process's ``wait`` and ``communicate`` raise it when the command was refused
-        or failed."""
+        """``command`` running in the container, its stdin, stdout and stderr piped and read as
+        ``reading`` says; leaving the block kills it if it still runs. Raises
+        :class:`RuntimeFailed` when the runtime doesn't answer; the process's ``wait`` and
+        ``communicate`` raise it when the command was refused or failed."""
         ...
 
     async def stop(self, container_id: str) -> None:

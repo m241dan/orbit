@@ -16,7 +16,7 @@ from pydantic import (
 )
 
 from orbit.agent.application.ports import ContainerInfo
-from orbit.agent.domain.cgroup_memory import ProcessEnding
+from orbit.agent.domain.cgroup_memory import MemoryWatch, ProcessEnding
 from orbit.agent.domain.containers import (
     BindMount,
     ContainerKind,
@@ -106,11 +106,20 @@ class StopPodRequest(_Closed):
 
 
 class ExecRequest(_Closed):
+    """``memory_watch`` is left out when it's ``"unwatched"``, so a runner a version older reads
+    the request, and a request without it reads as ``"unwatched"``."""
+
     request: Literal["exec"]
     container_id: str
     command: tuple[str, ...]
     cwd: str
     env: dict[str, str] = Field(default_factory=dict)
+    memory_watch: MemoryWatch = "unwatched"
+
+    @model_serializer(mode="wrap")
+    def _drop_plain_memory_watch(self, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        dumped: dict[str, Any] = dump(self)
+        return dumped if self.memory_watch != "unwatched" else _drop_field(dumped, "memory_watch")
 
 
 class StopRequest(_Closed):

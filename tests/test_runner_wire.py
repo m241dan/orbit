@@ -15,6 +15,7 @@ from orbit.agent.external.runner_wire import (
     ConfigureRegistriesRequest,
     ContainersFrame,
     DoneFrame,
+    ExecRequest,
     ExitedFrame,
     GatewayFrame,
     GatewayRequest,
@@ -65,6 +66,23 @@ def test_a_plain_exited_frame_leaves_its_ending_off_the_wire() -> None:
 def test_an_exited_frame_with_an_unknown_ending_is_refused() -> None:
     with pytest.raises(ValidationError):
         parse_runner_frame(b'{"frame": "exited", "status": 9, "ending": "vanished"}')
+
+
+def test_an_unwatched_exec_request_leaves_its_memory_watch_off_the_wire() -> None:
+    request = ExecRequest(request="exec", container_id="c1", command=("true",), cwd="/")
+
+    assert b"memory_watch" not in encode_frame(request)
+    assert parse_request(encode_frame(request)) == request
+
+
+def test_a_watched_exec_request_survives_the_wire_with_its_memory_watch() -> None:
+    request = ExecRequest(
+        request="exec", container_id="c1", command=("true",), cwd="/", memory_watch="watched"
+    )
+    line = encode_frame(request)
+
+    assert b'"memory_watch":"watched"' in line
+    assert parse_request(line) == request
 
 
 def test_bytes_go_on_the_wire_as_base64() -> None:

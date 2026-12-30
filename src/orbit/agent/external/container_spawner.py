@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Sequence
 from orbit.agent.application.ports import (
     ContainerPlace,
     HabitatRuntime,
+    ProcessReading,
     RunningProcess,
     RuntimeFailed,
     SpawnOptions,
@@ -21,7 +22,11 @@ class ContainerSpawner:
         """Raises :class:`OSError` with the runtime's message when ``command`` fails to start, as
         the block opens or, as the runner answers an exec only once it's waited on, inside it."""
         started = self.runtime.spawn(
-            place.container_id, command, place.cwd, options.env, options.limit
+            place.container_id,
+            command,
+            place.cwd,
+            options.env,
+            ProcessReading(options.limit, options.memory_watch),
         )
         async with contextlib.AsyncExitStack() as stack:
             try:

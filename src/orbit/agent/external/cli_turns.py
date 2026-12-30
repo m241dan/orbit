@@ -100,6 +100,7 @@ async def started(
                     stdout=asyncio.subprocess.PIPE,
                     stderr=asyncio.subprocess.PIPE,
                     limit=MAX_TURN_LINE_BYTES,
+                    memory_watch="watched",
                 ),
             )
         )

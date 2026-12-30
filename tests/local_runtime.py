@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from orbit.agent.application.ports import (
-    MAX_STREAM_BUFFER_BYTES,
+    PLAIN_READING,
     ContainerInfo,
+    ProcessReading,
     RunningProcess,
     RuntimeFailed,
     StartedContainer,
@@ -94,7 +95,7 @@ class LocalRuntime:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = MAX_STREAM_BUFFER_BYTES,
+        reading: ProcessReading = PLAIN_READING,
     ) -> AsyncIterator[RunningProcess]:
         """``command`` running here as the container ``container_id``'s; raises
         :class:`RuntimeFailed` for a container it doesn't hold, and for a command that can't
@@ -111,7 +112,7 @@ class LocalRuntime:
             stdin=-1,
             stdout=-1,
             stderr=-1,
-            limit=limit,
+            limit=reading.limit,
         )
         async with contextlib.AsyncExitStack() as stack:
             try:

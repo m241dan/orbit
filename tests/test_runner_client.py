@@ -14,6 +14,7 @@ import pytest
 from orbit.agent.application.ports import (
     MAX_STREAM_BUFFER_BYTES,
     ContainerInfo,
+    ProcessReading,
     RunningProcess,
     RuntimeFailed,
     StartedPod,
@@ -44,6 +45,7 @@ from orbit.agent.domain.runner_rules import (
     PodStart,
     StartPlace,
     build_home_file_arguments,
+    build_memory_events_arguments,
     build_slice_dockerfile,
     build_start_arguments,
 )
@@ -435,7 +437,9 @@ async def test_a_spawned_process_ends_as_its_exited_frame_says(
 
     async with (
         served(socket_path, runner),
-        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+        RunnerClient(socket_path).spawn(
+            "own", ["cat"], "/", {}, ProcessReading(memory_watch="watched")
+        ) as process,
     ):
         running = process.ending
         assert process.stdin is not None
@@ -443,6 +447,22 @@ async def test_a_spawned_process_ends_as_its_exited_frame_says(
         status = await asyncio.wait_for(process.wait(), WAIT)
 
     assert (running, status, process.ending) == ("exited", 137, ending)
+
+
+async def test_an_unwatched_spawn_reads_no_memory_events_and_ends_exited(tmp_path: Path) -> None:
+    runner, scenario = make_runner(tmp_path, {"exec": {"exit": 137}})
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        served(socket_path, runner),
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+    ):
+        assert process.stdin is not None
+        process.stdin.close()
+        status = await asyncio.wait_for(process.wait(), WAIT)
+
+    assert (status, process.ending) == (137, "exited")
+    assert list(build_memory_events_arguments("own")) not in read_calls(scenario)
 
 
 async def test_spawn_runs_the_command_in_its_cwd_with_its_env(tmp_path: Path) -> None:
@@ -775,7 +795,7 @@ async def test_communicate_reads_held_back_stderr_whole(tmp_path: Path) -> None:
 
     async with (
         flooding(socket_path, StderrFrame),
-        RunnerClient(socket_path).spawn("own", ["yes"], "/", {}, CHUNK) as process,
+        RunnerClient(socket_path).spawn("own", ["yes"], "/", {}, ProcessReading(CHUNK)) as process,
     ):
         output = await asyncio.wait_for(process.communicate(), WAIT)
 
@@ -788,7 +808,7 @@ async def test_communicate_reads_held_back_output_whole(tmp_path: Path) -> None:
 
     async with (
         flooding(socket_path),
-        RunnerClient(socket_path).spawn("own", ["yes"], "/", {}, CHUNK) as process,
+        RunnerClient(socket_path).spawn("own", ["yes"], "/", {}, ProcessReading(CHUNK)) as process,
     ):
         output = await asyncio.wait_for(process.communicate(), WAIT)
 
@@ -817,7 +837,9 @@ async def test_leaving_the_block_right_after_reading_held_back_output_ends_promp
 
     async with flooding(socket_path):
         async with asyncio.timeout(END_WAIT / 2):
-            async with RunnerClient(socket_path).spawn("own", ["yes"], "/", {}, 1) as process:
+            async with RunnerClient(socket_path).spawn(
+                "own", ["yes"], "/", {}, ProcessReading(1)
+            ) as process:
                 assert process.stdout is not None
                 first = await process.stdout.readexactly(len(FLOOD))
 
@@ -835,7 +857,7 @@ async def test_a_line_longer_than_the_clients_limit_fails_to_read(tmp_path: Path
 
     async with (
         answering(socket_path, answer),
-        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}, 1024) as process,
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}, ProcessReading(1024)) as process,
     ):
         assert process.stdout is not None
         with pytest.raises(ValueError, match="limit"):
@@ -871,7 +893,7 @@ async def test_a_line_longer_than_the_default_limit_reads_whole_within_the_spawn
     async with (
         answering(socket_path, answer),
         RunnerClient(socket_path).spawn(
-            "own", ["cat"], "/", {}, MAX_STREAM_BUFFER_BYTES * 4
+            "own", ["cat"], "/", {}, ProcessReading(MAX_STREAM_BUFFER_BYTES * 4)
         ) as process,
     ):
         assert process.stdout is not None

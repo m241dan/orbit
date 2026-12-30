@@ -138,6 +138,14 @@ async def test_a_step_in_a_container_gets_only_colour_turned_off_for_its_environ
     assert spawn.options.env == {"NO_COLOR": "1"}
 
 
+async def test_a_step_in_a_container_doesnt_watch_its_memory() -> None:
+    spawner = RecordingSpawner()
+    await build_step_runner(spawner)(
+        VerificationStep("t", ("true",)), ".", ContainerPlace("c1", "/work/repo")
+    )
+    assert [spawn.options.memory_watch for spawn in spawner.spawns] == ["unwatched"]
+
+
 async def test_a_step_in_a_container_whose_runtime_fails_to_start_it_names_the_message() -> None:
     runtime = FakeHabitatRuntime("the runner at /run/orbit/runner.sock didn't answer")
     run_in_container = build_step_runner(ContainerSpawner(runtime))

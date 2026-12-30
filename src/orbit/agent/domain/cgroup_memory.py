@@ -8,6 +8,8 @@ SIGKILLED_STATUS = 128 + signal.SIGKILL
 
 ProcessEnding = Literal["exited", "killed_for_memory"]
 
+MemoryWatch = Literal["unwatched", "watched"]
+
 _EVENT = re.compile(r"^(\w{1,32})[ \t]+(\d{1,20})[ \t]*$", re.MULTILINE)
 
 

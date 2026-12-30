@@ -697,7 +697,11 @@ async def test_an_agent_run_hands_the_spawner_its_command_place_cwd_env_and_tag(
     assert spawn.command[:5] == ("claude-x", *STREAM)
     assert spawn.place == ContainerPlace("c1", str(tmp_path))
     options = spawn.options
-    assert (options.cwd, options.process_tag) == (str(tmp_path), "tag-9")
+    assert (options.cwd, options.process_tag, options.memory_watch) == (
+        str(tmp_path),
+        "tag-9",
+        "watched",
+    )
     assert options.env == runner.env(launch)
 
 
@@ -713,7 +717,11 @@ async def test_a_conversation_turn_hands_the_spawner_its_command_place_cwd_env_a
     assert spawn.command[:5] == ("claude-x", *STREAM)
     assert spawn.place == ContainerPlace("c1", str(tmp_path))
     options = spawn.options
-    assert (options.cwd, options.process_tag) == (str(tmp_path), "tag-9")
+    assert (options.cwd, options.process_tag, options.memory_watch) == (
+        str(tmp_path),
+        "tag-9",
+        "watched",
+    )
     assert options.env == runner.env(launch)
 
 

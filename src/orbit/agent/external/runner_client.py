@@ -8,7 +8,9 @@ from pydantic import BaseModel, ValidationError
 
 from orbit.agent.application.ports import (
     MAX_STREAM_BUFFER_BYTES,
+    PLAIN_READING,
     ContainerInfo,
+    ProcessReading,
     RuntimeFailed,
     StartedContainer,
     StartedPod,
@@ -101,7 +103,7 @@ class RunnerClient:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = MAX_STREAM_BUFFER_BYTES,
+        reading: ProcessReading = PLAIN_READING,
     ) -> AsyncIterator[RunnerProcess]:
         reader, writer = await self._connect()
         try:
@@ -111,9 +113,10 @@ class RunnerClient:
                 command=tuple(command),
                 cwd=cwd,
                 env=dict(env),
+                memory_watch=reading.memory_watch,
             )
             writer.write(encode_frame(request))
-            process = RunnerProcess(reader, writer, self._socket_path, limit)
+            process = RunnerProcess(reader, writer, self._socket_path, reading.limit)
             try:
                 yield process
             finally:

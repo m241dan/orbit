@@ -150,7 +150,7 @@ span: it goes to log records tied to spans by trace and span id (see
   reach the gate on containers' limits while the runner's capacity can't be found adds an
   `orbit.habitat.capacity_unread` event to the span current, its `error` the runtime's; it then
   starts without waiting (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
-- In the runner, a read of a container's cgroup `memory.events` that fails, as an `exec` starts
+- In the runner, a read of a container's cgroup `memory.events` that fails, as a watched `exec` starts
   or once it has exited, adds an `orbit.habitat.memory_events_unread` event to the span current,
   its `error` Podman's; the command's ending then counts as `exited` (see
   [The runner](../habitats/runner.md#a-kill-for-memory)).

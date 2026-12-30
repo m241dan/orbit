@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.application.ports import ProcessReading
 from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec
 from orbit.agent.domain.memory import convert_megabytes
@@ -120,7 +121,10 @@ async def test_a_process_past_its_containers_memory_limit_ends_killed_for_memory
         async with served(socket_path, podman_runner):
             container_id = (await client.start(spec)).container_id
             for name, command in (("allocates", ALLOCATES_PAST_ITS_LIMIT), ("kills", KILLS_ITSELF)):
-                async with client.spawn(container_id, command, "/", {}) as process:
+                spawn = client.spawn(
+                    container_id, command, "/", {}, ProcessReading(memory_watch="watched")
+                )
+                async with spawn as process:
                     await asyncio.wait_for(process.communicate(), WAIT)
                     ended[name] = (await process.wait(), process.ending)
             await client.stop(container_id)

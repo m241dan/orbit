@@ -7,13 +7,14 @@ from dataclasses import dataclass, field
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import RunEnv
 from orbit.agent.application.ports import (
-    MAX_STREAM_BUFFER_BYTES,
+    PLAIN_READING,
     ContainerInfo,
     ContainerPlace,
     CopyChanges,
     FilesTooLarge,
     IdentityStateFailed,
     MakeUploads,
+    ProcessReading,
     RunningProcess,
     RunStep,
     RuntimeFailed,
@@ -23,7 +24,7 @@ from orbit.agent.application.ports import (
     StepRunner,
     TreeFailed,
 )
-from orbit.agent.domain.cgroup_memory import ProcessEnding
+from orbit.agent.domain.cgroup_memory import MemoryWatch, ProcessEnding
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
     WORKSPACE_LABEL,
@@ -97,6 +98,7 @@ class Spawned:
     cwd: str
     env: Mapping[str, str]
     limit: int
+    memory_watch: MemoryWatch = "unwatched"
 
 
 Answers = Callable[[Spawned], Answer]
@@ -228,11 +230,13 @@ class FakeBuildRuntime:
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = MAX_STREAM_BUFFER_BYTES,
+        reading: ProcessReading = PLAIN_READING,
     ) -> AsyncIterator[RunningProcess]:
         if self.answers is None:
             raise RuntimeFailed("the fake runtime runs no commands")
-        spawned = Spawned(container_id, tuple(command), cwd, dict(env), limit)
+        spawned = Spawned(
+            container_id, tuple(command), cwd, dict(env), reading.limit, reading.memory_watch
+        )
         self.spawned.append(spawned)
         process = AnsweredProcess(self.answers(spawned))
         try:

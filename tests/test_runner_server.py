@@ -14,7 +14,7 @@ from orbit.agent.application.ports import StartedContainer
 from orbit.agent.domain.containers import RUNNER_LABEL, ContainerSpec
 from orbit.agent.domain.registries_conf import RegistryPlan, render_registry_plan
 from orbit.agent.domain.runner_networks import GatewaySettings
-from orbit.agent.domain.runner_rules import build_slice_dockerfile
+from orbit.agent.domain.runner_rules import build_memory_events_arguments, build_slice_dockerfile
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_server import (
     REMOTE_REGISTRIES,
@@ -351,19 +351,50 @@ def memory_events(oom_kill: int) -> dict[str, Any]:
     return {"stdout": f"max 0\noom_kill {oom_kill}\n"}
 
 
-async def test_an_exec_killed_for_memory_says_so_on_its_exited_frame(tmp_path: Path) -> None:
+async def run_closed_exec(socket_path: Path, request: dict[str, Any]) -> list[dict[str, Any]]:
+    reader, writer = await asyncio.open_unix_connection(str(socket_path))
+    writer.write(encode(request))
+    writer.write(encode({"frame": "close_stdin"}))
+    frames = await read_frames(reader)
+    writer.close()
+    return frames
+
+
+def is_relay(arguments: list[str]) -> bool:
+    return arguments[:2] == ["exec", "--interactive"]
+
+
+async def test_a_watched_exec_killed_for_memory_says_so_on_its_exited_frame(
+    tmp_path: Path,
+) -> None:
     exec_answers = [memory_events(0), {"exit": 137}, memory_events(1)]
-    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": exec_answers})
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN), "exec": exec_answers})
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
-        reader, writer = await asyncio.open_unix_connection(str(socket_path))
-        writer.write(encode(EXEC))
-        writer.write(encode({"frame": "close_stdin"}))
-        frames = await read_frames(reader)
-        writer.close()
+        before = len(read_calls(scenario))
+        frames = await run_closed_exec(socket_path, {**EXEC, "memory_watch": "watched"})
 
     assert frames[-1] == {"frame": "exited", "status": 137, "ending": "killed_for_memory"}
+    execs = [call for call in read_calls(scenario)[before:] if call[0] == "exec"]
+    reads = list(build_memory_events_arguments("own"))
+    assert (execs[0], is_relay(execs[1]), execs[2]) == (reads, True, reads)
+
+
+async def test_an_exec_without_a_memory_watch_reads_no_memory_events_and_ends_exited(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"exit": 137}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        before = len(read_calls(scenario))
+        frames = await run_closed_exec(socket_path, EXEC)
+
+    assert frames[-1] == {"frame": "exited", "status": 137}
+    calls = read_calls(scenario)[before:]
+    assert list(build_memory_events_arguments("own")) not in calls
+    assert [is_relay(call) for call in calls].count(True) == 1
 
 
 async def test_exec_relays_stderr_as_its_own_frames(tmp_path: Path) -> None:

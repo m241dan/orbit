@@ -10,8 +10,9 @@ from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import (
-    MAX_STREAM_BUFFER_BYTES,
+    PLAIN_READING,
     Merge,
+    ProcessReading,
     Replay,
     Restore,
     RunningProcess,
@@ -179,9 +180,9 @@ class GatedProbes(FakeBuildRuntime):
         command: Sequence[str],
         cwd: str,
         env: Mapping[str, str],
-        limit: int = MAX_STREAM_BUFFER_BYTES,
+        reading: ProcessReading = PLAIN_READING,
     ) -> AsyncIterator[RunningProcess]:
-        async with super().spawn(container_id, command, cwd, env, limit) as process:
+        async with super().spawn(container_id, command, cwd, env, reading) as process:
             if is_probe(self.spawned[-1]):
                 await self.gate.wait()
             yield process

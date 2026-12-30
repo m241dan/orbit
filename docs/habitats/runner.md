@@ -184,7 +184,9 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   address on its workspace's run network, read with `podman inspect --format '{{(index
   .NetworkSettings.Networks "orbit-run-<runner id>-<workspace id>").IPAddress}}'`, or `null` on
   any other network; a failed read removes the container and fails the request.
-- `exec`: `container_id`, `command`, `cwd` and `env`. The connection stays open for the session:
+- `exec`: `container_id`, `command`, `cwd`, `env` and `memory_watch`, `"watched"` or
+  `"unwatched"`, the default, which is left off the request, so a runner a version older reads it,
+  and a request without it reads as `"unwatched"`. The connection stays open for the session:
   the client sends `stdin` (`data`), `close_stdin` and `signal` (`number`) frames, and the runner
   sends `stdout` and `stderr` frames (`data`) and finally `{"frame": "exited", "status": …}`. A
   signal reaches the command, not the container, and only the six the runner forwards are
@@ -192,8 +194,9 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   `FORWARDED_SIGNALS`. Any other, such as 19 (STOP) or 9 (KILL), would act on the runner's relay
   rather than the command, so it's refused like any bad frame, which ends the session and kills
   the command. Closing the connection kills the command. The `exited` frame says how the
-  command ended in `ending`: `"killed_for_memory"` when the command was killed with SIGKILL as
-  the container's memory ran out, else `"exited"`, which is left off the frame, so a runner or client a version older
+  command ended in `ending`: `"killed_for_memory"` when the command, its `memory_watch`
+  `"watched"`, was killed with SIGKILL as the container's memory ran out, else `"exited"`, always
+  so for an unwatched command, which is left off the frame, so a runner or client a version older
   reads it, and a frame without it reads as `"exited"`; `status` keeps its meaning either way,
   137 for a command killed for memory as for one killed with SIGKILL. See
   [A kill for memory](#a-kill-for-memory).
@@ -361,7 +364,12 @@ answered is the one the attempt that succeeded wrote.
 
 The runner tells a kill for memory from any other exit by the command exiting with SIGKILL's
 status, 137 (`SIGKILLED_STATUS`, 128 + SIGKILL, as the relay and `podman exec` report it), while
-the container's cgroup `memory.events` `oom_kill` count rose (`PodmanRunner.watch_exec`). The
+the container's cgroup `memory.events` `oom_kill` count rose (`PodmanRunner.watch_exec`). It
+watches only an `exec` whose `memory_watch` is `"watched"`, which only the agent launchers ask for,
+through `SpawnOptions.memory_watch` (`cli_turns.started`), as only they read a process's `ending`;
+every other `exec`, such as a check's step, an integration service or its readiness probe, runs
+with `PodmanRunner.exec` alone, sparing the two reads, each a Podman process, and ends
+`"exited"`. The
 count covers every process in the container, so a rise alone could be another process's, such
 as a coder's `pytest` killed while Claude Code lived on and later failed for its own reasons. Once
 the container is found to be its own, it reads the file before it starts the command and again
@@ -594,9 +602,10 @@ its `ending` is then the frame's `ending`, `"exited"` until it arrives. The laun
 `KilledForMemory` (a port exception beside `ResumeFailed`) in place of `Crashed` for a process
 that ended `"killed_for_memory"` without finishing its turn (see
 [How a turn runs in a container](runs.md#a-turn-killed-for-memory)).
-The streams read lines of up to `limit` bytes, a `spawn` argument defaulting to
-`MAX_STREAM_BUFFER_BYTES` (64 KiB) as `SpawnOptions.limit` does on the host; `ContainerSpawner`
-passes `SpawnOptions.limit` on, so an agent's CLI, whose turn asks for `MAX_TURN_LINE_BYTES` (64 MiB), reads the same long lines in a
+The streams read lines of up to the `limit` of `spawn`'s `ProcessReading`, defaulting to
+`MAX_STREAM_BUFFER_BYTES` (64 KiB) as `SpawnOptions.limit` does on the host, whose `memory_watch`
+the `exec` request carries; `ContainerSpawner` passes `SpawnOptions.limit` and
+`SpawnOptions.memory_watch` on in it, so an agent's CLI, whose turn asks for `MAX_TURN_LINE_BYTES` (64 MiB), reads the same long lines in a
 container as beside orbit. `RunnerClient`'s own `limit` cuts only a build's output into lines.
 The client stops reading the session's frames while more than twice that waits unread in either
 stream, until the caller reads it down. The socket's flow control then holds back the runner's `drain`, and through it

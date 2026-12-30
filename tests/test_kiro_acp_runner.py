@@ -318,7 +318,11 @@ async def test_a_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(tmp_pa
     assert spawn.command == ("kiro-x", *ACP_ARGS)
     assert spawn.place == ContainerPlace("c1", str(tmp_path))
     options = spawn.options
-    assert (options.cwd, options.process_tag) == (str(tmp_path), "tag-9")
+    assert (options.cwd, options.process_tag, options.memory_watch) == (
+        str(tmp_path),
+        "tag-9",
+        "watched",
+    )
     assert options.env == build_kiro_env()
 
 

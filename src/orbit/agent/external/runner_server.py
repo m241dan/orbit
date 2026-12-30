@@ -4,11 +4,12 @@ import errno
 import os
 import socket
 import stat
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerSpec,
@@ -460,10 +461,25 @@ def _build_spec(request: WireSpec) -> ContainerSpec:
 async def _run_exec(
     request: ExecRequest, connection: _Connection, podman_runner: PodmanRunner
 ) -> Outcome | None:
-    async with podman_runner.watch_exec(
-        request.container_id, request.command, request.cwd, request.env
-    ) as watched:
+    async with _start_exec(request, podman_runner) as watched:
         return await _carry_session(watched, connection)
+
+
+@contextlib.asynccontextmanager
+async def _start_exec(
+    request: ExecRequest, podman_runner: PodmanRunner
+) -> AsyncIterator[WatchedProcess]:
+    arguments = (request.container_id, request.command, request.cwd, request.env)
+    if request.memory_watch == "watched":
+        async with podman_runner.watch_exec(*arguments) as watched:
+            yield watched
+        return
+    async with podman_runner.exec(*arguments) as process:
+        yield WatchedProcess(process, _read_exited)
+
+
+async def _read_exited() -> ProcessEnding:
+    return "exited"
 
 
 async def _carry_session(
