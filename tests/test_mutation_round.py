@@ -1,4 +1,5 @@
 import tomllib
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 
@@ -41,12 +42,14 @@ from tools.mutation_round import (
     ShownFile,
     Stopped,
     Survivor,
+    build_blob_index,
     build_graph,
     find_exit_code,
     find_function_source,
     find_shown,
     find_step_timeout,
     fingerprint_file,
+    fingerprint_files,
     finish_progress,
     has_functions,
     is_domain_module,
@@ -57,6 +60,7 @@ from tools.mutation_round import (
     list_change_lines,
     list_domain_modules,
     list_domain_paths,
+    list_fingerprinted_paths,
     list_gone_findings,
     list_headless_rules,
     list_read_roots,
@@ -534,53 +538,128 @@ def test_showing_at_a_new_fingerprint_forgets_the_mutants_shown_at_the_old_one()
     assert set(moved.shown[RULES_PATH].mutants) == {second.mutant.name}
 
 
-def test_git_s_tree_gives_each_module_s_blob() -> None:
+def test_git_s_tree_gives_each_path_s_blob() -> None:
     tree = (
         "100644 blob aaa\tsrc/orbit/agent/domain/rules.py\0"
         "100644 blob bbb\ttests/test_rules.py\0"
-        "100644 blob ccc\tsrc/orbit/agent/domain/notes.md\0"
+        "100644 blob ccc\tweb/src/link/rules.cases.json\0"
     )
-    assert parse_blobs(tree) == {RULES_MODULE: "aaa", RULES_TEST: "bbb"}
-
-
-FINGERPRINT_TREE = make_tree(
-    {
-        RULES_TEST: frozenset({RULES_MODULE, "tests.helpers"}),
-        "tests.helpers": frozenset(),
-        "tests.test_other": frozenset({"orbit.agent.domain.other"}),
-        "tests.conftest": frozenset({"tests.fixtures"}),
+    assert parse_blobs(tree) == {
+        RULES_PATH: "aaa",
+        "tests/test_rules.py": "bbb",
+        "web/src/link/rules.cases.json": "ccc",
     }
+
+
+FINGERPRINT_TREE = replace(
+    make_tree(
+        {
+            RULES_TEST: frozenset({RULES_MODULE, "tests.helpers"}),
+            "tests.helpers": frozenset(),
+            "tests.test_other": frozenset({"orbit.agent.domain.other"}),
+            "tests.conftest": frozenset({"tests.fixtures", "orbit.agent.external.wiring"}),
+            "tests.fixtures": frozenset({"orbit.agent.domain.fixed"}),
+        }
+    ),
+    reads={
+        RULES_TEST: ("web/src/link/*.cases.json",),
+        "tests.helpers": ("tests/data/*.json",),
+        "tests.test_other": ("docs/other.md",),
+    },
 )
 FINGERPRINT_BLOBS = {
-    RULES_MODULE: "1",
-    RULES_TEST: "2",
-    "tests.helpers": "3",
-    "tests.test_other": "4",
-    "orbit.agent.domain.other": "5",
-    "tests.conftest": "6",
-    "tests.fixtures": "7",
+    RULES_PATH: "1",
+    "tests/test_rules.py": "2",
+    "tests/helpers.py": "3",
+    "tests/test_other.py": "4",
+    "src/orbit/agent/domain/other.py": "5",
+    "tests/conftest.py": "6",
+    "tests/fixtures.py": "7",
+    "src/orbit/agent/external/wiring.py": "8",
+    "src/orbit/agent/domain/fixed.py": "9",
+    "web/src/link/rules.cases.json": "10",
+    "web/src/link/rules.ts": "11",
+    "tests/data/ages.json": "12",
+    "docs/other.md": "13",
+    "pyproject.toml": "14",
+    "uv.lock": "15",
 }
 
 
 @pytest.mark.parametrize(
-    ("module", "changes"),
+    ("path", "changes"),
     [
-        (RULES_MODULE, True),
-        (RULES_TEST, True),
-        ("tests.helpers", True),
-        ("tests.conftest", True),
-        ("tests.fixtures", True),
-        ("tests.test_other", False),
-        ("orbit.agent.domain.other", False),
+        (RULES_PATH, True),
+        ("tests/test_rules.py", True),
+        ("tests/helpers.py", True),
+        ("tests/conftest.py", True),
+        ("tests/fixtures.py", True),
+        ("web/src/link/rules.cases.json", True),
+        ("tests/data/ages.json", True),
+        ("pyproject.toml", True),
+        ("uv.lock", True),
+        ("tests/test_other.py", False),
+        ("src/orbit/agent/domain/other.py", False),
+        ("src/orbit/agent/external/wiring.py", False),
+        ("src/orbit/agent/domain/fixed.py", False),
+        ("web/src/link/rules.ts", False),
+        ("docs/other.md", False),
     ],
 )
-def test_a_file_s_fingerprint_changes_with_the_modules_its_tests_reach_alone(
-    module: str, changes: bool
+def test_a_file_s_fingerprint_changes_with_what_its_tests_reach_and_read_alone(
+    path: str, changes: bool
 ) -> None:
     graph = build_graph(FINGERPRINT_TREE)
     before = fingerprint_file(graph, RULES_PATH, FINGERPRINT_BLOBS)
-    after = fingerprint_file(graph, RULES_PATH, FINGERPRINT_BLOBS | {module: "changed"})
+    after = fingerprint_file(graph, RULES_PATH, FINGERPRINT_BLOBS | {path: "changed"})
     assert (before != after) is changes
+
+
+def test_a_file_s_fingerprint_covers_its_tests_conftest_s_helpers_read_data_and_project_files() -> (
+    None
+):
+    graph = build_graph(FINGERPRINT_TREE)
+    covered = list_fingerprinted_paths(
+        graph, RULES_PATH, build_blob_index(graph, FINGERPRINT_BLOBS)
+    )
+    assert covered == {
+        RULES_PATH,
+        "tests/test_rules.py",
+        "tests/helpers.py",
+        "tests/conftest.py",
+        "tests/fixtures.py",
+        "web/src/link/rules.cases.json",
+        "tests/data/ages.json",
+        "pyproject.toml",
+        "uv.lock",
+    }
+
+
+def test_a_package_s_init_is_covered_as_its_module() -> None:
+    graph = build_graph(make_tree({RULES_TEST: frozenset({RULES_MODULE})}))
+    blobs = {RULES_PATH: "1", "src/orbit/agent/domain/__init__.py": "2", "tests/__init__.py": "3"}
+    covered = list_fingerprinted_paths(graph, RULES_PATH, build_blob_index(graph, blobs))
+    assert covered == {RULES_PATH, "src/orbit/agent/domain/__init__.py", "tests/__init__.py"}
+
+
+def test_a_project_file_change_gives_every_file_a_new_fingerprint() -> None:
+    graph = build_graph(FINGERPRINT_TREE)
+    paths = (RULES_PATH, "src/orbit/agent/domain/other.py", "src/orbit/agent/domain/untested.py")
+    before = fingerprint_files(graph, paths, FINGERPRINT_BLOBS)
+    for project_file in ("pyproject.toml", "uv.lock"):
+        after = fingerprint_files(graph, paths, FINGERPRINT_BLOBS | {project_file: "changed"})
+        assert all(before[path] != after[path] for path in paths)
+
+
+def test_fingerprinting_files_together_gives_each_its_own_fingerprint() -> None:
+    graph = build_graph(FINGERPRINT_TREE)
+    other = "src/orbit/agent/domain/other.py"
+    together = fingerprint_files(graph, (RULES_PATH, other), FINGERPRINT_BLOBS)
+    assert together == {
+        RULES_PATH: fingerprint_file(graph, RULES_PATH, FINGERPRINT_BLOBS),
+        other: fingerprint_file(graph, other, FINGERPRINT_BLOBS),
+    }
+    assert together[RULES_PATH] != together[other]
 
 
 def test_a_new_test_reaching_a_file_changes_its_fingerprint() -> None:
@@ -588,7 +667,7 @@ def test_a_new_test_reaching_a_file_changes_its_fingerprint() -> None:
     added = build_graph(
         make_tree({**FINGERPRINT_TREE.imports, "tests.test_more": frozenset({RULES_MODULE})})
     )
-    blobs = FINGERPRINT_BLOBS | {"tests.test_more": "8"}
+    blobs = FINGERPRINT_BLOBS | {"tests/test_more.py": "16"}
     assert fingerprint_file(graph, RULES_PATH, blobs) != fingerprint_file(added, RULES_PATH, blobs)
 
 

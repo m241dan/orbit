@@ -30,9 +30,11 @@ if __name__ == "__main__":
 
 from tools.affected_tests import (  # noqa: E402
     CONFTEST,
+    PROJECT_FILES,
     Edges,
     TestTree,
     build_dependencies,
+    is_matched,
     module_for_path,
     name_path,
     read_tree,
@@ -87,7 +89,8 @@ TOKEN = re.compile(r"\w+|[^\w\s]+")
 SAFE_ROOT = re.compile(r"[\w.-]+")
 CHANGE_MARK = re.compile(r"^@(\d+)$", re.MULTILINE)
 CHANGE_FORMAT = "--format=@%ct"
-TREE_FOLDERS = ("src", "tests")
+TEST_PACKAGE = "tests"
+GLOB_MAGIC = re.compile(r"[*?\[]")
 MUTMUT_RUN = ("run", "--max-children", "1")
 PYTEST_ARGUMENTS = ("-n", "0")
 INTERRUPT = Stopping(signal.SIGINT, timedelta(seconds=10))
@@ -99,6 +102,13 @@ class Graph:
     dependencies: Edges
     test_modules: frozenset[str]
     reads: Mapping[str, tuple[str, ...]]
+
+
+@dataclass(frozen=True)
+class BlobIndex:
+    modules: Mapping[str, str]
+    reads: Mapping[str, frozenset[str]]
+    shared: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -270,19 +280,80 @@ def pick_file_tests(graph: Graph, path: str) -> tuple[str, ...]:
 
 def parse_blobs(tree: str) -> dict[str, str]:
     entries = (entry.partition("\t") for entry in tree.split("\0") if entry)
-    paths = ((path, details.split()[-1]) for details, _, path in entries)
-    return {module: blob for path, blob in paths if (module := module_for_path(path)) is not None}
+    return {path: details.split()[-1] for details, _, path in entries}
+
+
+def is_test_helper(module: str) -> bool:
+    return module == TEST_PACKAGE or module.startswith(f"{TEST_PACKAGE}.")
+
+
+def list_conftest_helpers(graph: Graph) -> frozenset[str]:
+    helper_edges = {
+        module: frozenset(target for target in targets if is_test_helper(target))
+        for module, targets in graph.dependencies.items()
+        if is_test_helper(module)
+    }
+    return walk_edges(helper_edges, frozenset({CONFTEST}))
 
 
 def list_reached_modules(graph: Graph, path: str) -> frozenset[str]:
-    tests = walk_edges(graph.dependencies, frozenset({*pick_file_tests(graph, path), CONFTEST}))
+    tests = walk_edges(graph.dependencies, frozenset(pick_file_tests(graph, path)))
     module = module_for_path(path)
     return tests if module is None else tests | {module}
 
 
+def find_literal_prefix(glob: str) -> str:
+    return GLOB_MAGIC.split(glob, maxsplit=1)[0]
+
+
+def list_glob_matches(glob: str, paths: Iterable[str]) -> frozenset[str]:
+    prefix = find_literal_prefix(glob)
+    return frozenset(path for path in paths if path.startswith(prefix) and is_matched(path, glob))
+
+
+def list_read_matches(graph: Graph, blobs: Mapping[str, str]) -> dict[str, frozenset[str]]:
+    globs = {glob for each in graph.reads.values() for glob in each}
+    return {glob: list_glob_matches(glob, blobs) for glob in sorted(globs)}
+
+
+def build_blob_index(graph: Graph, blobs: Mapping[str, str]) -> BlobIndex:
+    modules = {module: path for path in blobs if (module := module_for_path(path)) is not None}
+    reads = list_read_matches(graph, blobs)
+    helpers = list_module_paths(graph, list_conftest_helpers(graph), modules, reads)
+    return BlobIndex(modules=modules, reads=reads, shared=helpers | (PROJECT_FILES & blobs.keys()))
+
+
+def list_module_paths(
+    graph: Graph,
+    modules: Iterable[str],
+    paths: Mapping[str, str],
+    reads: Mapping[str, frozenset[str]],
+) -> frozenset[str]:
+    used = frozenset(modules)
+    return frozenset(
+        {paths[module] for module in used if module in paths}
+        | {each for module in used for glob in graph.reads.get(module, ()) for each in reads[glob]}
+    )
+
+
+def list_fingerprinted_paths(graph: Graph, path: str, index: BlobIndex) -> frozenset[str]:
+    reached = list_reached_modules(graph, path)
+    return list_module_paths(graph, reached, index.modules, index.reads) | index.shared
+
+
+def fingerprint_files(
+    graph: Graph, paths: Iterable[str], blobs: Mapping[str, str]
+) -> dict[str, str]:
+    index = build_blob_index(graph, blobs)
+    return {path: hash_blobs(list_fingerprinted_paths(graph, path, index), blobs) for path in paths}
+
+
 def fingerprint_file(graph: Graph, path: str, blobs: Mapping[str, str]) -> str:
-    reached = sorted(list_reached_modules(graph, path) & blobs.keys())
-    lines = "\n".join(f"{module} {blobs[module]}" for module in reached)
+    return fingerprint_files(graph, (path,), blobs)[path]
+
+
+def hash_blobs(paths: Iterable[str], blobs: Mapping[str, str]) -> str:
+    lines = "\n".join(f"{each} {blobs[each]}" for each in sorted(paths))
     return hashlib.sha256(lines.encode()).hexdigest()
 
 
@@ -634,7 +705,7 @@ def read_git(root: Path, *args: str) -> str:
 
 
 def read_blobs(root: Path, commit: str) -> dict[str, str]:
-    return parse_blobs(read_git(root, "ls-tree", "-r", "-z", commit, "--", *TREE_FOLDERS))
+    return parse_blobs(read_git(root, "ls-tree", "-r", "-z", commit))
 
 
 def list_source_paths(root: Path) -> tuple[str, ...]:
@@ -856,7 +927,7 @@ def run_round(root: Path, kept: Path, ports: Ports, deadline: timedelta) -> Roun
     paths = order_by_change(domain, read_last_changes(root, domain))
     graph = build_graph(ports.read_tree(root))
     blobs = read_blobs(root, commit)
-    fingerprints = {path: fingerprint_file(graph, path, blobs) for path in paths}
+    fingerprints = fingerprint_files(graph, paths, blobs)
     stage = kept / MUTATION_FOLDER
     progress = load_progress(stage)
     delete_findings(kept / FINDINGS_FOLDER, list_gone_findings(progress, paths))

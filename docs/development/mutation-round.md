@@ -41,15 +41,28 @@ only the test modules that import it, directly or through others, from
 
 ### When a file is redone
 
-Each file is done at a fingerprint of what its result depends on (`fingerprint_file`): the git
-blob ids, from one `git ls-tree` of the commit the round started at, of the file itself and of every module its picked tests
-and `tests/conftest.py` reach in the import graph, test modules, test helpers and the sources
-they import alike. `mutation/progress.json` records each done file with its fingerprint, and a
-round skips a file whose fingerprint is unchanged (`start_progress`), so a commit that changes
-neither the file nor anything its tests reach, such as a docs change, runs no mutmut for the files
-already done, and the round carries on from the file it stopped on. A commit that changes the
-file, one of its tests or a module they import, or adds or removes a test reaching it, gives the
-file a new fingerprint, and the file is mutated again.
+Each file is done at a fingerprint of what its result depends on (`fingerprint_file`, and
+`fingerprint_files` for all of a round's files at once): the git blob ids, from one
+`git ls-tree` of the whole commit the round started at (`read_blobs`, keyed by path), of the
+paths `list_fingerprinted_paths` names, a pure rule of the import graph and the blob map:
+
+- the file itself, its picked tests, and every module they reach in the import graph, test
+  helpers and the sources they import alike;
+- `tests/conftest.py` and the test helper modules it imports, directly or through other test
+  helpers, but not the `src` modules reached only through them, which reach about every Domain
+  module and would redo nearly every file on any Domain change;
+- every file a `READS` glob of those modules matches, under `web/`, `tests/` or anywhere else;
+- `pyproject.toml` and `uv.lock`, which hold pytest's settings and mutmut's and the plugins'
+  versions.
+
+`mutation/progress.json` records each done file with its fingerprint, and a round skips a file
+whose fingerprint is unchanged (`start_progress`), so a commit that changes none of those paths,
+such as a docs change no test reads, runs no mutmut for the files already done, and the round
+carries on from the file it stopped on. A commit that changes the file, one of its tests or a
+module they import, a file they read, conftest or a helper it imports, or a project file, or adds
+or removes a test reaching it, gives the file a new fingerprint, and the file is mutated again. A
+`src` module conftest imports changes a file's fingerprint only when the file's own tests reach
+it too.
 
 ### How it runs mutmut
 
