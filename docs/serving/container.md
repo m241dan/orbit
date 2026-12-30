@@ -41,8 +41,9 @@ The image Orbit's own agents and checks run in isn't among them: `.orbit/Contain
   runtime was built against, its release zip checked against the sha256 Kiro's index of releases
   gives it before it's unpacked, and Kiro's static musl build, so it runs on any base; and the
   same uv orbit is built with.
-- `bootstrap`, the image the planner runs in before its repository's habitat is proven, and the
-  habitat builder always, once the agent slice is added: `wolfi-base:latest` from the
+- `bootstrap`, once the agent slice is added, the image every role at the `none`, `read` or
+  `write` workspace level runs in, and every habitat-builder run, and the planner and any other
+  exempt `shell`-level role before the repository's habitat is proven: `wolfi-base:latest` from the
   `CHAINGUARD_REGISTRY` registry with git, CA certificates, shadow's `useradd` and
   posix-libc-utils' `getent`, and `/usr/local/bin` made, nothing else. Build it with
   `podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy` (see

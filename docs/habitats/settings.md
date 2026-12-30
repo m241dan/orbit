@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, where agents' work always runs, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, agent_memory_mb and reader_memory_mb, the memory limits of a check's container and of a turn's by its workspace level, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit-tui chat and orbit overview in-process) reads it as it starts and refuses to start when no runner answers there; a config still setting the removed enabled key is refused.
+description: The [habitats] table of your config.toml, where agents' work always runs, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image every none-, read- or write-level role and every habitat-builder run runs in, as the planner does before its repository's habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, agent_memory_mb and reader_memory_mb, the memory limits of a check's container and of a turn's by its workspace level, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit-tui chat and orbit overview in-process) reads it as it starts and refuses to start when no runner answers there; a config still setting the removed enabled key is refused.
 covers:
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/domain/hosts.py
@@ -18,7 +18,7 @@ habitats, where every agent and check runs:
 [habitats]
 runner = "unix:///run/orbit/runner.sock"   # where orbit serve reaches orbit runner
 tools_image = "localhost/orbit-tools:latest"   # the image the agent slice copies tools from
-bootstrap_image = "localhost/orbit-bootstrap:latest"   # the planner's before a proven habitat
+bootstrap_image = "localhost/orbit-bootstrap:latest"   # none, read and write roles', the builder's
 mcp_listen = "10.89.0.3"   # orbit's address on its network with the runner, for the gateway
 mcp_upstream_host = "orbit"   # the name or address the gateway reaches orbit serve by
 memory_mb = 4096   # a check's and a shell-level turn's memory limit, in MB; 0 for none
@@ -59,9 +59,10 @@ backend builds a `RunnerClient` at that path and starts processes through a
 named sets too (see [In the habitat](../verification/steps.md#in-the-habitat)), and every
 agent turn (see [How a turn runs in a container](runs.md)). `tools_image` is the image the agent slice copies Claude Code, Kiro and uv from,
 `deploy/Containerfile`'s `orbit-tools` stage, by default `localhost/orbit-tools:latest`, as
-nothing publishes it yet; it can't start with `-`. `bootstrap_image` is the image the planner
-runs in before its repository's habitat is proven, and every habitat-builder run, with the agent
-slice added: `deploy/Containerfile`'s `bootstrap` stage, by default
+nothing publishes it yet; it can't start with `-`. `bootstrap_image` is the image every role at
+the `none`, `read` or `write` workspace level runs in, and every habitat-builder run, and the
+planner and any other exempt `shell`-level role before the repository's habitat is proven, with
+the agent slice added (see [The run image](bootstrap.md#the-run-image)): `deploy/Containerfile`'s `bootstrap` stage, by default
 `localhost/orbit-bootstrap:latest`, built locally as
 [The bootstrap image](bootstrap.md#the-bootstrap-stage) says; it can't start with `-` either.
 `mcp_listen` is the address orbit serve's MCP server also listens on, for the runner's

@@ -63,8 +63,8 @@ class HabitatSettings(BaseModel):
     bootstrap_image: str = Field(
         default="localhost/orbit-bootstrap:latest",
         min_length=1,
-        description="The image the planner runs in until its habitat is proven, and the habitat"
-        " builder always.",
+        description="The image of none, read and write roles, the habitat builder, and exempt roles"
+        " before a proof.",
     )
 
     mcp_listen: str | None = Field(

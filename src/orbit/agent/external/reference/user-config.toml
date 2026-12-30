@@ -70,7 +70,7 @@
 # runner = "unix:///run/orbit/runner.sock"
 # The image the agent slice copies Claude Code, Kiro and uv from: the orbit-tools stage.
 # tools_image = "localhost/orbit-tools:latest"
-# The image the planner runs in until its habitat is proven, and the habitat builder always.
+# The image of none, read and write roles, the habitat builder, and exempt roles before a proof.
 # bootstrap_image = "localhost/orbit-bootstrap:latest"
 # Where orbit serve's MCP server also listens for the runner's gateway; unset, nowhere.
 # mcp_listen: unset
