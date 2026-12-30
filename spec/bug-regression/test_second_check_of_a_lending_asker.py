@@ -2,11 +2,18 @@ import asyncio
 from contextlib import AbstractAsyncContextManager
 
 from orbit.agent.application.container_memory import ContainerMemory
-from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_SIZES
+from orbit.agent.domain.memory import Memory, MemoryGate, MemoryHolding, convert_megabytes
 
 LIMIT = convert_megabytes(4096)
 
 CAPACITY = convert_megabytes(2 * 4096)
+
+TODAYS_GATE = MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None)
+
+AS_TURN = MemoryHolding("ahead", "agent", "lends")
+
+AS_CHECK = MemoryHolding("ahead", "pod", "lends")
 
 
 async def find_capacity() -> Memory:
@@ -22,11 +29,11 @@ async def hold_until(
 
 
 async def start_holding(
-    memory: ContainerMemory, asker: str
+    memory: ContainerMemory, asker: str, holding: MemoryHolding
 ) -> tuple[asyncio.Task[None], asyncio.Event, asyncio.Event]:
     started, removed = asyncio.Event(), asyncio.Event()
     task = asyncio.create_task(
-        hold_until(memory.hold("a", "s", asker, LIMIT, "ahead"), started, removed)
+        hold_until(memory.hold("a", "s", asker, LIMIT, holding), started, removed)
     )
     return task, started, removed
 
@@ -40,13 +47,13 @@ async def is_started_within(started: asyncio.Event, seconds: float) -> bool:
 
 
 async def test_a_second_check_of_a_turn_passes_once_the_first_check_ends() -> None:
-    memory = ContainerMemory(find_capacity)
-    turn, turn_started, turn_removed = await start_holding(memory, "t1")
-    other, other_started, other_removed = await start_holding(memory, "t2")
+    memory = ContainerMemory(TODAYS_GATE, find_capacity)
+    turn, turn_started, turn_removed = await start_holding(memory, "t1", AS_TURN)
+    other, other_started, other_removed = await start_holding(memory, "t2", AS_TURN)
     assert await is_started_within(turn_started, 5)
     assert await is_started_within(other_started, 5)
-    first, first_started, first_removed = await start_holding(memory, "t1")
-    second, second_started, second_removed = await start_holding(memory, "t1")
+    first, first_started, first_removed = await start_holding(memory, "t1", AS_CHECK)
+    second, second_started, second_removed = await start_holding(memory, "t1", AS_CHECK)
     assert await is_started_within(first_started, 5)
 
     first_removed.set()

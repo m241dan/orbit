@@ -5,9 +5,9 @@ from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_SIZES
 from orbit.agent.domain.memory import Memory, MemoryGate, MemoryHolding, MemoryRank, MemoryWait
 
-TODAYS_GATE = MemoryGate("as_today", DEFAULT_MEMORY_SIZES)
+TODAYS_GATE = MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None)
 
-POD_ROOM_GATE = MemoryGate("pod_room", DEFAULT_MEMORY_SIZES)
+POD_ROOM_GATE = MemoryGate("pod_room", DEFAULT_MEMORY_SIZES, None)
 
 
 def as_pod(rank: MemoryRank) -> MemoryHolding:

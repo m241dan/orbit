@@ -96,6 +96,8 @@
 # fetch_blocked = []
 # The workspaces, by id, running commands in Forge pods; listing any keeps room for one.
 # pod_commands = []
+# The most Forge pods, commands and checks alike, running at once here; unset, as memory allows.
+# local_pods: unset
 
 # [images]
 # The registry prefixes holding Chainguard images, in order.

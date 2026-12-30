@@ -1564,6 +1564,24 @@ async def test_a_pair_finishes_as_one_pod_on_the_pod_room_line_while_agents_fill
     await assert_place_free(place)
 
 
+async def test_a_pair_finishes_as_one_of_one_local_pod_and_frees_its_place() -> None:
+    place = place_for(1, PLENTY, replace(TODAYS_GATE, local_pods=1))
+    landed = await seated_pair(place)
+    gate = gate_pod(landed)
+
+    await start_checks(landed)
+    await eventually(lambda: is_in_pod(landed))
+    late_pod = asyncio.create_task(hold_until_cancelled(place, "ahead"))
+    await eventually(lambda: place.memory.find_waits("writer", "s9"))
+    gate.set()
+    await eventually(lambda: landed.state == "landed")
+
+    await eventually(lambda: place.memory.find_waits("writer", "s9") == ())
+    late_pod.cancel()
+    await asyncio.gather(late_pod, return_exceptions=True)
+    await assert_place_free(place)
+
+
 @asynccontextmanager
 async def occupied(place: Place) -> AsyncIterator[None]:
     async with place.memory.hold("other", "s9", None, place.capacity, as_pod("ahead")):

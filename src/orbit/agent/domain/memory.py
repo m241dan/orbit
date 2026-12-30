@@ -1,5 +1,6 @@
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
+from functools import reduce
 from typing import Literal, assert_never, get_args
 
 from orbit.agent.domain.verification import SetVisibility
@@ -125,6 +126,8 @@ Lending = Literal["lends", "lends_nothing"]
 
 MemoryLine = Literal["as_today", "pod_room"]
 
+Borrowing = Literal["borrows", "takes"]
+
 BEHIND_ROLES = frozenset({SCENARIO_WRITER, ARBITER})
 
 
@@ -143,10 +146,17 @@ class MemoryHolding:
 
 
 @dataclass(frozen=True)
+class WaitingNeed:
+    need: MemoryNeed
+    borrowing: Borrowing
+
+
+@dataclass(frozen=True)
 class HeldMemory:
     agents: Memory = NO_MEMORY
     pods: Memory = NO_MEMORY
     rounds: Memory = NO_MEMORY
+    pod_count: int = 0
 
     @property
     def total(self) -> Memory:
@@ -163,11 +173,24 @@ class HeldMemory:
             case _:
                 assert_never(kind)
 
+    def take(self, kind: HolderKind, memory: Memory) -> HeldMemory:
+        held = self.add(kind, memory)
+        return replace(held, pod_count=held.pod_count + _count_pods(kind))
+
+    def give_back(self, kind: HolderKind, memory: Memory) -> HeldMemory:
+        held = self.add(kind, -memory)
+        return replace(held, pod_count=held.pod_count - _count_pods(kind))
+
+
+def _count_pods(kind: HolderKind) -> int:
+    return 1 if kind == "pod" else 0
+
 
 @dataclass(frozen=True)
 class MemoryGate:
     line: MemoryLine
     sizes: MemorySizes
+    local_pods: int | None
 
 
 @dataclass(frozen=True)
@@ -185,6 +208,12 @@ class PodRoom:
 type LineRules = TodaysLine | PodRoom
 
 
+@dataclass(frozen=True)
+class GateRules:
+    line: LineRules
+    local_pods: int | None
+
+
 def choose_memory_line(pod_commands: Collection[str]) -> MemoryLine:
     return "pod_room" if pod_commands else "as_today"
 
@@ -198,6 +227,18 @@ def choose_line_rules(gate: MemoryGate, capacity: Memory) -> LineRules:
             return PodRoom(capacity, pod, agent)
         case _:
             assert_never(gate.line)
+
+
+def choose_gate_rules(gate: MemoryGate, capacity: Memory) -> GateRules:
+    return GateRules(choose_line_rules(gate, capacity), gate.local_pods)
+
+
+def is_pod_counted(gate: MemoryGate, kind: HolderKind) -> bool:
+    return kind == "pod" and gate.local_pods is not None
+
+
+def choose_borrowing(limit: Memory, held: Memory) -> Borrowing:
+    return "borrows" if held > NO_MEMORY or limit == NO_MEMORY else "takes"
 
 
 def choose_lending(line: MemoryLine, lending: Lending) -> Lending:
@@ -287,9 +328,9 @@ def is_line_passing_at_once(
     need: MemoryNeed,
     held: Memory,
 ) -> bool:
-    if held > NO_MEMORY or need.limit == NO_MEMORY:
-        return True
-    return len(line) in find_line_passing(rules, reserved, [*line, need])
+    waiting = WaitingNeed(need, choose_borrowing(need.limit, held))
+    taking = [WaitingNeed(each, "takes") for each in line]
+    return is_gate_passing_at_once(GateRules(rules, None), reserved, taking, waiting)
 
 
 def find_line_passing(
@@ -393,3 +434,42 @@ def _can_keep_pod_room(room: PodRoom, reserved: HeldMemory, needed: Memory) -> b
 
 def _is_lone_round_on_small_runner(room: PodRoom, reserved: HeldMemory, needed: Memory) -> bool:
     return reserved.rounds == NO_MEMORY and room.capacity < room.agent + room.pod + needed
+
+
+def find_gate_passing(
+    rules: GateRules, reserved: HeldMemory, line: Sequence[WaitingNeed]
+) -> tuple[int, ...]:
+    placed = find_placed(rules.local_pods, reserved.pod_count, [each.need for each in line])
+    borrowers = _find_borrowing(line, placed, "borrows")
+    takers = _find_borrowing(line, placed, "takes")
+    lent = reduce(
+        lambda held, at: held.take(line[at].need.kind, line[at].need.limit), borrowers, reserved
+    )
+    passing = find_line_passing(rules.line, lent, [line[at].need for at in takers])
+    return (*borrowers, *(takers[at] for at in passing))
+
+
+def _find_borrowing(
+    line: Sequence[WaitingNeed], placed: Sequence[int], borrowing: Borrowing
+) -> tuple[int, ...]:
+    return tuple(at for at in placed if line[at].borrowing == borrowing)
+
+
+def is_gate_passing_at_once(
+    rules: GateRules, reserved: HeldMemory, line: Sequence[WaitingNeed], waiting: WaitingNeed
+) -> bool:
+    return len(line) in find_gate_passing(rules, reserved, [*line, waiting])
+
+
+def find_placed(
+    local_pods: int | None, pod_count: int, line: Sequence[MemoryNeed]
+) -> tuple[int, ...]:
+    if local_pods is None:
+        return tuple(range(len(line)))
+    unplaced = frozenset(_find_pods_by_rank(line)[max(local_pods - pod_count, 0) :])
+    return tuple(at for at in range(len(line)) if at not in unplaced)
+
+
+def _find_pods_by_rank(line: Sequence[MemoryNeed]) -> tuple[int, ...]:
+    ranked = (at for rank in MEMORY_RANKS for at in _find_ranked(line, rank))
+    return tuple(at for at in ranked if line[at].kind == "pod")

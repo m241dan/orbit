@@ -148,3 +148,25 @@ async def test_pod_commands_keep_a_pods_room_in_the_planes_memory_line(
     await asyncio.wait_for(entering, 5)
     await second.__aexit__(None, None, None)
     await plane.close()
+
+
+@pytest.mark.parametrize(("local_pods", "waits"), [(None, False), (1, True)])
+async def test_local_pods_limit_the_pods_in_the_planes_memory_line(
+    local_pods: int | None, waits: bool
+) -> None:
+    host = workspace(Steps())
+    settings = HabitatSettings(local_pods=local_pods)
+    built = build_habitat_parts(LocalRuntime(), settings, RegistryPlan(), LockHold.READ)
+    habitat = replace(built, container_capacity=capacity_of_8192)
+    plane = ControlPlane([host], parts=PlaneParts(habitat=habitat))
+    other = host.container_memory.hold("b", "b-1", None, LIMIT, as_pod("ahead"))
+    await other.__aenter__()
+    second = host.container_memory.hold("a", "a-1", None, LIMIT, as_pod("ahead"))
+    entering = asyncio.create_task(second.__aenter__())
+    await eventually(lambda: entering.done() or host.container_memory.find_waits("a", "a-1") != ())
+
+    assert (not entering.done()) is waits
+    await other.__aexit__(None, None, None)
+    await asyncio.wait_for(entering, 5)
+    await second.__aexit__(None, None, None)
+    await plane.close()

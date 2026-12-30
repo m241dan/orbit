@@ -56,6 +56,7 @@ class Machine:
     capacity: Memory
     sizes: MemorySizes
     max_checks: int
+    local_pods: int | None
     jobs: tuple[Job, ...]
     gaps: tuple[int, ...]
 
@@ -76,7 +77,8 @@ def machines(draw: st.DrawFn) -> Machine:
     drawn = draw(st.lists(jobs, min_size=1, max_size=8))
     gaps = draw(st.lists(st.integers(0, 3), min_size=len(drawn), max_size=len(drawn)))
     sizes = MemorySizes(_mb(pod), _mb(agent), _mb(agent))
-    return Machine(_mb(capacity), sizes, draw(st.integers(1, 3)), tuple(drawn), tuple(gaps))
+    max_checks, local_pods = draw(st.integers(1, 3)), draw(st.none() | st.integers(1, 3))
+    return Machine(_mb(capacity), sizes, max_checks, local_pods, tuple(drawn), tuple(gaps))
 
 
 @dataclass(frozen=True)
@@ -125,7 +127,9 @@ async def _arrive(place: Place, at: int, job: Job, gap: int) -> asyncio.Task[Non
 
 
 async def run_machine(machine: Machine) -> tuple[set[int], int]:
-    memory = ContainerMemory(MemoryGate("pod_room", machine.sizes), _capacity_of(machine))
+    memory = ContainerMemory(
+        MemoryGate("pod_room", machine.sizes, machine.local_pods), _capacity_of(machine)
+    )
     slots = CheckSlots(machine.max_checks)
     seat = CheckSeat(lambda: slots, "w", lambda: "s", lambda: memory, machine.sizes.pod)
     place = Place(memory, seat, machine.sizes, set())

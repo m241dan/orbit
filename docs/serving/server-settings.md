@@ -43,7 +43,7 @@ The keys about TLS are described in [TLS](tls.md), [Client certificates](client-
 [Revoking a client certificate](revoking.md) and [Finding the server](finding-the-server.md);
 `clone_dir` in [Cloning](cloning.md); and `max_coders`, 4 unless set and 0 for no cap, and
 `max_checks`, 2 unless set and 0 for no cap, which caps tasks' verifications, agents'
-`run_check` calls and check-set runs together, in [Taking turns](../tasks/taking-turns.md).
+`run_check` calls and check-set runs together, beside `[habitats] local_pods`, in [Taking turns](../tasks/taking-turns.md).
 `max_background_tests`, 0 unless set and meaning no cap, and `background_tests`, true unless set,
 are the settings of [Background sets](../verification/background-sets.md); a negative
 `max_background_tests` is refused naming `server.max_background_tests`. Both take effect under

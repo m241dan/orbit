@@ -100,4 +100,13 @@ def test_the_cli_gives_the_memory_line_the_users_pod_commands(tmp_path: Path) ->
 
     gate = choose_habitat_parts(FakeBuildRuntime(), user, LockHold.READ).memory_gate
 
-    assert gate == MemoryGate("pod_room", find_memory_sizes(habitats))
+    assert gate == MemoryGate("pod_room", find_memory_sizes(habitats), None)
+
+
+def test_the_cli_gives_the_memory_gate_the_users_local_pods(tmp_path: Path) -> None:
+    habitats = HabitatSettings(local_pods=2)
+    user = UserConfig(tmp_path, StorageSettings(), habitats, ImageSettings())
+
+    gate = choose_habitat_parts(FakeBuildRuntime(), user, LockHold.READ).memory_gate
+
+    assert gate.local_pods == 2

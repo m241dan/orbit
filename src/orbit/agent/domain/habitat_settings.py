@@ -137,6 +137,12 @@ class HabitatSettings(BaseModel):
         description="The workspaces, by id, running commands in Forge pods; listing any keeps room"
         " for one.",
     )
+    local_pods: int | None = Field(
+        default=None,
+        ge=1,
+        description="The most Forge pods, commands and checks alike, running at once here; unset,"
+        " as memory allows.",
+    )
 
     @field_validator("mcp_listen")
     @classmethod
@@ -243,7 +249,9 @@ def find_memory_sizes(settings: HabitatSettings) -> MemorySizes:
 
 
 def find_memory_gate(settings: HabitatSettings) -> MemoryGate:
-    return MemoryGate(choose_memory_line(settings.pod_commands), find_memory_sizes(settings))
+    return MemoryGate(
+        choose_memory_line(settings.pod_commands), find_memory_sizes(settings), settings.local_pods
+    )
 
 
 def _convert_limit(megabytes: int) -> Memory | None:

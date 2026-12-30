@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from orbit.agent.application.ports import FindCapacity, RuntimeFailed
 from orbit.agent.domain.memory import (
     NO_MEMORY,
+    GateRules,
     HeldMemory,
     HolderKind,
     Memory,
@@ -15,11 +16,14 @@ from orbit.agent.domain.memory import (
     MemoryRank,
     MemorySizes,
     MemoryWait,
+    WaitingNeed,
+    choose_borrowing,
+    choose_gate_rules,
     choose_lending,
-    choose_line_rules,
     count_borrowed,
-    find_line_passing,
-    is_line_passing_at_once,
+    find_gate_passing,
+    is_gate_passing_at_once,
+    is_pod_counted,
 )
 from orbit.execution import ignore_change
 from orbit.tracing import AttributeKey, SpanEventName, current_span
@@ -33,6 +37,7 @@ class _Waiter:
     member: str
     asker: str | None
     limit: Memory
+    held: Memory
     holding: MemoryHolding
     passed: asyncio.Future[bool]
 
@@ -48,6 +53,10 @@ class _Waiter:
     def need(self) -> MemoryNeed:
         return MemoryNeed(self.limit, self.rank, self.kind)
 
+    @property
+    def waiting(self) -> WaitingNeed:
+        return WaitingNeed(self.need, choose_borrowing(self.limit, self.held))
+
     def is_at(self, group: str, member: str | None) -> bool:
         return self.group == group and member in (None, self.member)
 
@@ -57,9 +66,10 @@ class ContainerMemory:
     covers its limit, or at once when its asker holds memory, holding the others in line: those
     ranked ahead first-come, first-served, those ranked behind in turn only while none ahead
     waits, and those ranked last only while none ahead or behind waits; ``gate``'s line also
-    keeps room for a Forge pod between agents, pods and rounds. Without ``find_capacity`` every
-    container passes. ``changed`` is called whenever a container starts or stops waiting, or the
-    memory the waiting are shown free changes."""
+    keeps room for a Forge pod between agents, pods and rounds, and lets no more than its
+    ``local_pods`` pods run at once, whatever their memory. Without ``find_capacity`` every
+    container passes but for that count. ``changed`` is called whenever a container starts or
+    stops waiting, or the memory the waiting are shown free changes."""
 
     def __init__(
         self,
@@ -100,17 +110,19 @@ class ContainerMemory:
         says. Cancelled while waiting, it leaves the line holding nothing; a wait dropped by
         :meth:`drop` ends cancelled the same way."""
         capacity = None if limit is None else await self._read_capacity()
-        if limit is None or capacity is None:
+        gated = None if capacity is None else limit
+        if gated is None and not is_pod_counted(self._gate, holding.kind):
             yield
             return
         future = asyncio.get_running_loop().create_future()
-        async with self._hold_borrowing(
-            _Waiter(group, member, asker, limit, holding, future), capacity
-        ):
+        waiter = _Waiter(
+            group, member, asker, NO_MEMORY if gated is None else gated, NO_MEMORY, holding, future
+        )
+        async with self._hold_borrowing(waiter):
             yield
 
     @asynccontextmanager
-    async def _hold_borrowing(self, waiter: _Waiter, capacity: Memory) -> AsyncIterator[None]:
+    async def _hold_borrowing(self, waiter: _Waiter) -> AsyncIterator[None]:
         key = None if waiter.asker is None else (waiter.group, waiter.asker)
         lending = choose_lending(self._gate.line, waiter.holding.lending)
         lender = key if lending == "lends" else None
@@ -119,7 +131,7 @@ class ContainerMemory:
         rest = waiter.limit - borrowed
         _add_to(self._lent, key, -borrowed)
         try:
-            await self._take(replace(waiter, limit=rest), capacity, waiter.limit, held)
+            await self._take(replace(waiter, limit=rest, held=held))
             _add_to(self._lent, lender, rest)
             _add_to(self._held, lender, rest)
             try:
@@ -137,12 +149,10 @@ class ContainerMemory:
                 self._capacity = await _find(self._find_capacity)
             return self._capacity
 
-    async def _take(self, waiter: _Waiter, capacity: Memory, limit: Memory, held: Memory) -> None:
-        needs = [each.need for each in self._line]
-        need = MemoryNeed(limit, waiter.rank, waiter.kind)
-        rules = choose_line_rules(self._gate, capacity)
-        if is_line_passing_at_once(rules, self._reserved, needs, need, held):
-            self._reserved = self._reserved.add(waiter.kind, waiter.limit)
+    async def _take(self, waiter: _Waiter) -> None:
+        line = [each.waiting for each in self._line]
+        if is_gate_passing_at_once(self._rules, self._reserved, line, waiter.waiting):
+            self._reserved = self._reserved.take(waiter.kind, waiter.limit)
             return
         self._line.append(waiter)
         self.changed()
@@ -153,6 +163,10 @@ class ContainerMemory:
             raise
         if not admitted:
             raise asyncio.CancelledError
+
+    @property
+    def _rules(self) -> GateRules:
+        return choose_gate_rules(self._gate, self._capacity or NO_MEMORY)
 
     def drop(self, group: str, member: str | None = None) -> None:
         """End the waits in line of the ``group``'s ``member``, or of its every one if none is
@@ -175,18 +189,17 @@ class ContainerMemory:
             self._give_back(waiter.kind, waiter.limit)
 
     def _give_back(self, kind: HolderKind, limit: Memory) -> None:
-        self._reserved = self._reserved.add(kind, -limit)
+        self._reserved = self._reserved.give_back(kind, limit)
         if self._line:
             self._admit()
             self.changed()
 
     def _admit(self) -> None:
-        needs = [waiter.need for waiter in self._line]
-        rules = choose_line_rules(self._gate, self._capacity or NO_MEMORY)
-        at = find_line_passing(rules, self._reserved, needs)
+        line = [waiter.waiting for waiter in self._line]
+        at = find_gate_passing(self._rules, self._reserved, line)
         passing = [self._line[each] for each in at]
         for waiter in passing:
-            self._reserved = self._reserved.add(waiter.kind, waiter.limit)
+            self._reserved = self._reserved.take(waiter.kind, waiter.limit)
             waiter.passed.set_result(True)
             self._line.remove(waiter)
 
@@ -217,7 +230,7 @@ async def _find(find_capacity: FindCapacity) -> Memory | None:
         return None
 
 
-UNLIMITED = ContainerMemory(MemoryGate("as_today", MemorySizes(None, None, None)))
+UNLIMITED = ContainerMemory(MemoryGate("as_today", MemorySizes(None, None, None), None))
 
 
 @dataclass(frozen=True)

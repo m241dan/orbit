@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Taking turns
-description: The caps on coders, on check runs and on background tests going at once across the workspaces a server serves, the lines they wait in, the gate on containers' memory limits and the room it keeps for a Forge pod, and how a wait shows.
+description: The caps on coders, on check runs and on background tests going at once across the workspaces a server serves, the lines they wait in, the gate on containers' memory limits, the room it keeps for a Forge pod and its local_pods cap on Forge pods, and how a wait shows.
 covers:
   - src/orbit/agent/application/coder_slots.py
   - src/orbit/agent/application/check_slots.py
@@ -202,12 +202,32 @@ at once as above (`choose_turn_lending`); a turn at any other level lends nothin
 wait in line as pods, which can't wait forever, since one pod always starts while none runs. On
 the `as_today` line every turn lends, as before (`choose_lending`).
 
+### Forge pods on this machine
+
+`[habitats] local_pods`, unset by default, is the most Forge pods that run at once on this
+machine: a check run, a habitat's proof, a pair's integration check (its one hold for both sides,
+so a pair counts once) and, once workspaces run them, commands, all holds of the kind `pod`. It
+applies on both lines, `as_today` and `pod_room`, and unset it changes nothing. `ContainerMemory`
+counts the pods holding memory beside the memory they hold (`HeldMemory.pod_count`), and a pod
+passes only while fewer than `local_pods` hold, counted as memory is, as it's let in:
+`find_placed` (in `orbit.agent.domain.memory`) gives the free places to the waiting pods first
+come, first served within their rank, ranks in order, and the pods left without one wait out of
+the line, so they hold up no agent or round, which are never counted. A pod waits for a place
+whatever its memory: one that borrows its turn's memory, which would pass at once, still counts
+and still waits for a free place (`find_gate_passing`, `is_gate_passing_at_once`), and one with
+no memory limit, or while the runner's capacity is unknown, is counted too. Memory, with this
+count, still comes before the check slot, so nothing waits for a pod's place while it holds a
+slot, and `max_checks` still caps check runs on its own: with `local_pods = 1` and
+`max_checks = 2`, two workspaces' checks take turns, the second starting once the first's
+container is removed, while a background round, never counted, may start beside the running
+check.
+
 The [coder cap and control-plane stream plan](../plans/00018-feature-coder-cap-and-control-plane-stream.md)
 records the requirements, and the [batches plan](../plans/00059-feature-batches.md) those of
 the check cap and the memory gate, the
 [check slot and memory deadlock plan](../plans/00110-bugfix-check-slot-memory-deadlock.md) why
 memory comes before the slot and proofs borrow from their prover, and the
-[habitats update plan](../plans/00121-feature-habitats-update.md) the room kept for a Forge pod.
+[habitats update plan](../plans/00121-feature-habitats-update.md) the room kept for a Forge pod and `local_pods`.
 
 ## Background tests
 

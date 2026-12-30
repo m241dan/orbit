@@ -9,6 +9,7 @@ from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_gat
 from orbit.agent.domain.memory import (
     MEMORY_RANKS,
     NO_MEMORY,
+    GateRules,
     HeldMemory,
     HolderKind,
     Lending,
@@ -20,12 +21,14 @@ from orbit.agent.domain.memory import (
     MemorySizes,
     PodRoom,
     TodaysLine,
+    WaitingNeed,
     choose_lending,
     choose_line_rules,
     choose_memory_line,
     choose_turn_lending,
     choose_work_rank,
     convert_megabytes,
+    find_gate_passing,
     find_line_passing,
     find_passing,
     is_line_passing_at_once,
@@ -63,13 +66,13 @@ def test_the_settings_gate_carries_the_memory_sizes() -> None:
 
 
 def test_todays_line_ignores_the_sizes() -> None:
-    gate = MemoryGate("as_today", MemorySizes(_mb(1), _mb(1), _mb(1)))
+    gate = MemoryGate("as_today", MemorySizes(_mb(1), _mb(1), _mb(1)), None)
 
     assert choose_line_rules(gate, _mb(8192)) == TodaysLine(_mb(8192))
 
 
 def test_unlimited_sizes_keep_no_room() -> None:
-    gate = MemoryGate("pod_room", MemorySizes(None, None, None))
+    gate = MemoryGate("pod_room", MemorySizes(None, None, None), None)
 
     assert choose_line_rules(gate, _mb(8192)) == PodRoom(_mb(8192), NO_MEMORY, NO_MEMORY)
 
@@ -212,11 +215,12 @@ class Arrival:
 
 @dataclass(frozen=True)
 class Runner:
-    """A runner of ``room``, its holders arriving in order, one a step, and at each of those steps
-    the running one ``leaving`` picks leaving first, if any; after the last arrival, one running
-    leaves each step."""
+    """A runner of ``room``, running at most ``local_pods`` pods at once, its holders arriving
+    in order, one a step, and at each of those steps the running one ``leaving`` picks leaving
+    first, if any; after the last arrival, one running leaves each step."""
 
     room: PodRoom
+    local_pods: int | None
     arrivals: tuple[Arrival, ...]
     leaving: tuple[int | None, ...]
 
@@ -248,7 +252,8 @@ def runners(draw: st.DrawFn, roomy: bool) -> Runner:
     arrivals = draw(st.lists(_arrival(room), min_size=1, max_size=10))
     picks = st.one_of(st.none(), st.integers(0, 20))
     leaving = draw(st.lists(picks, min_size=len(arrivals), max_size=len(arrivals)))
-    return Runner(room, tuple(arrivals), tuple(leaving))
+    local_pods = draw(st.none() | st.integers(1, 3))
+    return Runner(room, local_pods, tuple(arrivals), tuple(leaving))
 
 
 @dataclass(frozen=True)
@@ -271,9 +276,10 @@ def _step(runner: Runner, moment: Moment, step: int) -> Moment:
     arrivals = runner.arrivals
     joined = (*moment.line, step) if step < len(arrivals) else moment.line
     running = _leave(runner, moment.running, step)
-    needs = [_need(arrivals[at]) for at in joined]
+    needs = [WaitingNeed(_need(arrivals[at]), "takes") for at in joined]
+    rules = GateRules(runner.room, runner.local_pods)
     admitted = tuple(
-        joined[at] for at in find_line_passing(runner.room, _held_by(arrivals, running), needs)
+        joined[at] for at in find_gate_passing(rules, _held_by(arrivals, running), needs)
     )
     now = (*running, *admitted)
     return Moment(
@@ -336,7 +342,7 @@ def _keeps_room(room: PodRoom, arrivals: tuple[Arrival, ...], running: tuple[int
 
 def _held_by(arrivals: tuple[Arrival, ...], running: tuple[int, ...]) -> HeldMemory:
     return reduce(
-        lambda held, at: held.add(arrivals[at].kind, _mb(arrivals[at].megabytes)),
+        lambda held, at: held.take(arrivals[at].kind, _mb(arrivals[at].megabytes)),
         running,
         HeldMemory(),
     )
