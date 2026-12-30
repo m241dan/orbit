@@ -65,7 +65,7 @@ from tools.mutation_round import (
     list_fingerprinted_paths,
     list_gone_findings,
     list_headless_rules,
-    list_import_roots,
+    list_imported_roots,
     list_read_roots,
     list_reruns,
     list_stale_findings,
@@ -258,16 +258,23 @@ def test_the_roots_the_tests_read_are_copied_but_for_src_tests_and_wildcards() -
     assert list_read_roots(graph, [RULES_TEST]) == ("docs", "pyproject.toml", "skills")
 
 
-def test_a_source_s_import_roots_are_the_top_names_it_imports_relative_ones_resolved() -> None:
-    source = (
-        "import os.path, tools.ages as ages\n"
-        "from tests.helper import x\n"
-        "from . import sibling\n"
-        "from ..near import y\n"
-        "def f() -> None:\n"
-        "    import web.page\n"
+def test_the_imported_roots_are_the_folders_the_used_test_modules_import() -> None:
+    graph = build_graph(
+        make_tree(
+            {
+                RULES_TEST: frozenset({"tests.helper", RULES_MODULE}),
+                "tests.helper": frozenset(),
+                "tests.test_other": frozenset(),
+            },
+            {
+                RULES_TEST: frozenset({"os", "orbit", "tests"}),
+                "tests.helper": frozenset({"tools"}),
+                "tests.test_other": frozenset({"web"}),
+            },
+        )
     )
-    assert list_import_roots(source, "tests.helpers") == frozenset({"os", "tools", "tests", "web"})
+    folders = frozenset({"tools", "tests", "web", "src"})
+    assert list_imported_roots(graph, [RULES_TEST], folders) == ("tools",)
 
 
 def test_the_test_modules_used_are_the_tests_their_helpers_and_the_conftest_s() -> None:

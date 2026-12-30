@@ -131,9 +131,12 @@ class StopAtRun:
         return self.run(command, cwd, timeout)
 
 
-def make_tree(imports: dict[str, frozenset[str]]) -> TestTree:
+def make_tree(
+    imports: dict[str, frozenset[str]], import_roots: dict[str, frozenset[str]] | None = None
+) -> TestTree:
     return TestTree(
         imports=imports,
+        import_roots=import_roots or {},
         test_modules=frozenset(module for module in imports if module.startswith("tests.test_")),
         reads={},
         spawners=frozenset(),

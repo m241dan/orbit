@@ -52,10 +52,12 @@ HELPED_TESTS = (
 GAP_CLOSED = PLANTED_TESTS + "    assert is_adult(18)\n"
 TITLE = "Untested: orbit.agent.domain.planted.is_adult >= became >"
 ENVIRON = {"ORBIT_BACKGROUND_SECONDS": "600"}
-PORTS = replace(
+PLANTED_IMPORTS = {"tests.test_planted": frozenset({"orbit.agent.domain.planted"})}
+PORTS = replace(REAL_PORTS, read_tree=lambda root: make_tree(PLANTED_IMPORTS))
+HELPED_PORTS = replace(
     REAL_PORTS,
     read_tree=lambda root: make_tree(
-        {"tests.test_planted": frozenset({"orbit.agent.domain.planted"})}
+        PLANTED_IMPORTS, {"tests.test_planted": frozenset({"orbit", "tools"})}
     ),
 )
 
@@ -126,5 +128,5 @@ def test_a_real_round_whose_test_imports_a_top_level_package_reports_the_planted
     )
     commit_all(sample, "test through a helper")
     kept = tmp_path / "kept"
-    assert main([str(kept)], ENVIRON, sample, PORTS) == 0
+    assert main([str(kept)], ENVIRON, sample, HELPED_PORTS) == 0
     assert read_titles(kept) == [TITLE]

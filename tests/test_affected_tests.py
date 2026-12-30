@@ -60,6 +60,7 @@ def build_tree(
 ) -> TestTree:
     return TestTree(
         imports=imports,
+        import_roots={},
         test_modules=frozenset(module for module in imports if module.startswith("tests.test_")),
         reads=reads or {},
         spawners=spawners,
@@ -749,6 +750,23 @@ def test_a_small_project_s_tree_has_its_tests_reads_spawners_driver_and_plugins(
     assert tree.starters == {"tests.runs": {"fake_s.py", "other.py"}}
     assert tree.driver_imports == {"orbit", "orbit.kept"}
     assert tree.plugins == {"tests.helper"}
+
+
+def test_a_small_project_s_tree_keeps_each_module_s_import_roots_beyond_its_packages(
+    project: Path,
+) -> None:
+    write_files(
+        project,
+        {
+            "tests/test_tools.py": "import os.path, tools.ages\nfrom tests.helper import READS\n",
+            "tests/pack/__init__.py": "from .. import helper\nfrom .near import x\nimport tools\n",
+            "tests/pack/near.py": "x = 1\n",
+        },
+    )
+    tree = read_tree(project)
+    assert tree.import_roots["tests.test_tools"] == {"os", "tools", "tests"}
+    assert tree.import_roots["tests.pack"] == {"tests", "tools"}
+    assert tree.imports["tests.test_tools"] == {"tests.helper", "tests.helper.READS"}
 
 
 def test_a_small_project_s_starter_of_a_deleted_script_picks_its_importers(

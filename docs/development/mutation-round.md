@@ -39,8 +39,11 @@ commit touching it, and skips a file with no function or no test reaching it. Fo
 only the test modules that import it, directly or through others, from
 `tools/affected_tests.py`'s import graph (`read_tree`, `build_dependencies`, `turn_edges`,
 `walk_edges`), and copies in the top folders those tests' `READS` name and the top folders of the
-checkout that they, their helpers and `tests/conftest.py` import from, such as `tools/`, read from
-each module's imports, since that graph follows only `orbit` and `tests`.
+checkout that they, their helpers and `tests/conftest.py` import from, such as `tools/`. Those
+come from the same tree: as `read_tree` parses each file it keeps the top names of all its imports
+(`TestTree.import_roots`), beside the `orbit` and `tests` imports the graph follows, and
+`list_imported_roots` keeps those that name a folder of the checkout, the round's only look at the
+disk for them.
 
 ### When a file is redone
 

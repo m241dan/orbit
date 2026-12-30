@@ -52,6 +52,7 @@ class TestTree:
     __test__ = False
 
     imports: Mapping[str, frozenset[str]]
+    import_roots: Mapping[str, frozenset[str]]
     test_modules: frozenset[str]
     reads: Mapping[str, tuple[str, ...]]
     spawners: frozenset[str]
@@ -504,6 +505,7 @@ class Source:
     path: str
     text: str
     imports: frozenset[str]
+    import_roots: frozenset[str]
     reads: tuple[str, ...]
 
 
@@ -585,6 +587,7 @@ def read_tree(root: Path) -> TestTree:
         graph = grimp.build_graph(*PACKAGES, cache_dir=None)
     return TestTree(
         imports=fill_imports(graph, sources),
+        import_roots={module: source.import_roots for module, source in sources.items()},
         test_modules=frozenset(module for module in sources if is_test_module(module)),
         reads={module: source.reads for module, source in sources.items() if source.reads},
         spawners=list_spawners(sources),
@@ -645,10 +648,12 @@ def read_source(root: Path, path: str, module: str) -> Source:
     text = file.read_text(encoding="utf-8")
     tree = ast.parse(text, filename=str(file))
     package = module if file.stem == "__init__" else module.rpartition(".")[0]
+    imports = list_imports(tree, package)
     return Source(
         path=path,
         text=text,
-        imports=frozenset(name for name in list_imports(tree, package) if is_project_module(name)),
+        imports=frozenset(name for name in imports if is_project_module(name)),
+        import_roots=frozenset(name.split(".")[0] for name in imports),
         reads=read_test_reads(tree) if module.split(".")[0] == "tests" else (),
     )
 
