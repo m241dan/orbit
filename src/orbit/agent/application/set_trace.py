@@ -108,7 +108,7 @@ class RoundTraces:
         self._open = self._open | {trace}
         return trace
 
-    def close_round(
+    def record_outcome(
         self, trace: RoundTrace, outcome: RoundOutcome, start: RoundStart | None, at: datetime
     ) -> None:
         """Record how the round of ``trace`` that started at ``start``, if it did, ended at
@@ -119,15 +119,15 @@ class RoundTraces:
         if isinstance(outcome, RoundEnded) and outcome.ending == "broken":
             trace.span.error(cut_span_text(outcome.reason))
 
+    def record_raise(self, trace: RoundTrace, error: Exception) -> None:
+        trace.span.error(cut_span_text(str(error)), error)
+
     def end_unrun(self, trace: RoundTrace, by: CancelledBy, at: datetime) -> None:
         """End the span of ``trace``, whose round was cancelled by ``by`` before it ran, unless it
         has ended."""
         if trace in self._open:
-            self.close_round(trace, RoundCancelled(by), None, at)
+            self.record_outcome(trace, RoundCancelled(by), None, at)
             self.end(trace, 0)
-
-    def record_raise(self, trace: RoundTrace, error: Exception) -> None:
-        trace.span.error(cut_span_text(str(error)), error)
 
     def end(self, trace: RoundTrace, new_findings: int) -> None:
         """End the span of ``trace`` with the count of ``new_findings`` its report raised, unless

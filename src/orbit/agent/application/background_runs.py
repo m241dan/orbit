@@ -8,6 +8,7 @@ from typing import Literal, Protocol, assert_never
 from orbit.agent.application.background_findings_reads import (
     FindingsReads,
     FindingsWorkspace,
+    OpenState,
     ReadRequest,
 )
 from orbit.agent.application.keeper import Clock
@@ -286,7 +287,7 @@ class BackgroundRuns:
         self._findings_reads = FindingsReads(
             self._traces, telemetry, clock, lambda workspace_id: workspace_id in self._dropping
         )
-        self._closed = False
+        self._state: OpenState = "open"
 
     @property
     def enabled(self) -> BackgroundEnabled:
@@ -294,7 +295,7 @@ class BackgroundRuns:
 
     def start(self) -> None:
         """Start looking for due tests; once closed, nothing starts."""
-        if self._closed or self._owner is not None:
+        if self._state == "closed" or self._owner is not None:
             return
         with no_span():
             self._owner = asyncio.create_task(self._run())
@@ -393,7 +394,7 @@ class BackgroundRuns:
         return AskAnswer(word_ask_accepted(decision), "accepted")
 
     def _find_serving(self, workspace_id: str) -> tuple[Serving, BackgroundWorkspace | None]:
-        if self._closed:
+        if self._state == "closed":
             return "closing", None
         served = next(
             (each for each in self._workspaces() if each.workspace_id == workspace_id), None
@@ -500,7 +501,7 @@ class BackgroundRuns:
     async def close(self) -> None:
         """Stop the owner task, every round, each round's place stopping what it runs, and then
         every findings read still pending, ending the rounds' spans."""
-        self._closed = True
+        self._state = "closed"
         owner = () if self._owner is None else (self._owner,)
         try:
             await stop_all((*owner, *(each.task for each in self._rounds.values())))
@@ -721,7 +722,7 @@ class BackgroundRuns:
         start = closed.start
         started_on = None if start is None else start.commit
         now = self._clock()
-        self._traces.close_round(closed.trace, outcome, start, now)
+        self._traces.record_outcome(closed.trace, outcome, start, now)
         closing = close_round(self._find_standing(test), outcome, started_on, test.set_name, now)
         self._standings[test] = closing.standing
         if closing.exit_reason is not None:

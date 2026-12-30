@@ -43,7 +43,7 @@ class ReadRequest:
 
 _ReadWhy = Literal["round", "retry"]
 
-_ReadsState = Literal["open", "closed"]
+OpenState = Literal["open", "closed"]
 
 
 class FindingsReads:
@@ -69,7 +69,7 @@ class FindingsReads:
         self._held: dict[BackgroundTest, str] = {}
         self._findings: dict[BackgroundTest, FindingsRead] = {}
         self._skipped_noted: dict[BackgroundTest, tuple[str, ...]] = {}
-        self._state: _ReadsState = "open"
+        self._state: OpenState = "open"
 
     def read_after_round(self, test: BackgroundTest, read: ReadRequest) -> None:
         """Read the findings of ``test`` after its round, now or once its read going ends."""
