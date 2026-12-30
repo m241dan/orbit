@@ -1830,7 +1830,7 @@ def test_orbit_maps_its_skills_to_its_code_tests_and_web_app(config_dir: Path) -
     root = Path(__file__).parent.parent
     skills = read_config(str(root), config_dir).skills
     assert skills == (
-        SkillMapping(paths=("src", "tests", "skills"), use=ORBITS_OWN_SKILLS),
+        SkillMapping(paths=("src", "tests", "skills", "tools"), use=ORBITS_OWN_SKILLS),
         SkillMapping(paths=("web",), use=("application", "orbit", "lessons")),
     )
 
@@ -1861,6 +1861,21 @@ def test_orbits_own_coder_and_planner_are_given_the_lessons(role: str, config_di
     root = Path(__file__).parent.parent
     config = read_config(str(root), config_dir)
     assert "lessons" in given_skills(config.roles[role].skills, (), config.skills)
+
+
+def test_orbits_own_tools_get_the_same_project_skills_as_its_source(config_dir: Path) -> None:
+    root = Path(__file__).parent.parent
+    config = read_config(str(root), config_dir)
+    mapped = given_skills(
+        (),
+        (),
+        [
+            mapping
+            for mapping in config.skills
+            if mapped_paths.is_mapped("tools/mutation_round.py", mapping.paths)
+        ],
+    )
+    assert {"application", "python", "layers", "orbit", "lessons"} <= set(mapped)
 
 
 def test_orbits_own_skill_ends_by_naming_the_module_of_the_code_extensions(

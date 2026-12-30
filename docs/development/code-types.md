@@ -24,13 +24,14 @@ Domain at the bottom.
 | External | `orbit.agent.external`, one adapter per outside system; `orbit.telemetry`; `orbit.client`; `orbit.web.relay` (the web relay's server and its upstream opener) |
 | Execution | `orbit.execution` (see [Execution](execution.md)) |
 | Entry | `orbit.cli` and `orbit.__main__` |
-| Round scripts | `tools/`: the scripts that run orbit's background rounds (`background_round.py`, `mutation_round.py`, `fuzz_round.py` and its pytest plugin `fuzz_profile.py`), narrow a test run to what a change affects (`affected_tests.py`) and run the spec folder's checks (`spec_checks.py`). Of `orbit` they import only `orbit.agent.domain`, the modules they use today being `background_findings`, `background_tests`, `mounts`, `proofs`, `spec_folder` and `verification`, and `orbit.wording`; the "Tools import only the domain and the shared wording" contract holds them to it. |
+| Round scripts | `tools/`: the scripts that run orbit's background rounds (`background_round.py`, `mutation_round.py`, `fuzz_round.py` and its pytest plugin `fuzz_profile.py`), narrow a test run to what a change affects (`affected_tests.py`) and run the spec folder's checks (`spec_checks.py`). Of `orbit` they import only `orbit.agent.domain`, the modules they use today being `background_findings`, `background_tests`, `mounts`, `proofs`, `spec_folder` and `verification`, and `orbit.wording`; the "Tools import only the domain and the shared wording" contract holds them to it. The project's skills, `layers` and `lessons` among them, apply under `tools` as under `src`, as `.orbit/config.toml`'s `[[skills]]` entry says, so each script keeps the five types apart inside it: its rules are pure functions taking file contents, the project's pyproject and the clock as parameters, and its reads of git, the disk and subprocesses sit in a few thin functions its entry wires. A fact `src`, `pyproject.toml` or another script already holds is read or imported from there, never copied, and plumbing two scripts share goes in one module both import. |
 | The backend's door | `orbit.agent.api`: the names of the backend's three layers the CLI wires and runs, gathered in one module; the CLI's only way into `orbit.agent`. A name the CLI newly needs is added here. Tests import names from their defining modules. |
 | Ports and tools | `orbit.tracing` (the tracing port, standard library and `orbit.wording` only, with the Domain rules of `orbit.tracing.redaction` beside it, and `orbit.tracing.names`, telemetry's span names and attribute keys, written once) and `orbit.profiling` (wired in by the CLI) |
 | Shared wording | `orbit.wording`: pure helpers for words both the backend's domain and a frontend's view use, such as `join_in_words`. Standard library only. A new shared word goes here when it needs only the standard library, and in the protocol module beside the wire model it words when it words one, as `orbit.protocol.batches`' and `orbit.protocol.attachments`' `word_*` functions do. |
 
 The project's `layers` skill, in `.orbit/skills/layers/SKILL.md`, is this map as orbit's agents
-get it, with where new ports, adapters, messages and tests go.
+get it, with the round scripts as its Tools row, and with where new ports, adapters, messages,
+scripts and tests go.
 
 ## The import contracts
 

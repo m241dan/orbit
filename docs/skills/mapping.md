@@ -30,8 +30,8 @@ paths = ["native"]
 use = ["cpp"]
 ```
 
-Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) maps `src`, `tests` and `skills` to
-`application`, `python` and its own three skills in [`.orbit/skills/`](../../.orbit/skills/),
+Orbit's own [`.orbit/config.toml`](../../.orbit/config.toml) maps `src`, `tests`, `skills` and
+`tools` to `application`, `python` and its own three skills in [`.orbit/skills/`](../../.orbit/skills/),
 `layers`, `orbit` and `lessons`, and `web` to `application`, `orbit` and `lessons`. `lessons`
 asks, for each kind of mistake Orbit's reviewers keep finding, the question an agent settles
 before writing the tests and checks the whole diff against before the final check run.
