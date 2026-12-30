@@ -1,9 +1,9 @@
 import pytest
 
+from orbit.agent.domain.agent_task import FINISHED, Phase, choose_after_memory_kill
 from orbit.agent.domain.memory import (
     Memory,
     MemorySizes,
-    choose_after_memory_kill,
     choose_turn_memory,
     convert_megabytes,
     name_memory_setting,
@@ -82,10 +82,16 @@ def test_a_memory_kill_without_a_limit_blames_the_machine_and_names_no_setting()
 
 
 @pytest.mark.parametrize(("kills", "after"), [(1, "resume"), (2, "fail"), (3, "fail")])
-def test_a_run_resumes_after_its_first_memory_kill_and_fails_after_any_later(
-    kills: int, after: str
+@pytest.mark.parametrize("phase", ["working", "verifying"])
+def test_an_unfinished_run_resumes_after_its_first_memory_kill_and_fails_after_any_later(
+    phase: Phase, kills: int, after: str
 ) -> None:
-    assert choose_after_memory_kill(kills) == after
+    assert choose_after_memory_kill(phase, kills) == after
+
+
+@pytest.mark.parametrize("phase", sorted(FINISHED))
+def test_a_finished_or_settled_run_killed_for_memory_is_never_resumed(phase: Phase) -> None:
+    assert choose_after_memory_kill(phase, 1) == "fail"
 
 
 def test_a_failed_resume_says_why_after_naming_the_setting_to_raise() -> None:

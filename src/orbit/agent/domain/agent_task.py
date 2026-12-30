@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
+from orbit.agent.domain.memory import MEMORY_RESTARTS, AfterMemoryKill
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.proofs import Proof, word_carried_proofs
 from orbit.agent.domain.scenario_writing import INTERFACE_CHANGE, find_phase_lines
@@ -52,6 +53,11 @@ ExitOutcome = Literal["verify", "crashed", "unfetched", "settled", "unproposed"]
 FINISHED: frozenset[Phase] = frozenset(
     {"done", "fallback", "gave_up", "crashed", "proposed", "habitat", "appealed", "unchecked"}
 )
+
+
+def choose_after_memory_kill(phase: Phase, kills: int) -> AfterMemoryKill:
+    return "resume" if phase not in FINISHED and kills <= MEMORY_RESTARTS else "fail"
+
 
 STOP = "End your turn now."
 

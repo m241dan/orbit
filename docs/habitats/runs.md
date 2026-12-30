@@ -190,8 +190,14 @@ carries the conversation on from the session its `run_agent` reported, with the 
 Your conversation and files are kept. The step you were on may have been done in part, so check
 it before you go on.` Claude Code resumes with `--resume <session id>`, Kiro with
 `session/load`; both forget the agent's session when the desk closes it. The run still has one
-`AgentStarted` and one `AgentExited`. `choose_after_memory_kill` (in `orbit.agent.domain.memory`)
-decides from how many times the run was killed whether to resume or fail.
+`AgentStarted` and one `AgentExited`. `choose_after_memory_kill` (in
+`orbit.agent.domain.agent_task`) decides whether to resume or fail from the task's phase and how
+many times the run was killed, which the run derives from its turn counter, the one count of its
+restarts that also tells stale claims and checks from current ones. Only an unfinished task's
+turn is resumed: a turn killed for memory while it lingers after its task finished, its claim
+passed, given up, fallen back, or settled waiting on a habitat or an appeal, isn't restarted, so
+no agent edits the checkout after it was checked; the kill ends its stream as any other kill does,
+and the task keeps the ending it had.
 
 A second kill for memory, and a resume that fails (`ResumeFailed`: no session to resume, or the
 runtime refusing it), end the run failed; a fresh conversation never takes the conversation's

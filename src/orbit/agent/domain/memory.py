@@ -98,10 +98,6 @@ AfterMemoryKill = Literal["resume", "fail"]
 MEMORY_RESTARTS = 1
 
 
-def choose_after_memory_kill(kills: int) -> AfterMemoryKill:
-    return "resume" if kills <= MEMORY_RESTARTS else "fail"
-
-
 @dataclass(frozen=True)
 class MemoryWait:
     task_id: str | None

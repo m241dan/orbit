@@ -49,6 +49,7 @@ from orbit.agent.domain.agent_task import (
     CallAccepted,
     CallRefused,
     TaskFinish,
+    choose_after_memory_kill,
     choose_proof_job,
     choose_self_check,
     choose_task_end,
@@ -104,7 +105,7 @@ from orbit.agent.domain.habitat_waits import (
     word_tool_reply,
     word_waiting_reason,
 )
-from orbit.agent.domain.memory import choose_after_memory_kill, word_memory_restart
+from orbit.agent.domain.memory import word_memory_restart
 from orbit.agent.domain.merge_pass import read_dismissal, read_review_suggestion
 from orbit.agent.domain.proving import (
     ProofAttachment,
@@ -502,23 +503,21 @@ class AgentRun:
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
         launcher = self._desk.agents.launcher(self.agent.role)
-        return await self._follow_from(launch, launcher.run_agent, 0)
+        return await self._follow_from(launch, launcher.run_agent)
 
-    async def _follow_from(
-        self, launch: LaunchPlan, start: StartTurn, kills: int
-    ) -> AgentExitReason:
-        """Follow the agent's turn begun by ``start``, after ``kills`` turns of the run were killed
-        for memory, resuming it once more if it's killed too; raises :class:`KilledForMemory`
-        once it's out of restarts."""
+    async def _follow_from(self, launch: LaunchPlan, start: StartTurn) -> AgentExitReason:
+        """Follow the agent's turn begun by ``start``, resuming it if it's killed for memory while
+        its task is unfinished and the run has restarts left; raises :class:`KilledForMemory`
+        otherwise."""
         try:
             return await self._follow_turn(launch, start)
         except KilledForMemory:
-            if choose_after_memory_kill(kills + 1) == "fail":
+            if choose_after_memory_kill(self._work.phase, self._turn + 1) == "fail":
                 raise
         await self._restart()
         launcher = self._desk.agents.launcher(self.agent.role)
         resumed = replace(launch, prompt=RESUME_AFTER_KILL)
-        return await self._follow_from(resumed, launcher.resume_agent, kills + 1)
+        return await self._follow_from(resumed, launcher.resume_agent)
 
     async def _restart(self) -> None:
         """Stop the checks the killed agent was waiting for, their held calls answered, so
