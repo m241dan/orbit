@@ -163,3 +163,16 @@ async def test_a_read_only_host_opened_over_a_late_line_queues_nothing() -> None
 
     assert host.saved_session.id == EARLIER
     assert list_writers(host) == []
+
+
+async def test_a_closed_host_hearing_a_proposal_queues_no_late_writer() -> None:
+    host = open_host(FakeStore())
+    await add_running_need(host)
+    await host.scenarios.add(
+        replace(SCENARIO, session_id=OPEN, approval="approved", listing="late")
+    )
+    await host.close()
+
+    await propose_draft(host)
+
+    assert list_writers(host) == []
