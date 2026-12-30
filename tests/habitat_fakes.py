@@ -24,7 +24,7 @@ from orbit.agent.application.ports import (
     StepRunner,
     TreeFailed,
 )
-from orbit.agent.domain.cgroup_memory import MemoryWatch, ProcessEnding
+from orbit.agent.domain.cgroup_memory import NO_PEAKS, MemoryPeaks, MemoryWatch, ProcessEnding
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
     WORKSPACE_LABEL,
@@ -149,7 +149,8 @@ class FakeBuildRuntime:
     gateway, network removal, registry plan and pod in its lists, and each run network address it
     gives in :attr:`given_addresses`. Each ``_failure`` given or set is what its operation raises,
     doing nothing; it runs no commands until :attr:`answers` says how each comes out, and given a
-    :attr:`slice_gate`, a slice, once recorded, waits for it."""
+    :attr:`slice_gate`, a slice, once recorded, waits for it. Every running container's memory use
+    is :attr:`memory_use`, none unless a test sets it."""
 
     def __init__(
         self,
@@ -189,6 +190,8 @@ class FakeBuildRuntime:
         self.spawned: list[Spawned] = []
         self.prunes: list[Mapping[str, str]] = []
         self.prune_failure: str | None = None
+        self.memory_use: MemoryPeaks = NO_PEAKS
+        self.memory_failure: str | None = None
 
     @property
     def running(self) -> list[str]:
@@ -303,6 +306,11 @@ class FakeBuildRuntime:
 
     async def find_capacity(self) -> Memory:
         return self.memory_capacity
+
+    async def read_memory_use(self, container_id: str) -> MemoryPeaks:
+        if self.memory_failure is not None:
+            raise RuntimeFailed(self.memory_failure)
+        return self.memory_use if container_id in self.running else NO_PEAKS
 
     async def configure_registries(self, plan: RegistryPlan) -> None:
         if self.registries_failure is not None:

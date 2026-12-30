@@ -1,9 +1,11 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a task's turn killed for memory restarted once in a fresh container of the same run and a second kill named in its outcome with its size and setting, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
+description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a task's turn killed for memory restarted once in a fresh container of the same run and a second kill named in its outcome with its size and setting, the memory each turn used read from the runner as it ends and recorded on its span and in the store, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
+  - src/orbit/agent/application/turn_memory.py
+  - src/orbit/agent/domain/turn_memory.py
   - src/orbit/agent/domain/turn_specs.py
   - src/orbit/agent/application/control_plane.py
 ---
@@ -83,7 +85,10 @@ one turn, from its agent's launch until its process exits; a conversation has on
 8. **Check reuse.** A task's run hands its container's id to check reuse, whose per-turn process
    scan lists every process in it (see
    [Reused steps](../verification/steps.md#reused-steps)).
-9. **Removal.** When the turn ends, however it ends (finished, failed, cancelled, or as orbit
+9. **The memory it used.** When the turn ends, however it ends, and before its container is
+   removed, the memory it used is read and recorded (see
+   [The memory a turn used](#the-memory-a-turn-used)).
+10. **Removal.** When the turn ends, however it ends (finished, failed, cancelled, or as orbit
    shuts down), the container is removed with everything it started, so nothing outlives it; a
    removal that fails is recorded on the span and the turn's outcome stands, and the limit it
    held is given back, letting the next in line at the gate try. A turn cancelled while its
@@ -199,6 +204,27 @@ Orbit couldn't resume it after it ran out of memory: No conversation found with 
 A turn with no limit says `The machine ran out of memory, and the agent was stopped.`, naming no
 setting. The run's outcome carries the message as it does a crash's, and the run ends as a
 failure; every other crash still reads as before, with no restart.
+
+## The memory a turn used
+
+While a turn runs, the runner samples its container's own cgroup every 10 seconds: the
+anonymous memory its processes hold (`anon` in `memory.stat`), the swap in use
+(`memory.swap.current`) and how often it hit its limit (`max` in `memory.events`), keeping the
+highest of each (see [The runner](runner.md#a-turns-memory-use)). `watch_turn_memory` (in
+`orbit.agent.application.turn_memory`), entered inside the container's block, reads the clock its
+`TurnSite`'s `TurnMemoryLog` is given as the turn starts, and when the turn ends, finished,
+failed, killed or cancelled, asks the runtime for the peaks (`HabitatRuntime.read_memory_use`)
+before the container is removed. It records a `TurnMemory` (in
+`orbit.agent.domain.turn_memory`): the workspace, the role, when the turn started and how long
+it lasted, the size its container held (none for no limit), the peaks, and `killed` when the turn
+ended in `KilledForMemory`, else `not_killed`. The values go on the span current as the turn
+ends, as `orbit.role` and the `orbit.turn_memory.*` attributes (see
+[Spans](../telemetry/spans.md)), and into the store's `turn_memory` table through
+`TurnMemoryStore.record_turn_memory` (see [The SQLite store](../storage/sqlite-store.md)). No
+prompt, command or output is recorded. A read that fails adds an
+`orbit.habitat.turn_memory_unread` event to the span and records nothing; a record that fails
+adds `orbit.habitat.turn_memory_unrecorded`; neither changes the turn's outcome. Each turn costs
+one runner request and one store insert, and a running turn a sample every 10 seconds.
 
 ## The environment
 

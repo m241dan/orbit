@@ -117,9 +117,14 @@ KEYED = {
     "scenarios",
     "scenario_counters",
     "usage",
+    "turn_memory",
 }
 
 FILLER: dict[str, str | int | float] = {"TEXT": "x", "INTEGER": 1, "REAL": 1.5}
+
+NUMBERED_BY_SQLITE = frozenset({"task_versions", "turn_memory"})
+
+CHECKED_FILLERS: dict[str, dict[str, str | int | float]] = {"turn_memory": {"killed": "killed"}}
 
 
 def columns(connection: sqlite3.Connection, table: str) -> dict[str, str]:
@@ -135,9 +140,9 @@ def keyed_tables(connection: sqlite3.Connection) -> list[str]:
 def fill(connection: sqlite3.Connection, table: str, workspace_id: str) -> None:
     """Add a row of the workspace ``workspace_id`` to ``table``, with a value of its type in
     each other column."""
-    row = {name: FILLER.get(kind, "x") for name, kind in columns(connection, table).items()}
-    row["workspace_id"] = workspace_id
-    if table == "task_versions":
+    filled = {name: FILLER.get(kind, "x") for name, kind in columns(connection, table).items()}
+    row = {**filled, **CHECKED_FILLERS.get(table, {}), "workspace_id": workspace_id}
+    if table in NUMBERED_BY_SQLITE:
         del row["id"]
     places = ", ".join("?" * len(row))
     connection.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({places})", [*row.values()])

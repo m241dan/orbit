@@ -15,6 +15,8 @@ from orbit.agent.application.task_trace import TaskTracing
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.cgroup_memory import MemoryPeaks
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.roles import role_task
 from orbit.agent.domain.verification import StepFailed, StepKilled, VerificationStep
 from orbit.protocol import (
@@ -57,12 +59,22 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps
 from tests.habitat_hosts import built, opening, proven_store
+from tests.habitat_path import LOCAL_HABITATS
+from tests.local_runtime import LocalRuntime
 from tests.loop_quiet import quiet_within
 from tests.task_clocks import NOW
-from tests.telemetry_helpers import Traced, is_child_of, read_attributes
+from tests.telemetry_helpers import (
+    Traced,
+    drop_turn_memory,
+    is_child_of,
+    read_attributes,
+    read_turn_memory,
+)
 from tests.waiting import eventually
 
 LINT = VerificationStep(name="Lint", command=("ruff", "check"))
+
+TURN_PEAKS = MemoryPeaks(convert_megabytes(900), convert_megabytes(12), 2)
 
 
 def step_events(span: ReadableSpan) -> list[Mapping[str, Any]]:
@@ -113,7 +125,7 @@ async def test_a_task_that_merges_is_one_root_span_with_its_run_as_child() -> No
     assert [step["name"] for step in steps] == ["Unit tests", "Lint"]
     assert {step["result"] for step in steps} == {"passed"}
     assert all(step["duration_ms"] >= 0 for step in steps)
-    assert dict(read_attributes(task)) == {
+    assert drop_turn_memory(read_attributes(task)) == {
         "orbit.workspace.id": "unregistered",
         "orbit.session.id": "session-1",
         "orbit.task.id": "1",
@@ -551,3 +563,38 @@ def test_a_task_of_known_runtime_model_and_fixes_starts_with_them_too() -> None:
         "gen_ai.request.model": "opus",
         "orbit.task.fixes": "1",
     }
+
+
+async def runs_a_secret_command(call: Call) -> TurnEndReason:
+    await call("get_task")
+    await call("run_check", step=STEP.name)
+    await call("complete_task", summary="echo hunter2")
+    return "completed"
+
+
+async def test_a_tasks_span_carries_the_memory_its_turn_used_and_none_of_its_text() -> None:
+    traced = Traced()
+    runtime = LocalRuntime()
+    runtime.memory_use = TURN_PEAKS
+    session, _, _ = session_for(
+        runs_a_secret_command,
+        telemetry=traced.telemetry,
+        habitat_runtime=runtime,
+        path_habitats=LOCAL_HABITATS.model_copy(update={"memory_mb": 3000}),
+    )
+    shell = TaskSpec(prompt="Add a flag.", settings=Settings(workspace_level="shell"))
+    await asyncio.wait_for(run(session, shell), 5)
+    await session.close()
+
+    attributes = read_attributes(traced.task())
+    memory = read_turn_memory(attributes)
+    assert memory.pop("orbit.turn_memory.minutes") >= 0
+    assert memory == {
+        "orbit.turn_memory.held_mb": 3000,
+        "orbit.turn_memory.highest_anon_mb": 900,
+        "orbit.turn_memory.highest_swap_mb": 12,
+        "orbit.turn_memory.times_at_limit": 2,
+        "orbit.turn_memory.killed": "not_killed",
+    }
+    assert attributes["orbit.role"] == CODER
+    assert not [value for value in attributes.values() if "hunter2" in str(value)]

@@ -10,7 +10,7 @@ from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.background_findings import FindingsRead
 from orbit.agent.domain.background_tests import RoundEnding
 from orbit.agent.domain.certificate_list import ListedCertificate
-from orbit.agent.domain.cgroup_memory import MemoryWatch, ProcessEnding
+from orbit.agent.domain.cgroup_memory import MemoryPeaks, MemoryWatch, ProcessEnding
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
@@ -63,6 +63,7 @@ from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
 from orbit.agent.domain.tools import OrbitToolNames
 from orbit.agent.domain.trees import ListedPaths, WrittenTree
+from orbit.agent.domain.turn_memory import TurnMemory
 from orbit.agent.domain.usage import UsageFetch
 from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
@@ -602,6 +603,12 @@ class HabitatRuntime(Protocol):
         ...
 
     async def find_capacity(self) -> Memory: ...
+
+    async def read_memory_use(self, container_id: str) -> MemoryPeaks:
+        """The highest memory use sampled in the turn container ``container_id`` so far, sampled
+        once more first; none for a container that isn't a running turn's, or whose memory
+        can't be read."""
+        ...
 
     async def ensure_gateway(self, target: GatewayTarget) -> str:
         """The MCP URL runs on ``target``'s workspace's run network reach orbit at, through the
@@ -1332,7 +1339,22 @@ class EventLog(SeqMark, Protocol):
         ...
 
 
-class SessionStore(EventLog, Protocol):
+class TurnMemoryStore(Protocol):
+    """The memory each workspace's newest :data:`TURN_MEMORY_KEPT` turns used."""
+
+    async def record_turn_memory(self, memory: TurnMemory) -> None:
+        """Record ``memory``, dropping its workspace's turns older than the newest
+        :data:`TURN_MEMORY_KEPT` in the same write. Raises :class:`StoreFailed`, a
+        :class:`StorageFailed` when the database failed, when it can't, recording nothing."""
+        ...
+
+    async def list_turn_memory(self, workspace_ids: Collection[str]) -> list[TurnMemory]:
+        """The turns recorded of the workspaces ``workspace_ids``, oldest first. Raises
+        :class:`ReadFailed` when they can't be read."""
+        ...
+
+
+class SessionStore(EventLog, TurnMemoryStore, Protocol):
     async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         """Save ``record`` in place of the one saved with its id; raises :class:`StoreFailed`, a
         :class:`StorageFailed` when the database failed, when it can't. Given ``changed``, its

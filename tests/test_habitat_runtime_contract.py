@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import HabitatRuntime
+from orbit.agent.domain.cgroup_memory import NO_PEAKS
 from orbit.agent.domain.containers import ContainerSpec, RunNetwork
 from tests.habitat_fakes import Answer, FakeBuildRuntime
 from tests.local_runtime import LocalRuntime
@@ -96,3 +97,14 @@ async def test_a_command_reports_what_it_prints_and_how_it_exits(
     async with runtime.spawn(container_id, ["echo", "hello"], str(tmp_path), {}) as process:
         output, _ = await process.communicate()
     assert (output.strip(), process.returncode) == (b"hello", 0)
+
+
+@pytest.mark.parametrize("make", CONTAINING.values(), ids=CONTAINING.keys())
+async def test_memory_use_is_none_for_a_container_stopped_or_never_started(
+    make: Callable[[], HabitatRuntime],
+) -> None:
+    runtime = make()
+    started = await runtime.start(spec_labelled(LABELS))
+    await runtime.stop(started.container_id)
+    assert await runtime.read_memory_use(started.container_id) == NO_PEAKS
+    assert await runtime.read_memory_use("stranger") == NO_PEAKS

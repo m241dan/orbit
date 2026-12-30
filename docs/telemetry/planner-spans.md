@@ -35,6 +35,8 @@ no turn and has none.
 | `orbit.cost.credits` | double | What the turn cost in credits, for a runtime that charges in them, such as Kiro; absent when it cost none. |
 | `orbit.planner.drafts` | int | How many draft tasks the planner proposed in the turn. |
 | `orbit.planner.end_reason` | string | How the turn ended: `completed`, `cancelled`, `max_steps` or `error`. |
+| `orbit.role` | string | The conversational role whose turn it is, such as `planner`, set with the memory the turn used. |
+| `orbit.turn_memory.minutes`, `orbit.turn_memory.held_mb`, `orbit.turn_memory.highest_anon_mb`, `orbit.turn_memory.highest_swap_mb`, `orbit.turn_memory.times_at_limit`, `orbit.turn_memory.killed` | double, int, string | The memory the turn used, set as its container is removed, the last turn's when a run was restarted after a kill for memory (see [Spans](spans.md)); `held_mb` is absent for no limit, and all are absent when the runner's figures couldn't be read. |
 
 The usage is what the CLI reported for the turn, and 0 when it reported none, as for a turn
 cancelled before it finished.

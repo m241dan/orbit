@@ -38,6 +38,8 @@ MAX_LINE_BYTES = 1024 * 1024
 
 CHUNK = 64 * 1024
 
+MAX_WIRE_INTEGER = 2**63 - 1
+
 
 def _decode_chunk(value: object) -> bytes:
     if isinstance(value, bytes):
@@ -184,6 +186,11 @@ class CapacityRequest(_Closed):
     request: Literal["capacity"]
 
 
+class MemoryUseRequest(_Closed):
+    request: Literal["memory_use"]
+    container_id: str
+
+
 class ConfigureRegistriesRequest(_Closed):
     request: Literal["configure_registries"]
     mirrors: dict[str, tuple[str, ...]] = Field(default_factory=dict)
@@ -205,6 +212,7 @@ Request = Annotated[
     | RemoveNetworkRequest
     | GatewayRequest
     | CapacityRequest
+    | MemoryUseRequest
     | ConfigureRegistriesRequest,
     Field(discriminator="request"),
 ]
@@ -279,6 +287,13 @@ class CapacityFrame(_Closed):
     memory_mb: Annotated[int, Field(ge=1)]
 
 
+class MemoryUseFrame(_Closed):
+    frame: Literal["memory_use"] = "memory_use"
+    highest_anon_bytes: Annotated[int, Field(ge=0, le=MAX_WIRE_INTEGER)]
+    highest_swap_bytes: Annotated[int, Field(ge=0, le=MAX_WIRE_INTEGER)]
+    times_at_limit: Annotated[int, Field(ge=0, le=MAX_WIRE_INTEGER)]
+
+
 class StdoutFrame(_Closed):
     frame: Literal["stdout"] = "stdout"
     data: Chunk
@@ -323,6 +338,7 @@ RunnerFrame = Annotated[
     | RemovedFrame
     | GatewayFrame
     | CapacityFrame
+    | MemoryUseFrame
     | StdoutFrame
     | StderrFrame
     | ExitedFrame
@@ -341,6 +357,7 @@ Outcome = (
     | RemovedFrame
     | GatewayFrame
     | CapacityFrame
+    | MemoryUseFrame
     | ExitedFrame
     | RefusedFrame
     | FailedFrame

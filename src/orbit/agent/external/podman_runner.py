@@ -16,9 +16,14 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.application.ports import ContainerInfo, StartedContainer, StartedPod
 from orbit.agent.domain.cgroup_memory import (
+    MEMORY_SAMPLE_INTERVAL,
+    NO_PEAKS,
     MemoryEvents,
+    MemoryPeaks,
     ProcessEnding,
+    fold_memory_sample,
     parse_memory_events,
+    parse_memory_sample,
     tell_ending,
 )
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec, Network, RunNetwork
@@ -89,6 +94,7 @@ from orbit.agent.domain.runner_rules import (
     build_image_remove_arguments,
     build_list_arguments,
     build_memory_events_arguments,
+    build_memory_sample_arguments,
     build_own_arguments,
     build_owner_arguments,
     build_pod_start,
@@ -122,8 +128,10 @@ from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.gateway_wire import encode_allowances
 from orbit.agent.external.processes import GroupStop, spawned, start_failure
 from orbit.agent.external.runner_wire import CHUNK
+from orbit.execution import ignore_change
+from orbit.execution.keyed_jobs import KeyedJobs
 from orbit.execution.sleeping import Sleep, sleep_for
-from orbit.tracing import current_span
+from orbit.tracing import current_span, no_span
 from orbit.tracing.names import AttributeKey, SpanEventName
 
 PID_DIRECTORY = "/tmp"
@@ -298,6 +306,8 @@ class PodmanRunner:
         self._gateway_change_lock = asyncio.Lock()
         self._allowances = GatewayAllowances("", ())
         self._allowances_in_gateway: GatewayAllowances | None = None
+        self._sampling = KeyedJobs[str, None](ignore_change)
+        self._peaks: dict[str, MemoryPeaks] = {}
 
     async def start(self, spec: ContainerSpec) -> StartedContainer:
         """Raises ``ContainerRefused`` when the runner's rules refuse ``spec``, and ``PodmanFailed``
@@ -318,6 +328,8 @@ class PodmanRunner:
             with contextlib.suppress(PodmanFailed):
                 await self._run(build_remove_arguments(OwnedKind.CONTAINER, (container_id,)))
             raise
+        if spec.kind == "turn":
+            self._watch_memory(container_id)
         return StartedContainer(container_id, address)
 
     async def start_pod(
@@ -475,11 +487,52 @@ class PodmanRunner:
             return None
         return parse_memory_events(text)
 
+    def _watch_memory(self, container_id: str) -> None:
+        self._peaks[container_id] = NO_PEAKS
+        with no_span():
+            self._sampling.start(container_id, partial(self._sample_every, container_id))
+
+    async def _sample_every(self, container_id: str) -> None:
+        while True:
+            await self._sleep(MEMORY_SAMPLE_INTERVAL)
+            await self._sample_memory(container_id)
+
+    async def _sample_memory(self, container_id: str) -> MemoryPeaks:
+        try:
+            text = await self._run(build_memory_sample_arguments(container_id))
+        except PodmanFailed:
+            return self._peaks.get(container_id, NO_PEAKS)
+        peaks = self._peaks.get(container_id)
+        if peaks is None:
+            return NO_PEAKS
+        folded = fold_memory_sample(peaks, parse_memory_sample(text))
+        self._peaks[container_id] = folded
+        return folded
+
+    async def read_memory_use(self, container_id: str) -> MemoryPeaks:
+        """The highest memory use sampled in the turn container ``container_id``, sampled once
+        more first; none for a container the runner doesn't sample, and the samples before when
+        this one can't be read. It never raises."""
+        if container_id not in self._peaks:
+            return NO_PEAKS
+        return await self._sample_memory(container_id)
+
+    def _forget_memory(self, container_ids: Sequence[str]) -> None:
+        for container_id in container_ids:
+            self._sampling.cancel(container_id)
+            self._peaks.pop(container_id, None)
+
+    async def close(self) -> None:
+        """Stop sampling the memory of every container."""
+        await self._sampling.close()
+        self._peaks.clear()
+
     async def stop(self, container_id: str) -> None:
         """Raises ``ContainerRefused`` when the container isn't one of the runner's, and
         ``PodmanFailed`` when Podman fails."""
         await self._check_own(_OWN_CONTAINERS, container_id)
         await self._run(build_remove_arguments(OwnedKind.CONTAINER, (container_id,)))
+        self._forget_memory((container_id,))
 
     async def list_containers(self, labels: Mapping[str, str]) -> list[ContainerInfo]:
         """Raises ``ContainerRefused`` when the runner's rules refuse a label, such as its own
@@ -519,6 +572,7 @@ class PodmanRunner:
         left = [container.id for container in containers if container.pod not in removed]
         if left:
             await self._run(build_remove_arguments(OwnedKind.CONTAINER, left))
+        self._forget_memory(_list_ids(containers))
 
     async def _find_holding_pods(
         self, containers: Sequence[_ListedContainer], removed: Sequence[str]
@@ -840,6 +894,10 @@ def _read_image_id(image_id_file: Path) -> str:
     if not written:
         raise PodmanFailed("podman build wrote no image id")
     return written.removeprefix(IMAGE_ID_PREFIX)
+
+
+def _list_ids(containers: Sequence[_ListedContainer]) -> list[str]:
+    return [container.id for container in containers]
 
 
 def _count(items: Sequence[str]) -> tuple[str, ...]:

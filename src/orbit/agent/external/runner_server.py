@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
-from orbit.agent.domain.cgroup_memory import ProcessEnding
+from orbit.agent.domain.cgroup_memory import MemoryPeaks, ProcessEnding
 from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerSpec,
@@ -49,6 +49,8 @@ from orbit.agent.external.runner_wire import (
     GatewayFrame,
     GatewayRequest,
     ListRequest,
+    MemoryUseFrame,
+    MemoryUseRequest,
     Outcome,
     ProcessesFrame,
     ProcessesRequest,
@@ -141,6 +143,7 @@ async def serve_runner(
     finally:
         server.close()
         await connections.close()
+        await podman_runner.close()
         socket_path.unlink(missing_ok=True)
         await server.wait_closed()
 
@@ -273,6 +276,7 @@ async def _dispatch(request: Request, connection: _Connection, served: _Served) 
             | GatewayRequest()
             | CapacityRequest()
             | ListRequest()
+            | MemoryUseRequest()
             | ConfigureRegistriesRequest()
         ):
             return await _answer_found(request, served)
@@ -316,19 +320,32 @@ async def _answer_found(
     | GatewayRequest
     | CapacityRequest
     | ListRequest
+    | MemoryUseRequest
     | ConfigureRegistriesRequest,
     served: _Served,
 ) -> Outcome:
     podman_runner = served.podman_runner
     match request:
-        case ListRequest(labels=labels):
-            return ContainersFrame(containers=tuple(await podman_runner.list_containers(labels)))
-        case ProcessesRequest(container_id=container_id):
-            return _build_processes_frame(await podman_runner.list_processes(container_id))
+        case ListRequest() | ProcessesRequest() | MemoryUseRequest():
+            return await _answer_container(request, podman_runner)
         case GatewayRequest():
             return await _answer_gateway(request, podman_runner)
         case CapacityRequest() | ConfigureRegistriesRequest():
             return await _answer_host(request, served)
+        case _:
+            assert_never(request)
+
+
+async def _answer_container(
+    request: ListRequest | ProcessesRequest | MemoryUseRequest, podman_runner: PodmanRunner
+) -> Outcome:
+    match request:
+        case ListRequest(labels=labels):
+            return ContainersFrame(containers=tuple(await podman_runner.list_containers(labels)))
+        case ProcessesRequest(container_id=container_id):
+            return _build_processes_frame(await podman_runner.list_processes(container_id))
+        case MemoryUseRequest(container_id=container_id):
+            return _build_memory_use_frame(await podman_runner.read_memory_use(container_id))
         case _:
             assert_never(request)
 
@@ -438,6 +455,14 @@ def _build_processes_frame(identities: frozenset[ProcessIdentity]) -> ProcessesF
             )
             for identity in sorted(identities, key=lambda identity: identity.pid)
         )
+    )
+
+
+def _build_memory_use_frame(peaks: MemoryPeaks) -> MemoryUseFrame:
+    return MemoryUseFrame(
+        highest_anon_bytes=peaks.anon.bytes,
+        highest_swap_bytes=peaks.swap.bytes,
+        times_at_limit=peaks.times_at_limit,
     )
 
 

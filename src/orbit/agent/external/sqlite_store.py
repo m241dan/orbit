@@ -41,6 +41,7 @@ from orbit.agent.domain.scenarios import (
 )
 from orbit.agent.domain.sessions import SessionRecord, Unreadable, parse_record, parse_tasks
 from orbit.agent.domain.task_rows import TaskRows
+from orbit.agent.domain.turn_memory import TurnMemory
 from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
 from orbit.agent.external import (
     sqlite_background_findings,
@@ -53,6 +54,7 @@ from orbit.agent.external import (
     sqlite_reviews,
     sqlite_scenarios,
     sqlite_sessions,
+    sqlite_turn_memory,
     sqlite_usage,
 )
 from orbit.agent.external.moved_dirs import remove_moved_aside
@@ -285,6 +287,16 @@ class SqliteStore:
             message, self.on_connection(sqlite_usage.read_usage_totals), today_start
         )
 
+    async def record_turn_memory(self, memory: TurnMemory) -> None:
+        message = f"Couldn't record the memory a turn of the {memory.role} used in"
+        function = self.on_connection(sqlite_turn_memory.record)
+        await self.run_or_raise(message, function, memory, write=True)
+
+    async def list_turn_memory(self, workspace_ids: Collection[str]) -> list[TurnMemory]:
+        message = "Couldn't list the memory turns used in"
+        function = self.on_connection(sqlite_turn_memory.list_turns)
+        return await self.run_or_raise(message, function, workspace_ids)
+
     async def backup(self, target: Path) -> None:
         """Copy the database to ``target`` with SQLite's online backup, safe while another orbit
         uses it, replacing any file there only once the copy is whole. Raises
@@ -438,6 +450,12 @@ class WorkspaceStore:
     @property
     def background_findings(self) -> SqliteStore:
         return self._store
+
+    async def record_turn_memory(self, memory: TurnMemory) -> None:
+        await self._store.record_turn_memory(memory)
+
+    async def list_turn_memory(self, workspace_ids: Collection[str]) -> list[TurnMemory]:
+        return await self._store.list_turn_memory(workspace_ids)
 
     async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         message = f"Couldn't save the session {record.id} to"

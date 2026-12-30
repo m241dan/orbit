@@ -148,6 +148,21 @@ def read_attributes(span: ReadableSpan) -> Mapping[str, Any]:
     return span.attributes
 
 
+TURN_MEMORY_PREFIX = "orbit.turn_memory."
+
+
+def drop_turn_memory(attributes: Mapping[str, Any]) -> dict[str, Any]:
+    """``attributes`` without those of the memory a turn used, which a span current as a turn
+    ends gets."""
+    return {
+        key: value for key, value in attributes.items() if not key.startswith(TURN_MEMORY_PREFIX)
+    }
+
+
+def read_turn_memory(attributes: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in attributes.items() if key.startswith(TURN_MEMORY_PREFIX)}
+
+
 def is_child_of(child: ReadableSpan, parent: ReadableSpan) -> bool:
     assert child.parent is not None and parent.context is not None
     return bool(child.parent.span_id == parent.context.span_id)

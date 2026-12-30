@@ -38,6 +38,7 @@ suggestions. Each starts its own trace: it's a root span, linked to what queued 
 | `orbit.findings.merged` | int | For a merge pass, how many stood `merged` into another finding's task. |
 | `orbit.findings.dismissed` | int | For a merge pass, how many stood `dismissed`. |
 | `orbit.findings.unanswered` | int | For a merge pass, how many it left undecided as it ended, recorded `unanswered`. |
+| `orbit.turn_memory.minutes`, `orbit.turn_memory.held_mb`, `orbit.turn_memory.highest_anon_mb`, `orbit.turn_memory.highest_swap_mb`, `orbit.turn_memory.times_at_limit`, `orbit.turn_memory.killed` | double, int, string | The memory the review's agent turn used, set as its container is removed, the last turn's when a run was restarted after a kill for memory (see [Spans](spans.md)); `held_mb` is absent for no limit, and all are absent when the runner's figures couldn't be read. |
 | `orbit.proof.lens` | string | For a prover's task, the lens that raised the finding it proves, such as `bugs-reviewer`; absent for any other review. |
 | `orbit.proof.finding_kind` | string | For a prover's task, its finding's kind, such as `unhandled_failure`; absent when the finding has none. |
 | `orbit.proof.kind` | string | For a prover's task whose finding it proved, the kind of proof Orbit confirmed: `test` or `rule`; absent while it isn't proven. |

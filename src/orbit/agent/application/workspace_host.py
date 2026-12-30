@@ -146,6 +146,7 @@ from orbit.agent.application.tasks import IdMaker, Tasks, make_id
 from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tree_setup import SetupSite, make_setup_runners
 from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
+from orbit.agent.application.turn_memory import TurnMemoryLog
 from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
 from orbit.agent.application.usage_recorder import UsageRecorder
 from orbit.agent.application.verifier import CheckFailsBefore, Verification, Verifier
@@ -838,6 +839,7 @@ class WorkspaceHost:
                 self._list_path_proofs,
                 self._list_session_commands,
                 self._list_newest_proofs,
+                TurnMemoryLog(parts.store, parts.clock),
             ),
         )
         desk.run_site = self._run_site

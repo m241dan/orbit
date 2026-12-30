@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import ProcessReading
-from orbit.agent.domain.cgroup_memory import ProcessEnding
+from orbit.agent.domain.cgroup_memory import NO_PEAKS, ProcessEnding
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_rules import IMAGE_ID_PREFIX
@@ -135,6 +135,42 @@ async def test_a_process_past_its_containers_memory_limit_ends_killed_for_memory
         "allocates": (128 + signal.SIGKILL, "killed_for_memory"),
         "kills": (128 + signal.SIGKILL, "exited"),
     }
+
+
+HOLDS_200_MB = (
+    "dd if=/dev/zero bs=200M count=1 status=none"
+    " | { dd bs=1 count=1 status=none of=/dev/null; echo filled; exec sleep 60; }"
+)
+
+TWO_HUNDRED_MB = convert_megabytes(200)
+
+
+async def test_a_turn_reports_the_anonymous_memory_its_process_holds(
+    test_podman: PodmanRun, scratch_dir: Path, tmp_path: Path
+) -> None:
+    podman_runner = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)])
+    socket_path = tmp_path / "r.sock"
+    client = RunnerClient(socket_path)
+    labels = {TEST_LABEL: test_podman.run_id}
+    spec = replace(
+        ContainerSpec(IMAGE, "root", (), {}, "none", convert_megabytes(512), labels), kind="turn"
+    )
+
+    try:
+        async with served(socket_path, podman_runner):
+            container_id = (await client.start(spec)).container_id
+            async with client.spawn(container_id, ["sh", "-c", HOLDS_200_MB], "/", {}) as process:
+                assert process.stdout is not None
+                filled = await asyncio.wait_for(process.stdout.readline(), WAIT)
+                peaks = await client.read_memory_use(container_id)
+            await client.stop(container_id)
+            forgotten = await client.read_memory_use(container_id)
+    finally:
+        await podman_runner.remove_leftovers()
+
+    assert filled == b"filled\n"
+    assert abs(peaks.anon.bytes - TWO_HUNDRED_MB.bytes) <= TWO_HUNDRED_MB.bytes // 10
+    assert forgotten == NO_PEAKS
 
 
 TOOL = "#!/bin/sh\necho hello from the tools\n"

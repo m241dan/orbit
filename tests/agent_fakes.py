@@ -96,6 +96,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.tool_proxy import McpProxying
 from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.turn_containers import TurnContainers
+from orbit.agent.application.turn_memory import TurnMemoryLog
 from orbit.agent.application.verifier import Verification, Verifier
 from orbit.agent.application.work_commands import QueuedWork, WorkCommands
 from orbit.agent.application.work_lane import Beside, WorkLane
@@ -181,6 +182,7 @@ from orbit.agent.domain.tools import (
 )
 from orbit.agent.domain.trees import WrittenTree
 from orbit.agent.domain.triggers import SetOutcome, Trigger
+from orbit.agent.domain.turn_memory import TurnMemory, trim_turn_memory
 from orbit.agent.domain.usage import UsageFetch, UsageUnavailable
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop, claude_failure
 from orbit.agent.domain.usage_totals import (
@@ -940,6 +942,8 @@ class FakeStore:
         self.fired_failure: str | None = None
         self.fired_load_failure: str | None = None
         self.task_states_listed: list[str] = []
+        self.turn_memory: tuple[TurnMemory, ...] = ()
+        self.turn_memory_failure: str | None = None
 
     @property
     def last(self) -> SessionRecord:
@@ -1270,6 +1274,16 @@ class FakeStore:
                 f" workspace {self.workspace_id}'s"
             )
         self.habitat_kept = record
+
+    async def record_turn_memory(self, memory: TurnMemory) -> None:
+        await take_a_while()
+        if self.turn_memory_failure is not None:
+            raise StoreFailed(self.turn_memory_failure)
+        self.turn_memory = trim_turn_memory((*self.turn_memory, memory), memory.workspace_id)
+
+    async def list_turn_memory(self, workspace_ids: Collection[str]) -> list[TurnMemory]:
+        await take_a_while()
+        return [memory for memory in self.turn_memory if memory.workspace_id in workspace_ids]
 
     async def save_habitat_proof(self, proof: HabitatProof) -> int:
         await take_a_while()
@@ -2143,8 +2157,9 @@ async def list_no_newest_proofs(findings: Collection[FindingKey]) -> tuple[Store
     return ()
 
 
-def serve_workspace(workspace_id: str = "") -> DeskWorkspace:
-    """The workspace ``workspace_id`` for a desk, whose session holds no proofs."""
+def serve_workspace(workspace_id: str = "", store: FakeStore | None = None) -> DeskWorkspace:
+    """The workspace ``workspace_id`` for a desk, whose session holds no proofs, its turns
+    recording their memory in ``store``, or a store of their own, on a :class:`Ticks` clock."""
     return DeskWorkspace(
         workspace_id,
         carry_no_proofs,
@@ -2152,6 +2167,7 @@ def serve_workspace(workspace_id: str = "") -> DeskWorkspace:
         list_no_path_proofs,
         list_no_commands,
         list_no_newest_proofs,
+        TurnMemoryLog(FakeStore() if store is None else store, Ticks()),
     )
 
 

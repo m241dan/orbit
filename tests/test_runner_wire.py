@@ -19,6 +19,8 @@ from orbit.agent.external.runner_wire import (
     ExitedFrame,
     GatewayFrame,
     GatewayRequest,
+    MemoryUseFrame,
+    MemoryUseRequest,
     ProcessesFrame,
     ProcessesRequest,
     RefusedFrame,
@@ -508,3 +510,32 @@ def test_removals_go_on_the_wire_as_the_removed_image_ids_and_a_done_network() -
 
     assert images == b'{"frame":"removed","image_ids":["old-habitat","old-slice"]}\n'
     assert encode_frame(DoneFrame()) == b'{"frame":"done"}\n'
+
+
+def test_a_memory_use_request_names_its_container() -> None:
+    request = parse_request(b'{"request": "memory_use", "container_id": "c1"}')
+
+    assert request == MemoryUseRequest(request="memory_use", container_id="c1")
+
+
+def test_a_memory_use_frame_survives_the_wire() -> None:
+    frame = MemoryUseFrame(
+        highest_anon_bytes=209715200, highest_swap_bytes=1048576, times_at_limit=3
+    )
+
+    assert parse_runner_frame(encode_frame(frame)) == frame
+
+
+@pytest.mark.parametrize(
+    "figures",
+    [
+        b'"highest_anon_bytes": -1, "highest_swap_bytes": 0, "times_at_limit": 0',
+        b'"highest_anon_bytes": 0, "highest_swap_bytes": 9223372036854775808, "times_at_limit": 0',
+        b'"highest_anon_bytes": 0, "highest_swap_bytes": 0, "times_at_limit": -2',
+        b'"highest_anon_bytes": "1", "highest_swap_bytes": 0, "times_at_limit": 0',
+        b'"highest_anon_bytes": 0, "highest_swap_bytes": 0',
+    ],
+)
+def test_a_memory_use_frame_out_of_bounds_raises(figures: bytes) -> None:
+    with pytest.raises(ValidationError):
+        parse_runner_frame(b'{"frame": "memory_use", ' + figures + b"}")

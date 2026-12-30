@@ -354,6 +354,21 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         )""",
     ),
     ("ALTER TABLE scenarios ADD COLUMN listing TEXT NOT NULL DEFAULT 'unlisted'",),
+    (
+        """CREATE TABLE turn_memory (
+            id INTEGER PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            role TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            seconds REAL NOT NULL,
+            held_bytes INTEGER,
+            highest_anon_bytes INTEGER NOT NULL,
+            highest_swap_bytes INTEGER NOT NULL,
+            times_at_limit INTEGER NOT NULL,
+            killed TEXT NOT NULL CHECK (killed IN ('killed', 'not_killed'))
+        )""",
+        "CREATE INDEX turn_memory_workspace ON turn_memory (workspace_id, id)",
+    ),
 )
 
 

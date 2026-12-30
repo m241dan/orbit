@@ -31,11 +31,14 @@ and the stand-ins work, its streams piped, killing it and what it started as its
 each container's commands carry a process tag of their own, so `stop` kills what they left and
 `list_processes` lists those still alive. `build` and `add_slice` give fixed ids, the slice
 `local`; `ensure_gateway` gives the MCP host's own URL, as runs here reach it directly;
-`find_capacity` gives more memory than any test asks for; pods run their containers the same way.
+`find_capacity` gives more memory than any test asks for; `read_memory_use` gives every container
+it holds `memory_use`, none unless a test sets it, and none for any other, noting each read in
+`memory_reads` and failing with `memory_failure` while it's set; pods run their containers the
+same way.
 
 It passes the contract tests the runtimes share, in `tests/test_habitat_runtime_contract.py`:
-containers listed by their labels until stopped or pruned and a pod's stopped with it, on the
-runtimes that start containers (`CONTAINING`: `LocalRuntime` and `FakeBuildRuntime`), and a
+containers listed by their labels until stopped or pruned, a pod's stopped with it, and no
+memory use for a container stopped or never started, on the runtimes that start containers (`CONTAINING`: `LocalRuntime` and `FakeBuildRuntime`), and a
 command reporting what it prints and how it exits, on those and `FakeHabitatRuntime` too
 (`RUNNING`).
 

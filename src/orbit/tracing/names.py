@@ -54,6 +54,8 @@ class SpanEventName:
     HABITAT_CLEANUP_FAILED: Final = "orbit.habitat.cleanup_failed"
     HABITAT_CAPACITY_UNREAD: Final = "orbit.habitat.capacity_unread"
     MEMORY_EVENTS_UNREAD: Final = "orbit.habitat.memory_events_unread"
+    TURN_MEMORY_UNREAD: Final = "orbit.habitat.turn_memory_unread"
+    TURN_MEMORY_UNRECORDED: Final = "orbit.habitat.turn_memory_unrecorded"
     PROOFS_UNREAD: Final = "orbit.proofs.unread"
     PROOF_UNRUN: Final = "orbit.proofs.unrun"
     FAILS_BEFORE_UNRUN: Final = "orbit.fails_before.unrun"
@@ -135,6 +137,13 @@ class AttributeKey:
     HABITAT_PROOF_OUTCOME: Final = "orbit.habitat.proof.outcome"
     HABITAT_DIGEST: Final = "orbit.habitat.digest"
     HABITAT_SLICE_DIGEST: Final = "orbit.habitat.slice_digest"
+
+    TURN_MEMORY_MINUTES: Final = "orbit.turn_memory.minutes"
+    TURN_MEMORY_HELD_MB: Final = "orbit.turn_memory.held_mb"
+    TURN_MEMORY_ANON_MB: Final = "orbit.turn_memory.highest_anon_mb"
+    TURN_MEMORY_SWAP_MB: Final = "orbit.turn_memory.highest_swap_mb"
+    TURN_MEMORY_TIMES_AT_LIMIT: Final = "orbit.turn_memory.times_at_limit"
+    TURN_MEMORY_KILLED: Final = "orbit.turn_memory.killed"
 
     EGRESS_HOST: Final = "orbit.egress.host"
     EGRESS_CLIENT: Final = "orbit.egress.client_address"

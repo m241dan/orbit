@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The SQLite store
-description: The one SQLite database per user that keeps every repository's sessions, event logs and counts, and what stops orbit opening it.
+description: The one SQLite database per user that keeps every repository's sessions, event logs, counts and the memory its newest turns used, and what stops orbit opening it.
 covers:
   - src/orbit/agent/external/sqlite_store.py
   - src/orbit/agent/external/sqlite_schema.py
@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/external/sqlite_reviews.py
   - src/orbit/agent/external/sqlite_scenarios.py
   - src/orbit/agent/external/sqlite_background_findings.py
+  - src/orbit/agent/external/sqlite_turn_memory.py
   - src/orbit/agent/external/store_startup.py
   - src/orbit/agent/external/task_versions.py
   - src/orbit/agent/external/workspace_registry.py
@@ -23,7 +24,8 @@ tables), each workspace's [finding proofs](../reviews/proofs.md) (the `finding_p
 `proof_counters` tables), each workspace's [hidden scenarios](../verification/scenarios.md) (the
 `scenarios` and `scenario_counters` tables), the keys each workspace's
 [background sets](../verification/background-sets.md#whats-remembered) reported (the
-`background_findings` table), and the [pairs of tasks](../habitats/pairs.md) with their contracts and messages (the
+`background_findings` table), the memory each workspace's newest turns used (the `turn_memory`
+table), and the [pairs of tasks](../habitats/pairs.md) with their contracts and messages (the
 `task_pairs`, `contracts` and `peer_messages` tables, which belong to no single workspace) in
 `orbit.db` in the state directory (see [Where orbit keeps things](where.md)): one SQLite database per user, the
 account running the backend, which a local `orbit-tui chat` and an `orbit serve` of the same account
@@ -34,7 +36,8 @@ The database is in WAL mode, with a busy timeout. One connection serves it, owne
 thread through which every call to the store goes, a statement or a transaction at a time. Its
 schema carries a version and is upgraded by forward-only migrations as orbit opens it, each in a
 transaction of its own. In code, `SqliteStore` owns the connection, the highest `seq` across
-workspaces, the usage ledger, batches, pairs and the background sets' reported keys, while each workspace's sessions, event log,
+workspaces, the usage ledger, batches, pairs, the background sets' reported keys and the turns'
+memory, while each workspace's sessions, event log,
 session locks, counts, reports, habitat, finding proofs and scenarios are reached through its `WorkspaceStore`, from
 `SqliteStore.workspace_view`. The SQL of each table lives in a module of its own, as functions
 of the connection (`sqlite_sessions` for the sessions and their tasks, `sqlite_reviews` for the
@@ -61,6 +64,17 @@ approved, it was found late and waits for a writer's task of its own (`late`) or
 phase's writer (`on_time`), `unlisted` while undecided; stores from before it upgrade with
 every scenario `unlisted` (migration 42), and the workspace host decides each approved one once
 as it next opens the session's scenarios.
+
+The `turn_memory` table (migration 43, which changes no other table or row) keeps a row a turn
+as it ends (see [How a turn runs in a container](../habitats/runs.md#the-memory-a-turn-used)):
+its workspace, role, `started_at`, `seconds`, the size its container held in `held_bytes`
+(null for no limit), `highest_anon_bytes`, `highest_swap_bytes`, `times_at_limit` and `killed`
+(`killed` or `not_killed`); no prompt, command or output. `record_turn_memory` inserts a row
+and deletes its workspace's rows beyond the newest 1,000 (`TURN_MEMORY_KEPT`, in
+`orbit.agent.domain.turn_memory`) in the same transaction, leaving other workspaces' alone;
+`list_turn_memory(workspace_ids)` reads those workspaces' rows, oldest first, as `TurnMemory`
+values (both in `sqlite_turn_memory`, on `SqliteStore`, which a `WorkspaceStore` passes them to).
+Purging a workspace deletes its rows with every other table's that has a `workspace_id`.
 
 A `TaskListChanged` is logged as it is, its `json` holding the tasks that changed and the order,
 with no `version_ids`. Each `TasksChanged`, which orbits before protocol version 7 logged, lists

@@ -43,7 +43,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
-from tests.telemetry_helpers import Traced, is_child_of, read_attributes
+from tests.telemetry_helpers import Traced, drop_turn_memory, is_child_of, read_attributes
 from tests.waiting import eventually
 
 ON_OPUS = {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"model": "opus"})}
@@ -91,9 +91,10 @@ async def test_a_turn_is_a_child_of_its_message_with_its_model_cost_and_end_reas
     [message] = messages(traced)
     [turn] = traced.spans(SpanName.PLANNER_TURN)
     assert is_child_of(turn, message)
-    assert dict(read_attributes(turn)) == {
+    assert drop_turn_memory(read_attributes(turn)) == {
         "orbit.workspace.id": WORKSPACE,
         "orbit.session.id": "session-1",
+        "orbit.role": PLANNER,
         "gen_ai.request.model": "opus",
         "gen_ai.usage.input_tokens": 10,
         "gen_ai.usage.output_tokens": 2,

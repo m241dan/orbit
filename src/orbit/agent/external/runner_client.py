@@ -15,7 +15,7 @@ from orbit.agent.application.ports import (
     StartedContainer,
     StartedPod,
 )
-from orbit.agent.domain.cgroup_memory import ProcessEnding
+from orbit.agent.domain.cgroup_memory import MemoryPeaks, ProcessEnding
 from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerSpec,
@@ -43,6 +43,8 @@ from orbit.agent.external.runner_wire import (
     GatewayFrame,
     GatewayRequest,
     ListRequest,
+    MemoryUseFrame,
+    MemoryUseRequest,
     ProcessesFrame,
     ProcessesRequest,
     PruneRequest,
@@ -140,6 +142,15 @@ class RunnerClient:
         return frozenset(
             ProcessIdentity(process.pid, process.start_ticks, process.command)
             for process in answer.processes
+        )
+
+    async def read_memory_use(self, container_id: str) -> MemoryPeaks:
+        request = MemoryUseRequest(request="memory_use", container_id=container_id)
+        answer = await self._ask(request, MemoryUseFrame)
+        return MemoryPeaks(
+            anon=Memory(answer.highest_anon_bytes),
+            swap=Memory(answer.highest_swap_bytes),
+            times_at_limit=answer.times_at_limit,
         )
 
     async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:

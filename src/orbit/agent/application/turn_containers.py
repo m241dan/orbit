@@ -16,6 +16,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.application.turn_memory import TurnMemoryLog, WatchedTurn, watch_turn_memory
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.memory import choose_turn_memory
 from orbit.agent.domain.mounts import (
@@ -60,6 +61,7 @@ class TurnSite:
     launcher: AgentLauncher
     find_gateway: Callable[[], Awaitable[GatewayRoute]]
     hold_memory: HoldMemory
+    turn_memory: TurnMemoryLog
 
 
 @asynccontextmanager
@@ -67,7 +69,8 @@ async def enter_turn_container(
     turn: ContainedTurn, site: TurnSite
 ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer]]:
     """``turn``'s launch running in a fresh container from ``site``, and that container, removed on
-    the way out however the body ends, a failure to remove it recorded on the current span.
+    the way out however the body ends, a failure to remove it recorded on the current span, and
+    the memory the turn used recorded in ``site``'s turn memory just before.
 
     Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that needs
     one; as the bootstrap slice's build, the identity's state, the gateway or the container's start
@@ -94,6 +97,10 @@ async def enter_turn_container(
         async with (
             site.hold_memory(memory),
             enter_container(run, spec) as container_id,
+            watch_turn_memory(
+                WatchedTurn(launch.workspace_id, agent.role, memory, container_id, run.runtime),
+                site.turn_memory,
+            ),
         ):
             folders = find_handed_folders(turn.place.binds)
             place = ContainerPlace(container_id, turn.place.workdir, folders)

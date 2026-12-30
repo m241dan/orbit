@@ -67,6 +67,7 @@ from orbit.agent.application.turn_containers import (
     TurnSite,
     enter_turn_container,
 )
+from orbit.agent.application.turn_memory import TurnMemoryLog
 from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, WorkspacePairs
 from orbit.agent.domain.agent_task import Limits, read_progress_note
 from orbit.agent.domain.agents import Agent, AgentRegistry
@@ -313,7 +314,8 @@ class DeskWorkspace:
     """The workspace a desk serves: its ``id``, which its agents' launches carry, how to read the
     ``carried_proofs`` of its tasks, how to record those proofs landed, ``land_proofs``, and how to
     read its session's proofs holding a path, ``path_proofs``, only the commands they offer,
-    ``session_commands``, or the newest of given findings', ``newest_proofs``."""
+    ``session_commands``, or the newest of given findings', ``newest_proofs``, and where its turns
+    record the memory they used, ``turn_memory``."""
 
     id: str
     carried_proofs: CarriedProofs
@@ -321,6 +323,7 @@ class DeskWorkspace:
     path_proofs: PathProofs
     session_commands: SessionCommands
     newest_proofs: NewestProofs
+    turn_memory: TurnMemoryLog
 
 
 class CallTarget(Protocol):
@@ -353,6 +356,7 @@ class AgentDesk:
         self.session_commands = workspace.session_commands
         self.newest_proofs = workspace.newest_proofs
         self._workspace_id = workspace.id
+        self._turn_memory = workspace.turn_memory
         self.session: Callable[[], str] = lambda: ""
         self.planner_depth_in_effect: Callable[[], PlannerDepth] = lambda: DEFAULT_PLANNER_DEPTH
         self.registry = AgentRegistry(agents.new_token)
@@ -542,7 +546,14 @@ class AgentDesk:
             memory.hold, launch.workspace_id, launch.session_id, agent.task_id, rank=rank
         )
         launcher = self.agents.launcher(agent.role)
-        site = TurnSite(containers, run_site, launcher, self.find_gateway_route, hold)
+        site = TurnSite(
+            containers,
+            run_site,
+            launcher,
+            self.find_gateway_route,
+            hold,
+            self._turn_memory,
+        )
         keeping = find_conversation_keeping(role)
         turn = ContainedTurn(launch, place, turn_id, role.runtime, self.habitat_record(), keeping)
         async with enter_turn_container(turn, site) as (contained, container):

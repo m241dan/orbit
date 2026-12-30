@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the in-memory /tmp a check may ask for (tmp_mb), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), the exited frame's ending, telling a kill for memory by the container's memory.events, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through, and ContainerSpawner, which starts every command in a container through it.
+description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the in-memory /tmp a check may ask for (tmp_mb), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), the exited frame's ending, telling a kill for memory by the container's memory.events, sampling a turn container's memory every 10 seconds and the memory_use request answering its peaks, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through, and ContainerSpawner, which starts every command in a container through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -317,6 +317,11 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   N}`, N at least 1, or `failed` when neither file can be read. The gate on containers' memory
   limits asks it at the first hold, and again at each later hold while it couldn't be read,
   every container passing meanwhile (see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)).
+- `memory_use`: `container_id`: the highest memory use sampled in that turn container, sampled
+  once more first (see [A turn's memory use](#a-turns-memory-use)). Answered `{"frame":
+  "memory_use", "highest_anon_bytes": A, "highest_swap_bytes": S, "times_at_limit": N}`, each
+  from 0 to 2⁶³ − 1; a container the runner doesn't sample, as one that isn't a turn's or is
+  gone, answers zeros, and a sample that can't be read keeps the ones before, so it never fails.
 - `configure_registries`: `mirrors`, each public registry's mirrors in order (`{"docker.io":
   ["mirror.example.com/docker"]}`), and `blocked`, the registries to block, in order, both empty
   by default. The runner checks every registry and mirror is `host[:port][/path]` without a
@@ -384,6 +389,24 @@ equal one, or any other status, `"exited"`. A read that fails, as in an
 image without `/bin/sh` or a container already gone, counts as `"exited"` and adds an
 `orbit.habitat.memory_events_unread` event to the span current, its `error` Podman's; it never
 fails the exit, and a first read that failed skips the second.
+
+## A turn's memory use
+
+A container started with the kind `turn` (see [The test Podman](#the-test-podman)) has its memory sampled
+while it lives: `PodmanRunner.start` starts a task of the runner's own, one per container in a
+`KeyedJobs` with no current span, that every `MEMORY_SAMPLE_INTERVAL` (10 seconds), through the
+sleep the runner is given, prints three files of the container's own cgroup with one
+`podman exec <id> /bin/sh -c …` (`build_memory_sample_arguments`, in `runner_rules`), each under a
+line `== <path>`, a file missing printing nothing: `memory.stat`, whose `anon` line is the
+anonymous memory its processes hold (`parse_memory_stat`), `memory.swap.current`, the swap in use
+(`parse_swap_current`), and `memory.events`, whose `max` count is how often it hit its limit.
+`parse_memory_sample` reads them, a missing or malformed figure counting 0, and
+`fold_memory_sample` keeps the highest `anon` and swap and the most `max` events of the samples so
+far, a `MemoryPeaks` (all in `orbit.agent.domain.cgroup_memory`). `memory.peak` isn't read, as it
+counts cached files the kernel can drop. A sample that fails, as in a container already gone, is
+skipped quietly. A `memory_use` request samples once more and answers the peaks. Removing the
+container, by a `stop` or a `prune`, stops its task and forgets its peaks, so the runner keeps
+samples only of the containers running, and stopping serving stops every task.
 
 ## Pods
 
@@ -564,7 +587,9 @@ longer than the client's `limit` in pieces of that length. `remove_images(worksp
 removes the runtime's images of that workspace but those kept, and returns the ids removed.
 `remove_network(workspace_id)` removes that workspace's run network, as a purge asks.
 `find_capacity()` returns the memory the runtime can give containers, a `Memory` made from the
-MB a `capacity` request answers. `configure_registries(plan)` makes `plan`, a
+MB a `capacity` request answers. `read_memory_use(container_id)` returns a turn container's `MemoryPeaks`, a
+`memory_use` request; a turn reads it just before its container is removed (see
+[How a turn runs in a container](runs.md#the-memory-a-turn-used)). `configure_registries(plan)` makes `plan`, a
 `RegistryPlan` of each registry's mirrors and those blocked, the runtime's registries, a
 `configure_registries` request.
 `ensure_gateway(target)`, `target` a `GatewayTarget` (`upstream_host`,

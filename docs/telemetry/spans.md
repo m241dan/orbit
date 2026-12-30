@@ -155,6 +155,16 @@ span: it goes to log records tied to spans by trace and span id (see
   or once it has exited, adds an `orbit.habitat.memory_events_unread` event to the span current,
   its `error` Podman's; the command's ending then counts as `exited` (see
   [The runner](../habitats/runner.md#a-kill-for-memory)).
+- As an agent's turn ends, before its container is removed, the span current, the task's for a
+  task's run and the conversational turn's for a conversation, gets the memory the turn used:
+  `orbit.role`, `orbit.turn_memory.minutes` (a float), `orbit.turn_memory.held_mb` (the size its
+  container held, left out for no limit), `orbit.turn_memory.highest_anon_mb`,
+  `orbit.turn_memory.highest_swap_mb`, `orbit.turn_memory.times_at_limit` and
+  `orbit.turn_memory.killed` (`killed` or `not_killed`); no prompt, command or output. A read of
+  the runner's peaks that fails adds an `orbit.habitat.turn_memory_unread` event instead, and a
+  record in the store that fails an `orbit.habitat.turn_memory_unrecorded` event, each with the
+  `error`; neither fails the turn (see
+  [How a turn runs in a container](../habitats/runs.md#the-memory-a-turn-used)).
 - A read of a task's carried proofs that fails, as for a `get_task`, marks the span current
   failed with `Orbit couldn't read the proofs task <id> carries: <error>`
   (`word_carried_proofs_unread`), the store's error recorded on it; the task's brief then lists no

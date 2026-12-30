@@ -16,6 +16,7 @@ from orbit.agent.application.ports import (
     StartedContainer,
     StartedPod,
 )
+from orbit.agent.domain.cgroup_memory import NO_PEAKS, MemoryPeaks
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec, RunNetwork
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.registries_conf import RegistryPlan
@@ -52,7 +53,9 @@ class LocalRuntime:
     one here, in its directory, with the container's variables and this process's ``PATH``, killing
     what it started as its block is left or its container stops. Builds and slices give
     :data:`LOCAL_HABITAT_ID` and :data:`LOCAL_SLICE_ID`, its gateway is orbit's MCP host itself, and
-    it removes no images or networks."""
+    it removes no images or networks. Every container's memory use is :attr:`memory_use`, none
+    unless a test sets it, and none for a container it doesn't hold; each read is noted in
+    :attr:`memory_reads`, and fails with :attr:`memory_failure` while that is set."""
 
     def __init__(self) -> None:
         self.containers: dict[str, LocalContainer] = {}
@@ -61,6 +64,9 @@ class LocalRuntime:
         self.slices: list[str] = []
         self.gateways: list[GatewayTarget] = []
         self.registries: list[RegistryPlan] = []
+        self.memory_use: MemoryPeaks = NO_PEAKS
+        self.memory_failure: str | None = None
+        self.memory_reads: list[str] = []
         self._numbers = itertools.count(1)
         self._ran_in: set[str] = set()
 
@@ -168,6 +174,12 @@ class LocalRuntime:
 
     async def find_capacity(self) -> Memory:
         return LOCAL_CAPACITY
+
+    async def read_memory_use(self, container_id: str) -> MemoryPeaks:
+        self.memory_reads.append(container_id)
+        if self.memory_failure is not None:
+            raise RuntimeFailed(self.memory_failure)
+        return self.memory_use if container_id in self.containers else NO_PEAKS
 
     async def ensure_gateway(self, target: GatewayTarget) -> str:
         self.gateways.append(target)

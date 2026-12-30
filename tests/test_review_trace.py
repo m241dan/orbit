@@ -59,7 +59,14 @@ from tests.agent_fakes import (
 )
 from tests.session_builders import saved, store_with, switching
 from tests.task_clocks import NOW
-from tests.telemetry_helpers import Traced, find_metrics, linked_to, read_attributes, trace_id
+from tests.telemetry_helpers import (
+    Traced,
+    drop_turn_memory,
+    find_metrics,
+    linked_to,
+    read_attributes,
+    trace_id,
+)
 from tests.waiting import eventually
 
 REVIEW_COST = Usage(
@@ -139,7 +146,7 @@ async def test_a_review_after_landing_links_to_that_task_with_what_it_reviewed()
     review = reviews(traced)[0]
     assert review.parent is None
     assert linked_to(review, task_span(traced, "1"))
-    assert dict(read_attributes(review)) == {
+    assert drop_turn_memory(read_attributes(review)) == {
         "orbit.workspace.id": WORKSPACE,
         "orbit.session.id": "session-1",
         "orbit.role": REVIEWER,
