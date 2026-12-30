@@ -94,7 +94,7 @@ round killed partway loses at most the mutant it was on, and the next round carr
 
 A mutant that survives (or that no test reaches) is shown with `mutmut show` and keyed by its
 function's full name and its change (the diff's removed and added lines) as a short hash: lowercase
-letters, digits and dashes, at most 64 (`make_key`), the same however far the code moves, never
+letters, digits and dashes, at most 64 (`make_key`, from the findings folder's own `MAX_FINDING_KEY_CHARACTERS`), the same however far the code moves, never
 mutmut's mutant number. Each survivor's key and diff are kept in `mutation/progress.json` under
 its file's fingerprint (`record_shown`), so a file whose round was cut short is carried on without
 a second `mutmut show`; they're dropped once the file is done or its fingerprint changes. The

@@ -11,7 +11,11 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from orbit.agent.domain.background_findings import FINDING_SUFFIX, FINDINGS_FOLDER
+from orbit.agent.domain.background_findings import (
+    FINDING_SUFFIX,
+    FINDINGS_FOLDER,
+    MAX_FINDING_KEY_CHARACTERS,
+)
 from orbit.agent.domain.background_tests import BACKGROUND_SECONDS_VARIABLE
 from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.wording import word_os_error
@@ -19,7 +23,6 @@ from orbit.wording import word_os_error
 BROKEN_EXIT = 1
 MISSING_COMMAND_EXIT = 127
 OUTPUT_LINES_KEPT = 20
-MAX_KEY_LENGTH = 64
 KEY_HASH_LENGTH = 10
 MAX_BUDGET_DIGITS = 9
 KEY_UNSAFE = re.compile(r"[^a-z0-9]+")
@@ -69,7 +72,7 @@ def parse_budget(value: str | None) -> timedelta | None:
 def make_key(name: str, details: Sequence[str]) -> str:
     digest = hashlib.sha256("\n".join((name, *details)).encode()).hexdigest()[:KEY_HASH_LENGTH]
     slug = KEY_UNSAFE.sub("-", name.lower()).strip("-")
-    room = MAX_KEY_LENGTH - KEY_HASH_LENGTH - 1
+    room = MAX_FINDING_KEY_CHARACTERS - KEY_HASH_LENGTH - 1
     kept = slug if len(slug) <= room else slug[-room:].partition("-")[2]
     return f"{kept}-{digest}" if kept else digest
 

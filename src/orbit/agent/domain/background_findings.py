@@ -18,7 +18,9 @@ FINDING_SUFFIX = ".md"
 
 _SECTION_BREAK = "\n\n"
 
-_FINDING_KEY = re.compile(r"[a-z0-9-]{1,64}")
+MAX_FINDING_KEY_CHARACTERS = 64
+
+_FINDING_KEY = re.compile(rf"[a-z0-9-]{{1,{MAX_FINDING_KEY_CHARACTERS}}}")
 
 FindingsExtent = Literal["whole", "cut"]
 
@@ -94,7 +96,8 @@ def word_findings_skipped(set_name: str, names: Sequence[str]) -> str:
     return (
         f"Background test {set_name} wrote files Orbit skipped in its findings folder: {listed}. "
         f"Each finding is one plain file named <key>.md (lowercase letters, digits and dashes, "
-        f"at most 64), at most {MAX_FINDING_BYTES // 1024} KB, starting with its title."
+        f"at most {MAX_FINDING_KEY_CHARACTERS}), at most {MAX_FINDING_BYTES // 1024} KB, "
+        "starting with its title."
     )
 
 

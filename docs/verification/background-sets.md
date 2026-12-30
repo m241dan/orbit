@@ -294,7 +294,7 @@ Code an agent wrote fills that folder, so Orbit reads it as untrusted
 - only entries directly in the folder, never following a symlink: the folder is opened with
   `O_NOFOLLOW`, and each file too, so one swapped for a symlink after listing is skipped;
 - only regular files named `<key>.md`, the key 1 to 64 lowercase letters, digits or dashes
-  (`parse_finding_key`);
+  (`MAX_FINDING_KEY_CHARACTERS`, `parse_finding_key`);
 - at most 200 candidates (`MAX_FINDING_FILES`), the first by name; with more, the read is `cut`,
   and a key beyond the cut isn't gone;
 - at most 8 KB each (`MAX_FINDING_BYTES`), UTF-8, its first line, stripped, the title

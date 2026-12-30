@@ -5,6 +5,7 @@ from hypothesis import strategies as st
 from orbit.agent.domain.background_findings import (
     MAX_FINDING_BYTES,
     MAX_FINDING_FILES,
+    MAX_FINDING_KEY_CHARACTERS,
     FindingFile,
     FindingsExtent,
     FindingsRead,
@@ -183,6 +184,12 @@ def test_the_skipped_notice_names_the_files_and_the_contract() -> None:
         " Each finding is one plain file named <key>.md (lowercase letters, digits and dashes,"
         " at most 64), at most 8 KB, starting with its title."
     )
+
+
+def test_the_skipped_notice_names_the_key_length_limit() -> None:
+    worded = word_findings_skipped("fuzz", ["a.txt"])
+
+    assert f"dashes, at most {MAX_FINDING_KEY_CHARACTERS})" in worded
 
 
 def test_the_skipped_notice_lists_ten_names_and_counts_the_rest() -> None:

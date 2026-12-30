@@ -8,7 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.domain.background_findings import MAX_FINDING_BYTES, parse_finding_key
+from orbit.agent.domain.background_findings import (
+    MAX_FINDING_BYTES,
+    MAX_FINDING_KEY_CHARACTERS,
+    parse_finding_key,
+)
 from orbit.agent.domain.mounts import KEPT_TARGET
 from tests.mutation_fakes import (
     ADULT_DIFF,
@@ -450,6 +454,7 @@ def test_another_change_of_the_same_function_has_another_key() -> None:
 )
 def test_keys_fit_the_findings_folder_s_contract(function: str) -> None:
     key = make_key(function, ("-a", "+b"))
+    assert len(key) <= MAX_FINDING_KEY_CHARACTERS
     assert parse_finding_key(f"{key}.md") == key
 
 
