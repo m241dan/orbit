@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pytest
 
 from orbit.agent.domain.containers import BindMount
@@ -13,6 +15,7 @@ from orbit.agent.domain.mounts import (
     Mount,
     MountPaths,
     MountPlace,
+    RunKey,
     SpecCopy,
     SpecMount,
     UploadsMount,
@@ -33,6 +36,7 @@ from orbit.agent.domain.mounts import (
     find_run_folder,
     find_spec_binds,
     find_state_layout,
+    is_run_key_valid,
     name_checkout,
     place_mounts,
 )
@@ -397,23 +401,40 @@ def test_a_conversation_folder_is_under_the_identity_by_workspace_role_and_runti
     )
 
 
-def test_a_runs_conversation_folder_is_under_the_identitys_runs_by_workspace_run_and_runtime() -> (
-    None
-):
-    assert find_run_conversations(ROOT) == f"{ROOT}/runs"
-    assert find_run_folder(ROOT, "ws1", "agent-1") == f"{ROOT}/runs/ws1/agent-1"
+RUN = RunKey("serve-1", "ws1", "agent-1")
+
+
+def test_a_runs_folder_is_under_the_identitys_runs_by_orbit_workspace_run_and_runtime() -> None:
+    assert find_run_conversations(ROOT, "serve-1") == f"{ROOT}/runs/serve-1"
+    assert find_run_folder(ROOT, RUN) == f"{ROOT}/runs/serve-1/ws1/agent-1"
     assert (
-        find_run_conversation_root(ROOT, "ws1", "agent-1", "claude")
-        == f"{ROOT}/runs/ws1/agent-1/claude"
+        find_run_conversation_root(ROOT, RUN, "claude") == f"{ROOT}/runs/serve-1/ws1/agent-1/claude"
     )
 
 
-def test_run_conversation_folders_differ_by_run_and_workspace_and_from_kept_ones() -> None:
-    run = find_run_conversation_root(ROOT, "ws1", "agent-1", "claude")
+def test_run_conversation_folders_differ_by_orbit_run_and_workspace_and_from_kept_ones() -> None:
+    run = find_run_conversation_root(ROOT, RUN, "claude")
 
-    assert run != find_run_conversation_root(ROOT, "ws1", "agent-2", "claude")
-    assert run != find_run_conversation_root(ROOT, "ws2", "agent-1", "claude")
+    assert run != find_run_conversation_root(ROOT, replace(RUN, orbit_id="chat-1"), "claude")
+    assert run != find_run_conversation_root(ROOT, replace(RUN, run_id="agent-2"), "claude")
+    assert run != find_run_conversation_root(ROOT, replace(RUN, workspace_id="ws2"), "claude")
     assert run != find_conversation_root(ROOT, "ws1", "agent-1", "claude")
+
+
+@pytest.mark.parametrize(
+    ("run", "valid"),
+    [
+        (RUN, True),
+        (replace(RUN, orbit_id=""), False),
+        (replace(RUN, orbit_id=".."), False),
+        (replace(RUN, workspace_id="a/b"), False),
+        (replace(RUN, run_id="../x"), False),
+    ],
+)
+def test_a_run_key_is_valid_only_when_its_orbit_workspace_and_run_are_each_one_segment(
+    run: RunKey, valid: bool
+) -> None:
+    assert is_run_key_valid(run) is valid
 
 
 def test_conversation_folders_differ_by_role_and_workspace_and_repeat_for_the_same() -> None:

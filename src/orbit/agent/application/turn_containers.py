@@ -21,6 +21,7 @@ from orbit.agent.domain.memory import choose_turn_memory
 from orbit.agent.domain.mounts import (
     AGENT_IDENTITY,
     ConversationKeeping,
+    RunKey,
     choose_turn_binds,
     find_handed_folders,
 )
@@ -77,7 +78,7 @@ async def enter_turn_container(
     image = await _choose_image(turn, containers)
     with run.held.hold(image):
         root = await containers.identities.prepare(AGENT_IDENTITY, turn.runtime)
-        conversations = await _prepare_conversations(turn, containers.identities)
+        conversations = await _prepare_conversations(turn, containers.identities, run.orbit_id)
         route = await site.find_gateway()
         launch = replace(turn.launch, url=route.url)
         binds = choose_turn_binds(turn.place.binds, root, turn.runtime, conversations)
@@ -105,7 +106,9 @@ def place_launch(plan: LaunchPlan, place: ContainerPlace) -> AgentLaunch:
     return AgentLaunch(**planned, place=place)
 
 
-async def _prepare_conversations(turn: ContainedTurn, identities: IdentityStates) -> str:
+async def _prepare_conversations(
+    turn: ContainedTurn, identities: IdentityStates, orbit_id: str
+) -> str:
     workspace_id, agent = turn.launch.workspace_id, turn.launch.agent
     match turn.conversation:
         case "kept":
@@ -113,9 +116,8 @@ async def _prepare_conversations(turn: ContainedTurn, identities: IdentityStates
                 AGENT_IDENTITY, turn.runtime, workspace_id, agent.role
             )
         case "run":
-            return await identities.prepare_run_conversation(
-                AGENT_IDENTITY, turn.runtime, workspace_id, agent.id
-            )
+            run = RunKey(orbit_id, workspace_id, agent.id)
+            return await identities.prepare_run_conversation(AGENT_IDENTITY, turn.runtime, run)
         case _:
             assert_never(turn.conversation)
 

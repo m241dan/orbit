@@ -39,8 +39,11 @@ else is kept from whom is in [Keeping agent roles apart](separation.md).
 Each identity's state is `<state>/homes/<identity>/` (`find_identity_root` in
 `orbit.agent.domain.mounts`), with one directory per runtime for its login, and the conversation
 folders under `conversations/<workspace-id>/<role>/<runtime>/` (`find_conversation_root`) and,
-for every other run, `runs/<workspace-id>/<run-id>/<runtime>/` (`find_run_conversation_root`, the
-run id being the agent's, such as `agent-3`), every directory mode 700 and every file 600:
+for every other run, `runs/<orbit-id>/<workspace-id>/<run-id>/<runtime>/`
+(`find_run_conversation_root`, from a `RunKey` of the orbit's id, as
+[runs](runs.md#a-previous-orbits-containers) says, the workspace's and the run's, the agent's id
+such as `agent-3`), every directory mode 700 and every file 600. Agent ids start again at
+`agent-1` in every process, so the orbit's id keeps two live orbits' runs of one workspace apart:
 
 ```
 <state>/homes/orbit-agent/
@@ -66,13 +69,14 @@ run id being the agent's, such as `agent-3`), every directory mode 700 and every
       experimenter/
         ...
   runs/
-    <workspace-id>/
-      <run-id>/
-        claude/
-          projects/
-        kiro/
-          sessions/
-          session-index/
+    <orbit-id>/
+      <workspace-id>/
+        <run-id>/
+          claude/
+            projects/
+          kiro/
+            sessions/
+            session-index/
 ```
 
 An orbit before this layout kept every role's conversations in shared folders, `claude/projects`,
@@ -171,11 +175,13 @@ runtime's state or the old shared folders. A `workspace_id` or `role` that isn't
 nothing, as is a folder that can't be made, its message naming paths only. Directories a racing
 call made first are kept, so two turns of one workspace's planner both get the folder.
 
-`IdentityHomes.prepare_run_conversation(identity, runtime, workspace_id, run_id)` makes a run's
-folder the same way, refusing a `workspace_id` or `run_id` that isn't one path segment with
-`IdentityStateFailed`. `remove_run_conversation(identity, workspace_id, run_id)` deletes the run's
-folder, `runs/<workspace-id>/<run-id>/` with every runtime's in it, and
-`remove_run_conversations(identity)` the whole `runs/` folder, each moving it aside first as
+`IdentityHomes.prepare_run_conversation(identity, runtime, run)` makes a run's folder the same
+way, refusing a `RunKey` whose orbit, workspace or run id isn't one path segment
+(`is_run_key_valid`) with `IdentityStateFailed`. `remove_run_conversation(identity, run)` deletes
+the run's folder, `runs/<orbit-id>/<workspace-id>/<run-id>/` with every runtime's in it, and
+`remove_run_conversations(identity, orbit_id)` that orbit's whole `runs/<orbit-id>/` folder,
+leaving every other orbit's and refusing an orbit id that isn't one path segment, each moving it
+aside first as
 purging does, so one that stops partway is finished by the next; a folder that isn't there is no
 error, and one that can't be deleted raises `IdentityStateFailed` naming it. All of them run off
 the event loop.

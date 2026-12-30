@@ -19,7 +19,7 @@
   runtime's login every turn binds, Claude Code's credentials and Kiro's database, never Kiro's
   whole data directory, seeded by copying your own login once; each conversational role's own
   conversations under `conversations/<workspace-id>/<role>/<runtime>/`, each other run's under
-  `runs/<workspace-id>/<run-id>/<runtime>/` until it ends; and the home files written fresh into each container.
+  `runs/<orbit-id>/<workspace-id>/<run-id>/<runtime>/` until it ends; and the home files written fresh into each container.
 - [Keeping agent roles apart](separation.md): what is kept from whom among agents, by what
   each container mounts under the one identity `orbit-agent`, a role's conversations its own per
   workspace, the gaps accepted, and the rules later features follow.

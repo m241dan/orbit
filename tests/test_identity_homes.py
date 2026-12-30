@@ -4,12 +4,14 @@ import os
 import sqlite3
 import threading
 from contextlib import closing
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.application.ports import IdentityStateFailed
 from orbit.agent.domain.mounts import (
+    RunKey,
     StateLayout,
     StateSeed,
     choose_conversation_binds,
@@ -577,15 +579,19 @@ async def test_preparing_leaves_the_old_shared_conversation_folders_as_they_were
     assert not (root / "kiro" / "session-index").exists()
 
 
+RUN = RunKey("serve-1", "ws1", "agent-1")
+
+
 @pytest.mark.parametrize("runtime", ["claude", "kiro"])
 async def test_a_runs_conversation_folder_and_every_directory_above_it_are_private(
     state: Path, own_home: Path, runtime: str
 ) -> None:
     homes = IdentityHomes(state, own_home)
 
-    folder = Path(await homes.prepare_run_conversation("orbit-agent", runtime, "ws1", "agent-1"))
+    folder = Path(await homes.prepare_run_conversation("orbit-agent", runtime, RUN))
 
-    assert folder == state / "homes" / "orbit-agent" / "runs" / "ws1" / "agent-1" / runtime
+    runs = state / "homes" / "orbit-agent" / "runs"
+    assert folder == runs / "serve-1" / "ws1" / "agent-1" / runtime
     above = [folder.parents[index] for index in range(len(folder.relative_to(state).parts) - 1)]
     sources = [Path(bind.source) for bind in choose_conversation_binds(str(folder), runtime, "/h")]
     assert sources
@@ -594,20 +600,42 @@ async def test_a_runs_conversation_folder_and_every_directory_above_it_are_priva
 
 
 @pytest.mark.parametrize(
-    ("workspace_id", "run_id"),
-    [("../x", "agent-1"), ("a/b", "agent-1"), ("", "agent-1"), ("ws1", ".."), ("ws1", "a/b")],
+    "run",
+    [
+        replace(RUN, workspace_id="../x"),
+        replace(RUN, workspace_id="a/b"),
+        replace(RUN, workspace_id=""),
+        replace(RUN, run_id=".."),
+        replace(RUN, run_id="a/b"),
+        replace(RUN, orbit_id=""),
+        replace(RUN, orbit_id=".."),
+        replace(RUN, orbit_id="a/b"),
+    ],
 )
-async def test_a_workspace_or_run_that_isnt_one_path_segment_is_refused_touching_nothing(
-    state: Path, own_home: Path, workspace_id: str, run_id: str
+async def test_an_orbit_workspace_or_run_that_isnt_one_path_segment_is_refused_touching_nothing(
+    state: Path, own_home: Path, run: RunKey
 ) -> None:
     homes = IdentityHomes(state, own_home)
 
     with pytest.raises(IdentityStateFailed, match="one path segment"):
-        await homes.prepare_run_conversation("orbit-agent", "claude", workspace_id, run_id)
+        await homes.prepare_run_conversation("orbit-agent", "claude", run)
     with pytest.raises(IdentityStateFailed, match="one path segment"):
-        await homes.remove_run_conversation("orbit-agent", workspace_id, run_id)
+        await homes.remove_run_conversation("orbit-agent", run)
 
     assert list(state.iterdir()) == []
+
+
+@pytest.mark.parametrize("orbit_id", ["", "..", "a/b"])
+async def test_removing_the_runs_of_an_orbit_that_isnt_one_path_segment_is_refused_removing_nothing(
+    state: Path, own_home: Path, orbit_id: str
+) -> None:
+    homes = IdentityHomes(state, own_home)
+    run = Path(await homes.prepare_run_conversation("orbit-agent", "claude", RUN))
+
+    with pytest.raises(IdentityStateFailed, match="one path segment"):
+        await homes.remove_run_conversations("orbit-agent", orbit_id)
+
+    assert run.is_dir()
 
 
 async def test_a_runs_conversation_folder_that_cant_be_made_fails_naming_it(
@@ -618,43 +646,65 @@ async def test_a_runs_conversation_folder_that_cant_be_made_fails_naming_it(
     runs.write_text("not a directory")
 
     with pytest.raises(IdentityStateFailed, match=r"orbit-agent's kiro conversations in .*agent-1"):
-        await IdentityHomes(state, own_home).prepare_run_conversation(
-            "orbit-agent", "kiro", "ws1", "agent-1"
+        await IdentityHomes(state, own_home).prepare_run_conversation("orbit-agent", "kiro", RUN)
+
+
+async def put_runs_and_planner(homes: IdentityHomes) -> tuple[Path, Path, Path, Path]:
+    run = Path(await homes.prepare_run_conversation("orbit-agent", "claude", RUN))
+    await homes.prepare_run_conversation("orbit-agent", "kiro", RUN)
+    other = Path(
+        await homes.prepare_run_conversation(
+            "orbit-agent", "claude", replace(RUN, run_id="agent-2")
         )
-
-
-async def put_runs_and_planner(homes: IdentityHomes) -> tuple[Path, Path, Path]:
-    run = Path(await homes.prepare_run_conversation("orbit-agent", "claude", "ws1", "agent-1"))
-    await homes.prepare_run_conversation("orbit-agent", "kiro", "ws1", "agent-1")
-    other = Path(await homes.prepare_run_conversation("orbit-agent", "claude", "ws1", "agent-2"))
+    )
+    elsewhere = Path(
+        await homes.prepare_run_conversation(
+            "orbit-agent", "claude", replace(RUN, orbit_id="chat-1")
+        )
+    )
     planner = Path(await homes.prepare_conversations("orbit-agent", "claude", "ws1", "planner"))
-    for folder in (run, other, planner):
+    for folder in (run, other, elsewhere, planner):
         (folder / "projects" / "turn").write_text("said")
-    return run, other, planner
+    return run, other, elsewhere, planner
 
 
 async def test_removing_a_runs_conversation_removes_it_for_every_runtime_and_nothing_else(
     state: Path, own_home: Path
 ) -> None:
     homes = IdentityHomes(state, own_home)
-    run, other, planner = await put_runs_and_planner(homes)
+    run, other, elsewhere, planner = await put_runs_and_planner(homes)
 
-    await homes.remove_run_conversation("orbit-agent", "ws1", "agent-1")
+    await homes.remove_run_conversation("orbit-agent", RUN)
 
     assert sorted(path.name for path in run.parents[1].iterdir()) == ["agent-2"]
-    assert (other / "projects" / "turn").read_text() == "said"
-    assert (planner / "projects" / "turn").read_text() == "said"
+    for folder in (other, elsewhere, planner):
+        assert (folder / "projects" / "turn").read_text() == "said"
 
 
-async def test_removing_every_runs_conversation_removes_the_runs_folder_and_keeps_the_planners(
+async def test_two_orbits_with_one_workspace_and_agent_id_keep_their_runs_apart(
     state: Path, own_home: Path
 ) -> None:
     homes = IdentityHomes(state, own_home)
-    _, _, planner = await put_runs_and_planner(homes)
+    run, _, elsewhere, _ = await put_runs_and_planner(homes)
 
-    await homes.remove_run_conversations("orbit-agent")
+    await homes.remove_run_conversation("orbit-agent", replace(RUN, orbit_id="chat-1"))
 
-    assert not (state / "homes" / "orbit-agent" / "runs").exists()
+    assert run != elsewhere
+    assert not elsewhere.exists()
+    assert (run / "projects" / "turn").read_text() == "said"
+
+
+async def test_removing_an_orbits_runs_removes_its_folder_and_keeps_other_orbits_and_the_planners(
+    state: Path, own_home: Path
+) -> None:
+    homes = IdentityHomes(state, own_home)
+    _, _, elsewhere, planner = await put_runs_and_planner(homes)
+
+    await homes.remove_run_conversations("orbit-agent", "serve-1")
+
+    runs = state / "homes" / "orbit-agent" / "runs"
+    assert sorted(path.name for path in runs.iterdir()) == ["chat-1"]
+    assert (elsewhere / "projects" / "turn").read_text() == "said"
     assert (planner / "projects" / "turn").read_text() == "said"
 
 
@@ -663,8 +713,8 @@ async def test_removing_run_conversations_that_arent_there_is_no_error(
 ) -> None:
     homes = IdentityHomes(state, own_home)
 
-    await homes.remove_run_conversation("orbit-agent", "ws1", "agent-1")
-    await homes.remove_run_conversations("orbit-agent")
+    await homes.remove_run_conversation("orbit-agent", RUN)
+    await homes.remove_run_conversations("orbit-agent", "serve-1")
 
     assert list(state.iterdir()) == []
 
@@ -679,6 +729,6 @@ async def test_a_run_conversation_that_cant_be_removed_fails_naming_it(
     homes = IdentityHomes(state, own_home)
 
     with pytest.raises(IdentityStateFailed, match=r"run conversations in .*ws1/agent-1"):
-        await homes.remove_run_conversation("orbit-agent", "ws1", "agent-1")
-    with pytest.raises(IdentityStateFailed, match=r"run conversations in .*orbit-agent/runs"):
-        await homes.remove_run_conversations("orbit-agent")
+        await homes.remove_run_conversation("orbit-agent", RUN)
+    with pytest.raises(IdentityStateFailed, match=r"run conversations in .*runs/serve-1"):
+        await homes.remove_run_conversations("orbit-agent", "serve-1")

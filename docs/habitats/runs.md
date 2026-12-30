@@ -128,11 +128,16 @@ through it.
 A prune the runner fails or doesn't answer is recorded on an `orbit.habitat.prune` span and
 start-up goes on; runs then fail as the runner does.
 
-Then, still before it opens any session, the control plane deletes every run's conversation
-folder, `<state>/homes/orbit-agent/runs/`, through each workspace host's `IdentityStates`
-(`remove_run_conversations`), so those a run killed with its orbit left are gone before agent ids,
-which start again at `agent-1`, name a folder again; a deletion that fails marks its
-`orbit.habitat.run_conversations` span failed and start-up goes on.
+Then, still before it opens any session, the control plane deletes its own orbit's run
+conversation folders, `<state>/homes/orbit-agent/runs/<orbit-id>/`, through each distinct
+workspace host's `IdentityStates` once (`remove_run_conversations(identity, orbit_id)`), so those
+a run killed with its previous process left are gone before agent ids, which start again at
+`agent-1`, name a folder again; a deletion that fails marks its `orbit.habitat.run_conversations`
+span failed and start-up goes on. Every other orbit's folders, under their own ids, are kept, so
+a chat starting beside a serve leaves the serve's live runs their conversations. As with the
+prune, an orbit that doesn't prune, such as a chat that opens its workspace read-only, deletes
+none, and a plane left with the default id, `orbit` (`UNNAMED_ORBIT`), as tests build, deletes
+`runs/orbit/`, just as its prune removes the containers labelled `orbit`.
 
 ## A turn killed for memory
 

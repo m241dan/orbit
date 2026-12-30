@@ -14,7 +14,13 @@ from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import RoundRequest
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.domain.containers import BindMount, BuildSpec, ContainerSpec, MountMode
+from orbit.agent.domain.containers import (
+    UNNAMED_ORBIT,
+    BindMount,
+    BuildSpec,
+    ContainerSpec,
+    MountMode,
+)
 from orbit.agent.domain.habitats import detect_habitat
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.mounts import (
@@ -23,6 +29,7 @@ from orbit.agent.domain.mounts import (
     KEPT_TARGET,
     Handed,
     MountPaths,
+    RunKey,
     SpecCopy,
     choose_mounts,
     choose_turn_binds,
@@ -577,6 +584,10 @@ class RoleTurn:
     workspace_id: str
     run_id: str = "agent-1"
 
+    @property
+    def run(self) -> RunKey:
+        return RunKey(UNNAMED_ORBIT, self.workspace_id, self.run_id)
+
 
 async def prepare_role_binds(scratch: Path, turn: RoleTurn) -> tuple[BindMount, ...]:
     homes = IdentityHomes(scratch / "state", scratch / "own-home")
@@ -587,9 +598,7 @@ async def prepare_role_binds(scratch: Path, turn: RoleTurn) -> tuple[BindMount, 
 
 async def prepare_conversation(homes: IdentityHomes, turn: RoleTurn) -> str:
     if find_conversation_keeping(ROLES[turn.role]) == "run":
-        return await homes.prepare_run_conversation(
-            AGENT_IDENTITY, turn.runtime, turn.workspace_id, turn.run_id
-        )
+        return await homes.prepare_run_conversation(AGENT_IDENTITY, turn.runtime, turn.run)
     return await homes.prepare_conversations(
         AGENT_IDENTITY, turn.runtime, turn.workspace_id, turn.role
     )
@@ -685,12 +694,13 @@ async def test_a_task_runs_conversation_is_found_by_its_next_container_and_by_no
     kept, _ = await run_turn(role_site, turn, list_folders(runtime))
     other, _ = await run_turn(role_site, replace(turn, run_id="agent-2"), list_folders(runtime))
     homes = IdentityHomes(role_site.scratch / "state", role_site.scratch / "own-home")
-    await homes.remove_run_conversation(AGENT_IDENTITY, WORKSPACE_A, turn.run_id)
+    await homes.remove_run_conversation(AGENT_IDENTITY, turn.run)
 
     assert written == (b"", 0)
     assert kept == b"turn\n" * len(folders)
     assert other == b""
-    runs = role_site.scratch / "state" / "homes" / AGENT_IDENTITY / "runs" / WORKSPACE_A
+    homes_root = role_site.scratch / "state" / "homes" / AGENT_IDENTITY
+    runs = homes_root / "runs" / UNNAMED_ORBIT / WORKSPACE_A
     assert sorted(path.name for path in runs.iterdir()) == ["agent-2"]
 
 

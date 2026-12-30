@@ -11,6 +11,7 @@ from typing import assert_never
 from orbit.agent.application.ports import IdentityStateFailed
 from orbit.agent.domain.mounts import (
     AGENT_IDENTITY,
+    RunKey,
     StateLayout,
     StateSeed,
     find_conversation_root,
@@ -20,6 +21,7 @@ from orbit.agent.domain.mounts import (
     find_run_folder,
     find_state_layout,
     find_workspace_conversations,
+    is_run_key_valid,
 )
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.external.moved_dirs import remove_moved_aside
@@ -80,22 +82,16 @@ class IdentityHomes:
         root = find_conversation_root(identity_root, workspace_id, role, runtime)
         return self._make_conversation_folder(identity, runtime, Path(root))
 
-    async def prepare_run_conversation(
-        self, identity: str, runtime: str, workspace_id: str, run_id: str
-    ) -> str:
-        """The folder keeping run ``run_id``'s ``runtime`` conversation in ``workspace_id``, made
-        with every directory private to orbit's user. Raises :class:`IdentityStateFailed` when
-        ``workspace_id`` or ``run_id`` isn't one path segment, or the folder can't be made."""
-        return await asyncio.to_thread(
-            self._prepare_run_conversation, identity, runtime, workspace_id, run_id
-        )
+    async def prepare_run_conversation(self, identity: str, runtime: str, run: RunKey) -> str:
+        """The folder keeping ``run``'s ``runtime`` conversation, made with every directory
+        private to orbit's user. Raises :class:`IdentityStateFailed` when ``run``'s orbit,
+        workspace or run id isn't one path segment, or the folder can't be made."""
+        return await asyncio.to_thread(self._prepare_run_conversation, identity, runtime, run)
 
-    def _prepare_run_conversation(
-        self, identity: str, runtime: str, workspace_id: str, run_id: str
-    ) -> str:
-        _check_run(workspace_id, run_id)
+    def _prepare_run_conversation(self, identity: str, runtime: str, run: RunKey) -> str:
+        _check_run(run)
         identity_root = find_identity_root(str(self._state_dir), identity)
-        root = find_run_conversation_root(identity_root, workspace_id, run_id, runtime)
+        root = find_run_conversation_root(identity_root, run, runtime)
         return self._make_conversation_folder(identity, runtime, Path(root))
 
     def _make_conversation_folder(self, identity: str, runtime: str, root: Path) -> str:
@@ -110,28 +106,34 @@ class IdentityHomes:
             ) from None
         return str(root)
 
-    async def remove_run_conversation(self, identity: str, workspace_id: str, run_id: str) -> None:
-        """Remove run ``run_id``'s folder in ``workspace_id`` as :func:`remove_moved_aside` does,
-        if there is one. Raises :class:`IdentityStateFailed` when ``workspace_id`` or ``run_id``
-        isn't one path segment, or the folder can't be removed."""
-        _check_run(workspace_id, run_id)
+    async def remove_run_conversation(self, identity: str, run: RunKey) -> None:
+        """Remove ``run``'s folder as :func:`remove_moved_aside` does, if there is one. Raises
+        :class:`IdentityStateFailed` when ``run``'s orbit, workspace or run id isn't one path
+        segment, or the folder can't be removed."""
+        _check_run(run)
         identity_root = find_identity_root(str(self._state_dir), identity)
-        folder = Path(find_run_folder(identity_root, workspace_id, run_id))
+        folder = Path(find_run_folder(identity_root, run))
         await asyncio.to_thread(_remove_folder, identity, folder)
 
-    async def remove_run_conversations(self, identity: str) -> None:
-        """Remove every run's folder as :func:`remove_moved_aside` does, if there are any. Raises
-        :class:`IdentityStateFailed` when they can't be removed."""
+    async def remove_run_conversations(self, identity: str, orbit_id: str) -> None:
+        """Remove the folder of every run of orbit ``orbit_id`` as :func:`remove_moved_aside`
+        does, if there are any, leaving other orbits' runs. Raises :class:`IdentityStateFailed`
+        when ``orbit_id`` isn't one path segment, or they can't be removed."""
+        if not is_path_segment(orbit_id):
+            raise IdentityStateFailed(
+                f"Couldn't remove orbit {orbit_id!r}'s run conversations: it must be one path"
+                " segment"
+            )
         identity_root = find_identity_root(str(self._state_dir), identity)
-        runs = Path(find_run_conversations(identity_root))
+        runs = Path(find_run_conversations(identity_root, orbit_id))
         await asyncio.to_thread(_remove_folder, identity, runs)
 
 
-def _check_run(workspace_id: str, run_id: str) -> None:
-    if not (is_path_segment(workspace_id) and is_path_segment(run_id)):
+def _check_run(run: RunKey) -> None:
+    if not is_run_key_valid(run):
         raise IdentityStateFailed(
-            f"Couldn't keep run {run_id!r}'s conversation in workspace {workspace_id!r}:"
-            " each must be one path segment"
+            f"Couldn't keep run {run.run_id!r}'s conversation in workspace {run.workspace_id!r}"
+            f" of orbit {run.orbit_id!r}: each must be one path segment"
         )
 
 

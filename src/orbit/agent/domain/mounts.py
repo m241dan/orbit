@@ -5,6 +5,7 @@ from typing import Literal
 
 from orbit.agent.domain.containers import BindMount, MountMode
 from orbit.agent.domain.pairs import Contract
+from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.domain.roles import Role, Workspace
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.domain.spec_folder import (
@@ -367,18 +368,29 @@ def find_conversation_root(identity_root: str, workspace_id: str, role: str, run
     return posixpath.join(find_workspace_conversations(identity_root, workspace_id), role, runtime)
 
 
-def find_run_conversations(identity_root: str) -> str:
-    return posixpath.join(identity_root, RUNS_DIRECTORY)
+@dataclass(frozen=True)
+class RunKey:
+    orbit_id: str
+    workspace_id: str
+    run_id: str
 
 
-def find_run_folder(identity_root: str, workspace_id: str, run_id: str) -> str:
-    return posixpath.join(find_run_conversations(identity_root), workspace_id, run_id)
+def is_run_key_valid(run: RunKey) -> bool:
+    return all(is_path_segment(each) for each in (run.orbit_id, run.workspace_id, run.run_id))
 
 
-def find_run_conversation_root(
-    identity_root: str, workspace_id: str, run_id: str, runtime: str
-) -> str:
-    return posixpath.join(find_run_folder(identity_root, workspace_id, run_id), runtime)
+def find_run_conversations(identity_root: str, orbit_id: str) -> str:
+    return posixpath.join(identity_root, RUNS_DIRECTORY, orbit_id)
+
+
+def find_run_folder(identity_root: str, run: RunKey) -> str:
+    return posixpath.join(
+        find_run_conversations(identity_root, run.orbit_id), run.workspace_id, run.run_id
+    )
+
+
+def find_run_conversation_root(identity_root: str, run: RunKey, runtime: str) -> str:
+    return posixpath.join(find_run_folder(identity_root, run), runtime)
 
 
 def find_conversation_keeping(role: Role) -> ConversationKeeping:

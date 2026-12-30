@@ -239,9 +239,9 @@ async def _record_start_up(
             span.error(str(error), error)
 
 
-async def _remove_run_conversations(identities: Iterable[IdentityStates]) -> None:
+async def _remove_run_conversations(identities: Iterable[IdentityStates], orbit_id: str) -> None:
     for each in identities:
-        await each.remove_run_conversations(AGENT_IDENTITY)
+        await each.remove_run_conversations(AGENT_IDENTITY, orbit_id)
 
 
 class ControlPlane:
@@ -663,9 +663,11 @@ class ControlPlane:
 
     def _find_run_conversations_removal(self) -> Callable[[], Awaitable[None]] | None:
         identities = {id(each): each for host in self.hosts if (each := host.identities)}
-        if not identities:
+        if self._habitat.prune_containers is None or not identities:
             return None
-        return functools.partial(_remove_run_conversations, tuple(identities.values()))
+        return functools.partial(
+            _remove_run_conversations, tuple(identities.values()), self._orbit_id
+        )
 
     async def _begin(self, host: WorkspaceHost) -> None:
         await self._open_latest(host)

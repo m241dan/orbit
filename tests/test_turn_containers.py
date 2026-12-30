@@ -44,6 +44,7 @@ from orbit.agent.domain.mounts import (
     AGENT_IDENTITY,
     NO_CHECKOUT_WORKDIR,
     UPLOADS_TARGET,
+    RunKey,
     choose_conversation_binds,
     choose_state_binds,
     find_conversation_root,
@@ -786,7 +787,7 @@ def bind_conversations(role: str, runtime: str) -> tuple[BindMount, ...]:
 
 
 def bind_run(run_id: str, runtime: str) -> tuple[BindMount, ...]:
-    folder = find_run_conversation_root(HOMES, WORKSPACE, run_id, runtime)
+    folder = find_run_conversation_root(HOMES, RunKey(UNNAMED_ORBIT, WORKSPACE, run_id), runtime)
     return choose_conversation_binds(folder, runtime, AGENT_HOME)
 
 
@@ -843,7 +844,8 @@ async def test_a_second_container_of_one_run_binds_its_folder_with_its_files_sti
     outcome = await run_in_role_workspace(task_id, tasks, contained.desk)
 
     first, second = (find_conversation_source(spec) for spec in contained.specs)
-    run = tmp_path / "state" / "homes" / AGENT_IDENTITY / "runs" / WORKSPACE / "agent-1"
+    runs = tmp_path / "state" / "homes" / AGENT_IDENTITY / "runs"
+    run = runs / UNNAMED_ORBIT / WORKSPACE / "agent-1"
     assert outcome.status == "completed"
     assert first == second == run / CLAUDE / "projects"
     assert seen == [True]
@@ -872,6 +874,24 @@ async def test_two_runs_at_once_bind_folders_apart() -> None:
     assert second <= by_turn["agent-2"] and second.isdisjoint(by_turn["agent-1"])
 
 
+async def test_a_runs_conversation_folder_is_kept_and_removed_under_its_orbits_id() -> None:
+    made = make_contained(claims_done)
+    assert made.desk.run_site is not None
+    made.desk.run_site = replace(made.desk.run_site, orbit_id="serve-1")
+    tasks, task_id = queue(made)
+
+    await run_in_role_workspace(task_id, tasks, made.desk)
+
+    run = RunKey("serve-1", WORKSPACE, "agent-1")
+    [spec] = made.specs
+    assert set(
+        choose_conversation_binds(
+            find_run_conversation_root(HOMES, run, CLAUDE), CLAUDE, AGENT_HOME
+        )
+    ) <= set(spec.binds)
+    assert made.identities.removed == [(AGENT_IDENTITY, run)]
+
+
 class RemovalAfterContainers(FakeIdentityStates):
     """Identity states noting, as each run's folder is removed, which containers still run."""
 
@@ -880,10 +900,10 @@ class RemovalAfterContainers(FakeIdentityStates):
         self.runtime: FakeBuildRuntime | None = None
         self.running_at_removal: list[list[str]] = []
 
-    async def remove_run_conversation(self, identity: str, workspace_id: str, run_id: str) -> None:
+    async def remove_run_conversation(self, identity: str, run: RunKey) -> None:
         assert self.runtime is not None
         self.running_at_removal.append(list(self.runtime.running))
-        await super().remove_run_conversation(identity, workspace_id, run_id)
+        await super().remove_run_conversation(identity, run)
 
 
 def make_removing(script: Callable[[Call], Awaitable[TurnEndReason]]) -> Contained:
@@ -895,7 +915,7 @@ def make_removing(script: Callable[[Call], Awaitable[TurnEndReason]]) -> Contain
 def assert_run_folder_removed(contained: Contained) -> None:
     states = contained.identities
     assert isinstance(states, RemovalAfterContainers)
-    assert states.removed == [(AGENT_IDENTITY, WORKSPACE, "agent-1")]
+    assert states.removed == [(AGENT_IDENTITY, RunKey(UNNAMED_ORBIT, WORKSPACE, "agent-1"))]
     assert states.running_at_removal == [[]]
     assert states.run_folders == set()
 
@@ -936,7 +956,7 @@ async def test_a_runs_conversation_folder_is_removed_after_its_container_as_it_i
     running = asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
     await asyncio.wait_for(fetched.wait(), 5)
     assert contained.identities.run_folders == {
-        find_run_conversation_root(HOMES, WORKSPACE, "agent-1", CLAUDE)
+        find_run_conversation_root(HOMES, RunKey(UNNAMED_ORBIT, WORKSPACE, "agent-1"), CLAUDE)
     }
     running.cancel()
     with pytest.raises(asyncio.CancelledError):
@@ -971,7 +991,7 @@ async def test_a_workspace_that_isnt_one_path_segment_fails_the_turn_before_any_
     outcome = await run_in_role_workspace(task_id, tasks, desk)
     assert (outcome.status, outcome.detail) == (
         "error",
-        "'a/b' and 'agent-1' must be one path segment",
+        "'orbit', 'a/b' and 'agent-1' must each be one path segment",
     )
     assert contained.runtime.started == []
     assert contained.launcher.launches == []
