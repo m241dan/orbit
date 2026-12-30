@@ -35,7 +35,7 @@ RUNNING = TaskState(
 )
 
 
-def _board() -> tuple[TaskState, ...]:
+def _make_board() -> tuple[TaskState, ...]:
     ended = tuple(
         TaskState(
             id=str(number),
@@ -49,16 +49,16 @@ def _board() -> tuple[TaskState, ...]:
     return (RUNNING, *ended)
 
 
-def _git(root: Path, *args: str) -> None:
+def _run_git(root: Path, *args: str) -> None:
     subprocess.run(["git", *args], cwd=root, check=True, capture_output=True)
 
 
-def _repository(root: Path) -> Path:
+def _make_repository(root: Path) -> Path:
     root.mkdir()
-    _git(root, "init", "-q", "-b", "main")
-    _git(root, "config", "user.name", "Bench")
-    _git(root, "config", "user.email", "bench@example.com")
-    _git(root, "commit", "-q", "--allow-empty", "-m", "Start")
+    _run_git(root, "init", "-q", "-b", "main")
+    _run_git(root, "config", "user.name", "Bench")
+    _run_git(root, "config", "user.email", "bench@example.com")
+    _run_git(root, "commit", "-q", "--allow-empty", "-m", "Start")
     return root
 
 
@@ -70,7 +70,7 @@ class _Workspace:
     def __init__(self, workspace_id: str, root: Path) -> None:
         self._workspace_id = workspace_id
         self._tree = GitCoderTree(str(root))
-        self._board = _board()
+        self._board = _make_board()
         self.looks = 0
 
     @property
@@ -108,7 +108,7 @@ class _Workspace:
     def publish(self, event: Event) -> None: ...
 
 
-async def _looked(workspace: _Workspace, looks: int) -> None:
+async def _wait_for_looks(workspace: _Workspace, looks: int) -> None:
     while workspace.looks < looks:
         await asyncio.sleep(0)
 
@@ -119,7 +119,7 @@ async def _hear(runs: BackgroundRuns, workspaces: list[_Workspace], usage: Event
     for each in workspaces:
         runs.hear(each.workspace_id, usage)
     runs.hear(last.workspace_id, MESSAGE)
-    await asyncio.wait_for(_looked(last, looks), 5)
+    await asyncio.wait_for(_wait_for_looks(last, looks), 5)
 
 
 async def _sleep(length: timedelta) -> None:
@@ -130,7 +130,7 @@ def test_hearing_a_turns_usage_in_every_workspace_and_a_message_in_one(
     benchmark: BenchmarkFixture, tmp_path: Path
 ) -> None:
     workspaces = [
-        _Workspace(f"w{number}", _repository(tmp_path / f"w{number}"))
+        _Workspace(f"w{number}", _make_repository(tmp_path / f"w{number}"))
         for number in range(WORKSPACES)
     ]
     usage = TaskChanged(task=RUNNING.model_copy(update={"usage": Usage(input_tokens=5)}))
@@ -139,7 +139,7 @@ def test_hearing_a_turns_usage_in_every_workspace_and_a_message_in_one(
 
     async def start() -> None:
         runs.start()
-        await asyncio.wait_for(_looked(workspaces[-1], 2), 5)
+        await asyncio.wait_for(_wait_for_looks(workspaces[-1], 2), 5)
         await _hear(runs, workspaces, TaskChanged(task=RUNNING))
 
     try:

@@ -37,7 +37,7 @@ def _record(number: int) -> SessionRecord:
     )
 
 
-async def _stored_host(store: SqliteStore, path: Path) -> WorkspaceHost:
+async def _store_host(store: SqliteStore, path: Path) -> WorkspaceHost:
     path.mkdir()
     registered = await WorkspaceRegistry(store).find_or_register(str(path))
     view = store.workspace_view(registered.workspace_id)
@@ -46,7 +46,7 @@ async def _stored_host(store: SqliteStore, path: Path) -> WorkspaceHost:
     return host_for(store=view, workspace_id=view.workspace_id, clock=Ticks(), new_id=lambda: "new")
 
 
-def _capped(limit: int) -> Callable[[Event], bool]:
+def _check_cap(limit: int) -> Callable[[Event], bool]:
     return lambda event: (
         isinstance(event, Catalog)
         and event.background == BackgroundSettings(enabled=True, max_at_once=limit)
@@ -57,7 +57,7 @@ async def _change_background(
     plane: ControlPlane, connection: SessionConnection, limit: int
 ) -> None:
     plane.cap_background_tests(limit)
-    await until(connection, _capped(limit))
+    await until(connection, _check_cap(limit))
 
 
 def test_a_background_change_with_many_saved_sessions_in_each_workspace(
@@ -66,7 +66,7 @@ def test_a_background_change_with_many_saved_sessions_in_each_workspace(
     loop = asyncio.new_event_loop()
     store = loop.run_until_complete(SqliteStore.open(tmp_path / "state"))
     hosts = [
-        loop.run_until_complete(_stored_host(store, tmp_path / f"w{number}"))
+        loop.run_until_complete(_store_host(store, tmp_path / f"w{number}"))
         for number in range(WORKSPACES)
     ]
     plane = ControlPlane(hosts, parts=PlaneParts(habitat=ROOMY_HABITAT))

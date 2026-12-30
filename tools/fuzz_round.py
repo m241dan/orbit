@@ -211,12 +211,12 @@ def word_finding(failure: Failure) -> str:
     return keep_head_bytes("\n\n".join(sections) + "\n", MAX_FINDING_BYTES, CUT_MARK)
 
 
-def key_failure(failure: Failure) -> str:
+def make_failure_key(failure: Failure) -> str:
     return make_key(failure.test, (failure.error,))
 
 
 def choose_findings(failures: Sequence[Failure]) -> dict[str, str]:
-    return {key_failure(failure): word_finding(failure) for failure in reversed(failures)}
+    return {make_failure_key(failure): word_finding(failure) for failure in reversed(failures)}
 
 
 def list_fixed_findings(existing: Iterable[str], current: Mapping[str, str]) -> tuple[str, ...]:
@@ -415,7 +415,7 @@ def run_tests(round_: Round, until: timedelta) -> RoundOutcome:
     return record_findings(round_, failures)
 
 
-def fuzz_tests(round_: Round) -> Broken | None:
+def run_fuzzer(round_: Round) -> Broken | None:
     timeout = round_.fuzz_end - round_.ports.clock() - TERMINATE.grace
     if timeout <= timedelta(0):
         return None
@@ -423,7 +423,7 @@ def fuzz_tests(round_: Round) -> Broken | None:
     return judge_fuzz(round_.ports.run(command, round_.root, timeout, round_.environ))
 
 
-def compact_examples(round_: Round) -> None:
+def prune_examples(round_: Round) -> None:
     if measure_bytes(round_.examples) <= round_.max_examples_bytes:
         return
     saved = DirectoryBasedExampleDatabase(round_.examples).fetch(SAVED_KEYS)
@@ -439,12 +439,12 @@ def run_round(round_: Round) -> RoundOutcome:
     first = run_tests(round_, round_.fuzz_end)
     if isinstance(first, Broken):
         return first
-    fuzzed = fuzz_tests(round_)
+    fuzzed = run_fuzzer(round_)
     if fuzzed is not None:
         return fuzzed
     last = run_tests(round_, round_.deadline)
     if isinstance(last, Fuzzed):
-        compact_examples(round_)
+        prune_examples(round_)
     return last
 
 

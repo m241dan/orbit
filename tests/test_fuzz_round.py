@@ -30,8 +30,8 @@ from tools.fuzz_round import (
     is_property_test,
     judge_fuzz,
     judge_tests,
-    key_failure,
     list_fixed_findings,
+    make_failure_key,
     name_error,
     name_test,
     parse_current_keys,
@@ -173,21 +173,22 @@ def test_a_finding_keeps_the_traceback_s_end_within_a_finding_s_size() -> None:
     ],
 )
 def test_a_finding_s_key_fits_the_contract(test: str) -> None:
-    key = key_failure(Failure(test, "ValueError", "", ""))
+    key = make_failure_key(Failure(test, "ValueError", "", ""))
     assert parse_finding_key(f"{key}.md") == key
 
 
 def test_a_finding_s_key_stays_the_same_whatever_the_input_or_the_message() -> None:
     other = Failure(PLANTED_TEST, "ValueError", "ValueError: other", "elsewhere")
-    assert key_failure(other) == key_failure(PLANTED_FAILURE)
+    assert make_failure_key(other) == make_failure_key(PLANTED_FAILURE)
     assert (
-        key_failure(PLANTED_FAILURE) == "tests-test-planted-py-test-halve-never-raises-78a6927ddd"
+        make_failure_key(PLANTED_FAILURE)
+        == "tests-test-planted-py-test-halve-never-raises-78a6927ddd"
     )
 
 
 def test_another_exception_from_the_same_test_is_another_finding() -> None:
     other = Failure(PLANTED_TEST, "KeyError", "KeyError: 3", "")
-    assert key_failure(other) != key_failure(PLANTED_FAILURE)
+    assert make_failure_key(other) != make_failure_key(PLANTED_FAILURE)
 
 
 def test_each_failing_test_gives_one_finding_the_first_of_its_key() -> None:
@@ -195,8 +196,8 @@ def test_each_failing_test_gives_one_finding_the_first_of_its_key() -> None:
     other = Failure("tests/test_b.py::test_c", "KeyError", "KeyError: 1", "")
     findings = choose_findings([PLANTED_FAILURE, later, other])
     assert findings == {
-        key_failure(PLANTED_FAILURE): word_finding(PLANTED_FAILURE),
-        key_failure(other): word_finding(other),
+        make_failure_key(PLANTED_FAILURE): word_finding(PLANTED_FAILURE),
+        make_failure_key(other): word_finding(other),
     }
 
 

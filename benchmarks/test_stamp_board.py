@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Iterator, Sequence
-from typing import Any, cast
+from typing import Any, cast, override
 
 import pytest
 from opentelemetry.sdk._logs import ReadableLogRecord
@@ -12,6 +12,7 @@ from pytest_benchmark.fixture import BenchmarkFixture
 
 from orbit.agent.application.log_writer import Overflow
 from orbit.agent.application.outbox import Outbox
+from orbit.agent.application.ports import SeqMark
 from orbit.agent.domain.storage import StorageSettings
 from orbit.execution import ignore_change
 from orbit.protocol import EventEnvelope, TaskListChanged, TaskSpec, TaskState
@@ -22,14 +23,18 @@ LARGE = 500
 PROMPT = "Add the parser\n\n" + "Where, change, keep and done. " * 20
 
 
-class _NoLog:
+class _NoLog(SeqMark):
+    @override
     def max_seq(self) -> int:
         return 0
+
+    @override
+    async def reserve(self, seq: int) -> None: ...
 
     async def append(self, session_id: str, envelopes: Sequence[Any]) -> None: ...
 
 
-def _outbox() -> Outbox:
+def _make_outbox() -> Outbox:
     storage = StorageSettings(tool_output_kb=0, session_log_mb=0)
     overflow = Overflow(cast(Any, None), ignore_change)
     return Outbox(lambda: "a", cast(Any, _NoLog()), storage, overflow)
@@ -39,6 +44,7 @@ class _Dropped(LogRecordExporter):
     def export(self, batch: Sequence[ReadableLogRecord]) -> LogRecordExportResult:
         return LogRecordExportResult.SUCCESS
 
+    @override
     def shutdown(self) -> None: ...
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
@@ -66,7 +72,7 @@ def telemetry(request: pytest.FixtureRequest) -> Iterator[OtelTelemetry]:
 def test_stamping_a_list_change_on_a_board_of_tasks(
     benchmark: BenchmarkFixture, telemetry: OtelTelemetry, size: int
 ) -> None:
-    outbox = _outbox()
+    outbox = _make_outbox()
     outbox.workspace = "w1"
     outbox.telemetry = telemetry
     change = _list_change(size)

@@ -29,8 +29,8 @@ from tools.fuzz_profile import (
     NO_STORAGE,
     STORAGE_VARIABLE,
     find_examples,
-    list_database_keys,
     load_fuzz_profile,
+    set_database_keys,
 )
 from tools.fuzz_round import (
     FUZZ_OPTIONS,
@@ -325,7 +325,7 @@ def test_the_plugin_keys_every_property_test_by_its_node_as_fuzzing_does(
         "def test_b():\n"
         "    pass\n"
     )
-    keys = list_database_keys(items)
+    keys = set_database_keys(items)
     keyed = items[0].obj.hypothesis.inner_test  # type: ignore[attr-defined]
     assert keyed._hypothesis_internal_add_digest == items[0].nodeid.encode()
     assert keys == (function_digest(keyed),)

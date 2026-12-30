@@ -97,7 +97,7 @@ def make_handler(tokens: set[str], calls: Calls) -> CallHandler:
     return handle
 
 
-def permission_rules(permissions: Permissions) -> list[dict[str, Any]]:
+def make_permission_rules(permissions: Permissions) -> list[dict[str, Any]]:
     orbit = {
         "capability": "mcp",
         "match": [f"{SERVER}/{tool}" for tool in TOOLS],
@@ -113,7 +113,7 @@ def permission_rules(permissions: Permissions) -> list[dict[str, Any]]:
     return rules[permissions]
 
 
-def agent_config(
+def make_agent_config(
     name: str, url: str, token: str, model: str | None = None, permissions: Permissions = "trusted"
 ) -> dict[str, Any]:
     return {
@@ -125,7 +125,7 @@ def agent_config(
         },
         "includeMcpJson": False,
         "tools": [*(f"@{SERVER}/{tool}" for tool in TOOLS), *BUILTINS[permissions]],
-        "permissions": {"rules": permission_rules(permissions)},
+        "permissions": {"rules": make_permission_rules(permissions)},
     }
 
 
@@ -142,7 +142,7 @@ class Agent:
 
     def write(self, url: str) -> None:
         AGENTS.mkdir(parents=True, exist_ok=True)
-        config = agent_config(self.name, url, self.token, self.model, self.permissions)
+        config = make_agent_config(self.name, url, self.token, self.model, self.permissions)
         self.path.write_text(json.dumps(config, indent=2) + "\n")
 
     def remove(self) -> None:
@@ -155,7 +155,7 @@ def make_agent(
     return Agent(f"{AGENT}-{suffix}", secrets.token_urlsafe(32), model, permissions)
 
 
-def closed_url() -> str:
+def pick_closed_url() -> str:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -188,7 +188,7 @@ def is_message_chunk(message: dict[str, Any]) -> bool:
     )
 
 
-def permission_outcome(request: dict[str, Any]) -> dict[str, Any]:
+def choose_permission_outcome(request: dict[str, Any]) -> dict[str, Any]:
     options = request.get("params", {}).get("options", [])
     chosen = next(
         (option for kind in REJECT_KINDS for option in options if option.get("kind") == kind),
@@ -231,7 +231,7 @@ class AcpClient:
             await self.refuse(request)
             return
         await self.send(
-            {"jsonrpc": "2.0", "id": request["id"], "result": permission_outcome(request)}
+            {"jsonrpc": "2.0", "id": request["id"], "result": choose_permission_outcome(request)}
         )
 
     async def refuse(self, request: dict[str, Any]) -> None:
@@ -268,20 +268,20 @@ class AcpClient:
     async def request_connected(self, method: str, params: dict[str, Any]) -> list[dict[str, Any]]:
         return await self.request_until(method, params, is_orbit_connected)
 
-    async def initialize(self) -> None:
+    async def send_initialize(self) -> None:
         await self.request(
             "initialize", {"protocolVersion": 1, "clientCapabilities": CLIENT_CAPABILITIES}
         )
 
-    async def prompt(self, session: str, text: str) -> list[dict[str, Any]]:
-        return await self.request("session/prompt", prompt_params(session, text))
+    async def send_prompt(self, session: str, text: str) -> list[dict[str, Any]]:
+        return await self.request("session/prompt", make_prompt_params(session, text))
 
 
-def prompt_params(session: str, text: str) -> dict[str, Any]:
+def make_prompt_params(session: str, text: str) -> dict[str, Any]:
     return {"sessionId": session, "prompt": [{"type": "text", "text": text}]}
 
 
-def new_session_params(agent: Agent, cwd: Path) -> dict[str, Any]:
+def make_new_session_params(agent: Agent, cwd: Path) -> dict[str, Any]:
     return {"cwd": str(cwd), "mcpServers": [], "_meta": {"kiro": {"modeId": agent.name}}}
 
 
@@ -308,7 +308,7 @@ async def stop_kiro(process: asyncio.subprocess.Process) -> None:
         await process.wait()
 
 
-async def drive(
+async def run_kiro(
     body: Callable[[AcpClient], Any], env: Mapping[str, str] | None = None
 ) -> list[dict[str, Any]]:
     process = await start_kiro(env or {})
@@ -320,9 +320,9 @@ async def drive(
     return client.transcript
 
 
-async def new_session(client: AcpClient, agent: Agent, cwd: Path) -> str:
-    await client.initialize()
-    messages = await client.request_connected("session/new", new_session_params(agent, cwd))
+async def start_session(client: AcpClient, agent: Agent, cwd: Path) -> str:
+    await client.send_initialize()
+    messages = await client.request_connected("session/new", make_new_session_params(agent, cwd))
     response = next(message for message in messages if is_response(message, client.next_id))
     session: str = response["result"]["sessionId"]
     return session
@@ -331,28 +331,28 @@ async def new_session(client: AcpClient, agent: Agent, cwd: Path) -> str:
 Steps = Callable[[AcpClient, Agent, Path, str], Awaitable[None]]
 
 
-async def prompt_once(client: AcpClient, agent: Agent, cwd: Path, message: str) -> None:
-    session = await new_session(client, agent, cwd)
-    await client.prompt(session, message)
+async def run_one_prompt(client: AcpClient, agent: Agent, cwd: Path, message: str) -> None:
+    session = await start_session(client, agent, cwd)
+    await client.send_prompt(session, message)
 
 
 async def cancel_after_first_chunk(
     client: AcpClient, agent: Agent, cwd: Path, message: str
 ) -> None:
-    session = await new_session(client, agent, cwd)
-    request_id = await client.start_request("session/prompt", prompt_params(session, message))
+    session = await start_session(client, agent, cwd)
+    request_id = await client.start_request("session/prompt", make_prompt_params(session, message))
     await client.read_until(is_message_chunk)
     await client.notify("session/cancel", {"sessionId": session})
     await client.read_until(lambda reply: is_response(reply, request_id))
 
 
 async def open_session(client: AcpClient, agent: Agent, cwd: Path, message: str) -> None:
-    await client.initialize()
-    await client.request_until("session/new", new_session_params(agent, cwd), is_orbit_failed)
+    await client.send_initialize()
+    await client.request_until("session/new", make_new_session_params(agent, cwd), is_orbit_failed)
 
 
 async def load_unknown_session(client: AcpClient, agent: Agent, cwd: Path, message: str) -> None:
-    await client.initialize()
+    await client.send_initialize()
     session = f"{SESSION_PREFIX}{uuid.uuid4()}"
     await client.request("session/load", {"sessionId": session, "cwd": str(cwd), "mcpServers": []})
 
@@ -361,7 +361,7 @@ async def load_unknown_session(client: AcpClient, agent: Agent, cwd: Path, messa
 class Run:
     name: str
     message: str = ""
-    steps: Steps = prompt_once
+    steps: Steps = run_one_prompt
     env: Mapping[str, str] = field(default_factory=dict)
     model: str | None = None
     permissions: Permissions = "trusted"
@@ -386,43 +386,43 @@ RUNS = (
 RESUME = ("resume-first", "resume-second")
 
 
-def fixture_names() -> list[str]:
+def list_fixture_names() -> list[str]:
     return [run.name for run in RUNS] + list(RESUME)
 
 
 async def capture_first(agent: Agent, url: str, cwd: Path) -> tuple[list[dict[str, Any]], str]:
     sessions: list[str] = []
 
-    async def body(client: AcpClient) -> None:
-        sessions.append(await new_session(client, agent, cwd))
-        await client.prompt(sessions[0], REMEMBER)
+    async def run_body(client: AcpClient) -> None:
+        sessions.append(await start_session(client, agent, cwd))
+        await client.send_prompt(sessions[0], REMEMBER)
 
     agent.write(url)
     try:
-        return await drive(body), sessions[0]
+        return await run_kiro(run_body), sessions[0]
     finally:
         agent.remove()
 
 
 async def capture_second(agent: Agent, url: str, cwd: Path, session: str) -> list[dict[str, Any]]:
-    async def body(client: AcpClient) -> None:
-        await client.initialize()
+    async def run_body(client: AcpClient) -> None:
+        await client.send_initialize()
         await client.request(
             "session/load", {"sessionId": session, "cwd": str(cwd), "mcpServers": []}
         )
         await client.request_connected(
             "session/set_mode", {"sessionId": session, "modeId": agent.name}
         )
-        await client.prompt(session, RECALL)
+        await client.send_prompt(session, RECALL)
 
     agent.write(url)
     try:
-        return await drive(body)
+        return await run_kiro(run_body)
     finally:
         agent.remove()
 
 
-def model_option(update: dict[str, Any]) -> dict[str, Any] | None:
+def find_model_option(update: dict[str, Any]) -> dict[str, Any] | None:
     options = update.get("configOptions", [])
     return next((option for option in options if option.get("category") == "model"), None)
 
@@ -435,62 +435,62 @@ def is_on_model(transcript: list[dict[str, Any]], model: str) -> bool:
     ]
     return any(
         update.get("sessionUpdate") == "config_option_update"
-        and (model_option(update) or {}).get("currentValue") == model
+        and (find_model_option(update) or {}).get("currentValue") == model
         for update in updates
     )
 
 
-def strings_under(value: Any, keys: frozenset[str]) -> Iterator[str]:
+def collect_strings_under(value: Any, keys: frozenset[str]) -> Iterator[str]:
     if isinstance(value, dict):
         for key, item in value.items():
-            yield from (strings_in(item) if key in keys else strings_under(item, keys))
+            yield from (collect_strings(item) if key in keys else collect_strings_under(item, keys))
     elif isinstance(value, list):
         for item in value:
-            yield from strings_under(item, keys)
+            yield from collect_strings_under(item, keys)
 
 
-def strings_in(value: Any) -> list[str]:
+def collect_strings(value: Any) -> list[str]:
     items = value if isinstance(value, list) else [value]
     return [item for item in items if isinstance(item, str)]
 
 
-def parsed(line: str) -> Any:
+def parse_line(line: str) -> Any:
     try:
         return json.loads(line)
     except json.JSONDecodeError:
         return None
 
 
-def json_values(text: str) -> list[Any]:
-    return [value for line in text.splitlines() if (value := parsed(line)) is not None]
+def parse_json_values(text: str) -> list[Any]:
+    return [value for line in text.splitlines() if (value := parse_line(line)) is not None]
 
 
-def numbered_sessions(values: list[Any]) -> dict[str, str]:
-    sessions = strings_under(values, SESSION_KEYS)
+def number_sessions(values: list[Any]) -> dict[str, str]:
+    sessions = collect_strings_under(values, SESSION_KEYS)
     uuids = list(dict.fromkeys(session.removeprefix(SESSION_PREFIX) for session in sessions))
     return {uuid: SESSION.format(number) for number, uuid in enumerate(uuids, start=1)}
 
 
 def request_ids(values: list[Any]) -> dict[str, str]:
-    return {request: REQUEST for request in strings_under(values, REQUEST_KEYS)}
+    return {request: REQUEST for request in collect_strings_under(values, REQUEST_KEYS)}
 
 
-def replaced(text: str, replacements: Iterable[tuple[str, str]]) -> str:
+def replace_all(text: str, replacements: Iterable[tuple[str, str]]) -> str:
     result = text
     for old, new in replacements:
         result = result.replace(old, new)
     return result
 
 
-def anonymised(output: str, tokens: Iterable[str], home: str, email: str | None) -> str:
+def redact_output(output: str, tokens: Iterable[str], home: str, email: str | None) -> str:
     secret = [(home, HOME), *((token, TOKEN) for token in tokens)]
-    text = replaced(output, [*secret, *([(email, EMAIL)] if email else [])])
-    values = json_values(text)
-    ids = {**numbered_sessions(values), **request_ids(values)}
-    return REQUEST_ID.sub(rf"\g<1>{REQUEST}", replaced(text, ids.items()))
+    text = replace_all(output, [*secret, *([(email, EMAIL)] if email else [])])
+    values = parse_json_values(text)
+    ids = {**number_sessions(values), **request_ids(values)}
+    return REQUEST_ID.sub(rf"\g<1>{REQUEST}", replace_all(text, ids.items()))
 
 
-def logged_in_email() -> str | None:
+def find_logged_in_email() -> str | None:
     whoami = subprocess.run(["kiro-cli", "whoami"], capture_output=True, text=True, check=False)
     match = WHOAMI_EMAIL.search(whoami.stdout + whoami.stderr)
     return match.group(1) if match else None
@@ -500,11 +500,11 @@ def save(name: str, transcript: list[dict[str, Any]], tokens: list[str]) -> None
     text = "".join(json.dumps(line) + "\n" for line in transcript)
     FIXTURES.mkdir(parents=True, exist_ok=True)
     (FIXTURES / f"{name}.jsonl").write_text(
-        anonymised(text, tokens, str(Path.home()), logged_in_email())
+        redact_output(text, tokens, str(Path.home()), find_logged_in_email())
     )
 
 
-def tokens_seen(calls: Calls, since: int, agents: Iterable[Agent]) -> dict[str, list[str]]:
+def list_answered_tools(calls: Calls, since: int, agents: Iterable[Agent]) -> dict[str, list[str]]:
     return {
         agent.name: [tool for token, tool in calls.answered[since:] if token == agent.token]
         for agent in agents
@@ -521,19 +521,19 @@ async def capture_runs(
         tokens.add(agent.token)
         transcript, used = await capture_run_with(run, agent, url, cwd)
         save(run.name, transcript, [used.token])
-        print(f"  orbit answered {tokens_seen(calls, before, [used])}", file=sys.stderr)
+        print(f"  orbit answered {list_answered_tools(calls, before, [used])}", file=sys.stderr)
 
 
 async def capture_run_with(
     run: Run, agent: Agent, url: str, cwd: Path
 ) -> tuple[list[dict[str, Any]], Agent]:
-    agent.write(url if run.reach == "host" else closed_url())
+    agent.write(url if run.reach == "host" else pick_closed_url())
 
-    async def body(client: AcpClient) -> None:
+    async def run_body(client: AcpClient) -> None:
         await run.steps(client, agent, cwd, run.message)
 
     try:
-        return await drive(body, run.env), agent
+        return await run_kiro(run_body, run.env), agent
     finally:
         agent.remove()
 
@@ -544,11 +544,15 @@ async def capture_resume(tokens: set[str], url: str, calls: Calls, cwd: Path) ->
     print("Capturing resume-first…", file=sys.stderr)
     before = len(calls.answered)
     first_transcript, session = await capture_first(first, url, cwd)
-    print(f"  orbit answered {tokens_seen(calls, before, [first, second])}", file=sys.stderr)
+    print(
+        f"  orbit answered {list_answered_tools(calls, before, [first, second])}", file=sys.stderr
+    )
     print("Capturing resume-second…", file=sys.stderr)
     middle = len(calls.answered)
     second_transcript = await capture_second(second, url, cwd, session)
-    print(f"  orbit answered {tokens_seen(calls, middle, [first, second])}", file=sys.stderr)
+    print(
+        f"  orbit answered {list_answered_tools(calls, middle, [first, second])}", file=sys.stderr
+    )
     print(f"  model update shows {SECOND_MODEL}: {is_on_model(second_transcript, SECOND_MODEL)}")
     both = [first.token, second.token]
     save(RESUME[0], first_transcript, both)
@@ -574,4 +578,4 @@ async def main(names: frozenset[str]) -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main(frozenset(sys.argv[1:] or fixture_names())))
+    asyncio.run(main(frozenset(sys.argv[1:] or list_fixture_names())))

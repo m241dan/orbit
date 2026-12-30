@@ -121,7 +121,7 @@ class Reach:
     started: Mapping[str, Mapping[str, str]]
 
 
-def module_for_path(path: str) -> str | None:
+def find_module(path: str) -> str | None:
     pure = PurePosixPath(path)
     if pure.suffix != ".py":
         return None
@@ -181,7 +181,7 @@ def is_child_code(path: str) -> bool:
 
 
 def is_test_script(path: str) -> bool:
-    module = module_for_path(path)
+    module = find_module(path)
     return module is not None and is_under(path, "tests") and not is_test_module(module)
 
 
@@ -297,7 +297,7 @@ def find_conftest_trigger(path: str, surroundings: Surroundings) -> str | None:
 
 
 def find_conftest_use_trigger(path: str, surroundings: Surroundings) -> str | None:
-    is_used = module_for_path(path) in surroundings.conftest_uses
+    is_used = find_module(path) in surroundings.conftest_uses
     return f"{path} changed, which {CONFTEST_PATH} uses" if is_used else None
 
 
@@ -351,7 +351,7 @@ def find_full_run_reason(changes: Changes, tree: TestTree, dependencies: Edges) 
 
 def list_changed_modules(changes: Changes) -> tuple[str, ...]:
     return tuple(
-        sorted(module for path in changes.paths if (module := module_for_path(path)) is not None)
+        sorted(module for path in changes.paths if (module := find_module(path)) is not None)
     )
 
 
@@ -439,12 +439,12 @@ REASONS: tuple[Callable[[str, Reach], str | None], ...] = (
 )
 
 
-def list_reasons(test: str, reach: Reach) -> tuple[str, ...]:
+def find_reasons(test: str, reach: Reach) -> tuple[str, ...]:
     return tuple(reason for word in REASONS if (reason := word(test, reach)) is not None)
 
 
 def pick_affected(tree: TestTree, reach: Reach) -> tuple[PickedTest, ...]:
-    tests = (PickedTest(name_path(test), list_reasons(test, reach)) for test in tree.test_modules)
+    tests = (PickedTest(name_path(test), find_reasons(test, reach)) for test in tree.test_modules)
     return tuple(sorted((test for test in tests if test.reasons), key=lambda test: test.path))
 
 
@@ -639,7 +639,7 @@ def read_sources(root: Path) -> dict[str, Source]:
     return {
         module: read_source(root, path, module)
         for path in paths
-        if (module := module_for_path(path)) is not None
+        if (module := find_module(path)) is not None
     }
 
 

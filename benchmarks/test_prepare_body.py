@@ -11,7 +11,7 @@ LINE = "def handle(event, context): return {'status': 200, 'body': event['body']
 SECRET_LINE = "token otlp-header-value-0123456789 and key sk-ant-api03-abcdefghijklmnop\n"
 
 
-def _tool_result(size: int) -> str:
+def _make_tool_result(size: int) -> str:
     block = LINE * 99 + SECRET_LINE
     return block * (size // len(block) + 1)
 
@@ -20,7 +20,7 @@ def _tool_result(size: int) -> str:
 def test_preparing_a_body_with_a_megabytes_long_field(
     benchmark: BenchmarkFixture, size: int
 ) -> None:
-    body = {"tool": "Read", "result": _tool_result(size)}
+    body = {"tool": "Read", "result": _make_tool_result(size)}
     prepared = benchmark(prepare_body, body, LIMIT_BYTES, SECRETS, "log_field_kb")
     assert isinstance(prepared, dict)
     assert "otlp-header-value-0123456789" not in prepared["result"]

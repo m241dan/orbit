@@ -518,6 +518,7 @@ def test_the_source_contracts_parse_nothing_beyond_the_shared_pass(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _source_findings()
+    _tree_function_names()
     _source_private_imports.cache_clear()
     parsed = _record_parses(monkeypatch)
     test_no_span_attribute_key_is_a_string_literal()
@@ -1734,12 +1735,15 @@ def test_only_telemetry_may_import_opentelemetry() -> None:
 
 
 FUNCTION_NAMES = TESTS / "function_names.toml"
-NOUN_BASELINE_SIZE = 1348
+NOUN_BASELINE_SIZE = 1345
 """How many noun names the baseline lists; lower it as entries are removed, never raise it."""
 QUESTION_PREFIXES = ("is_", "has_", "can_")
-HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_")
+HOOK_PREFIXES = ("on_", "watch_", "action_", "validate_", "compute_", "key_", "pytest_", "test_")
 HOOK_NAMES = frozenset({"compose", "render", "main", "utcoffset", "dst", "tzname", "fromutc"})
-PROPERTY_DECORATORS = frozenset({"property", "cached_property", "setter", "deleter"})
+CALLER_NAMED_DECORATORS = frozenset(
+    {"property", "cached_property", "setter", "deleter", "fixture", "override"}
+)
+FUNCTION_NAME_TREES = ("tools", "scripts", "benchmarks")
 
 
 def _function_names_config() -> dict[str, list[str]]:
@@ -1772,6 +1776,8 @@ def _decorator_name(decorator: ast.expr) -> str:
     match decorator:
         case ast.Name(id=name) | ast.Attribute(attr=name):
             return name
+        case ast.Call(func=called):
+            return _decorator_name(called)
     return ""
 
 
@@ -1779,7 +1785,7 @@ def _is_named_by_its_caller(function: ast.FunctionDef | ast.AsyncFunctionDef) ->
     bare = function.name.lstrip("_")
     return (
         (function.name.startswith("__") and function.name.endswith("__"))
-        or any(_decorator_name(d) in PROPERTY_DECORATORS for d in function.decorator_list)
+        or any(_decorator_name(d) in CALLER_NAMED_DECORATORS for d in function.decorator_list)
         or bare.startswith(HOOK_PREFIXES)
         or bare in HOOK_NAMES
     )
@@ -1848,8 +1854,29 @@ def _module_name(source: Path, path: Path) -> str:
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
+def _find_tree_function_names(source: Path) -> frozenset[str]:
+    return frozenset(
+        key
+        for path in sorted(source.rglob("*.py"))
+        for key in _module_function_names(path.read_text(), _module_name(source, path))
+    )
+
+
+def _find_trees_function_names(root: Path) -> frozenset[str]:
+    return frozenset(
+        key for tree in FUNCTION_NAME_TREES for key in _find_tree_function_names(root / tree)
+    )
+
+
+@cache
+def _tree_function_names() -> frozenset[str]:
+    return _find_trees_function_names(ROOT)
+
+
 def _source_function_names() -> frozenset[str]:
-    return frozenset(key for found in _source_findings() for key in found.function_names)
+    return _tree_function_names() | {
+        key for found in _source_findings() for key in found.function_names
+    }
 
 
 def test_every_function_orbit_names_starts_with_a_verb_unless_the_baseline_lists_it() -> None:
@@ -1926,6 +1953,36 @@ def test_a_baseline_key_whose_function_was_renamed_is_stale() -> None:
     names = _module_function_names("def list_containers() -> None: ...\n", "orbit.ports")
     stale = _stale(names, EXAMPLE_VERBS, {"orbit.ports:listed"})
     assert stale == ["orbit.ports:listed"]
+
+
+def test_a_noun_named_function_in_tools_scripts_or_benchmarks_fails(tmp_path: Path) -> None:
+    for tree in (*FUNCTION_NAME_TREES, "docs"):
+        (tmp_path / tree / "nested").mkdir(parents=True)
+        (tmp_path / tree / "nested" / "round.py").write_text(
+            "def find_round() -> None: ...\ndef round_outcome() -> None: ...\n"
+        )
+    names = _find_trees_function_names(tmp_path)
+    assert _misnamed(names, EXAMPLE_VERBS, set()) == [
+        "benchmarks.nested.round:round_outcome",
+        "scripts.nested.round:round_outcome",
+        "tools.nested.round:round_outcome",
+    ]
+
+
+def test_pytest_hooks_tests_fixtures_and_overrides_are_named_by_their_caller() -> None:
+    source = (
+        "def pytest_configure(config: object) -> None: ...\n"
+        "def test_a_round_ends() -> None: ...\n"
+        "@pytest.fixture\n"
+        "def database() -> None: ...\n"
+        "@fixture(params=[1, 2])\n"
+        "def _board() -> None: ...\n"
+        "class Tree(Base):\n"
+        "    @override\n"
+        "    def head(self) -> None: ...\n"
+        "def board() -> None: ...\n"
+    )
+    assert _misnamed(_chosen_function_names(source), EXAMPLE_VERBS, set()) == ["board"]
 
 
 RESULT_VERBS = Verbs(

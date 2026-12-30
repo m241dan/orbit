@@ -40,7 +40,7 @@ CASES: dict[str, Change] = {
 }
 
 
-def _contents(board: TaskBoard) -> Contents:
+def _make_contents(board: TaskBoard) -> Contents:
     return Contents(
         role_settings={},
         conversations={},
@@ -56,7 +56,7 @@ async def _divert_nothing() -> tuple[Sequence[EventEnvelope], str | None]:
     return (), None
 
 
-async def _timed_saves(state: Path, change: Change) -> list[float]:
+async def _measure_saves(state: Path, change: Change) -> list[float]:
     store = await SqliteStore.open(state)
     try:
         registered = await WorkspaceRegistry(store).find_or_register(str(state / "repo"))
@@ -66,12 +66,12 @@ async def _timed_saves(state: Path, change: Change) -> list[float]:
         keeper = SessionKeeper(store.workspace_view(registered.workspace_id), ignore_awaited, halt)
         board = TaskBoard()
         ids = [board.add(TaskSpec(prompt=PROMPT)) for _ in range(TASKS)]
-        await keeper.save(lambda: _contents(board))
+        await keeper.save(lambda: _make_contents(board))
         durations: list[float] = []
         for number in range(1, CHANGES + 1):
             change(board, ids, number)
             start = time.perf_counter()
-            await keeper.save(lambda: _contents(board))
+            await keeper.save(lambda: _make_contents(board))
             durations.append(time.perf_counter() - start)
         await keeper.close()
         return durations
@@ -79,14 +79,14 @@ async def _timed_saves(state: Path, change: Change) -> list[float]:
         await store.close()
 
 
-def _measured(change: Change) -> list[float]:
+def _measure(change: Change) -> list[float]:
     with tempfile.TemporaryDirectory() as state:
-        return asyncio.run(_timed_saves(Path(state), change))
+        return asyncio.run(_measure_saves(Path(state), change))
 
 
 def main() -> None:
     for name, change in CASES.items():
-        durations = _measured(change)
+        durations = _measure(change)
         median = statistics.median(durations) * 1000
         slowest = max(durations) * 1000
         print(

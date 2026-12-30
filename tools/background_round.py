@@ -77,12 +77,12 @@ def make_key(name: str, details: Sequence[str]) -> str:
     return f"{kept}-{digest}" if kept else digest
 
 
-def tail_output(output: str) -> str:
+def trim_output(output: str) -> str:
     return "\n".join(output.splitlines()[-OUTPUT_LINES_KEPT:])
 
 
 def word_broken(reason: str, output: str) -> str:
-    return "\n".join(part for part in (reason, tail_output(output)) if part)
+    return "\n".join(part for part in (reason, trim_output(output)) if part)
 
 
 def find_kept(arguments: Sequence[str]) -> Path:

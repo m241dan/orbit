@@ -88,15 +88,17 @@ import each other, which `tests/test_contracts.py` holds.
 ## Function names
 
 Functions are named with verbs and predicates as questions, as the `code-style` skill says. A
-ratchet in `tests/test_contracts.py` holds every function under `src/orbit`, read with `ast`, to
+ratchet in `tests/test_contracts.py` holds every function under `src/orbit`, `tools`, `scripts`
+and `benchmarks`, read with `ast`, to
 a name whose first word, past any leading underscores, is one of the verbs in
 `tests/function_names.toml`, or that starts with `is_`, `has_` or `can_`. A name whose last
 word is one of the file's `result_nouns` (`refusal`, `losses`, `note`, `label` and the like)
 must start with one of its `result_verbs` (`word_`, `find_`, `build_` and the like), so
 `purge_refusal`, whose first word happens to be a verb, counts as a noun and
 `word_purge_refusal` as a verb. Dunder methods,
-properties and the hooks a framework calls by name (`on_*`, `watch_*`, `action_*`,
-`compose` and the like, `tzinfo`'s methods, `main`) are exempt. The same file's `nouns` are the
+properties, methods marked `@override`, pytest fixtures, and the hooks a framework calls by name
+(`on_*`, `watch_*`, `action_*`, pytest's `pytest_*` and `test_*`, `compose` and the like,
+`tzinfo`'s methods, `main`) are exempt. The same file's `nouns` are the
 baseline of the noun names orbit had when the ratchet began, each keyed by module and qualified
 name, as `orbit.agent.application.browsing:Browsing.listing`, so a name baselined for one function lets no
 other function of that name through: a new noun-named function fails, and so does a baseline key

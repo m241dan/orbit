@@ -31,8 +31,8 @@ from tools.affected_tests import (  # noqa: E402
     Edges,
     TestTree,
     build_dependencies,
+    find_module,
     is_matched,
-    module_for_path,
     name_path,
     read_tree,
     turn_edges,
@@ -212,7 +212,7 @@ def is_domain_module(module: str, domain_modules: Sequence[str]) -> bool:
 
 
 def is_domain_path(path: str, domain_modules: Sequence[str]) -> bool:
-    module = module_for_path(path)
+    module = find_module(path)
     return (
         module is not None
         and path.startswith("src/")
@@ -252,7 +252,7 @@ def build_graph(tree: TestTree) -> Graph:
 
 
 def pick_file_tests(graph: Graph, path: str) -> tuple[str, ...]:
-    module = module_for_path(path)
+    module = find_module(path)
     if module is None:
         return ()
     reached = walk_edges(graph.importers, frozenset({module}))
@@ -279,7 +279,7 @@ def list_conftest_helpers(graph: Graph) -> frozenset[str]:
 
 def list_reached_modules(graph: Graph, path: str) -> frozenset[str]:
     tests = walk_edges(graph.dependencies, frozenset(pick_file_tests(graph, path)))
-    module = module_for_path(path)
+    module = find_module(path)
     return tests if module is None else tests | {module}
 
 
@@ -298,7 +298,7 @@ def list_read_matches(graph: Graph, blobs: Mapping[str, str]) -> dict[str, froze
 
 
 def build_blob_index(graph: Graph, blobs: Mapping[str, str]) -> BlobIndex:
-    modules = {module: path for path in blobs if (module := module_for_path(path)) is not None}
+    modules = {module: path for path in blobs if (module := find_module(path)) is not None}
     reads = list_read_matches(graph, blobs)
     helpers = list_module_paths(graph, list_conftest_helpers(graph), modules, reads)
     return BlobIndex(modules=modules, reads=reads, shared=helpers | (PROJECT_FILES & blobs.keys()))

@@ -176,7 +176,7 @@ key of each property test it collects in `fuzz/current-keys.txt`: the test's dig
 Hypothesis derives it from the test's source, signature and the node id the plugin adds, one hex
 line each. Every case of a `@pytest.mark.parametrize`d property test has its own node id and so its
 own key, though the cases share one function: the plugin takes each case's digest as soon as it
-adds that case's node id (`list_database_keys`), before the next case replaces it. Items with no
+adds that case's node id (`set_database_keys`), before the next case replaces it. Items with no
 Hypothesis handle, the plain tests beside the property tests, get no key. Every key Hypothesis or `hypothesis fuzz` saves a test's inputs under starts with that
 digest: its failing inputs, their unshrunk `.secondary` copies, the `.pareto` front, and fuzzing's
 `.hypofuzz.corpus`, failures and reports. The round deletes the file before each run, so it never

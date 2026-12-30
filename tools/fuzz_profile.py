@@ -52,7 +52,7 @@ def set_database_key(item: pytest.Item, handle: Any) -> bytes:
     return function_digest(handle.inner_test)
 
 
-def list_database_keys(items: Iterable[pytest.Item]) -> tuple[bytes, ...]:
+def set_database_keys(items: Iterable[pytest.Item]) -> tuple[bytes, ...]:
     """Key every property test by its node id, as ``hypothesis fuzz`` does, and return the keys."""
     handles = ((item, find_hypothesis_handle(item)) for item in items)
     return tuple(set_database_key(item, handle) for item, handle in handles if handle is not None)
@@ -67,4 +67,4 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    write_database_keys(find_storage(os.environ) / CURRENT_KEYS_FILE, list_database_keys(items))
+    write_database_keys(find_storage(os.environ) / CURRENT_KEYS_FILE, set_database_keys(items))

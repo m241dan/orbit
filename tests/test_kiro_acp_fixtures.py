@@ -111,7 +111,7 @@ def test_every_run_is_captured() -> None:
 
 
 def test_the_capture_script_runs_exactly_the_captured_fixtures() -> None:
-    names = {f"{name}.jsonl" for name in capture_script().fixture_names()}
+    names = {f"{name}.jsonl" for name in capture_script().list_fixture_names()}
     assert names == {fixture.name for fixture in FIXTURES}
 
 
@@ -280,7 +280,7 @@ def test_loading_an_unknown_session_replays_nothing() -> None:
 
 def anonymised(output: str) -> str:
     script = capture_script()
-    result: str = script.anonymised(
+    result: str = script.redact_output(
         output, ["secret-a", "secret-b"], "/home/kiro", "kiro@mail.test"
     )
     return result

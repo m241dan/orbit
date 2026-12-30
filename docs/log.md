@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- The verb-name ratchet reads `tools/`, `scripts/` and `benchmarks/` as well as `src/orbit`, and exempts pytest's hooks, tests and fixtures and `@override` methods. What it caught is renamed: the fuzz round's `make_failure_key`, `run_fuzzer` and `prune_examples`, its plugin's `set_database_keys`, `trim_output` in `tools/background_round.py`, `find_module` and `find_reasons` in `tools/affected_tests.py`, the benchmarks' helpers and the Kiro capture script's functions; `fingerprint` and `mutate` join the verbs, so three `fingerprint` entries leave the nouns baseline. Behaviour is unchanged ([Code types](development/code-types.md#function-names)).
 - The findings key's length limit is written once, `MAX_FINDING_KEY_CHARACTERS` in
   `orbit.agent.domain.background_findings`: the key rule, the skipped-findings advice and the
   rounds' `make_key` all use it.

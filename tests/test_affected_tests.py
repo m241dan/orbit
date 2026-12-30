@@ -21,10 +21,10 @@ from tools.affected_tests import (
     TestTree,
     build_dependencies,
     build_omit_matcher,
+    find_module,
     find_plugins,
     list_changes,
     main,
-    module_for_path,
     name_path,
     pick_tests,
     read_reads,
@@ -94,7 +94,7 @@ def find_picked(selection: object) -> dict[str, tuple[str, ...]]:
     ],
 )
 def test_a_path_names_its_module_only_under_orbit_or_tests(path: str, module: str | None) -> None:
-    assert module_for_path(path) == module
+    assert find_module(path) == module
 
 
 def test_a_test_importing_a_changed_module_through_a_helper_is_picked_and_others_are_not() -> None:
@@ -677,7 +677,7 @@ def test_this_repository_s_fake_importers_without_a_spawn_of_their_own_skip_a_so
 ):
     tree = read_tree(ROOT)
     path = find_unimported_source(tree)
-    module = module_for_path(path)
+    module = find_module(path)
     assert module is not None
     reaching = walk_edges(turn_edges(build_dependencies(tree)), frozenset({module}))
     fake_importers = {

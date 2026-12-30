@@ -31,7 +31,7 @@ INPUTS = ("Dockerfile", "uv.lock")
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
 
-def _git(root: Path, *args: str, feed: str | None = None) -> str:
+def _run_git(root: Path, *args: str, feed: str | None = None) -> str:
     result = subprocess.run(
         ["git", *args], cwd=root, input=feed, check=True, capture_output=True, text=True
     )
@@ -39,20 +39,20 @@ def _git(root: Path, *args: str, feed: str | None = None) -> str:
 
 
 def _commit(root: Path, entries: Sequence[str], parents: Sequence[str]) -> str:
-    _git(root, "update-index", "--index-info", feed="".join(f"{line}\n" for line in entries))
-    tree = _git(root, "write-tree")
+    _run_git(root, "update-index", "--index-info", feed="".join(f"{line}\n" for line in entries))
+    tree = _run_git(root, "write-tree")
     parent_args = [arg for parent in parents for arg in ("-p", parent)]
-    commit = _git(root, "commit-tree", tree, *parent_args, "-m", "Commit")
-    _git(root, "update-ref", "refs/heads/main", commit)
+    commit = _run_git(root, "commit-tree", tree, *parent_args, "-m", "Commit")
+    _run_git(root, "update-ref", "refs/heads/main", commit)
     return commit
 
 
-def _repository(root: Path) -> tuple[str, str]:
-    _git(root, "init", "-q", "-b", "main")
-    _git(root, "config", "user.name", "Bench")
-    _git(root, "config", "user.email", "bench@example.com")
-    blob = _git(root, "hash-object", "-w", "--stdin", feed="text\n")
-    changed_blob = _git(root, "hash-object", "-w", "--stdin", feed="changed\n")
+def _make_repository(root: Path) -> tuple[str, str]:
+    _run_git(root, "init", "-q", "-b", "main")
+    _run_git(root, "config", "user.name", "Bench")
+    _run_git(root, "config", "user.email", "bench@example.com")
+    blob = _run_git(root, "hash-object", "-w", "--stdin", feed="text\n")
+    changed_blob = _run_git(root, "hash-object", "-w", "--stdin", feed="changed\n")
     sources = [f"src/package_{n % DIRECTORIES}/module_{n}.py" for n in range(FILES - len(INPUTS))]
     before = _commit(root, [f"100644 {blob}\t{path}" for path in (*INPUTS, *sources)], ())
     landed = [f"100644 {changed_blob}\t{path}" for path in sources[:CHANGED]]
@@ -60,8 +60,7 @@ def _repository(root: Path) -> tuple[str, str]:
 
 
 class _LandedTree(GitCoderTree):
-    async def head(self) -> str:
-        return await self.base_commit()
+    head = GitCoderTree.base_commit
 
 
 class _NoStore:
@@ -72,7 +71,9 @@ _STORE: Any = _NoStore()
 _UNTOUCHED: Any = object()
 
 
-async def _rebuilds(tree: CoderTree, built_at: str) -> tuple[HabitatRebuilds, HabitatDetection]:
+async def _make_rebuilds(
+    tree: CoderTree, built_at: str
+) -> tuple[HabitatRebuilds, HabitatDetection]:
     detection = HabitatDetection(DetectionParts("w1", None, tree, _STORE, ignore_awaited))
     record = start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ())
     inputs = {path: "proven" for path in INPUTS}
@@ -97,7 +98,7 @@ async def _enter_no_binds(checkout: str, beneath: Beneath) -> AsyncIterator[Rech
     yield RecheckHold((), ())
 
 
-def _refusals(rebuilds: HabitatRebuilds) -> LandingRefusals:
+def _make_refusals(rebuilds: HabitatRebuilds) -> LandingRefusals:
     async def refuse(change: LandingRead) -> str | None:
         return rebuilds.refuse_changes(change.habitat)
 
@@ -112,11 +113,14 @@ async def _check_landing(lander: Lander, rebuilds: HabitatRebuilds, before: str)
 def test_checking_a_landing_in_a_large_repository(
     benchmark: BenchmarkFixture, tmp_path: Path
 ) -> None:
-    before, _ = _repository(tmp_path)
+    before, _ = _make_repository(tmp_path)
     tree = cast(CoderTree, _LandedTree(str(tmp_path)))
-    rebuilds, detection = asyncio.run(_rebuilds(tree, before))
+    rebuilds, detection = asyncio.run(_make_rebuilds(tree, before))
     lander = Lander(
-        tree, Rechecks(None, _enter_no_binds, ignore_change), ignore_awaited, _refusals(rebuilds)
+        tree,
+        Rechecks(None, _enter_no_binds, ignore_change),
+        ignore_awaited,
+        _make_refusals(rebuilds),
     )
 
     benchmark(lambda: asyncio.run(_check_landing(lander, rebuilds, before)))

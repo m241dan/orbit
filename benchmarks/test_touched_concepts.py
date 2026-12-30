@@ -8,7 +8,7 @@ CHANGED = 500
 PACKAGES = ("domain", "application", "external", "execution", "tui", "protocol", "cli", "view")
 
 
-def _covers(number: int) -> tuple[str, ...]:
+def _make_covers(number: int) -> tuple[str, ...]:
     package = PACKAGES[number % len(PACKAGES)]
     shapes = (
         f"src/orbit/{package}/module_{number}.py",
@@ -18,14 +18,14 @@ def _covers(number: int) -> tuple[str, ...]:
     return shapes[:GLOBS_PER_CONCEPT]
 
 
-def _concepts() -> tuple[Concept, ...]:
+def _make_concepts() -> tuple[Concept, ...]:
     return tuple(
-        Concept(f"docs/area/concept_{number}.md", "concept", "", None, _covers(number))
+        Concept(f"docs/area/concept_{number}.md", "concept", "", None, _make_covers(number))
         for number in range(CONCEPTS)
     )
 
 
-def _changed() -> tuple[str, ...]:
+def _make_changed_paths() -> tuple[str, ...]:
     kinds = (
         "src/orbit/{package}/module_{number}.py",
         "src/orbit/agent/{package}/deep/{number}/file.py",
@@ -41,6 +41,6 @@ def _changed() -> tuple[str, ...]:
 
 
 def test_finding_the_touched_concepts_of_a_long_window(benchmark: BenchmarkFixture) -> None:
-    concepts, changed = _concepts(), _changed()
+    concepts, changed = _make_concepts(), _make_changed_paths()
     touched = benchmark(touched_concepts, concepts, changed)
     assert touched

@@ -47,7 +47,7 @@ def database(tmp_path: Path) -> Iterator[tuple[sqlite3.Connection, str]]:
     connection.close()
 
 
-def _board(size: int) -> TaskBoard:
+def _make_board(size: int) -> TaskBoard:
     board = TaskBoard()
     for _ in range(size):
         board.add(TaskSpec(prompt=PROMPT))
@@ -59,7 +59,7 @@ def test_finishing_a_task_through_publish_store_and_two_connections(
     benchmark: BenchmarkFixture, database: tuple[sqlite3.Connection, str], size: int
 ) -> None:
     published = _Published(*database)
-    tasks = Tasks(_board(size), published.publish)
+    tasks = Tasks(_make_board(size), published.publish)
     loop = asyncio.new_event_loop()
     loop.run_until_complete(tasks.publish())
     finishing = itertools.cycle(state.id for state in tasks.board.tasks)

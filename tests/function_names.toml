@@ -1,6 +1,7 @@
-# The verbs a function's name under src/orbit may start with, past its leading underscores,
-# besides is_, has_ and can_ for a question, and that a module-level function's name under
-# web/src and web/bench starts with, as its first camelCase word, besides is, has and can;
+# The verbs a function's name under src/orbit, tools, scripts and benchmarks may start with,
+# past its leading underscores, besides is_, has_ and can_ for a question, and that a
+# module-level function's name under web/src and web/bench starts with, as its first camelCase
+# word, besides is, has and can;
 # tests/test_contracts.py holds every name to them.
 verbs = [
     "abort",
@@ -138,6 +139,7 @@ verbs = [
     "fill",
     "filter",
     "find",
+    "fingerprint",
     "finish",
     "fire",
     "fit",
@@ -211,6 +213,7 @@ verbs = [
     "migrate",
     "mount",
     "move",
+    "mutate",
     "name",
     "narrow",
     "normalise",
@@ -647,7 +650,6 @@ nouns = [
     "orbit.agent.application.ports:AgentLauncher.failure",
     "orbit.agent.application.ports:CertificateFiles.client",
     "orbit.agent.application.ports:CertificateFiles.client_key",
-    "orbit.agent.application.ports:CertificateFiles.fingerprint",
     "orbit.agent.application.ports:CertificateFiles.issuer",
     "orbit.agent.application.ports:CertificateFiles.listed",
     "orbit.agent.application.ports:CoderTree.base_commit",
@@ -1400,7 +1402,6 @@ nouns = [
     "orbit.agent.external.certificates:CertsDir._old_directory",
     "orbit.agent.external.certificates:CertsDir.client",
     "orbit.agent.external.certificates:CertsDir.client_key",
-    "orbit.agent.external.certificates:CertsDir.fingerprint",
     "orbit.agent.external.certificates:CertsDir.issuer",
     "orbit.agent.external.certificates:CertsDir.listed",
     "orbit.agent.external.certificates:_alternative",
@@ -1413,7 +1414,6 @@ nouns = [
     "orbit.agent.external.certificates:_new_key",
     "orbit.agent.external.certificates:_shortened",
     "orbit.agent.external.certificates:certificate_pem",
-    "orbit.agent.external.certificates:fingerprint",
     "orbit.agent.external.checkout_tree:CheckoutCoderTree.base_commit",
     "orbit.agent.external.checkout_tree:CheckoutCoderTree.changed_files",
     "orbit.agent.external.checkout_tree:CheckoutCoderTree.copies",

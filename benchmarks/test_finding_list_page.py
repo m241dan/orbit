@@ -32,7 +32,7 @@ PROMPT = "Add the parser\n\n" + "Where, change, keep and done. " * 20
 OPEN = "open"
 
 
-def _reviewed_commit(session: int, number: int) -> tuple[TaskState, ...]:
+def _make_reviewed_commit(session: int, number: int) -> tuple[TaskState, ...]:
     landed_at = START + session * SESSION_LENGTH + timedelta(minutes=number)
     planned, review, filed = (f"{number * 3 + offset}" for offset in range(1, 4))
     return (
@@ -61,11 +61,11 @@ def _reviewed_commit(session: int, number: int) -> tuple[TaskState, ...]:
     )
 
 
-def _session(session: int) -> SessionRecord:
+def _make_session(session: int) -> SessionRecord:
     tasks = tuple(
         state
         for number in range(REVIEWED_COMMITS_PER_SESSION)
-        for state in _reviewed_commit(session, number)
+        for state in _make_reviewed_commit(session, number)
     )
     last_active = START + (session + 1) * SESSION_LENGTH
     return SessionRecord(
@@ -81,7 +81,7 @@ async def _open_keeper(store: SqliteStore, state: Path) -> SessionKeeper:
     registered = await WorkspaceRegistry(store).find_or_register(str(state / "repo"))
     view = store.workspace_view(registered.workspace_id)
     for session in range(SAVED_SESSIONS):
-        await view.save(_session(session))
+        await view.save(_make_session(session))
     halt = StorageHalt(ignore_awaited, HaltHooks(_divert_nothing, ignore_awaited, ignore_awaited))
     return SessionKeeper(view, ignore_awaited, halt)
 
@@ -108,8 +108,8 @@ def test_a_findings_page_since_a_recent_landing_over_many_saved_sessions(
 ) -> None:
     keeper = loop.run_until_complete(_open_keeper(store, tmp_path))
     board = TaskBoard()
-    board.restore(_reviewed_commit(SAVED_SESSIONS, 0))
-    since = _reviewed_commit(SAVED_SESSIONS - SESSIONS_IN_WINDOW, 0)[0].commit
+    board.restore(_make_reviewed_commit(SAVED_SESSIONS, 0))
+    since = _make_reviewed_commit(SAVED_SESSIONS - SESSIONS_IN_WINDOW, 0)[0].commit
     assert since is not None
     list_findings = build_finding_list_tools(board, keeper, None)["list_findings"]
 
