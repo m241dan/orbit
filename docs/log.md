@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- A chain of fixes walked from a task's state starts with that task even once it's removed from the board (`list_fixed_from` in `orbit.agent.domain.fix_chains`): `TaskBoard.list_fixed` lists a removed fix and the tasks it fixes again, so findings filed in a fix removed after it completed, and in its need, are marked fixed when it lands, and `find_fix_root` finds a removed fix's root still on the board ([Fixing failed checks](verification/fixes.md)).
 - The [`orbit config show`](configuration/config-show.md) concept names `verification.sets.<name>.background` beside `holds_merges` and `hidden`, as the command prints every field of a verification set. Behaviour is unchanged.
 - The [Batches](web/batches.md#the-code) concept no longer names `findBatchedWorkspaces` or `listUnbatched`, which `web/src` doesn't have, and says `listPickerRows` lists every workspace, the clones, the batches, `start` and `add`; the [Tabs](web/tabs.md) concept lists **lessons** among the shipped trigger tabs. Behaviour is unchanged.
 - `ConfirmHabitat`'s description, in `orbit.protocol.commands` and the generated schema, no longer promises a `not_configured` refusal: with habitats off it's refused as `invalid`, nothing awaiting, as the host has always answered. Behaviour is unchanged ([Habitats](protocol/habitats.md#confirmhabitat)).

@@ -6,7 +6,7 @@ from typing import Literal, assert_never
 from pydantic import NonNegativeInt
 
 from orbit.agent.domain.commits import Commit
-from orbit.agent.domain.fix_chains import list_fixed_chain
+from orbit.agent.domain.fix_chains import list_fixed_from
 from orbit.agent.domain.roles import SuggestionMode
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -428,8 +428,7 @@ def find_fixed_set(prompt: str) -> str | None:
 
 
 def find_fix_root(state: TaskState, find: Callable[[str], TaskState | None]) -> TaskState:
-    chain = list_fixed_chain(state.id, find)
-    root = find(chain[-1]) if chain else None
+    root = find(list_fixed_from(state, find)[-1])
     return state if root is None else root
 
 

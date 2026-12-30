@@ -48,9 +48,14 @@ A task's chain of fallbacks gets up to `fallback_fixes` per step (default 3, als
 next task. Once a fix passes, the task it fixed turns ✅, along with any earlier fixes in the chain.
 Every walk up a chain of fixes is one, `list_fixed_chain` (`orbit.agent.domain.fix_chains`): the
 task first, then each task it fixes toward the root, stopping before a task no longer on the board
-or one already passed, so a cycle of fixes ends. The board's `list_fixed` and `mark_fixed`, a
-batch review's tasks, a merge hold's fix root (`find_fix_root`, the chain's last task) and the
-proofs a task carries (`find_carrying_tasks`) all read it.
+or one already passed, so a cycle of fixes ends. `list_fixed_from` starts the same walk from a
+task's own state, which heads the chain even once it's removed from the board; `list_fixed_chain`
+starts from an id, and lists nothing for one no longer on the board. The board's `list_fixed` and
+a merge hold's fix root (`find_fix_root`, the chain's last task, or the task itself when it fixes
+nothing) start from the state, so a fix removed after it completed still marks the findings filed
+in it and in the tasks it fixes fixed when it lands, and a removed fix of a fix still finds the
+root on the board. `mark_fixed`, a batch review's tasks and the proofs a task carries
+(`find_carrying_tasks`) start from an id.
 The same setting caps the fixes a [merge hold](merge-holds.md) queues for its failing set, and
 the fix tasks a failing hidden scenario gets before the owner is told it still fails (see
 [The arbiter](scenarios.md#the-arbiter)).
