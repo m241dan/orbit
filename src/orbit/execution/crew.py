@@ -38,6 +38,11 @@ class Crew:
     async def close(self) -> None:
         """Stop every task and wait for them all to end, those joining meanwhile included."""
         self._closed = True
+        await self.stop()
+
+    async def stop(self) -> None:
+        """Stop every task and wait for them all to end, those joining meanwhile included,
+        leaving the crew open to new ones."""
         while self._tasks:
             stopping = tuple(self._tasks)
             await stop_all(stopping)

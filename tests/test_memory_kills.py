@@ -26,21 +26,22 @@ SHELL_KILL = (
 )
 
 
-async def test_a_shell_coder_killed_for_memory_ends_naming_memory_mb_and_its_size() -> None:
-    session, _, _ = session_for(killed_for_memory)
+async def test_a_shell_coder_killed_for_memory_twice_ends_naming_memory_mb_and_its_size() -> None:
+    session, _, launcher = session_for(killed_for_memory, killed_for_memory)
 
     events = await asyncio.wait_for(run(session, task_at("shell")), 5)
 
-    assert errors_of(events)[0] == SHELL_KILL
+    assert errors_of(events) == [SHELL_KILL]
+    assert len(launcher.launches) == 1 and len(launcher.resumes) == 1
     [task] = board(events)
     assert task.status == "error"
     assert SHELL_KILL in f"{task.reason}\n{task.reason_detail}"
     await session.close()
 
 
-async def test_a_coder_killed_for_memory_names_the_memory_mb_orbit_was_given() -> None:
+async def test_a_coder_killed_for_memory_twice_names_the_memory_mb_orbit_was_given() -> None:
     habitats = LOCAL_HABITATS.model_copy(update={"memory_mb": 3000})
-    session, _, _ = session_for(killed_for_memory, path_habitats=habitats)
+    session, _, _ = session_for(killed_for_memory, killed_for_memory, path_habitats=habitats)
 
     events = await asyncio.wait_for(run(session, task_at("shell")), 5)
 
@@ -48,8 +49,8 @@ async def test_a_coder_killed_for_memory_names_the_memory_mb_orbit_was_given() -
     await session.close()
 
 
-async def test_a_readers_turn_killed_for_memory_names_reader_memory_mb() -> None:
-    session, _, _ = session_for(killed_for_memory)
+async def test_a_readers_turn_killed_for_memory_twice_names_reader_memory_mb() -> None:
+    session, _, _ = session_for(killed_for_memory, killed_for_memory)
 
     events = await asyncio.wait_for(run(session, task_at("read")), 5)
 

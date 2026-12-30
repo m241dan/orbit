@@ -360,10 +360,10 @@ async def test_kiro_killed_for_memory_raises_killed_for_memory_and_a_plain_137_c
     runner, _ = contained_runner(tmp_path, ending, exit_at=exit_at, exit=137)
     launch = replace(launch_of(CODER), place=ContainerPlace("c1", "/work/repo"))
 
-    with pytest.raises(raised) as agent_raised:
-        await run_agent(runner, launch)
     with pytest.raises(raised) as turn_raised:
         await converse(runner, launch)
+    with pytest.raises(raised) as agent_raised:
+        await run_agent(runner, launch)
 
     assert (str(agent_raised.value), str(turn_raised.value)) == (message, message)
 
@@ -582,6 +582,60 @@ async def test_a_conversations_first_turn_remembers_kiros_session(tmp_path: Path
     assert events[0] == TurnStarted(turn_id="turn-1", agent_id="agent-3")
     assert isinstance(events[-1], TurnFinished) and events[-1].turn_id == "turn-1"
     assert runner.conversation("agent-3") == SESSION_ID
+
+
+async def test_an_agents_run_remembers_kiros_session_for_resuming_it(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl")
+    runner.set_conversation("agent-3", "sess-older")
+
+    await run_agent(runner, launch_of(CODER))
+
+    assert runner.conversation("agent-3") == SESSION_ID
+
+
+async def test_a_resumed_agent_loads_its_session_and_prompts_it_with_the_launchs_prompt(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="resume-second.jsonl")
+    runner.set_conversation("agent-3", SESSION_ID)
+
+    launch = replace(launch_of(RESUMED), prompt="You were restarted.")
+    events = [event async for event in runner.resume_agent(launch)]
+
+    assert received_methods(scenario) == [
+        "initialize",
+        "session/load",
+        "session/set_mode",
+        "session/prompt",
+    ]
+    [call] = read_calls(scenario)
+    prompt = call["received"][3]["params"]["prompt"]
+    assert prompt == [{"type": "text", "text": "You were restarted."}]
+    assert events[0] == TurnStarted(turn_id="agent-3", agent_id="agent-3")
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
+
+
+async def test_an_agent_without_a_session_fails_to_resume_without_starting_kiro(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="plain.jsonl")
+
+    with pytest.raises(ResumeFailed, match=r"^agent-3 has no Kiro session to resume$"):
+        [event async for event in runner.resume_agent(launch_of(CODER))]
+
+    assert read_calls(scenario) == []
+
+
+async def test_a_resumed_agent_whose_session_kiro_doesnt_have_fails_without_a_prompt(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="unknown-session.jsonl")
+    runner.set_conversation("agent-3", SESSION_ID)
+
+    with pytest.raises(ResumeFailed, match=f"^Kiro has no saved conversation {SESSION_ID}$"):
+        [event async for event in runner.resume_agent(launch_of(RESUMED))]
+
+    assert "session/prompt" not in received_methods(scenario)
 
 
 async def test_a_resumed_conversation_loads_its_session_then_moves_it_to_the_new_config(

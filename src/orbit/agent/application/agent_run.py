@@ -1,6 +1,7 @@
 import asyncio
+from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractContextManager, nullcontext, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal, assert_never
 
 from orbit.agent.application.desk import (
@@ -16,8 +17,10 @@ from orbit.agent.application.ports import (
     AttachProof,
     JudgeScenario,
     KilledForMemory,
+    LaunchPlan,
     ProposalTaken,
     Reply,
+    ResumeFailed,
     Tool,
 )
 from orbit.agent.application.run_mounts import RunPlace
@@ -52,7 +55,7 @@ from orbit.agent.domain.agent_task import (
     read_give_up_reason,
     word_unknown_step,
 )
-from orbit.agent.domain.agents import Agent, bootstrap_prompt
+from orbit.agent.domain.agents import RESUME_AFTER_KILL, Agent, bootstrap_prompt
 from orbit.agent.domain.appeals import (
     NO_APPEALS,
     NOTHING_TO_APPEAL,
@@ -100,6 +103,7 @@ from orbit.agent.domain.habitat_waits import (
     word_tool_reply,
     word_waiting_reason,
 )
+from orbit.agent.domain.memory import choose_after_memory_kill, word_memory_restart
 from orbit.agent.domain.merge_pass import read_dismissal, read_review_suggestion
 from orbit.agent.domain.proving import (
     ProofAttachment,
@@ -172,6 +176,7 @@ from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.triggers import trigger_tab
 from orbit.agent.domain.verification import (
     CHECK_INTERRUPTED,
+    CHECK_RESTARTED,
     FixTarget,
     Killed,
     StepFailure,
@@ -192,6 +197,7 @@ from orbit.protocol import (
     AgentStarted,
     ErrorOccurred,
     Event,
+    Notice,
     TaskGaveUp,
     TurnFinished,
     Usage,
@@ -201,12 +207,19 @@ from orbit.tracing import AttributeKey, Span, SpanEventName, current_span
 
 Wake = Literal["gave_up", "proposed", "habitat", "unproven", "proven", "appealed", "judged"]
 
+StartTurn = Callable[[AgentLaunch], AsyncIterator[Event]]
+
 
 @dataclass(frozen=True)
 class _Claim:
     answer: asyncio.Future[Reply]
     request: Span
     ticket: CompletionTicket
+    turn: int
+
+
+class _Restarted(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -298,6 +311,7 @@ class AgentRun:
         self._inbox: asyncio.Queue[_Claim | _Proposed | _Exit | Wake] = asyncio.Queue()
         self._step_lock = asyncio.Lock()
         self._checks_in_flight = Crew()
+        self._turn = 0
         self._failure: StepFailure | None = None
         self._always_killed: Killed | None = None
         self._tree_at_start: Tree = NotTaken()
@@ -454,37 +468,66 @@ class AgentRun:
             reason = "killed"
             raise
         except KilledForMemory:
-            message = self._desk.word_memory_kill(self.agent.id)
-            await self._publish(
-                ErrorOccurred(agent_id=self.agent.id, code=AGENT_FAILED, message=message)
-            )
+            await self._fail_stream(self._desk.word_memory_kill(self.agent.id))
+        except ResumeFailed as exc:
+            await self._fail_stream(self._desk.word_resume_failure(self.agent.id, str(exc)))
         except Exception as exc:
-            await self._publish(
-                ErrorOccurred(agent_id=self.agent.id, code=AGENT_FAILED, message=str(exc))
-            )
+            await self._fail_stream(str(exc))
         finally:
             await self._publish(AgentExited(agent_id=self.agent.id, reason=reason))
             self._inbox.put_nowait(_Exit(reason))
 
+    async def _fail_stream(self, message: str) -> None:
+        await self._publish(
+            ErrorOccurred(agent_id=self.agent.id, code=AGENT_FAILED, message=message)
+        )
+
     async def _follow(self) -> AgentExitReason:
-        """Run the agent's process in a container of its own, removed once the process ends,
-        however it ends."""
         launch = await self._desk.launch(
             self.agent, bootstrap_prompt(self.agent), self._work.task.settings, self._root
         )
+        launcher = self._desk.agents.launcher(self.agent.role)
+        return await self._follow_from(launch, launcher.run_agent, 0)
+
+    async def _follow_from(
+        self, launch: LaunchPlan, start: StartTurn, kills: int
+    ) -> AgentExitReason:
+        """Follow the agent's turn begun by ``start``, after ``kills`` turns of the run were killed
+        for memory, resuming it once more if it's killed too; raises :class:`KilledForMemory`
+        once it's out of restarts."""
+        try:
+            return await self._follow_turn(launch, start)
+        except KilledForMemory:
+            if choose_after_memory_kill(kills + 1) == "fail":
+                raise
+        await self._restart()
+        launcher = self._desk.agents.launcher(self.agent.role)
+        resumed = replace(launch, prompt=RESUME_AFTER_KILL)
+        return await self._follow_from(resumed, launcher.resume_agent, kills + 1)
+
+    async def _restart(self) -> None:
+        """Stop the checks the killed agent was waiting for, their held calls answered, so
+        nothing changes its files once its turn starts again."""
+        self._turn += 1
+        await self._checks_in_flight.stop()
+        await self._publish(Notice(message=word_memory_restart(self.agent.id)))
+
+    async def _follow_turn(self, launch: LaunchPlan, start: StartTurn) -> AgentExitReason:
+        """Run the agent's process in a container of its own, removed once the process ends,
+        however it ends."""
         async with self._desk.enter_container(launch, self._place, self.agent.id) as (
             contained,
             container,
         ):
             self.start_turn(container.container_id)
-            return await self._follow_launched(contained, container)
+            return await self._follow_launched(start, contained, container)
 
     async def _follow_launched(
-        self, launch: AgentLaunch, container: AgentContainer
+        self, start: StartTurn, launch: AgentLaunch, container: AgentContainer
     ) -> AgentExitReason:
         launcher = self._desk.agents.launcher(self.agent.role)
         with self._desk.traced(self.agent, self._process_span) as process:
-            async for reported in launcher.run_agent(self._desk.give_launch(launch, process)):
+            async for reported in start(self._desk.give_launch(launch, process)):
                 event = mark_container(mark_orbit_tool(reported, launcher.orbit_tools), container)
                 process.saw(event)
                 self._run_window.see(event, launcher.read_only_tools)
@@ -511,7 +554,7 @@ class AgentRun:
                 await self._exited(before, item.reason)
                 return
             if isinstance(item, _Claim):
-                await self._verify(before, item)
+                await self._verify_claim(before, item)
             if isinstance(item, _Proposed):
                 await self._take_proposal(item)
 
@@ -559,17 +602,50 @@ class AgentRun:
             case _:
                 assert_never(self._tree_at_last_failure)
 
-    async def _verify(self, before: Tree, claim: _Claim | None) -> None:
-        answer = None if claim is None else claim.answer
+    async def _verify_claim(self, before: Tree, claim: _Claim) -> None:
+        """Verify ``claim``, unless the agent that made it was restarted first, or meanwhile;
+        then stop, the claim taken back and its call answered."""
+        is_current = claim.turn == self._turn
+        if not (is_current and await self._verify_unless_restarted(before, claim)):
+            await self._take_back(claim)
+
+    async def _verify_unless_restarted(self, before: Tree, claim: _Claim) -> bool:
+        """Whether ``claim`` was verified, rather than stopped as its agent restarted."""
         try:
-            reuse = await self._find_reuse(claim)
-            request = None if claim is None else claim.request
-            failure = await self._check(before, request, reuse)
-            reply = self._work.passed() if failure is None else await self._failed(failure)
+            await self._verify(before, claim)
+        except _Restarted:
+            return False
+        return True
+
+    async def _take_back(self, claim: _Claim) -> None:
+        _answer(claim.answer, Reply(self._work.drop_claim(), is_error=True))
+        await self._tasks.change_task(self._task_id, self._set_running)
+
+    def _set_running(self, board: TaskBoard) -> None:
+        board.set_status(self._task_id, "running", self._tasks.now())
+
+    async def _verify(self, before: Tree, claim: _Claim | None) -> None:
+        """Verify the agent's work, as ``claim`` asks or as it exited; raises :class:`_Restarted`,
+        ``claim`` unanswered, when the agent is restarted meanwhile."""
+        answer = None if claim is None else claim.answer
+        turn = self._turn
+        try:
+            reply = await self._checks_in_flight.run(self._judge(before, claim))
+        except asyncio.CancelledError as cancelled:
+            if cancelling() or turn == self._turn:
+                _fail(answer, cancelled)
+                raise
+            raise _Restarted from None
         except BaseException as exc:
             _fail(answer, exc)
             raise
         _answer(answer, Reply(reply))
+
+    async def _judge(self, before: Tree, claim: _Claim | None) -> str:
+        reuse = await self._find_reuse(claim)
+        request = None if claim is None else claim.request
+        failure = await self._check(before, request, reuse)
+        return self._work.passed() if failure is None else await self._failed(failure)
 
     async def _check(
         self, before: Tree, request: Span | None, reuse: Reuse | ReuseStop | None
@@ -657,7 +733,7 @@ class AgentRun:
         if not claim.verify:
             return Reply(claim.reply or "", is_error=True)
         answer: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
-        self._inbox.put_nowait(_Claim(answer, current_span(), ticket))
+        self._inbox.put_nowait(_Claim(answer, current_span(), ticket, self._turn))
         return await asyncio.shield(answer)
 
     async def _run_check(self, arguments: dict[str, Any]) -> Reply:
@@ -705,10 +781,11 @@ class AgentRun:
         """The result of running every step verification would pick now, in order, up to the
         first that doesn't pass; ``ticket`` takes every run made, or is retired if the pass is
         stopped."""
+        turn = self._turn
         try:
             passed = await self._checks_in_flight.run(self._run_pass(current_span()))
         except asyncio.CancelledError as cancelled:
-            return self._answer_interrupted(ticket, cancelled)
+            return self._answer_interrupted(ticket, cancelled, turn)
         runs = tuple(
             _check_run(step, checked, self._image)
             for step, checked in zip(passed.steps, passed.checked, strict=False)
@@ -733,23 +810,29 @@ class AgentRun:
 
     async def _checked(self, step: VerificationStep, ticket: CheckTicket) -> Reply:
         """The result of running ``step``, in a task the run stops if it ends first."""
+        turn = self._turn
         try:
             checked = await self._checks_in_flight.run(self._run_one(step, current_span()))
         except asyncio.CancelledError as cancelled:
-            return self._answer_interrupted(ticket, cancelled)
+            return self._answer_interrupted(ticket, cancelled, turn)
         if isinstance(checked, _NotCalledFor):
             self._run_window.retire(ticket)
             return Reply(word_not_called_for(step))
         self._run_window.record(ticket, _check_run(step, checked, self._image))
         return Reply(word_step_reply(step, checked.outcome))
 
-    def _answer_interrupted(self, ticket: CheckTicket, cancelled: asyncio.CancelledError) -> Reply:
-        """Retire ``ticket`` of a check ``cancelled`` stopped, re-raising it when orbit caused
-        it, else answering that the run ended first."""
+    def _answer_interrupted(
+        self, ticket: CheckTicket, cancelled: asyncio.CancelledError, turn: int
+    ) -> Reply:
+        """Retire ``ticket`` of a check ``cancelled`` stopped, asked in ``turn``, re-raising it
+        when orbit caused it, else answering that the agent was restarted or the run ended
+        first."""
         if cancelling():
             self._run_window.retire(ticket)
             raise cancelled
-        return self._refuse_check(ticket, CHECK_INTERRUPTED)
+        return self._refuse_check(
+            ticket, CHECK_INTERRUPTED if turn == self._turn else CHECK_RESTARTED
+        )
 
     def _refuse_check(self, ticket: CheckTicket, message: str) -> Reply:
         self._run_window.retire(ticket)

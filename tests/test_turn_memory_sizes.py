@@ -3,10 +3,13 @@ import pytest
 from orbit.agent.domain.memory import (
     Memory,
     MemorySizes,
+    choose_after_memory_kill,
     choose_turn_memory,
     convert_megabytes,
     name_memory_setting,
     word_memory_kill,
+    word_memory_restart,
+    word_resume_failure,
 )
 from orbit.protocol.models import WorkspaceLevel
 
@@ -76,3 +79,26 @@ def test_a_memory_kill_without_a_limit_blames_the_machine_and_names_no_setting()
     worded = word_memory_kill("shell", sizes)
 
     assert worded == "The machine ran out of memory, and the agent was stopped."
+
+
+@pytest.mark.parametrize(("kills", "after"), [(1, "resume"), (2, "fail"), (3, "fail")])
+def test_a_run_resumes_after_its_first_memory_kill_and_fails_after_any_later(
+    kills: int, after: str
+) -> None:
+    assert choose_after_memory_kill(kills) == after
+
+
+def test_a_failed_resume_says_why_after_naming_the_setting_to_raise() -> None:
+    worded = word_resume_failure("write", SIZES, "No conversation found")
+
+    assert worded == (
+        f"{word_memory_kill('write', SIZES)} Orbit couldn't resume it after it ran out of memory:"
+        " No conversation found"
+    )
+    assert "agent_memory_mb" in worded
+
+
+def test_a_memory_restart_names_the_agent_and_what_it_kept() -> None:
+    assert word_memory_restart("agent-4") == (
+        "agent-4 ran out of memory and was restarted, its conversation and files kept."
+    )

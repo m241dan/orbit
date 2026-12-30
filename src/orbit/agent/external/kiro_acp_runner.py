@@ -148,15 +148,33 @@ class KiroAcpRunner(Conversations):
         return list(notes.notices)
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
-        async for event in _Turn(self._kiro, launch, launch.agent.id).run():
+        """The agent's run, remembering the Kiro session it opens for :meth:`resume_agent`."""
+        self.set_conversation(launch.agent.id, None)
+        async for event in self._carry_on(launch.agent.id, launch, None):
+            yield event
+
+    async def resume_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
+        """The agent's run carried on from the Kiro session it opened. Raises
+        :class:`ResumeFailed` when there's none, or Kiro has no saved conversation for it."""
+        agent_id = launch.agent.id
+        resumed = self.conversation(agent_id)
+        if resumed is None:
+            raise ResumeFailed(f"{agent_id} has no Kiro session to resume")
+        async for event in self._carry_on(agent_id, launch, resumed):
             yield event
 
     async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
         """A turn of the agent's conversation, carrying on the Kiro session it remembers. Raises
         :class:`ResumeFailed` before the prompt when Kiro has no saved conversation for that
         session."""
+        async for event in self._carry_on(turn_id, launch, self.conversation(launch.agent.id)):
+            yield event
+
+    async def _carry_on(
+        self, turn_id: str, launch: AgentLaunch, resumed: str | None
+    ) -> AsyncIterator[Event]:
         agent_id = launch.agent.id
-        turn = _Turn(self._kiro, launch, turn_id, self.conversation(agent_id))
+        turn = _Turn(self._kiro, launch, turn_id, resumed)
         try:
             async for event in turn.run():
                 yield event

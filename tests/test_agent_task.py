@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.agent_task import (
+    CLAIM_RESTARTED,
     HIDDEN_SCENARIOS_SENTENCE,
     NO_STEPS,
     NO_SUGGESTIONS,
@@ -672,6 +673,19 @@ def test_a_landed_proposal_finishes_the_task(
     agent_task = proposing(max_proposals, retries)
     assert agent_task.land_proposal(landed) == reply
     assert agent_task.phase == "done"
+
+
+def test_a_claim_taken_back_leaves_the_task_working_without_its_summary() -> None:
+    agent_task = verifying()
+    agent_task.failed(STEP, "1 failed")
+    agent_task.claim_done("fixed the test")
+
+    reply = agent_task.drop_claim()
+
+    assert reply == CLAIM_RESTARTED and "complete_task" in reply
+    assert agent_task.phase == "working"
+    assert agent_task.summaries == ["added it"]
+    assert agent_task.claim_done("fixed it again").verify
 
 
 def test_every_accepted_claim_keeps_its_summary() -> None:

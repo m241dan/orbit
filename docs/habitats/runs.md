@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a kill for memory named in its outcome with its size and setting, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
+description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a task's turn killed for memory restarted once in a fresh container of the same run and a second kill named in its outcome with its size and setting, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/domain/turn_specs.py
@@ -166,14 +166,39 @@ ending `"killed_for_memory"`, and Claude Code's and Kiro's launchers, in `run_ag
 `converse` alike, raise `KilledForMemory` in place of `Crashed` when it exits without finishing
 its turn. A resumed Claude Code turn killed for memory is no failure to resume.
 
-A task's run (`AgentRun`) and a conversational role's turn (`PlannerChat`) catch it and publish an
-`ErrorOccurred` with the code `agent_failed`, worded by `word_memory_kill` (in
-`orbit.agent.domain.memory`) from the turn's workspace level and its `RunSite`'s `MemorySizes`,
-through the desk's `word_memory_kill`: `The agent ran out of its 1024 MB of memory and was stopped.
-Raise agent_memory_mb under [habitats] in Orbit's config.toml to give it more.` A turn with no
-limit says `The machine ran out of memory, and the agent was stopped.`, naming no setting. The
-run's outcome carries the message as it does a crash's, and the run ends as a failure; every
-other crash still reads as before.
+A task's run (`AgentRun`) starts a turn killed for memory again once, at the same size, in the
+same run: the same agent, token, task, conversation, files and checks so far, its role's timeout
+still counting. First it stops what the agent was waiting for, so nothing still changes its
+files: each `run_check` in flight is stopped, its held call answered `You ran out of memory and
+were restarted before the check finished; …` (`CHECK_RESTARTED`), and a claim being verified is
+stopped and taken back (`AgentTask.drop_claim`), the task working again so the resumed agent can
+claim again, its held call answered with `CLAIM_RESTARTED`; a claim the dead agent made that
+wasn't yet being verified is taken back the same way. Then the session gets the notice `agent-1
+ran out of memory and was restarted, its conversation and files kept.`, a fresh container of the
+same run is entered, finding the run's conversation folder, and the launcher's `resume_agent`
+carries the conversation on from the session its `run_agent` reported, with the prompt
+`RESUME_AFTER_KILL` (in `orbit.agent.domain.agents`): `You ran out of memory and were restarted.
+Your conversation and files are kept. The step you were on may have been done in part, so check
+it before you go on.` Claude Code resumes with `--resume <session id>`, Kiro with
+`session/load`; both forget the agent's session when the desk closes it. The run still has one
+`AgentStarted` and one `AgentExited`. `choose_after_memory_kill` (in `orbit.agent.domain.memory`)
+decides from how many times the run was killed whether to resume or fail.
+
+A second kill for memory, and a resume that fails (`ResumeFailed`: no session to resume, or the
+runtime refusing it), end the run failed; a fresh conversation never takes the conversation's
+place, as it would lose its context without saying so. A run cancelled while it restarts ends
+cancelled, as any cancel does, leaving no container, held call or conversation folder behind.
+
+A failed run, like a conversational role's turn (`PlannerChat`) killed for memory, which isn't
+restarted, publishes an `ErrorOccurred` with the code `agent_failed`, worded by
+`word_memory_kill` (in `orbit.agent.domain.memory`) from the turn's workspace level and its
+`RunSite`'s `MemorySizes`, through the desk's `word_memory_kill`: `The agent ran out of its 1024
+MB of memory and was stopped. Raise agent_memory_mb under [habitats] in Orbit's config.toml to
+give it more.` A failed resume adds why, through `word_resume_failure`: `… to give it more.
+Orbit couldn't resume it after it ran out of memory: No conversation found with session ID: …`.
+A turn with no limit says `The machine ran out of memory, and the agent was stopped.`, naming no
+setting. The run's outcome carries the message as it does a crash's, and the run ends as a
+failure; every other crash still reads as before, with no restart.
 
 ## The environment
 

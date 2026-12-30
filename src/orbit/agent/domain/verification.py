@@ -492,6 +492,11 @@ def word_not_called_for(step: VerificationStep) -> str:
 
 CHECK_INTERRUPTED = "The run ended before the check finished."
 
+CHECK_RESTARTED = (
+    "You ran out of memory and were restarted before the check finished; run it again if you"
+    " still need it."
+)
+
 NO_CHECKS_NEEDED = (
     "No check is needed for the changes so far. Verification runs those your later changes call"
     " for."

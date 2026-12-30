@@ -50,7 +50,10 @@ The run ends with `AgentExited(agent_id, reason)`, published however the process
 `finished` when it exited on its own, `crashed` when it failed (after an `ErrorOccurred` saying
 how, when orbit knows), and `killed` when orbit stopped it, as on
 cancelling (see [Stopping work](stopping-work.md)) or at the end of a finished task's grace
-period. Nothing more comes with its `agent_id` after it.
+period. Nothing more comes with its `agent_id` after it. A task's turn killed for memory and
+restarted (see [How a turn runs in a container](../habitats/runs.md#a-turn-killed-for-memory))
+stays in the same run: a `Notice` says so, its second turn's events follow with the same
+`agent_id`, and the run still has one `AgentStarted` and one `AgentExited`.
 
 A check set's runs show as agents too, `set-<name>`,
 role `checker` and task `startup`, with an `AgentStarted` before and an `AgentExited` after, and

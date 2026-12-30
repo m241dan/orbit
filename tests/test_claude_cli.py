@@ -606,6 +606,16 @@ async def test_a_resumed_turn_killed_for_memory_is_no_failure_to_resume(
         await converse(runner, "Carry on.")
 
 
+async def test_a_resumed_agent_killed_for_memory_again_raises_killed_for_memory(
+    tmp_path: Path,
+) -> None:
+    runner = contained_runner(tmp_path, "killed_for_memory", exit=137)
+    runner.set_conversation("agent-3", "saved-7")
+
+    with pytest.raises(KilledForMemory):
+        await resume_agent(runner, "You were restarted.")
+
+
 INVALID_UTF8 = "\udcff\udcfe"
 
 
@@ -1102,8 +1112,75 @@ async def test_each_agent_run_is_a_fresh_session(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
     await run_agent(runner)
     await run_agent(runner)
-    await run(runner, "hi")
     assert all("--resume" not in call["argv"] for call in calls(scenario))
+
+
+async def test_an_agent_run_remembers_its_session_for_resuming_it(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
+    await run_agent(runner)
+    assert runner.conversation("agent-3") == SESSION_ID
+
+
+def resumed_launch(prompt: str) -> AgentLaunch:
+    return AgentLaunch(
+        AGENT,
+        URL,
+        prompt,
+        Settings(),
+        ".",
+        "Write code.",
+        TOOLS,
+        WORKSPACE_ID,
+        process_tag=make_id(),
+        place=ContainerPlace("c1", "."),
+    )
+
+
+async def resume_agent(runner: ClaudeCliRunner, prompt: str) -> list[Event]:
+    return [event async for event in runner.resume_agent(resumed_launch(prompt))]
+
+
+async def test_a_resumed_agent_carries_its_runs_session_on_with_the_launchs_prompt(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
+    await run_agent(runner)
+
+    events = await resume_agent(runner, "You were restarted.")
+
+    first, resumed = calls(scenario)
+    assert "--resume" not in first["argv"]
+    assert own_args(resumed)[-2:] == ["--resume", SESSION_ID]
+    assert resumed["stdin"] == "You were restarted."
+    assert events[0] == TurnStarted(turn_id="agent-3", agent_id="agent-3")
+    assert events[-1] == TurnFinished(turn_id="agent-3", reason="completed", agent_id="agent-3")
+
+
+async def test_an_agent_without_a_session_fails_to_resume_without_starting_the_cli(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
+    with pytest.raises(ResumeFailed, match=r"^agent-3 has no Claude session to resume$"):
+        await resume_agent(runner, "You were restarted.")
+    assert not Path(f"{scenario}.calls").exists()
+
+
+async def test_an_agent_whose_session_was_forgotten_fails_to_resume(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
+    await run_agent(runner)
+    runner.set_conversation("agent-3", None)
+    with pytest.raises(ResumeFailed):
+        await resume_agent(runner, "You were restarted.")
+
+
+async def test_a_resumed_agent_the_cli_cant_find_fails_to_resume_with_its_stderr(
+    tmp_path: Path,
+) -> None:
+    stderr = "No conversation found with session ID: saved-7\n"
+    runner, _ = make_runner(tmp_path, stderr=stderr, exit=1)
+    runner.set_conversation("agent-3", "saved-7")
+    with pytest.raises(ResumeFailed, match=r"^No conversation found with session ID: saved-7$"):
+        await resume_agent(runner, "You were restarted.")
 
 
 @pytest.mark.parametrize("status", ["failed", "needs-auth", None])

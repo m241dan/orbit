@@ -489,8 +489,8 @@ class ScriptedLauncher:
     """Each launch plays the next script as the agent, of ``reviewers`` for the reviewer's agents,
     of ``writers`` for the scenario writer's, :func:`writes_nothing` once out, else of
     ``scripts``, and ``converse()`` plays ``planner_turns``. Its other lists (``usages``,
-    ``tool_calls``, ``streams``, ``turn_errors`` and the ``planner_`` ones) are used up from the
-    front, a launch or a turn at a time, and give none once out."""
+    ``tool_calls``, ``streams``, ``turn_errors``, ``resume_errors`` and the ``planner_`` ones) are
+    used up from the front, a launch or a turn at a time, and give none once out."""
 
     def __init__(self, host: FakeHost, *scripts: Script, reviewers: Sequence[Script] = ()) -> None:
         self.host = host
@@ -514,9 +514,29 @@ class ScriptedLauncher:
         self.turn_errors: list[str] = []
         self.conversations: dict[str, str] = {}
         self.resumed: list[str | None] = []
+        self.resumes: list[AgentLaunch] = []
+        self.resume_errors: list[str] = []
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
+        """The next script, played as the agent, starting the conversation
+        ``conversation-<agent id>`` that :meth:`resume_agent` carries on."""
         self.launches.append(launch)
+        self.conversations[launch.agent.id] = f"conversation-{launch.agent.id}"
+        async for event in self._play(launch):
+            yield event
+
+    async def resume_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
+        """The next script, played as the agent carrying on its conversation, raising the next
+        of ``resume_errors`` as :class:`ResumeFailed` instead, or when it has no conversation."""
+        self.resumes.append(launch)
+        if self.resume_errors:
+            raise ResumeFailed(self.resume_errors.pop(0))
+        if launch.agent.id not in self.conversations:
+            raise ResumeFailed(f"No conversation found for {launch.agent.id}")
+        async for event in self._play(launch):
+            yield event
+
+    async def _play(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         agent = launch.agent
         script = self._choose_script(agent.role)
         for event in self._opening(agent.id):

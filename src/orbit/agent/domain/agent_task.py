@@ -53,6 +53,12 @@ FINISHED: frozenset[Phase] = frozenset(
 )
 
 STOP = "End your turn now."
+
+CLAIM_RESTARTED = (
+    "You ran out of memory and were restarted before orbit finished checking your work; call"
+    " complete_task again once it's ready."
+)
+
 REFUSALS: dict[Phase, str] = {
     "assigned": "Call get_task first.",
     "verifying": "Orbit is already verifying your work; wait for that reply.",
@@ -278,6 +284,13 @@ class AgentTask:
         self.phase = "verifying"
         self.summaries.append(summary)
         return Claim(verify=True)
+
+    def drop_claim(self) -> str:
+        """Take back the claim being verified, the agent restarted before it was checked."""
+        assert self.phase == "verifying"
+        self.phase = "working"
+        self.summaries.pop()
+        return CLAIM_RESTARTED
 
     def passed(self) -> str:
         self.phase = "done"

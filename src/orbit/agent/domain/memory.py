@@ -82,6 +82,26 @@ def word_memory_kill(level: WorkspaceLevel, sizes: MemorySizes) -> str:
     )
 
 
+def word_resume_failure(level: WorkspaceLevel, sizes: MemorySizes, reason: str) -> str:
+    return (
+        f"{word_memory_kill(level, sizes)} Orbit couldn't resume it after it ran out of memory:"
+        f" {reason}"
+    )
+
+
+def word_memory_restart(agent_id: str) -> str:
+    return f"{agent_id} ran out of memory and was restarted, its conversation and files kept."
+
+
+AfterMemoryKill = Literal["resume", "fail"]
+
+MEMORY_RESTARTS = 1
+
+
+def choose_after_memory_kill(kills: int) -> AfterMemoryKill:
+    return "resume" if kills <= MEMORY_RESTARTS else "fail"
+
+
 @dataclass(frozen=True)
 class MemoryWait:
     task_id: str | None

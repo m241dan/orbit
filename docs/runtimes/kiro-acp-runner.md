@@ -19,7 +19,9 @@ sending no telemetry of their own (see [Running agents on Kiro](kiro.md)).
 ## A turn
 
 `run_agent(launch)`, and `converse` for a conversation's first turn, each run one turn as a new
-Kiro session:
+Kiro session, which both remember for the agent; `resume_agent` carries a run's session on with
+`session/load`, as a later turn of a conversation does, raising `ResumeFailed` when the agent
+has none:
 
 1. Yield `TurnStarted`. The agent's V3 config isn't written by the turn: it's a home file of the
    turn's container, from `build_home_files`, which `build_kiro_acp_agent_config` builds (see

@@ -83,7 +83,7 @@ from orbit.agent.domain.finding_verdicts import Verdict
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
-from orbit.agent.domain.memory import choose_turn_rank, word_memory_kill
+from orbit.agent.domain.memory import choose_turn_rank, word_memory_kill, word_resume_failure
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.mounts import AGENT_IDENTITY, RunKey, find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
@@ -570,6 +570,13 @@ class AgentDesk:
         launch, run_site = self.launched(agent_id), self.run_site
         assert launch is not None and run_site is not None
         return word_memory_kill(launch.settings.workspace_level, run_site.memory)
+
+    def word_resume_failure(self, agent_id: str, reason: str) -> str:
+        """Why agent ``agent_id``'s run, killed for memory, couldn't be resumed for ``reason``;
+        it must have entered its container."""
+        launch, run_site = self.launched(agent_id), self.run_site
+        assert launch is not None and run_site is not None
+        return word_resume_failure(launch.settings.workspace_level, run_site.memory, reason)
 
     def grant_tools(self, role: Role, agent_id: str | None = None) -> tuple[str, ...]:
         withheld = self._list_withheld(agent_id or "")

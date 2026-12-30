@@ -270,3 +270,17 @@ async def test_run_after_close_is_cancelled_before_the_work_runs() -> None:
     await asyncio.wait({running})
 
     assert running.cancelled() and not member.ran
+
+
+async def test_stop_ends_every_member_and_leaves_the_crew_open_to_new_ones() -> None:
+    crew = Crew()
+    stopped, later = Member(), Member()
+    crew.start(stopped())
+    await settle()
+
+    await crew.stop()
+    crew.start(later())
+    await settle()
+
+    assert stopped.ended and later.ran and not later.ended and len(crew) == 1
+    await crew.close()

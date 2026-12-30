@@ -411,14 +411,31 @@ class ClaudeCliRunner:
             self._session_by_agent[agent_id] = session
 
     async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
-        async for event in self._turn(launch, None, FRESH_TOTAL).run(launch.agent.id):
+        """The agent's run, remembering the Claude session it reports for :meth:`resume_agent`."""
+        self._replace_session(launch.agent.id, None)
+        async for event in self._carry_on(launch.agent.id, launch, None):
+            yield event
+
+    async def resume_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
+        """The agent's run carried on from the Claude session its last turn reported. Raises
+        :class:`ResumeFailed` when there's none, or the CLI exits before reporting it."""
+        agent_id = launch.agent.id
+        resume = self.conversation(agent_id)
+        if resume is None:
+            raise ResumeFailed(f"{agent_id} has no Claude session to resume")
+        async for event in self._carry_on(agent_id, launch, resume):
             yield event
 
     async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
         """A turn of the agent's conversation, resuming its Claude session after the first. Raises
         :class:`ResumeFailed` when a resuming turn's CLI exits before reporting its session."""
+        async for event in self._carry_on(turn_id, launch, self.conversation(launch.agent.id)):
+            yield event
+
+    async def _carry_on(
+        self, turn_id: str, launch: AgentLaunch, resume: str | None
+    ) -> AsyncIterator[Event]:
         agent_id = launch.agent.id
-        resume = self.conversation(agent_id)
         baseline = choose_baseline(self._session_by_agent.get(agent_id))
         turn = self._turn(launch, resume, baseline)
         try:

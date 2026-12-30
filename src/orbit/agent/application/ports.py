@@ -689,6 +689,13 @@ class AgentLauncher(Protocol):
         process and re-raise."""
         ...
 
+    def resume_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
+        """Carry the agent's conversation on from the session its :meth:`run_agent` reported,
+        with ``launch.prompt`` as the next message. Yields and stops like :meth:`run_agent`, and
+        raises :class:`ResumeFailed` when there's no session to resume or the runtime can't
+        load it."""
+        ...
+
     def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
         """Run turn ``turn_id`` of the agent's conversation: the first turn starts it, and later
         ones carry it on. Yields and stops like :meth:`run_agent`, and raises

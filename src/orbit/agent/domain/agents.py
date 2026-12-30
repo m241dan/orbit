@@ -59,3 +59,9 @@ def bootstrap_prompt(agent: Agent) -> str:
         f"You are {agent.id}, orbit's {agent.role}. Call orbit's get_task tool to get your"
         " task, then follow the instructions in its reply."
     )
+
+
+RESUME_AFTER_KILL = (
+    "You ran out of memory and were restarted. Your conversation and files are kept. The step"
+    " you were on may have been done in part, so check it before you go on."
+)
