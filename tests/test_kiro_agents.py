@@ -9,6 +9,7 @@ import pytest
 from orbit.agent.application.ports import LaunchPlan
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
+from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.kiro_agents import (
     KiroAgentFiles,
     build_kiro_acp_agent_config,
@@ -27,7 +28,10 @@ def acp_config(
     tools: tuple[str, ...] = ("get_task", "complete_task"),
     model: str | None = None,
 ) -> dict[str, Any]:
-    settings = Settings(workspace_level=level, web=web, model=model)
+    return launched_config(Settings(workspace_level=level, web=web, model=model), tools)
+
+
+def launched_config(settings: Settings, tools: tuple[str, ...]) -> dict[str, Any]:
     launch = LaunchPlan(
         AGENT,
         URL,
@@ -176,6 +180,19 @@ def test_a_v3_config_granted_fetch_page_never_allows_web_fetch(
     fetch_rule = {"capability": "mcp", "match": ["orbit/get_task", "orbit/fetch_page"]}
     assert given["tools"] == ["@orbit/get_task", "@orbit/fetch_page", *selectors]
     assert given["permissions"] == {"rules": [{**fetch_rule, "effect": "allow"}, *rules]}
+    assert allow("web_fetch") not in given["permissions"]["rules"]
+
+
+def test_a_habitat_builders_config_reads_and_writes_files_but_runs_nothing() -> None:
+    builder = read_built_in_roles()["habitat-builder"]
+    given = launched_config(builder.settings, builder.granted_tools)
+    assert [tool for tool in given["tools"] if not tool.startswith("@orbit")] == [
+        "read",
+        "write",
+        "web",
+    ]
+    capabilities = [rule["capability"] for rule in given["permissions"]["rules"]]
+    assert capabilities == ["mcp", "fs_read", "fs_write", "web_search", "web_fetch"]
     assert allow("web_fetch") not in given["permissions"]["rules"]
 
 

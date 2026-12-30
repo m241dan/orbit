@@ -334,7 +334,7 @@ SHIPPED_LEVELS: dict[str, WorkspaceLevel] = {
     "prover": "shell",
     "lessons-writer": "shell",
     "overview-writer": "shell",
-    "habitat-builder": "shell",
+    "habitat-builder": "write",
     "scenario-writer": "shell",
     "arbiter": "shell",
 }

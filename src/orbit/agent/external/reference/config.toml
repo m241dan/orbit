@@ -979,7 +979,7 @@
 # The orbit tools its agents may call.
 # orbit = ["get_task", "propose_habitat", "report_progress", "give_up"]
 # What its agents may do in their workspace: "none", "read", "write" or "shell".
-# workspace = "shell"
+# workspace = "write"
 # Whether its agents may search and fetch the web.
 # web = true
 # The MCP servers its agents may use: a name for all its tools, or { server, tools }.

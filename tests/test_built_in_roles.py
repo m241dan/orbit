@@ -284,7 +284,7 @@ BUILT_IN_FIELDS["overview-writer"] = BUILT_IN_FIELDS["coder"] | {
 BUILT_IN_FIELDS["habitat-builder"] = BUILT_IN_FIELDS["coder"] | {
     "tools": {
         "orbit": ("get_task", "propose_habitat", "report_progress", "give_up"),
-        "workspace": "shell",
+        "workspace": "write",
         "web": True,
         "mcp": (),
     },
@@ -1268,6 +1268,33 @@ def test_the_habitat_builder_is_told_how_builds_reach_the_network() -> None:
     text = " ".join((FOLDER / "habitat-builder.md").read_text(encoding="utf-8").split())
     for passage in HABITAT_BUILDER_FETCHES:
         assert passage in text, passage
+
+
+FORGE_SMITH_WORK = (
+    "You have no shell: your container has no toolchain to run.",
+    "test your recipe by proposing it: orbit builds each proposal, runs the project's setup and"
+    " checks on it, and tells you what failed.",
+    "Always install git in the image",
+    "Orbit's code and tools still call it the habitat, as in `propose_habitat` and"
+    " `.orbit/config.toml`'s `[habitat]`.",
+)
+SHELL_ADVICE = ("docker build", "podman build", "Bash", "run_command", "in your shell")
+
+
+def test_the_habitat_builder_is_told_it_is_the_forge_smith() -> None:
+    text = (FOLDER / "habitat-builder.md").read_text(encoding="utf-8")
+    assert text.startswith("You are orbit's forge smith.")
+
+
+def test_the_forge_smith_tests_its_recipe_by_proposing_it_and_installs_git() -> None:
+    text = " ".join((FOLDER / "habitat-builder.md").read_text(encoding="utf-8").split())
+    for passage in FORGE_SMITH_WORK:
+        assert passage in text, passage
+
+
+def test_the_forge_smith_is_never_told_to_run_a_command() -> None:
+    text = (FOLDER / "habitat-builder.md").read_text(encoding="utf-8")
+    assert not [advice for advice in SHELL_ADVICE if advice in text]
 
 
 def test_the_package_hosts_the_habitat_builder_is_told_of_are_allowed_by_default() -> None:

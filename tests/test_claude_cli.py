@@ -23,6 +23,7 @@ from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.tools import FETCH_PAGE, ORBIT_TOOLS, name_orbit_tools
 from orbit.agent.domain.usage_limits import limit_hit
+from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.claude_cli import (
     AGENT_RULES,
     ClaudeCliRunner,
@@ -934,6 +935,21 @@ async def test_write_agents_can_edit_their_tree_but_not_run_commands(tmp_path: P
     allowed = argv[argv.index("--allowedTools") + 1]
     assert allowed.endswith(",Read,Glob,Grep,Edit,Write,NotebookEdit,WebSearch")
     assert argv[argv.index("--disallowedTools") + 1].endswith(",Bash,PowerShell,Monitor")
+
+
+async def test_a_habitat_builders_launch_allows_edits_and_denies_running_commands(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "copy").mkdir()
+    builder = read_built_in_roles()["habitat-builder"]
+    runner, scenario = make_runner(tmp_path, stdout=lines(init("connected"), RESULT))
+    await run_agent(runner, builder.settings, str(tmp_path / "copy"), builder.granted_tools)
+    argv = calls(scenario)[0]["argv"]
+    assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
+    allowed = argv[argv.index("--allowedTools") + 1].split(",")
+    denied = argv[argv.index("--disallowedTools") + 1].split(",")
+    assert {"Read", "Edit", "Write", "mcp__orbit__propose_habitat"} <= set(allowed)
+    assert {"Bash", "PowerShell", "Monitor"} <= set(denied)
 
 
 ORBIT_ALLOWED = ("mcp__orbit__get_task", "mcp__orbit__complete_task")

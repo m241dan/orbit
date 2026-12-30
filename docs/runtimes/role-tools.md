@@ -47,8 +47,8 @@ What a role's agents may use is its `[roles.<name>.tools]` table:
   (the default), `write` or `shell` (see the levels under
   [Workspace levels and web access](workspace-levels.md)). The `coder`, the
   `experimenter`, the `prover`, the `lessons-writer`, the `overview-writer`, the
-  `habitat-builder`, the `scenario-writer` and the `arbiter` have `shell`, every other built-in
-  role `read`.
+  `scenario-writer` and the `arbiter` have `shell`, the `habitat-builder` `write`, and every
+  other built-in role `read`.
 - `web`: whether its agents may search and fetch the web, `true` by default, as it is for every
   built-in role but the `lessons-writer`, the `scenario-writer` and the `arbiter`, which have
   none: hidden scenarios run with no network, so the writer writes and the arbiter judges without

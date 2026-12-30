@@ -12,7 +12,9 @@ covers:
 
 A habitat's Dockerfile lives in the repository (see [The project's habitat
 table](../configuration/project-config.md#the-habitat)), and one built-in role changes it: the
-`habitat-builder`. It writes a Dockerfile where there is none, fixes one that can't run the
+forge smith, whose name in roles and code is `habitat-builder`. Its Dockerfile, the recipe,
+builds the repository's forge image, the toolchain image Forge pods are made from; orbit's code
+and tools still call it the habitat. It writes a Dockerfile where there is none, fixes one that can't run the
 checks, and adds what coders find missing. Orbit queues its tasks (see [Builder
 tasks](#builder-tasks)), and builds, proves and lands what it proposes (see [How a proposal is
 taken](#how-a-proposal-is-taken)).
@@ -21,9 +23,11 @@ taken](#how-a-proposal-is-taken)).
 
 The `habitat-builder` (see [Roles](../configuration/roles.md)) runs in its own lane, `habitat`,
 so it can run while the `work` lane waits for it. It works in a `copy`, a throwaway copy of the
-project at the base, rather than the coder's checkout, which may hold a coder's work. It has
-shell tools and the web, gets the coder's skills, `code-style` and `security`, and neither
-verifies nor merges its own work. Its orbit tools are `get_task`, `propose_habitat`,
+project at the base, rather than the coder's checkout, which may hold a coder's work. It is at
+the `write` level, reading and editing files with no shell, since its container has no toolchain
+to run, and has the web; it tests its recipe by proposing it, orbit building each proposal,
+running the project's setup and checks on it and telling it what failed. It gets the coder's
+skills, `code-style` and `security`, and neither verifies nor merges its own work. Its orbit tools are `get_task`, `propose_habitat`,
 `report_progress` and `give_up`, with `read_skill` as every role has.
 
 Only the builder changes the habitat Dockerfile. A coder's landing whose
@@ -68,7 +72,7 @@ and set aside the same way, and a fix landing on it lands alone (see
 keys, `[habitat] inputs` among them, and the builder's own proposals, which land through `HabitatProposals` rather than the coder's
 landing, are unaffected.
 
-Its instructions, `habitat-builder.md`, tell it to:
+Its instructions, `habitat-builder.md`, open with `You are orbit's forge smith.` and tell it to:
 
 - read the repository's manifests, lockfiles, CI config, `devcontainer.json` and tool-version
   files, and install the versions they pin;
@@ -77,6 +81,7 @@ Its instructions, `habitat-builder.md`, tell it to:
   Dockerfile and point `[habitat]` at it, rather than putting dev tools into production;
 - keep an existing Dockerfile's base, and base a new one on a Chainguard `-dev` image or
   `wolfi-base`, or a Debian image that has certificates when none fits;
+- always install git in the image;
 - fetch packages as the [proxy](network.md#through-the-proxy) allows: from `packages.wolfi.dev` on
   Wolfi, whose own `apk.cgr.dev` isn't allowed, and over `https` on Debian, which
   `debian:trixie-slim` can't do for want of certificates; and name the hosts other downloads

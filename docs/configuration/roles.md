@@ -42,7 +42,7 @@ access:
 | `prover` | `get_task`, `report_progress`, `give_up`, `attach_proof`, `cannot_prove`, `repair_proof`, `refer_appeal` | no | default / `shell` | `code-style`, `prove-finding` |
 | `lessons-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `list_findings`, `suggest_task` | no | default / `shell` | `code-style` |
 | `overview-writer` | `get_task`, `complete_task`, `run_check`, `report_progress`, `give_up` | yes | default / `shell` | `code-style`, `overview` |
-| `habitat-builder` | `get_task`, `propose_habitat`, `report_progress`, `give_up` | no | default / `shell` | `code-style`, `security` |
+| `habitat-builder` | `get_task`, `propose_habitat`, `report_progress`, `give_up` | no | default / `write` | `code-style`, `security` |
 | `scenario-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `propose_scenario`, `save_scenario`, `list_scenarios`, `read_scenario` | no | default / `shell` | `code-style` |
 | `arbiter` | `get_task`, `report_progress`, `give_up`, `read_scenario`, `judge_scenario` | no | default / `shell` | `code-style` |
 
@@ -81,9 +81,10 @@ The `overview-writer` writes and updates the project's interactive HTML overview
 It works as a coder does, in the coder's checkout, in the `work` lane, verified, its commit landing; the
 `overview` trigger queues it by hand (see [The project overview](../tasks/project-overview.md)).
 
-The `habitat-builder` writes and fixes the habitat's Dockerfile, in a throwaway `copy` of the
-project, in its own `habitat` lane, unverified and never merged: it ends its task by proposing
-the habitat with `propose_habitat` (see [The habitat builder](../habitats/builder.md)).
+The `habitat-builder`, the forge smith, writes and fixes the habitat's Dockerfile at the `write`
+level, in a throwaway `copy` of the project, in its own `habitat` lane, unverified and never
+merged: it ends its task by proposing the habitat with `propose_habitat` (see [The habitat
+builder](../habitats/builder.md)).
 
 The `scenario-writer` writes a phase's hidden scenarios, the behaviour tests coders never see,
 from the plan record, in a throwaway `copy` of the project, in its own `scenario` lane, for at
