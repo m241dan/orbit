@@ -1310,6 +1310,7 @@
               "reset_conversation": "#/$defs/ResetConversation",
               "resume_batch": "#/$defs/ResumeBatch",
               "resume_storage": "#/$defs/ResumeStorage",
+              "retire_scenarios": "#/$defs/RetireScenarios",
               "run_tasks": "#/$defs/RunTasks",
               "send_message": "#/$defs/SendMessage",
               "set_planner_depth": "#/$defs/SetPlannerDepth",
@@ -1359,6 +1360,9 @@
             },
             {
               "$ref": "#/$defs/ApproveScenarios"
+            },
+            {
+              "$ref": "#/$defs/RetireScenarios"
             },
             {
               "$ref": "#/$defs/AnswerScenario"
@@ -3833,6 +3837,32 @@
         "type"
       ],
       "title": "ResumeStorage",
+      "type": "object"
+    },
+    "RetireScenarios": {
+      "description": "Retire the open session's hidden scenarios ``scenario_ids``, so they no longer count or\nrun. Refused, changing nothing, when any id isn't one of the session's scenarios or is\nalready retired.",
+      "properties": {
+        "scenario_ids": {
+          "items": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "minItems": 1,
+          "title": "Scenario Ids",
+          "type": "array"
+        },
+        "type": {
+          "const": "retire_scenarios",
+          "default": "retire_scenarios",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario_ids",
+        "type"
+      ],
+      "title": "RetireScenarios",
       "type": "object"
     },
     "ReviewStatus": {

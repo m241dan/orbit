@@ -26,6 +26,7 @@ from orbit.agent.domain.scenario_judging import (
     find_scenario_plans,
     find_stale,
     is_failure_over,
+    list_retired_work,
     read_judged_scenario,
     read_judgement,
     refuse_judging,
@@ -38,6 +39,7 @@ from orbit.agent.domain.scenario_judging import (
     word_fix_unstaffed,
     word_judged,
     word_judgement_stale,
+    word_retired_work,
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import NO_SCENARIO_ID
@@ -502,6 +504,23 @@ def test_a_fix_task_names_its_scenario_among_those_held(
     state: TaskState, found: int | None
 ) -> None:
     assert find_fixed_scenario(state, (stored(), stored(scenario_id=2))) == found
+
+
+def test_retiring_a_scenario_cancels_only_its_arbiters_and_fixes_still_pending() -> None:
+    tasks = (
+        task(ARBITER_HEAD, SCENARIO_ORIGIN, role=ARBITER, task_id="1"),
+        task(FIX_HEAD, SCENARIO_FIX_ORIGIN, task_id="2"),
+        task(ARBITER_HEAD, SCENARIO_ORIGIN, role=ARBITER, status="running", task_id="3"),
+        task(FIX_HEAD, SCENARIO_FIX_ORIGIN, status="running", task_id="4"),
+        task(FIX_HEAD, SCENARIO_FIX_ORIGIN, status="completed", task_id="5"),
+        task("Make S11's behaviour hold: x", SCENARIO_FIX_ORIGIN, task_id="6"),
+        task(FIX_HEAD, "manual", task_id="7"),
+    )
+    assert list_retired_work(1, tasks) == ("1", "2")
+
+
+def test_work_cancelled_by_a_retirement_says_which_scenario() -> None:
+    assert word_retired_work(4) == "Cancelled: S4 was retired"
 
 
 @pytest.mark.parametrize(

@@ -14,6 +14,10 @@ from orbit.protocol import AgentContainer, Event, ToolCallFinished, ToolCallStar
 CLAUDE_NAMES = {f"mcp__orbit__{tool}": tool for tool in ORBIT_TOOLS}
 
 
+def test_no_agent_tool_retires_a_scenario_as_retiring_is_the_owners_alone() -> None:
+    assert [tool for tool in ORBIT_TOOLS if "retire" in tool] == []
+
+
 def test_orbit_tools_are_the_forty_four_in_order() -> None:
     assert ORBIT_TOOLS == (
         "get_task",

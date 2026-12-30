@@ -1162,6 +1162,7 @@ class WorkspaceHost:
             self._pairs,
             self._scenarios,
             self._judging.queue_arbiter,
+            self._judging.hear_retired,
             self._judging.answer,
             self._hear_message,
             lambda agent_id: self.background_tests.cancel(self._workspace_id, agent_id),

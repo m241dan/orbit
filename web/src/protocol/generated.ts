@@ -100,6 +100,7 @@ export interface ProtocolMessages {
   ResetConversation?: ResetConversation;
   ResumeBatch?: ResumeBatch;
   ResumeStorage?: ResumeStorage;
+  RetireScenarios?: RetireScenarios;
   ReviewStatus?: ReviewStatus;
   RunTasks?: RunTasks;
   RunningAgent?: RunningAgent;
@@ -725,6 +726,7 @@ export interface CommandEnvelope {
     | FireTrigger
     | AcceptTask
     | ApproveScenarios
+    | RetireScenarios
     | AnswerScenario
     | RemoveTask
     | CancelAgent
@@ -839,6 +841,18 @@ export interface FireTrigger {
   };
   trigger: string;
   type: "fire_trigger";
+}
+/**
+ * Retire the open session's hidden scenarios ``scenario_ids``, so they no longer count or
+ * run. Refused, changing nothing, when any id isn't one of the session's scenarios or is
+ * already retired.
+ */
+export interface RetireScenarios {
+  /**
+   * @minItems 1
+   */
+  scenario_ids: [number, ...number[]];
+  type: "retire_scenarios";
 }
 /**
  * Take task ``task_id`` off the list; rejected while it runs.

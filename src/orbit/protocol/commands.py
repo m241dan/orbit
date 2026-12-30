@@ -126,6 +126,15 @@ class ApproveScenarios(_Message):
     scenario_ids: tuple[Annotated[int, Field(ge=1)], ...] = Field(min_length=1)
 
 
+class RetireScenarios(_Message):
+    """Retire the open session's hidden scenarios ``scenario_ids``, so they no longer count or
+    run. Refused, changing nothing, when any id isn't one of the session's scenarios or is
+    already retired."""
+
+    type: Literal["retire_scenarios"] = "retire_scenarios"
+    scenario_ids: tuple[Annotated[int, Field(ge=1)], ...] = Field(min_length=1)
+
+
 MAX_SCENARIO_ANSWER_CHARACTERS = 2000
 
 
@@ -513,6 +522,7 @@ Command = Annotated[
     | FireTrigger
     | AcceptTask
     | ApproveScenarios
+    | RetireScenarios
     | AnswerScenario
     | RemoveTask
     | CancelAgent

@@ -19,6 +19,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioStatus,
     StoredScenario,
     record_scenario_run,
+    retire_scenario,
 )
 from orbit.agent.domain.verification import SCENARIO_SET, CheckSet
 from orbit.execution import ignore_awaited
@@ -443,3 +444,14 @@ def test_a_desk_no_host_wired_marks_a_finished_goal_done_as_before() -> None:
     agents, _ = agents_for()
     desk = AgentDesk(agents, ignore_awaited, workspace=serve_workspace())
     assert desk.answer_finish_goal() == FINISHED_GOAL
+
+
+async def test_a_held_goals_scenario_retired_no_longer_holds_it_open() -> None:
+    held = Held()
+    autopilot, (task_id,) = await finished_phase(held, "completed")
+    held.scenarios = [approved("failing", needs=(task_id,), fix_attempts=1)]
+    autopilot.note_scenarios()
+    assert held.ended() == []
+    held.scenarios = [retire_scenario(held.scenarios[0])]
+    autopilot.note_scenarios()
+    assert held.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]

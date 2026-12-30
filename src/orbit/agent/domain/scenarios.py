@@ -140,12 +140,22 @@ def approve_draft(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
 def check_approval(
     scenarios: Sequence[StoredScenario], ids: Sequence[int]
 ) -> ScenarioRefused | None:
+    return _check_live(scenarios, ids)
+
+
+def check_retirement(
+    scenarios: Sequence[StoredScenario], ids: Sequence[int]
+) -> ScenarioRefused | None:
+    return _check_live(scenarios, ids)
+
+
+def _check_live(scenarios: Sequence[StoredScenario], ids: Sequence[int]) -> ScenarioRefused | None:
     held = {stored.id: stored for stored in scenarios}
-    refusals = (_check_approvable(held.get(scenario_id), scenario_id) for scenario_id in ids)
+    refusals = (_check_held_live(held.get(scenario_id), scenario_id) for scenario_id in ids)
     return next((refusal for refusal in refusals if refusal is not None), None)
 
 
-def _check_approvable(stored: StoredScenario | None, scenario_id: int) -> ScenarioRefused | None:
+def _check_held_live(stored: StoredScenario | None, scenario_id: int) -> ScenarioRefused | None:
     if stored is None:
         return ScenarioRefused(word_unknown_scenario(scenario_id))
     if is_retired(stored):

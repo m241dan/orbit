@@ -86,6 +86,12 @@ with status 1 and a line naming the limit, `An answer holds 1 to 2000 characters
 (`check_scenario_answer`); an answer of the right length naming a scenario below 1 fails the same
 way, as `check_scenario_answer` hands the number to `check_number`, with `There is no scenario
 <n>: they count from 1.`
+
+`drive retire WS SCENARIO` sends `RetireScenarios` for that one id and prints the reply as every
+action does; the skill tells the assistant to retire a scenario only when the owner asks. A
+scenario below 1 fails before anything is sent, with `There is no scenario <n>: they count from
+1.` (`check_number`).
+
 ## How watching ends
 
 `drive watch` prints messages, tasks changing status, merges, errors and notices as they come. It

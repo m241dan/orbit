@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Scenarios on the wire
-description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs and the arbiter's question to frontends, never its files or command, the Snapshot's scenarios, ApproveScenarios, the command approving titles, and AnswerScenario, the command answering a question, added within version 7.
+description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs and the arbiter's question to frontends, never its files or command, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/protocol/commands.py
@@ -96,6 +96,24 @@ A draft approved while `failing` queues the arbiter to judge it (see
 [The arbiter](../verification/scenarios.md#the-arbiter)).
 When a save fails partway, the scenarios approved before it stay approved and the command is
 refused with the store's error, coded `internal`, so a retry approves the rest.
+
+## Retiring scenarios
+
+`RetireScenarios(scenario_ids)` retires the open session's scenarios named, at least one, each
+from 1, so they no longer count or run; a retired scenario never comes back. Only the owner
+retires one: no agent tool does. It's refused as other board commands are: by a read-only view
+(`not_active`) and while storage is halted. It's refused whole, changing nothing, coded
+`invalid`, when any id isn't one of the session's scenarios (`No scenario S<id>.`) or is already
+retired (`Scenario S<id> is retired.`), as `check_retirement` (`orbit.agent.domain.scenarios`)
+decides. Otherwise each is retired in turn through `Scenarios.change` with `retire_scenario`,
+saved and published as a `ScenarioChanged` with the status `retired` and no question, and the
+command is accepted once. What waited on each is settled then (see
+[Retiring](../verification/scenarios.md#retiring)). When a save fails partway, the scenarios
+retired before it stay retired and the command is refused with the store's error, coded
+`internal`; a retry naming those again is refused, so it names the rest. Its span's
+`orbit.decision` is `retired`. The web app has no button for it yet; the driving-orbit skill's
+`drive retire WS SCENARIO` sends it (see
+[Driving orbit from an assistant](../serving/driving-skill.md)).
 
 ## Answering questions
 

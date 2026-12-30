@@ -233,6 +233,22 @@ def is_fixing(state: TaskState, scenario_id: int) -> bool:
     return state.origin == SCENARIO_FIX_ORIGIN and _is_titled(state, _word_fix_head(scenario_id))
 
 
+def list_retired_work(scenario_id: int, tasks: Sequence[TaskState]) -> tuple[str, ...]:
+    """The ids of the arbiters' and fixes' tasks among ``tasks`` still waiting to start for
+    ``scenario_id``, which retiring it cancels; one already running carries on, and what it
+    reports finds the scenario retired."""
+    return tuple(
+        state.id
+        for state in tasks
+        if state.status == "pending"
+        and (is_judging(state, scenario_id) or is_fixing(state, scenario_id))
+    )
+
+
+def word_retired_work(scenario_id: int) -> str:
+    return f"Cancelled: {name_scenario(scenario_id)} was retired"
+
+
 def _is_titled(state: TaskState, head: str) -> bool:
     return state.status in UNSETTLED_STATUSES and extract_title(state.task.prompt).startswith(head)
 

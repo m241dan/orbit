@@ -13,6 +13,7 @@ from orbit.agent.application.scenario_tools import (
 from orbit.agent.application.scenario_writing import NoWriter, ScenarioRepairs, queue_triggered
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import Role, find_enabled_role, read_availability, role_task
 from orbit.agent.domain.scenario_judging import (
     ArbiterVerdict,
@@ -28,6 +29,7 @@ from orbit.agent.domain.scenario_judging import (
     find_scenario_plans,
     find_stale,
     is_failure_over,
+    list_retired_work,
     refuse_quoting,
     reopen_fixed,
     word_answered_arbiter_prompt,
@@ -39,6 +41,7 @@ from orbit.agent.domain.scenario_judging import (
     word_judged,
     word_judgement_stale,
     word_question_waiting,
+    word_retired_work,
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import word_scenario_unsaved
@@ -127,6 +130,18 @@ class ScenarioJudging:
                 return
             case unexpected:
                 assert_never(unexpected)
+
+    async def hear_retired(self, scenario_id: int) -> None:
+        """Cancel the arbiters' and fixes' tasks still waiting to start for the scenario
+        ``scenario_id``, now retired, in one change of the list."""
+        tasks = self._parts.tasks
+        reason = word_retired_work(scenario_id)
+
+        def cancel(board: TaskBoard) -> None:
+            for task_id in list_retired_work(scenario_id, board.tasks):
+                board.finish(task_id, "cancelled", tasks.now(), reason)
+
+        await tasks.change(cancel)
 
     async def hear_landed(self, state: TaskState) -> None:
         """Leave the scenario whose fix task ``state`` is waiting, if it's failing; a save that

@@ -41,6 +41,7 @@ from orbit.protocol import (
     NewSession,
     Notice,
     RemoveTask,
+    RetireScenarios,
     RunningAgent,
     RunTasks,
     SendMessage,
@@ -310,6 +311,10 @@ ACTIONS: tuple[tuple[tuple[str, ...], Command], ...] = (
     ),
     (("decide", "project", "scenario", "3", "allow"), ApproveScenarios(scenario_ids=(3,))),
     (("answer", "project", "1", "a"), AnswerScenario(scenario_id=1, answer="a")),
+    (
+        ("retire", "project", "2", "--session", "overview"),
+        RetireScenarios(scenario_ids=(2,)),
+    ),
 )
 
 

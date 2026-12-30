@@ -72,6 +72,7 @@ from orbit.protocol import (
     HistoryPage,
     NewSession,
     RemoveTask,
+    RetireScenarios,
     RunTasks,
     SendMessage,
     SetPlannerDepth,
@@ -273,12 +274,20 @@ def build_answer(run: Run) -> AnswerScenario | Failed:
     return AnswerScenario(scenario_id=run.args.scenario, answer=run.args.text)
 
 
+def build_retirement(run: Run) -> RetireScenarios | Failed:
+    refused = check_number("scenario", run.args.scenario)
+    if refused is not None:
+        return refused
+    return RetireScenarios(scenario_ids=(run.args.scenario,))
+
+
 type Build = Callable[[Run, Place], Command | Failed]
 
 BUILDS: dict[str, Build] = {
     "accept": lambda run, _: AcceptTask(task_id=run.args.task),
     "answer": lambda run, _: build_answer(run),
     "remove": lambda run, _: RemoveTask(task_id=run.args.task),
+    "retire": lambda run, _: build_retirement(run),
     "decide": lambda run, _: build_decision(run),
     "depth": lambda run, _: SetPlannerDepth(depth=run.args.depth),
     "new": lambda run, _: NewSession(name=run.args.name),
@@ -374,6 +383,9 @@ def build_parser() -> argparse.ArgumentParser:
     answer = add("answer", "answer a scenario's question")
     answer.add_argument("scenario", type=int)
     answer.add_argument("text")
+    add("retire", "retire a hidden scenario, so it no longer counts or runs").add_argument(
+        "scenario", type=int
+    )
     return parser
 
 

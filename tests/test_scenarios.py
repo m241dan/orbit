@@ -16,6 +16,7 @@ from orbit.agent.domain.scenarios import (
     approve_scenario,
     ask_owner,
     check_approval,
+    check_retirement,
     count_scenario_fix,
     describe_scenario,
     dispute_scenario,
@@ -50,6 +51,7 @@ WRITTEN = ScenarioFiles(FILES, COMMAND)
 STATUSES: tuple[ScenarioStatus, ...] = get_args(ScenarioStatus)
 APPROVALS: tuple[ScenarioApproval, ...] = get_args(ScenarioApproval)
 LIVE: tuple[ScenarioStatus, ...] = ("waiting", "failing", "passing", "disputed")
+RETIRED_S8 = ScenarioRefused("Scenario S8 is retired.")
 RETIRED = ScenarioRefused("Scenario S7 is retired.")
 
 
@@ -415,6 +417,23 @@ def test_approving_a_retired_scenarios_title_is_refused() -> None:
 
 def test_the_first_id_refused_names_the_refusal() -> None:
     assert check_approval((stored("retired"),), (9, 7)) == ScenarioRefused("No scenario S9.")
+
+
+@pytest.mark.parametrize(
+    ("held", "ids", "refusal"),
+    [
+        ((stored(), StoredScenario(8, replace(SCENARIO, status="disputed"))), (7, 8), None),
+        ((stored(), StoredScenario(8, replace(SCENARIO, approval="approved"))), (8,), None),
+        ((stored(),), (7, 9), ScenarioRefused("No scenario S9.")),
+        ((stored("retired"),), (7,), RETIRED),
+        ((stored(), StoredScenario(8, replace(SCENARIO, status="retired"))), (7, 8), RETIRED_S8),
+    ],
+    ids=["known", "approved", "unknown among known", "already retired", "retired among live"],
+)
+def test_retiring_needs_every_id_held_and_none_retired_yet(
+    held: tuple[StoredScenario, ...], ids: tuple[int, ...], refusal: ScenarioRefused | None
+) -> None:
+    assert check_retirement(held, ids) == refusal
 
 
 @pytest.mark.parametrize(

@@ -13,6 +13,7 @@ OUT_OF_BOUNDS: tuple[tuple[tuple[str, ...], str], ...] = (
     ),
     (("answer", "project", "0", "yes"), "There is no scenario 0: they count from 1."),
     (("decide", "project", "scenario", "0", "allow"), "There is no scenario 0: they count from 1."),
+    (("retire", "project", "0"), "There is no scenario 0: they count from 1."),
     (
         ("decide", "project", "tool-call", "0", "deny"),
         "There is no tool-call 0: they count from 1.",

@@ -12,12 +12,14 @@ from orbit.protocol import (
     FireTrigger,
     ReleaseHold,
     RemoveTask,
+    RetireScenarios,
 )
 
 _DECISIONS: dict[type[Command], str] = {
     AddTask: "added",
     AcceptTask: "accepted",
     ApproveScenarios: "approved",
+    RetireScenarios: "retired",
     AnswerScenario: "answered",
     EditTask: "edited",
     RemoveTask: "removed",

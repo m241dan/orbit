@@ -46,6 +46,7 @@ command works on the workspace's open session, the one that runs work.
 | give the owner's answer | `drive decide WS tool-call 3 allow` |
 | approve a scenario's title | `drive decide WS scenario 3 allow` |
 | answer a scenario's question, in at most 2000 characters | `drive answer WS 3 "TEXT"` |
+| retire a scenario, so it no longer counts or runs | `drive retire WS 3` |
 | ask whether anything runs | `drive idle` |
 | open every session, read-only | `drive check` |
 
@@ -81,6 +82,8 @@ container agents work in, and `orbit status` shows what turns cost.
 - Take each scenario's question to the owner as well: the arbiter asks it when the plan's
   requirement reads two ways, and the scenario waits until it's answered. Pass their words on
   with `drive answer WS SCENARIO "TEXT"`, as they gave them.
+- Retire a scenario with `drive retire WS SCENARIO` only when the owner asks, as for one that
+  can never get a result: it no longer counts, runs or holds a goal open, and can't come back.
 - Ask the owner before stopping work, opening another session over theirs, pushing, or restarting
   Orbit. Approval covers the action it was given for.
 - Keep to the planner for changes to the work: a message saying what's wrong keeps its plan and

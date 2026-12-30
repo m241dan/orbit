@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, from a confirmed test proof and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, and how its files and last output stay in the store.
+description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, from a confirmed test proof and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, the owner retiring a scenario and what that settles, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -30,7 +30,7 @@ its example values, confirming each first failure with a second run at the same 
 recording it, sending a scenario whose run couldn't start back to
 its writer, and having the arbiter judge each confirmed failure of an approved scenario, which
 files a fix worded by behaviour, sends the scenario back to its writer, or asks the owner when
-the requirement is unclear. The
+the requirement is unclear, and lets the owner retire a scenario. The
 [hidden scenarios plan](../plans/00112-feature-hidden-scenarios.md) records the rest of the
 design.
 
@@ -100,6 +100,32 @@ leaves it as it is; a retired one, or an id the session hasn't, refuses the whol
 Approving a draft whose status is `failing` queues the arbiter for it then (see
 [The arbiter](#the-arbiter)), as `WorkCommands` hands each scenario it approves to the host's
 `ScenarioJudging.queue_arbiter`; one approved while waiting or passing queues none.
+
+### Retiring
+
+The owner retires a scenario that can never get a result with the `RetireScenarios` command,
+several at once (see [Scenarios on the wire](../protocol/scenarios.md#retiring-scenarios)), or
+from the driving-orbit skill's `drive retire WS <id>`. Only the owner does: no agent tool
+retires one, the planner's included, and nothing in orbit retires a scenario by itself. An id
+the session hasn't, or one already retired, refuses the whole command (`check_retirement`).
+`WorkCommands` changes each with `retire_scenario` through `Scenarios.change`, which saves and
+publishes it, then hands its id to the host's `ScenarioJudging.hear_retired`. Retiring settles
+what waits on the scenario, through the paths that treat a retired scenario so:
+
+- its question is cleared, by `retire_scenario`, and its held verdict and notices forgotten, as
+  `hear_changed` finds its failure over (`is_failure_over`);
+- a pending confirmation, and any run's result, are dropped: `decide_run` ignores a scenario no
+  step may run (`can_run_scenario`), and a run firing later leaves it out;
+- the arbiters' and fixes' tasks still pending for it are cancelled, in one change of the list,
+  with the reason `Cancelled: S<id> was retired` (`list_retired_work`, `word_retired_work`); one
+  already running carries on, but an arbiter's verdict is then refused and a landed fix leaves the
+  scenario retired;
+- a writer's save or edit for it is refused, as every transition but `retire_scenario`,
+  `record_scenario_run` and `wait_scenario` refuses a retired scenario;
+- the goal at auto depth no longer waits for it (`find_goal_scenarios`), deciding afresh as the
+  change is saved (`note_scenarios`).
+
+A retired scenario stops counting towards the 300 a session keeps.
 
 ## Transitions
 
