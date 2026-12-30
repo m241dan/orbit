@@ -205,6 +205,13 @@ class StepImages:
         the run's ``binds`` bound in."""
         return add_step_binds(self.choose_image(), find_check_binds(binds))
 
+    def make_command_images(self) -> StepImages:
+        """The step images an agent's commands run from: the site's, without the test Podman or
+        an in-memory /tmp."""
+        if self._site is None:
+            return self
+        return StepImages(replace(self._site, test_access="none", tmp_size=None))
+
     @property
     def site(self) -> ContainerSite | None:
         return self._site

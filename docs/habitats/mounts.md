@@ -1,13 +1,14 @@
 ---
 type: concept
 title: A run's mounts
-description: What each role workspace kind becomes, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the workdir and binds place_mounts derives, the planner's uploads, a paired task's contract written once and bound read-only, Orbit's copy of the spec folder bound read-only over it, and throwaway checkouts dropped after each run.
+description: What each role workspace kind becomes, the mounts choose_mounts picks and their modes, the checkouts made from the mirror at their own paths, the mirror bound read-only, the workdir and binds place_mounts derives, the planner's uploads, a paired task's contract written once and bound read-only, Orbit's copy of the spec folder bound read-only over it, throwaway checkouts dropped after each run, and the binds of an agent's command's Forge pod.
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/application/run_mounts.py
   - src/orbit/agent/application/role_workspace.py
   - src/orbit/agent/external/contract_files.py
   - src/orbit/agent/external/spec_copy_files.py
+  - src/orbit/agent/application/pod_commands.py
 ---
 
 # A run's mounts
@@ -195,3 +196,23 @@ this orbit's life.
 
 A run's place is rooted at its first checkout's path, so a `checkout` role reads a fresh
 checkout of the base, not your checkout.
+
+## A command's Forge pod
+
+An agent's command runs in a fresh container of its own (see
+[How a turn runs in a container](runs.md#a-command-in-a-forge-pod)), from the run's check image,
+with a check's binds and one more:
+
+- the role's own checkout at its own path, writable for a `worktree` or `copy` and read-only for
+  a `snapshot` or `checkout`, as the run's own bind of it is (`choose_command_mode`), so a
+  command sees the agent's edits and its changes appear in the agent's checkout;
+- the mirror, read-only at its own path;
+- a pair's contract at `/work/.orbit-contract` and Orbit's copy of the spec folder over the
+  folder, read-only, as `find_check_binds` picks them from the run's binds; a scenario-writer's
+  or arbiter's `.orbit-hidden/` is in its own copy, which no other agent's container binds;
+- the run's `/tmp` workroom, `command-tmp-<run id>` among the workspace's checkouts, made with
+  `Checkouts.make_tmp_workroom` with mode 1777, bound writable at `/tmp` for every command of the
+  run and dropped when the run ends.
+
+It binds no login, conversation folder or home, no uploads and no test Podman, and has no
+in-memory `/tmp` (`StepImages.make_command_images`).

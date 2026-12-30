@@ -2,8 +2,9 @@ import asyncio
 import signal
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -12,8 +13,16 @@ from orbit.agent.application.background_place import MachinePlace
 from orbit.agent.application.container_memory import UNLIMITED
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
+from orbit.agent.application.pod_commands import (
+    CommandSite,
+    CommandsRun,
+    PodCommands,
+    hold_command_memory,
+)
 from orbit.agent.application.ports import RoundRequest
+from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
+from orbit.agent.domain.command_endings import CommandExited
 from orbit.agent.domain.containers import (
     UNNAMED_ORBIT,
     BindMount,
@@ -49,10 +58,11 @@ from orbit.agent.external.identity_homes import IdentityHomes
 from orbit.agent.external.kiro_agents import build_kiro_home_files
 from orbit.agent.external.podman_runner import ContainerRefused, PodmanRunner
 from orbit.execution import ignore_awaited, ignore_change
+from orbit.execution.sleeping import sleep_for
 from orbit.protocol import CODER
 from tests.agent_fakes import ROLES, START, FakeTree
 from tests.git_repo import commit_file, git, init_repo
-from tests.podman_rigs import BUILD_WAIT, runner_for
+from tests.podman_rigs import BUILD_WAIT, Rig, runner_for
 from tests.real_podman import (
     IMAGE,
     TEST_LABEL,
@@ -71,6 +81,8 @@ WAIT = 20
 """Seconds a command run in a test container has, at most, to finish."""
 
 LIST_COMMANDS = "for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline; echo; done"
+
+COMMAND_WAIT = timedelta(seconds=WAIT)
 
 STARTUP = 5
 """Seconds, longer than any lag in starting a command, that a command left before it started is
@@ -747,3 +759,112 @@ async def test_a_background_round_cancelled_midway_leaves_no_container_and_keeps
 
     assert left == []
     assert (kept / "found").read_text() == "kept\n"
+
+
+def read_now() -> datetime:
+    return datetime.now(UTC)
+
+
+@dataclass(frozen=True)
+class CommandRig:
+    commands: PodCommands
+    checkout: Path
+    tmp: Path
+    rig: Rig
+
+
+@asynccontextmanager
+async def commands_in(run: PodmanRun, scratch: Path) -> AsyncIterator[CommandRig]:
+    """A run's commands over a coder's writable checkout of a one-file repository, in containers
+    from an image holding git; the commands are closed when the block ends."""
+    repository = init_repo(scratch / "repo")
+    commit_file(repository, "a.txt", "one\n", "Add a")
+    state = scratch / "state"
+    mirror = GitMirror(state, "w1", str(repository))
+    await mirror.sync()
+    checkouts = GitCheckouts(state, lambda _: mirror)
+    checkout = await checkouts.make("w1", git(repository, "rev-parse", "HEAD"), "coder-1")
+    async with runner_for(run, scratch) as rig:
+        detected = detect_habitat("w1", None, ("Dockerfile",), None)
+        record = replace(detected, state="proven", slice_digest=rig.digest)
+        site = ContainerSite(
+            RunSite(rig.client, addresses=RunAddresses()),
+            "w1",
+            str(mirror.path),
+            lambda: record,
+            checkouts,
+        )
+        images = StepImages(site)
+        place = RunPlace(checkout, checkout, (BindMount(checkout, checkout, "writable"),))
+        command_site = CommandSite(
+            images,
+            build_step_runner(ContainerSpawner(rig.client)),
+            ignore_awaited,
+            read_now,
+            sleep_for,
+        )
+        hold = hold_command_memory(UNLIMITED, "w1", "session-1", None)
+        commands = PodCommands(
+            command_site,
+            CommandsRun("agent-1", place, images.choose_check_image(place.binds), hold),
+        )
+        tmp = state / "checkouts" / "w1" / "command-tmp-agent-1"
+        try:
+            yield CommandRig(commands, Path(checkout), tmp, rig)
+        finally:
+            await commands.close()
+
+
+@pytest.mark.timeout(BUILD_WAIT)
+async def test_a_command_sees_an_edit_made_just_before_it_and_its_changes_reach_the_checkout(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    async with commands_in(test_podman, scratch_dir) as commanded:
+        (commanded.checkout / "a.txt").write_text("edited\n")
+
+        run = await commanded.commands.run("cat a.txt && echo made > b.txt", COMMAND_WAIT)
+
+        assert run.ending == CommandExited(0, "edited\n")
+        assert (commanded.checkout / "b.txt").read_text() == "made\n"
+
+
+@pytest.mark.timeout(BUILD_WAIT)
+async def test_a_file_a_command_leaves_in_tmp_is_there_for_the_next_command(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    async with commands_in(test_podman, scratch_dir) as commanded:
+        await commanded.commands.run("echo kept > /tmp/note", COMMAND_WAIT)
+
+        run = await commanded.commands.run("cat /tmp/note; stat -c %a /tmp", COMMAND_WAIT)
+
+        assert run.ending == CommandExited(0, "kept\n1777\n")
+        assert (commanded.tmp / "orbit-output-2.txt").read_text() == "kept\n1777\n"
+    assert not commanded.tmp.exists()
+
+
+@pytest.mark.timeout(BUILD_WAIT)
+async def test_a_background_process_a_command_started_is_gone_with_its_container(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    async with commands_in(test_podman, scratch_dir) as commanded:
+        run = await commanded.commands.run("sleep 600 > /dev/null 2>&1 & echo $!", COMMAND_WAIT)
+
+        assert isinstance(run.ending, CommandExited)
+        assert run.ending.status == 0
+        assert await commanded.rig.runner.list_containers({}) == []
+
+
+@pytest.mark.timeout(BUILD_WAIT)
+async def test_a_commands_container_mounts_no_login(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    async with commands_in(test_podman, scratch_dir) as commanded:
+        run = await commanded.commands.run("cat /proc/self/mountinfo", COMMAND_WAIT)
+
+    assert isinstance(run.ending, CommandExited)
+    mounts = run.ending.output
+    assert f" {commanded.checkout} " in mounts
+    assert " /tmp " in mounts
+    assert ".credentials.json" not in mounts
+    assert "kiro" not in mounts
+    assert AGENT_HOME not in mounts

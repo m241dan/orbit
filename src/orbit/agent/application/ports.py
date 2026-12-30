@@ -982,6 +982,11 @@ class Checkouts(Protocol):
         left; returns its path, which :meth:`drop` deletes."""
         ...
 
+    async def make_tmp_workroom(self, workspace_id: str, name: str) -> str:
+        """Make the workroom ``name`` as :meth:`make_workroom` does, with a /tmp's mode, so every
+        user may write in it and remove only their own files; returns its path."""
+        ...
+
     async def keep_directory(self, workspace_id: str, name: str) -> str:
         """The path of the directory ``name`` among the checkouts, made empty the first time and
         left with its files after."""

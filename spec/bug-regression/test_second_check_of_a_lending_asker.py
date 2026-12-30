@@ -3,7 +3,12 @@ from contextlib import AbstractAsyncContextManager
 
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_SIZES
-from orbit.agent.domain.memory import Memory, MemoryGate, MemoryHolding, convert_megabytes
+from orbit.agent.domain.memory import (
+    Memory,
+    MemoryGate,
+    MemoryHolding,
+    convert_megabytes,
+)
 
 LIMIT = convert_megabytes(4096)
 

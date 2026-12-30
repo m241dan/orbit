@@ -20,6 +20,8 @@ SHARED_FILE = 0o666
 
 SHARED_DIRECTORY = 0o777
 
+TMP_DIRECTORY = 0o1777
+
 
 @dataclass(frozen=True)
 class PathEntry:

@@ -474,6 +474,7 @@ class FakeCheckouts:
         self.left: dict[str, str] = {}
         self.written: list[tuple[str, dict[str, str | None]]] = []
         self.workrooms: list[str] = []
+        self.tmp_workrooms: list[str] = []
         self.copy_changes: dict[str, dict[str, str | None]] = {}
         self.read_failure: str | None = None
         self.keep_failure: str | None = None
@@ -493,6 +494,11 @@ class FakeCheckouts:
         path = f"{CHECKOUTS}/{workspace_id}/{name}"
         self.calls.append(("make", path))
         self.workrooms.append(path)
+        return path
+
+    async def make_tmp_workroom(self, workspace_id: str, name: str) -> str:
+        path = await self.make_workroom(workspace_id, name)
+        self.tmp_workrooms.append(path)
         return path
 
     async def keep_directory(self, workspace_id: str, name: str) -> str:

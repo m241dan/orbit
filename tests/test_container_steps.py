@@ -75,6 +75,12 @@ def test_steps_are_refused_without_a_site_as_outside_a_git_repository() -> None:
     assert StepImages().choose_image() == StepsRefused(word_work_refusal(NOT_A_REPOSITORY))
 
 
+def test_command_images_without_a_site_refuse_as_outside_a_git_repository() -> None:
+    images = StepImages().make_command_images()
+
+    assert images.choose_image() == StepsRefused(word_work_refusal(NOT_A_REPOSITORY))
+
+
 def test_steps_containers_are_limited_as_their_site_says_and_none_without_one() -> None:
     assert images_of(FakeBuildRuntime()).memory == convert_megabytes(4096)
     assert StepImages().memory is None

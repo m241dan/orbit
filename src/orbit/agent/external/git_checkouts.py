@@ -29,6 +29,7 @@ from orbit.agent.external.moved_dirs import (
 from orbit.agent.external.pinned_config import write_pinned_env
 from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import waited_out
+from orbit.protocol.privacy import TMP_DIRECTORY
 from orbit.wording import word_error, word_os_error
 
 CHECKOUTS_DIR = "checkouts"
@@ -141,6 +142,15 @@ class GitCheckouts:
             await _remove_directory(target)
             await _build_empty(target)
         return str(target)
+
+    async def make_tmp_workroom(self, workspace_id: str, name: str) -> str:
+        path = await self.make_workroom(workspace_id, name)
+        try:
+            await asyncio.to_thread(os.chmod, path, TMP_DIRECTORY)
+        except OSError as error:
+            message = f"Couldn't open the workroom {path}: {word_os_error(error)}"
+            raise TreeFailed(message) from error
+        return path
 
     async def keep_directory(self, workspace_id: str, name: str) -> str:
         target = self._build_path(workspace_id, name)

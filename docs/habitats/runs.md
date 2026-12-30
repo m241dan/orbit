@@ -1,13 +1,15 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a task's turn killed for memory restarted once in a fresh container of the same run and a second kill named in its outcome with its size and setting, the memory each turn used read from the runner as it ends and recorded on its span and in the store, and summarized per role for orbit habitat memory, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
+description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a task's turn killed for memory restarted once in a fresh container of the same run and a second kill named in its outcome with its size and setting, the memory each turn used read from the runner as it ends and recorded on its span and in the store, and summarized per role for orbit habitat memory, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, an agent's command run in a fresh Forge pod of its own sharing the agent's files with a /tmp kept for the run, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/application/turn_memory.py
   - src/orbit/agent/domain/turn_memory.py
   - src/orbit/agent/domain/turn_specs.py
   - src/orbit/agent/application/control_plane.py
+  - src/orbit/agent/application/pod_commands.py
+  - src/orbit/agent/domain/command_endings.py
 ---
 
 # How a turn runs in a container
@@ -243,6 +245,41 @@ one runner request and one store insert, and a running turn a sample every 10 se
 how many, the median and the highest of their highest `anon`, the median of an even count the
 mean of its two middle values, the size its latest turn held, and how many were killed for
 memory; `show_memory_use` puts them in a `MemoryUse` in whole megabytes.
+
+## A command in a Forge pod
+
+A local Forge pod is a fresh container for each command, sharing the agent's own files; `/tmp` is
+kept for the whole run. Processes a command leaves running end with the command. Nothing calls it
+yet: the `run_command` tool, in a workspace `[habitats] pod_commands` lists, is built on it.
+
+`PodCommands` (in `orbit.agent.application.pod_commands`) is made per run, from the run's place,
+the check image the run chose and the workspace's `StepImages`. Its `run(command, timeout)` runs
+the command line with `sh -c` in a fresh container, through the same code as a check step
+(`StepImages.make_runner` and the run's step runner), as a `VerificationStep` whose `command` is
+`("sh", "-c", <the line>)`, with the role's own checkout, writable, or read-only for a role whose
+checkout is (`choose_command_mode`, in `orbit.agent.domain.command_endings`). The container gets
+what a check's container gets, as [A run's mounts](mounts.md#a-commands-forge-pod) says, and
+never a login, the agent's token or home folder, the test Podman or a hidden test Orbit keeps
+(see [Keeping agent roles apart](separation.md)).
+
+- **`/tmp`.** One folder made with `Checkouts.make_tmp_workroom`, `command-tmp-<run id>` among
+  the checkouts, mode 1777, is made on the run's first command and bound at `/tmp` for every
+  command of the run, with `XDG_CACHE_HOME=/tmp/.cache` set. `PodCommands.close()`, or the end of
+  `enter_pod_commands`' block however it ends, drops it; a drop that fails is published as other
+  leftovers are, and a command after the close is unstarted.
+- **Memory.** A command holds `memory_mb` as a Forge pod (kind `pod`, lending nothing, ranked
+  `choose_work_rank("command")`, asked for by the run's task, through `hold_command_memory`)
+  from just before its container starts until it's removed, taking no check slot; `local_pods`
+  counts it.
+- **The end.** The container is removed when the command's shell exits, however it ends, so
+  nothing it started outlives it. The timeout counts from the container's start, not while it
+  waits for memory; at the timeout the container is stopped and removed.
+- **What it gives back.** A `CommandRun`: its ending, `CommandExited(status, output)`,
+  `CommandKilledForMemory(output)`, `CommandTimedOut(output)` or `CommandUnstarted(reason)`; the
+  time it waited for memory, took to start and ran (`CommandTimes`); and the path of the file in
+  `/tmp`, `orbit-output-<n>.txt` for its `n`th command, holding its whole output, which nothing
+  on this path cuts to `MAX_OUTPUT_CHARACTERS`. A timed-out command's output is empty, as the
+  step runner gives output only once a command ends.
 
 ## The environment
 

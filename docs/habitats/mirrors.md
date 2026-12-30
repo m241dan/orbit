@@ -100,6 +100,9 @@ an id or name that can't name one, and purging asks them rather than rebuilding 
   an earlier orbit left there as `drop` does, then makes the directory under a hidden name
   beside it and renames it into place, as `make` does, holding the same per-path lock. It writes
   no ref, and `drop` deletes it as it deletes a checkout.
+- `make_tmp_workroom(workspace_id, name)` makes a workroom as `make_workroom` does, then gives
+  it a /tmp's mode, `TMP_DIRECTORY` (`0o1777`), for a run's commands to share as `/tmp` (see
+  [A run's mounts](mounts.md#a-commands-forge-pod)); a mode that can't be set raises `TreeFailed`.
 - `collect(path, message)` stages everything (`git add -A`); with nothing staged it returns
   `None`, and otherwise commits as the coder's tree commits and fetches the commit into the
   mirror as `refs/orbit/runs/<name>`, returning it.

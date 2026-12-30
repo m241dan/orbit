@@ -3,6 +3,7 @@ import errno
 import os
 import re
 import shutil
+import stat
 import tempfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -29,6 +30,7 @@ from orbit.agent.external.git_checkouts import (
 from orbit.agent.external.git_mirror import PUBLISHED, PUBLISHED_HEAD, GitMirror
 from orbit.agent.external.git_tree import read_git
 from orbit.agent.external.pinned_config import PINNED_CONFIG
+from orbit.protocol.privacy import TMP_DIRECTORY
 from tests.git_repo import commit_file, git
 from tests.loop_quiet import quiet_within
 from tests.os_errors import DENIED, deny
@@ -1032,6 +1034,35 @@ async def test_make_workroom_replaces_one_left_under_its_name(repo: Path, tmp_pa
 
     assert path == left
     assert list(path.iterdir()) == []
+
+
+async def test_make_tmp_workroom_makes_an_empty_workroom_with_a_tmps_mode(
+    repo: Path, tmp_path: Path
+) -> None:
+    state = tmp_path / "state"
+
+    path = Path(await checkouts_of(repo, state).make_tmp_workroom("ws1", "command-tmp-a1"))
+
+    assert path == state / "checkouts" / "ws1" / "command-tmp-a1"
+    assert list(path.iterdir()) == []
+    assert stat.S_IMODE(path.stat().st_mode) == TMP_DIRECTORY
+
+
+async def test_make_tmp_workroom_raises_tree_failed_when_its_mode_cant_be_set(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = tmp_path / "state"
+
+    def refuse(path: str, mode: int) -> None:
+        raise deny(path)
+
+    monkeypatch.setattr(os, "chmod", refuse)
+
+    with pytest.raises(TreeFailed) as raised:
+        await checkouts_of(repo, state).make_tmp_workroom("ws1", "command-tmp-a1")
+
+    target = state / "checkouts" / "ws1" / "command-tmp-a1"
+    assert str(raised.value) == f"Couldn't open the workroom {target}: {DENIED}"
 
 
 async def test_drop_deletes_a_workroom_and_everything_in_it(repo: Path, tmp_path: Path) -> None:
