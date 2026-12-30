@@ -1,4 +1,4 @@
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenario_tools import ScenarioProposal
@@ -11,11 +11,20 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
+from orbit.tracing import NoSpan, use_span
 from tests.agent_fakes import FakeStore, Ticks, host_for
 from tests.attach_fakes import EARLIER, OPEN, WHEN
 from tests.connection_helpers import joined, received, say
 from tests.scenario_helpers import SCENARIO
 from tests.server_fakes import TASK
+
+
+@dataclass(frozen=True, eq=False)
+class ErrorSpan(NoSpan):
+    errors: list[str] = field(default_factory=list)
+
+    def error(self, message: str, exception: BaseException | None = None) -> None:
+        self.errors.append(message)
 
 
 def open_host(store: FakeStore) -> WorkspaceHost:
@@ -144,3 +153,23 @@ async def test_a_listing_the_store_fails_to_save_is_saved_by_the_next_call_queui
     assert (unmarked, read_listing(store, added.id)) == ("late", "listed")
     [writer] = list_writers(host)
     assert writer.task.prompt.startswith("Write hidden scenarios S1\n")
+
+
+async def test_a_listing_the_store_fails_to_save_is_noted_on_the_span() -> None:
+    store = FakeStore()
+    host = open_host(store)
+    await add_running_need(host)
+    late = replace(SCENARIO, session_id=OPEN, approval="approved", listing="late")
+    added = await host.scenarios.add(late)
+    assert isinstance(added, StoredScenario)
+    store.scenario_failure = "disk full"
+    span = ErrorSpan("host")
+
+    with use_span(span):
+        await host._queue_late_lines()
+    await host.close()
+
+    assert span.errors == [
+        "Orbit couldn't record which scenario lines a writer's task lists, so they're queued"
+        " again if that task is removed: disk full"
+    ]
