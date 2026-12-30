@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from orbit.agent.application.landing import Lander, LandingRead, LandingRefusals
+from orbit.agent.application.landing import Lander, LandingRead, LandingRefusals, Rechecks
 from orbit.agent.application.landing import Landing as Landed
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge
@@ -397,7 +397,12 @@ async def land_alone_over_refused_work(
     tree.changed = {FakeTree.base: [HABITAT_DOCKERFILE, "src/a.py"], "c0": ["src/a.py"]}
     verifier = verifier_of(verified(steps), tasks, seen)
     verifier.images = local_step_images()
-    lander = Lander(tree, verifier, seen, REFUSE_THE_DOCKERFILE, binds or RecheckBinds())
+    lander = Lander(
+        tree,
+        Rechecks(verifier, binds or RecheckBinds(), ignore_change),
+        seen,
+        REFUSE_THE_DOCKERFILE,
+    )
     return seen, await lander.land(fix, "Fix the crash", ROOT, "c0", [("waiting", ())])
 
 

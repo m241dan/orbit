@@ -475,3 +475,10 @@ def _last_of(commits: Sequence[Commit], subjects: Sequence[str], run: range) -> 
     if not subjects:
         return commits[-1].id if commits else None
     return commits[run[-1]].id if run else None
+
+
+def find_own_start(commits: Sequence[Commit], base: str, own: int) -> str:
+    """The commit a task's ``own`` commits, the last of ``commits``, oldest first from ``base``,
+    sit on: the one just beneath them, or ``base`` when nothing else is."""
+    beneath = commits[: max(len(commits) - own, 0)]
+    return beneath[-1].id if beneath else base

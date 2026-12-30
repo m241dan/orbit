@@ -2,11 +2,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from orbit.agent.application.landing import Lander, Landing, RecheckUnmade
+from orbit.agent.application.landing import Lander, Landing, Rechecks, RecheckUnmade
 from orbit.agent.application.ports import Merge, SpecCopyFailed, StoreFailed, TreeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.proofs import Proof, StoredProof
+from orbit.execution import ignore_change
 from orbit.protocol import TaskSpec
 from tests.agent_fakes import STEP, FakeTree, RecheckBinds, Steps, verified, verifier_of
 from tests.history_tree import ROOT
@@ -19,7 +20,7 @@ async def land(tree: FakeTree, steps: Steps | None, binds: RecheckBinds) -> Land
     task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
     await tree.prepare(False)
     verifier = None if steps is None else verifier_of(verified(steps), tasks, seen)
-    lander = Lander(tree, verifier, seen, None, binds)
+    lander = Lander(tree, Rechecks(verifier, binds, ignore_change), seen, None)
     return await lander.land(task_id, "Add a flag", ROOT, "c0")
 
 

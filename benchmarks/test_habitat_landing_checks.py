@@ -11,7 +11,13 @@ from pytest_benchmark.fixture import BenchmarkFixture
 from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
-from orbit.agent.application.landing import Lander, LandingRead, LandingRefusals, RecheckHold
+from orbit.agent.application.landing import (
+    Lander,
+    LandingRead,
+    LandingRefusals,
+    RecheckHold,
+    Rechecks,
+)
 from orbit.agent.application.ports import CoderTree
 from orbit.agent.domain.habitats import HabitatOrigin, ProvenBuild, prove, start_habitat
 from orbit.agent.domain.merge_holds import Beneath
@@ -109,7 +115,9 @@ def test_checking_a_landing_in_a_large_repository(
     before, _ = _repository(tmp_path)
     tree = cast(CoderTree, _LandedTree(str(tmp_path)))
     rebuilds, detection = asyncio.run(_rebuilds(tree, before))
-    lander = Lander(tree, None, ignore_awaited, _refusals(rebuilds), _enter_no_binds)
+    lander = Lander(
+        tree, Rechecks(None, _enter_no_binds, ignore_change), ignore_awaited, _refusals(rebuilds)
+    )
 
     benchmark(lambda: asyncio.run(_check_landing(lander, rebuilds, before)))
 

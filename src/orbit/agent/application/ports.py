@@ -214,8 +214,18 @@ class TreeFiles(Protocol):
         ...
 
 
-OpenTreeFiles = Callable[[str], TreeFiles]
-"""The :class:`TreeFiles` of the working tree in a directory, given the directory."""
+class WorkFiles(TreeFiles, Protocol):
+    """The :class:`TreeFiles` of a working tree, which also tell how its repository's commits
+    descend from one another."""
+
+    async def is_ancestor(self, commit: str, descendant: str) -> bool:
+        """Whether ``commit`` is ``descendant``, which may be the working tree's ``HEAD``, or one
+        of its ancestors."""
+        ...
+
+
+OpenTreeFiles = Callable[[str], WorkFiles]
+"""The :class:`WorkFiles` of the working tree in a directory, given the directory."""
 
 
 @dataclass(frozen=True)

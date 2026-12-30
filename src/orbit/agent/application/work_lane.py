@@ -18,6 +18,7 @@ from orbit.agent.application.landing import (
     LandingRead,
     LandingRefusals,
     RecheckHold,
+    Rechecks,
     RecheckUnmade,
     Refusal,
     Stacked,
@@ -935,6 +936,13 @@ class WorkLane:
         verified = role is not None and role.verify and self._board.find(state.id) is not None
         return self._verifier if verified else None
 
+    def _build_rechecks(self, state: TaskState, landed: Sequence[TaskState]) -> Rechecks:
+        enter_binds = partial(self._enter_recheck_binds, landed)
+        return Rechecks(self._recheck(state), enter_binds, self._move_start)
+
+    def _move_start(self, task_id: str, commit: str) -> None:
+        self._head_at_start[task_id] = commit
+
     async def _commit_waiting(self, state: TaskState, message: str) -> None:
         tree, holds = self._desk.agents.tree, self._holds
         assert tree is not None and holds is not None
@@ -959,10 +967,9 @@ class WorkLane:
         landed = (*(waiting.state for waiting in beneath), state)
         lander = Lander(
             tree,
-            self._recheck(state),
+            self._build_rechecks(state, landed),
             self._publish_noting,
             self._refuse_changes(landed),
-            partial(self._enter_recheck_binds, landed),
         )
         stacked = [_describe_stacked(waiting) for waiting in beneath]
         try:
@@ -1021,10 +1028,9 @@ class WorkLane:
         states = tuple(each.state for each in waiting)
         lander = Lander(
             tree,
-            self._recheck(last),
+            self._build_rechecks(last, states),
             self._publish_noting,
             self._refuse_changes(states),
-            partial(self._enter_recheck_binds, states),
         )
         stacked = [_describe_stacked(each) for each in waiting]
         try:
@@ -1159,8 +1165,8 @@ class WorkLane:
 
     def find_work_start(self, task_id: str) -> str | None:
         """The commit task ``task_id``'s own work starts on: the coder tree's ``HEAD`` as its run
-        in the tree started, on top of any work waiting to merge; none while it isn't running
-        there."""
+        in the tree started, on top of any work waiting to merge, or where its landing last
+        rebased or replayed its work; none while it isn't running there."""
         return self._head_at_start.get(task_id)
 
     def is_parked(self, task_id: str) -> bool:

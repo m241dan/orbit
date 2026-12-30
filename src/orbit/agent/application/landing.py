@@ -14,6 +14,7 @@ from orbit.agent.application.verifier import (
 )
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.coder_tree import word_conflict_set_aside, word_recheck_unmade
+from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitats import (
     DetectionView,
@@ -21,7 +22,7 @@ from orbit.agent.domain.habitats import (
     list_dockerfile_candidates,
     read_configured_dockerfile,
 )
-from orbit.agent.domain.merge_holds import Beneath, stacked_commits
+from orbit.agent.domain.merge_holds import Beneath, find_own_start, stacked_commits
 from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.spec_folder import SpecChange
 from orbit.agent.domain.step_images import add_step_binds
@@ -83,6 +84,22 @@ the work beneath only while it's kept. Raises :class:`TreeFailed` when its binds
 and :class:`StoreFailed` when its proofs can't be read."""
 
 
+MoveStart = Callable[[str, str], None]
+"""Record the commit task ``task_id``'s own work, given its id first, starts on now that its
+landing has moved the work, given second."""
+
+
+@dataclass(frozen=True)
+class Rechecks:
+    """How a landing rechecks the work it moved: with ``verifier``, none for a role landing
+    unverified, holding what ``enter_binds`` gives, after telling ``move_start`` where the
+    task's own work starts now."""
+
+    verifier: Verifier | None
+    enter_binds: EnterCheckBinds
+    move_start: MoveStart
+
+
 @dataclass(frozen=True)
 class Refusal:
     reason: str
@@ -128,22 +145,22 @@ class Lander:
     """:attr:`merged` is set even when the landing is cancelled after the merge, and each piece of
     work that merges is published as merged, those stacked first, in order. Work whose changes
     ``refusals`` refuses doesn't merge, and is set aside. A recheck after a rebase runs the proofs
-    ``enter_binds`` gives it, told whether the work beneath was set aside, then its steps, with the
-    binds it makes for it added to the image the habitat stands at."""
+    the ``rechecks``' binds give it, told whether the work beneath was set aside, then its steps,
+    with the binds it makes for it added to the image the habitat stands at. Before rechecking a
+    task's work it rebased or replayed, it tells the ``rechecks`` the commit the task's own work
+    starts on now."""
 
     def __init__(
         self,
         tree: CoderTree,
-        verifier: Verifier | None,
+        rechecks: Rechecks,
         publish: PublishMerge,
         refusals: LandingRefusals | None,
-        enter_binds: EnterCheckBinds,
     ) -> None:
         self._tree = tree
-        self._verifier = verifier
+        self._rechecks = rechecks
         self._publish = publish
         self._refusals = refusals
-        self._enter_binds = enter_binds
         self.merged: str | None = None
         self.stacked: tuple[str | None, ...] = ()
 
@@ -166,8 +183,9 @@ class Lander:
     async def _merge(
         self, task_id: str, root: str, start: str, beneath: Sequence[Stacked], kept_beneath: Beneath
     ) -> Landing:
-        stack = await self._stack(start, beneath)
-        merge = await self._integrate(task_id, root, kept_beneath)
+        own = await self._tree.list_commits(start, await self._tree.head())
+        stack = await self._stack(own, beneath)
+        merge = await self._integrate(task_id, root, kept_beneath, len(own))
         if not isinstance(merge, Merge):
             return Landing(failure=merge)
         _record_merge(merge)
@@ -183,6 +201,7 @@ class Lander:
         base = await self._tree.base_commit()
         aside = await waited_out(self._set_beneath_aside(base, start, refused))
         if aside.replay == "replayed":
+            self._rechecks.move_start(task_id, base)
             failure = await self._recheck(task_id, root, "set_aside")
             if failure is not None:
                 return Landing(failure=failure)
@@ -209,7 +228,7 @@ class Lander:
         if refusal is not None:
             await self._tree.set_aside(stack.base, await self._tree.head())
             return Landing(failure=refusal)
-        merge = await self._integrate(stacked[-1][0], root, "kept")
+        merge = await self._integrate(stacked[-1][0], root, "kept", None)
         if not isinstance(merge, Merge):
             return Landing(failure=merge)
         _record_merge(merge)
@@ -248,10 +267,9 @@ class Lander:
         after = (await self._tree.read_blobs(head, [CONFIG_PATH])).get(CONFIG_PATH)
         return after, after
 
-    async def _stack(self, start: str, beneath: Sequence[Stacked]) -> _Stack | None:
+    async def _stack(self, own: Sequence[Commit], beneath: Sequence[Stacked]) -> _Stack | None:
         if not beneath:
             return None
-        own = await self._tree.list_commits(start, await self._tree.head())
         pieces = (*(subjects for _, subjects in beneath), tuple(c.subject for c in own))
         return _Stack(await self._tree.base_commit(), pieces)
 
@@ -304,12 +322,15 @@ class Lander:
         return stacked_commits(await self._tree.list_commits(stack.base, head), stack.pieces)
 
     async def _integrate(
-        self, task_id: str, root: str, beneath: Beneath
+        self, task_id: str, root: str, beneath: Beneath, own: int | None
     ) -> Merge | StepFailure | Killed | RecheckUnmade:
+        """``own`` counts the task's own commits on top, none when it has no run to tell where
+        they start."""
         merge = await self._tree.integrate()
         for _ in range(MAX_REBASES):
             if merge.result != "rebased":
                 return merge
+            await self._move_start(task_id, own)
             failure = await self._recheck(task_id, root, beneath)
             if failure is not None:
                 return failure
@@ -320,15 +341,22 @@ class Lander:
             )
         return merge
 
+    async def _move_start(self, task_id: str, own: int | None) -> None:
+        if own is None or self._rechecks.verifier is None:
+            return
+        base = await self._tree.find_work_base()
+        commits = await self._tree.list_commits(base, await self._tree.head())
+        self._rechecks.move_start(task_id, find_own_start(commits, base, own))
+
     async def _recheck(
         self, task_id: str, root: str, beneath: Beneath
     ) -> StepFailure | Killed | RecheckUnmade | None:
-        verifier = self._verifier
+        verifier = self._rechecks.verifier
         if verifier is None:
             return None
         async with AsyncExitStack() as held:
             try:
-                hold = await held.enter_async_context(self._enter_binds(root, beneath))
+                hold = await held.enter_async_context(self._rechecks.enter_binds(root, beneath))
             except (TreeFailed, StoreFailed) as exc:
                 reason = word_recheck_unmade(str(exc), self._tree.branch)
                 current_span().error(reason, exc)

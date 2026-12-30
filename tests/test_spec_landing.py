@@ -12,6 +12,7 @@ from orbit.agent.application.landing import (
     Lander,
     LandingRead,
     LandingRefusals,
+    Rechecks,
     Refusal,
 )
 from orbit.agent.application.merge_holds import HoldParts, MergeHolds
@@ -367,7 +368,7 @@ async def land_seeing(
     await tree.prepare(False)
     tree.changed = {FakeTree.base: changed}
     refusals = LandingRefusals(refuse_none, None, habitat)
-    lander = Lander(tree, None, Published(), refusals, RecheckBinds())
+    lander = Lander(tree, Rechecks(None, RecheckBinds(), ignore_change), Published(), refusals)
     landed = await lander.land("1", "Add a flag", ROOT, FakeTree.base)
     assert landed.result == "merged"
     return seen
@@ -436,7 +437,7 @@ async def test_a_guarded_landing_changing_the_config_reads_it_once_at_each_commi
     await tree.prepare(False)
     tree.changed = {FakeTree.base: [CONFIG_PATH]}
     refusals = LandingRefusals(refuse_habitat_then_spec, None, "guarded")
-    lander = Lander(tree, None, Published(), refusals, RecheckBinds())
+    lander = Lander(tree, Rechecks(None, RecheckBinds(), ignore_change), Published(), refusals)
 
     landed = await lander.land("1", "Change the config", ROOT, FakeTree.base)
 

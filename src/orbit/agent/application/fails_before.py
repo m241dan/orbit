@@ -8,6 +8,7 @@ from orbit.agent.application.ports import (
     Publish,
     TreeFailed,
     TreeFiles,
+    WorkFiles,
 )
 from orbit.agent.application.proof_runs import Checkout, ProofRuns
 from orbit.agent.application.spec_change import read_spec_folder
@@ -35,6 +36,8 @@ from orbit.tracing.names import AttributeKey, SpanEventName
 
 FAILS_BEFORE_PREFIX = "fails-before-"
 
+WORK_HEAD = "HEAD"
+
 ADDED_UNLISTED = "git couldn't list the files the work added, to run its new tests before it"
 
 
@@ -42,9 +45,11 @@ ADDED_UNLISTED = "git couldn't list the files the work added, to run its new tes
 class FailsBeforeSite:
     """The new tests run through ``runs``, at the commit a task's own work starts on, which
     ``work_start`` gives by the task's id, recorded as its run started, on top of any work waiting
-    to merge, or else the commit the work in ``tree`` sits on; with the files ``test_paths`` names
-    now, outside the spec folder ``spec_folder`` as configured. The work is read through
-    ``changed_paths`` and ``open_tree_files``, and a skip is noted at ``publish``."""
+    to merge, and moved by its landing; or else the commit the work in ``tree`` sits on, when none
+    is recorded, the recorded one is no longer beneath the work's ``HEAD``, or the base has moved
+    past it. The files ``test_paths`` names now count, outside the spec folder ``spec_folder`` as
+    configured. The work is read through ``changed_paths`` and ``open_tree_files``, and a skip is
+    noted at ``publish``."""
 
     tree: CoderTree
     work_start: Callable[[str], str | None]
@@ -83,8 +88,8 @@ class FailsBefore:
         if not entries:
             await self._note_skip(task_id)
             return None
-        commit = await self._find_start(task_id)
         files = self._site.open_tree_files(root)
+        commit = await self._find_start(task_id, files)
         runs = await self._list_runs(files, root, ComparedTrees(commit, after), entries)
         if not runs:
             missing = choose_missing_test({stored.proof.kind for stored in proofs})
@@ -93,9 +98,14 @@ class FailsBefore:
         checkout = Checkout(name_fails_before_checkout(task_id), commit)
         return await self._run(image, checkout, tests, runs)
 
-    async def _find_start(self, task_id: str) -> str:
+    async def _find_start(self, task_id: str, files: WorkFiles) -> str:
         start = self._site.work_start(task_id)
-        return await self._site.tree.find_work_base() if start is None else start
+        if start is None or not await files.is_ancestor(start, WORK_HEAD):
+            return await self._site.tree.find_work_base()
+        if await files.is_ancestor(WORK_HEAD, start):
+            return start
+        base = await self._site.tree.find_work_base()
+        return start if await files.is_ancestor(base, start) else base
 
     async def _note_skip(self, task_id: str) -> None:
         noting = take_skip(self._noted, task_id)

@@ -347,9 +347,17 @@ in-session fixes included, uses it, however the base branch moves meanwhile; par
 fix restores goes on top of it, and counts as the fix's own. While merges are held, a task's
 tree starts on top of the work waiting to merge (see
 [Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)): the test files
-that work added aren't the fix's own, and the code before the fix includes it. A task with no run
-recorded in the tree uses the base commit its work sits on (`CoderTree.find_work_base`), which is
-the same commit when no work waits beneath it. They alone are written over that commit in a fresh checkout
+that work added aren't the fix's own, and the code before the fix includes it. A landing that
+moves the work records where its own work starts now, before its recheck (`Rechecks.move_start`):
+after a rebase, the commit just beneath the task's own commits, counted before the rebase
+(`find_own_start`, in `orbit.agent.domain.merge_holds`), which is the new base, or the tip of the
+waiting work rebased onto it; after the work beneath is set aside and the task's own is replayed
+alone, the base it was replayed onto. A task with no run recorded in the tree uses the base commit
+its work sits on (`CoderTree.find_work_base`), which is the same commit when no work waits beneath
+it, and so does one whose recorded start is no longer beneath the work's `HEAD`, or is beneath
+that base, which has moved past it; a start that is the work's `HEAD`, with nothing committed on
+it, is used without asking for the base (`WorkFiles.is_ancestor` tells, in the work's
+repository). They alone are written over that commit in a fresh checkout
 (`fails-before-<task>`, dropped however the runs end), and after the project's setup each entry's
 command runs once with its files appended, as a step named
 `New tests before the fix: <command>` (`ProofRuns.run_held`), within the check slot the

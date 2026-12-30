@@ -10,6 +10,14 @@ from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlot
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.fails_before import FailsBefore, FailsBeforeSite
+from orbit.agent.application.landing import (
+    Lander,
+    Landing,
+    LandingRead,
+    LandingRefusals,
+    Rechecks,
+    Stacked,
+)
 from orbit.agent.application.ports import ContainerPlace, TreeFailed
 from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.run_site import RunSite
@@ -36,6 +44,10 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
+from orbit.agent.external.checkout_tree import CheckoutCoderTree
+from orbit.agent.external.git_checkouts import GitCheckouts
+from orbit.agent.external.git_mirror import GitMirror
+from orbit.agent.external.git_tree import GitCoderTree
 from orbit.agent.external.workspace import (
     list_changed_paths,
     open_workspace_files,
@@ -47,6 +59,7 @@ from tests.agent_fakes import (
     Call,
     FakeStore,
     FakeTree,
+    RecheckBinds,
     board_of,
     claims_done,
     host_verifier_of,
@@ -55,13 +68,14 @@ from tests.agent_fakes import (
     start,
     work_lane_of,
 )
-from tests.git_repo import commit_file, git, repo
+from tests.git_repo import commit_file, git, git_identity, repo
 from tests.habitat_fakes import CHECKOUTS, EventSpan, FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
+from tests.keeper_fakes import Published
 from tests.local_runtime import LocalRuntime
 from tests.waiting import eventually
 
-__all__ = ["repo"]
+__all__ = ["git_identity", "repo"]
 
 LINT = VerificationStep("Lint", ("lint",))
 PYTEST = ("uv", "run", "pytest", "-q")
@@ -287,6 +301,59 @@ async def test_the_recorded_start_is_used_when_the_base_moves_after_it_was_recor
     fixing.add(NEW_TEST)
 
     assert await fixing.claim(TEST_PROOF) is None
+    assert fixing.checkouts.made == [(fixing.fresh, waiting)]
+
+
+OTHER_TEST = "tests/test_g.py"
+
+
+def land_beneath(fixing: Fixing) -> str:
+    """Land another task's module and its test beneath the fix's work, as a rebase onto a moved
+    base leaves it, and return the commit the work sits on now."""
+    (fixing.root / "src").mkdir()
+    commit_file(fixing.root, "src/g.py", "G = 1\n", "Add g")
+    commit_file(fixing.root, OTHER_TEST, "from src.g import G\n", "Test g")
+    moved = git(fixing.root, "rev-parse", "HEAD")
+    fixing.tree.caught_up = moved
+    return moved
+
+
+async def test_a_recorded_start_the_base_has_moved_past_gives_way_to_the_base(
+    fixing: Fixing,
+) -> None:
+    fixing.starts[fixing.task_id] = git(fixing.root, "rev-parse", "HEAD")
+    moved = land_beneath(fixing)
+    fixing.add(NEW_TEST)
+
+    assert await fixing.claim(TEST_PROOF) is None
+    assert fixing.log.commands[1] == (*PYTEST, NEW_TEST)
+    assert fixing.checkouts.made == [(fixing.fresh, moved)]
+
+
+async def test_a_recorded_start_no_longer_beneath_the_work_gives_way_to_the_base(
+    fixing: Fixing,
+) -> None:
+    waiting = stack_on_waiting_work(fixing)
+    base = git(fixing.root, "rev-parse", f"{waiting}~2")
+    git(fixing.root, "reset", "-q", "--hard", base)
+    fixing.tree.caught_up = base
+    fixing.add(NEW_TEST)
+
+    assert await fixing.claim(TEST_PROOF) is None
+    assert fixing.log.commands[1] == (*PYTEST, NEW_TEST)
+    assert fixing.checkouts.made == [(fixing.fresh, base)]
+
+
+async def test_a_recorded_start_beneath_the_works_own_commits_is_kept_past_the_base(
+    fixing: Fixing,
+) -> None:
+    waiting = stack_on_waiting_work(fixing)
+    fixing.tree.caught_up = git(fixing.root, "rev-parse", f"{waiting}~2")
+    fixing.add(NEW_TEST)
+    commit_file(fixing.root, NEW_TEST, NEW_TEXT, "Test the bug")
+
+    assert await fixing.claim(TEST_PROOF) is None
+    assert fixing.log.commands[1] == (*PYTEST, NEW_TEST)
     assert fixing.checkouts.made == [(fixing.fresh, waiting)]
 
 
@@ -635,3 +702,189 @@ async def test_the_host_checks_a_running_tasks_new_tests_from_where_its_run_star
     assert found == [None]
     assert "find_work_base" in tree.failures
     assert lane is not None and lane.find_work_start("1") is None
+
+
+class Landed:
+    """A fix's landing from a real coder tree over the git repository at ``repo``, its recheck
+    failing, then its next claim in the session, both by a real verifier whose fails-before check
+    reads the start the work lane would record in :attr:`starts`, moved by the lander."""
+
+    def __init__(self, repo: Path, tree: CheckoutCoderTree, path: Path) -> None:
+        self.repo = repo
+        self.tree = tree
+        self.path = path
+        self.log = Log()
+        self.log.outcomes[RAN_BEFORE] = ASSERTED
+        self.log.outcomes[LINT.name] = StepFailed("lint failed", 1)
+        self.starts: dict[str, str] = {}
+        self.checkouts = FakeCheckouts()
+        self.slots = CheckSlots(1)
+        self.tasks = Tasks(TaskBoard(), self.publish)
+        self.task_id = self.tasks.board.add(TaskSpec(prompt="Fix parsing.", role="coder"))
+        self.verifier = self._verifier()
+
+    def _verifier(self) -> Verifier:
+        verification = Verification(
+            self.log,
+            write_workspace_tree,
+            changed_paths=list_changed_paths,
+            open_tree_files=open_workspace_files,
+        )
+        verifier = Verifier(verification, lambda: (LINT,), self.tasks, self.publish)
+        verifier.images = local_step_images()
+        verifier.seat = self.seat()
+        site = FailsBeforeSite(
+            self.tree,
+            self.starts.get,
+            ProofRuns(self._proofs()),
+            list_changed_paths,
+            open_workspace_files,
+            lambda: (ENTRY,),
+            None,
+            self.publish,
+        )
+        verifier.fails_before = FailsBefore(site).check
+        return verifier
+
+    def _proofs(self) -> ProofSite:
+        record = prove_habitat("ws", None, ("Dockerfile",))
+        run = RunSite(LocalRuntime(), addresses=RunAddresses())
+        images = StepImages(ContainerSite(run, "ws", LOCAL_MIRROR, lambda: record, self.checkouts))
+        store = FakeStore(workspace_id="ws")
+        return ProofSite(
+            self.tree,
+            self.checkouts,
+            self.log,
+            self.publish,
+            self.seat(),
+            images,
+            partial(store.list_kept_proof_paths, "s1"),
+            partial(store.list_offered_commands, "s1"),
+            None,
+        )
+
+    def seat(self) -> CheckSeat:
+        return CheckSeat(lambda: self.slots, "ws", lambda: BACKGROUND)
+
+    async def publish(self, event: Event) -> None:
+        pass
+
+    def move_start(self, task_id: str, commit: str) -> None:
+        self.starts[task_id] = commit
+
+    async def start_run(self) -> str:
+        start = await self.tree.head()
+        self.starts[self.task_id] = start
+        return start
+
+    def write_fix(self) -> None:
+        (self.path / "src.py").write_text("x = 2\n")
+        (self.path / NEW_TEST).write_text(NEW_TEXT)
+
+    def land_other_task(self) -> str:
+        """Land another task's module and its test on the base branch, and return the new base."""
+        (self.repo / "src").mkdir()
+        commit_file(self.repo, "src/g.py", "G = 1\n", "Add g")
+        commit_file(self.repo, OTHER_TEST, "from src.g import G\n", "Test g")
+        return git(self.repo, "rev-parse", "main")
+
+    async def land(
+        self, beneath: tuple[Stacked, ...] = (), refusals: LandingRefusals | None = None
+    ) -> Landing:
+        start = self.starts[self.task_id]
+        rechecks = Rechecks(self.verifier, RecheckBinds(proofs=(TEST_PROOF,)), self.move_start)
+        lander = Lander(self.tree, rechecks, Published(), refusals)
+        return await lander.land(self.task_id, "Fix parsing", str(self.path), start, beneath)
+
+    async def claim(self) -> object:
+        """The fix's next claim, once it has fixed what the landing's recheck found."""
+        self.log.outcomes.pop(LINT.name)
+        before = await write_workspace_tree(self.path)
+        (self.path / "notes.txt").write_text("Lint fixed.\n")
+        return await self.verifier.check(
+            self.task_id, before, str(self.path), Claim(NO_CONTEXT, proofs=(TEST_PROOF,))
+        )
+
+    @property
+    def fresh(self) -> str:
+        return f"{CHECKOUTS}/ws/fails-before-{self.task_id}"
+
+    @property
+    def ran_before(self) -> list[tuple[str, ...]]:
+        return [command for command in self.log.commands if command[: len(PYTEST)] == PYTEST]
+
+
+@pytest.fixture
+async def landed(repo: Path, state: Path, git_identity: None) -> Landed:
+    (repo / "tests").mkdir()
+    commit_file(repo, "tests/test_old.py", "def test_old():\n    assert True\n", "Old test")
+    commit_file(repo, "src.py", "x = 1\n", "Source")
+    mirror = GitMirror(state, "ws1", str(repo))
+    tree = CheckoutCoderTree(
+        GitCoderTree(str(repo)), mirror, GitCheckouts(state, lambda _: mirror), "ws1"
+    )
+    path = Path(await tree.prepare(keep=False))
+    return Landed(repo, tree, path)
+
+
+async def stack_waiting_work(landed: Landed) -> Stacked:
+    (landed.path / "tools").mkdir()
+    (landed.path / "tools" / "fuzz_round.py").write_text("ROUNDS = 3\n")
+    (landed.path / WAITING_TEST).write_text("from tools.fuzz_round import ROUNDS\n")
+    await landed.tree.commit("Add the fuzz round")
+    return landed.task_id + "-waiting", ("Add the fuzz round",)
+
+
+async def test_a_rebased_fix_checks_only_its_own_new_test_from_the_base_it_was_rebased_onto(
+    landed: Landed,
+) -> None:
+    await landed.start_run()
+    landed.write_fix()
+    moved = landed.land_other_task()
+
+    landing = await landed.land()
+
+    assert landing.failure is not None
+    assert landed.ran_before == []
+    assert await landed.claim() is None
+    assert landed.ran_before == [(*PYTEST, NEW_TEST)]
+    assert landed.checkouts.made == [(landed.fresh, moved)]
+    assert landed.starts[landed.task_id] == moved
+
+
+async def test_a_rebased_fix_stacked_on_waiting_work_checks_from_just_beneath_its_own_commits(
+    landed: Landed,
+) -> None:
+    waiting = await stack_waiting_work(landed)
+    await landed.start_run()
+    landed.write_fix()
+    moved = landed.land_other_task()
+
+    landing = await landed.land((waiting,))
+
+    beneath = await landed.tree.list_commits(moved, await landed.tree.head())
+    assert landing.failure is not None
+    assert [commit.subject for commit in beneath] == ["Add the fuzz round", "Fix parsing"]
+    assert await landed.claim() is None
+    assert landed.ran_before == [(*PYTEST, NEW_TEST)]
+    assert landed.checkouts.made == [(landed.fresh, beneath[0].id)]
+
+
+async def refuse_the_fuzz_round(change: LandingRead) -> str | None:
+    return "The fuzz round is refused." if WAITING_TEST in change.spec.files.changed else None
+
+
+async def test_a_fix_replayed_alone_onto_the_base_checks_from_that_base(landed: Landed) -> None:
+    waiting = await stack_waiting_work(landed)
+    started = await landed.start_run()
+    landed.write_fix()
+    base = git(landed.repo, "rev-parse", "main")
+    refusals = LandingRefusals(refuse_the_fuzz_round, None, "unguarded")
+
+    landing = await landed.land((waiting,), refusals)
+
+    assert landing.failure is not None
+    assert await landed.claim() is None
+    assert landed.ran_before == [(*PYTEST, NEW_TEST)]
+    assert landed.checkouts.made == [(landed.fresh, base)]
+    assert landed.starts[landed.task_id] == base != started

@@ -46,7 +46,10 @@ The fix lands despite the hold, together with the work stacked beneath it, the t
 before it started; work that finishes after it keeps waiting. A fix stacked on waiting work checks that its own new
 tests fail before it from the tip of that work, where its own work starts, not from the branch's
 merge base, which predates the waiting work: the test files the waiting work added aren't counted
-as the fix's, and its tests run with the waiting work in place (see
+as the fix's, and its tests run with the waiting work in place. When the fix's landing rebases
+the stack onto a moved base, that start moves to the rebased tip of the waiting work, just beneath
+the fix's own commits; when the waiting work is refused and set aside, and the fix's own work is
+replayed alone onto the base, it moves to that base (see
 [Finding proofs](../reviews/proofs.md#new-tests-fail-before-the-fix)). Once the fix lands, the set runs again
 on the new commit: passing lifts its hold (`Merges resumed: benchmarks passed.`), and once no hold is
 left the waiting work lands, in order, a conflict handled as any merge's (see

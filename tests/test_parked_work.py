@@ -122,6 +122,10 @@ class SpecHistory:
         files = self.history.contents(commit)
         return sorted(path for path in files if "/" in path and path.split("/")[0] in folders)
 
+    async def is_ancestor(self, commit: str, descendant: str) -> bool:
+        tip = self.history.tip if descendant == "HEAD" else descendant
+        return commit in (ROOT, *self.history.ancestry(tip))
+
     def writes(self, *paths: str) -> Script:
         async def script(call: Call) -> TurnEndReason:
             self.work = paths

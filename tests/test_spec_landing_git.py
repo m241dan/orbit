@@ -7,6 +7,7 @@ from orbit.agent.application.landing import (
     Lander,
     LandingRead,
     LandingRefusals,
+    Rechecks,
     Refusal,
     RefuseChanges,
 )
@@ -22,6 +23,7 @@ from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.git_checkouts import GitCheckouts
 from orbit.agent.external.git_mirror import GitMirror
 from orbit.agent.external.git_tree import SET_ASIDE_REFS, GitCoderTree
+from orbit.execution import ignore_change
 from tests.agent_fakes import RecheckBinds
 from tests.git_repo import commit_file, git
 from tests.keeper_fakes import Published
@@ -44,7 +46,7 @@ async def prepare_spec_tree(repo: Path, state: Path) -> tuple[CheckoutCoderTree,
 
 def spec_lander(tree: CheckoutCoderTree) -> Lander:
     refusals = LandingRefusals(refuse_spec_changes, None, "unguarded")
-    return Lander(tree, None, Published(), refusals, RecheckBinds())
+    return Lander(tree, Rechecks(None, RecheckBinds(), ignore_change), Published(), refusals)
 
 
 def list_set_aside(repo: Path) -> list[str]:
@@ -93,7 +95,12 @@ async def prepare_config_tree(repo: Path, state: Path) -> tuple[CheckoutCoderTre
 
 
 def config_lander(tree: CheckoutCoderTree, habitat: HabitatGuard, refuse: RefuseChanges) -> Lander:
-    return Lander(tree, None, Published(), LandingRefusals(refuse, None, habitat), RecheckBinds())
+    return Lander(
+        tree,
+        Rechecks(None, RecheckBinds(), ignore_change),
+        Published(),
+        LandingRefusals(refuse, None, habitat),
+    )
 
 
 @pytest.mark.parametrize("habitat", ["unguarded", "guarded"])

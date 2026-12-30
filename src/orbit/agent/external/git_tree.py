@@ -604,6 +604,9 @@ class GitCoderTree:
         args = ("cat-file", "--batch")
         return io.BytesIO(_check_git(await try_git(self._root, args, None, feed), args).output)
 
+    async def is_ancestor(self, commit: str, descendant: str) -> bool:
+        return await ask_git(self._root, "merge-base", "--is-ancestor", commit, descendant)
+
     async def read_blob_ids(self, commit: str) -> dict[str, str]:
         listed = await read_git(self._root, "ls-tree", "-r", "--full-tree", "-z", commit)
         entries = (entry.split("\t", 1) for entry in listed.split("\0") if entry)

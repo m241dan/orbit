@@ -14,6 +14,7 @@ from orbit.agent.domain.merge_holds import (
     find_fix_root,
     find_fixed_set,
     find_hold,
+    find_own_start,
     fold_holds,
     held_step,
     holding_sets,
@@ -245,6 +246,23 @@ def test_stacked_work_finds_each_piece_by_its_subjects_from_the_end(
 def test_stacked_work_whose_subjects_repeat_takes_as_many_commits_as_each_piece_made() -> None:
     commits = (Commit("a", "Tidy"), Commit("b", "Tidy"), Commit("c", "Tidy"))
     assert stacked_commits(commits, (("Tidy",), ("Tidy", "Tidy"))) == ("a", "c")
+
+
+OWN_START_CASES = [
+    (history("A1", "A2", "F1"), 1, "a2"),
+    (history("A1", "F1", "F2"), 2, "a1"),
+    (history("F1"), 1, "base"),
+    (history("F1"), 3, "base"),
+    ((), 0, "base"),
+    (history("A1", "F1"), 0, "f1"),
+]
+
+
+@pytest.mark.parametrize(("commits", "own", "found"), OWN_START_CASES)
+def test_a_tasks_own_commits_start_on_the_commit_just_beneath_them_or_the_base(
+    commits: tuple[Commit, ...], own: int, found: str
+) -> None:
+    assert find_own_start(commits, "base", own) == found
 
 
 @pytest.mark.parametrize(

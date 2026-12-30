@@ -5,12 +5,16 @@ from typing import Any
 
 import pytest
 
-from orbit.agent.application.ports import (
-    Merge,
-)
+from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.application.usage_monitor import UsageMonitor
+from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agent_task import Limits
-from orbit.agent.domain.verification import StepKilled, failure_report
+from orbit.agent.domain.verification import (
+    StepKilled,
+    StepOutcome,
+    VerificationStep,
+    failure_report,
+)
 from orbit.protocol import (
     GIT_FAILED,
     ErrorOccurred,
@@ -41,6 +45,7 @@ from tests.agent_fakes import (
     session_for,
     statuses,
     verified,
+    work_lane_of,
 )
 from tests.loop_quiet import quiet_within
 
@@ -97,6 +102,37 @@ async def test_work_rebased_onto_a_moved_base_is_verified_again_before_merging()
     assert steps.runs == ["Unit tests", "Unit tests"]
     assert TaskMerged(task_id="1", result="merged", commit="c1") in events
     assert statuses(events) == ["completed"]
+
+
+class StartNoting(Steps):
+    """Steps that pass, noting at each run where the session's work lane says task ``1``'s own
+    work starts."""
+
+    def __init__(self) -> None:
+        super().__init__(True, True)
+        self.session: WorkspaceHost | None = None
+        self.starts: list[str | None] = []
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        assert self.session is not None
+        lane = work_lane_of(self.session)
+        assert lane is not None
+        self.starts.append(lane.find_work_start("1"))
+        return await super().__call__(step, root, place)
+
+
+async def test_a_rebased_landing_rechecks_with_the_tasks_start_moved_onto_the_new_base() -> None:
+    tree = FakeTree(Merge("rebased"), Merge("merged"))
+    tree.rebased_bases = ["moved"]
+    steps = StartNoting()
+    session, _, _ = session_for(adds_the_flag, verification=verified(steps), tree=tree)
+    steps.session = session
+
+    await asyncio.wait_for(run(session), 5)
+
+    assert steps.starts == ["c0", "moved"]
 
 
 async def test_rebased_work_in_a_role_that_is_not_verified_lands_without_checks() -> None:
