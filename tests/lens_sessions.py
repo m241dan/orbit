@@ -63,13 +63,13 @@ LENS_TRIGGERS = {
     ),
 }
 
-Act = Callable[[Call], Awaitable[None]]
+Act = Callable[[Call], Awaitable[TurnEndReason | None]]
 
 
 class Cast:
     """Agents acting on their tasks by prompt, whichever lane launches them first: each fetches
     its task and plays the next act of the first cue among ``acts`` its prompt holds with acts
-    left, then claims it done."""
+    left, then claims it done, unless the act ends the turn itself by returning how."""
 
     def __init__(self, acts: dict[str, list[Act]]) -> None:
         self.acts = {cue: list(each) for cue, each in acts.items()}
@@ -77,7 +77,9 @@ class Cast:
     async def __call__(self, call: Call) -> TurnEndReason:
         brief = (await call("get_task")).text
         cue = next(cue for cue, acts in self.acts.items() if cue in brief and acts)
-        await self.acts[cue].pop(0)(call)
+        ended = await self.acts[cue].pop(0)(call)
+        if ended is not None:
+            return ended
         await call("complete_task", summary="done")
         return "completed"
 
@@ -118,7 +120,11 @@ def status(session: WorkspaceHost, task_id: str) -> str:
 
 
 def held_session(
-    cast: Cast, *merges: Script, fallback_fixes: int = 3, **options: Any
+    cast: Cast,
+    *merges: Script,
+    fallback_fixes: int = 3,
+    tree: LandingTree | None = None,
+    **options: Any,
 ) -> WorkspaceHost:
     defaults: dict[str, Any] = {
         "roles": ROLES_WITH_LENSES,
@@ -130,7 +136,7 @@ def held_session(
         *[cast] * 20,
         reviewers=merges,
         verification=verification,
-        tree=LandingTree(),
+        tree=tree or LandingTree(),
         review=True,
         **(defaults | options),
     )

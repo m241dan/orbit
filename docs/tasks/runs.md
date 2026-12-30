@@ -41,7 +41,9 @@ cancelled: `CUT_SHORT_STATUSES`; the rest are `ENDED_FOR_GOOD_STATUSES`), and an
 fix's task cancelled as its hidden scenario was retired, which never runs again
 (`is_retired_work`, in `orbit.agent.domain.scenario_judging`), and a task in error as Orbit
 couldn't check its kept work again (`is_left_unchecked`, in `orbit.agent.domain.unchecked_work`);
-editing a task makes it pending again. Tasks added while a run is going join it; the running task can't be
+editing a task makes it pending again. Editing or running again the fix of a blocking finding
+whose hold was left unchecked puts it in a fix batch of its own, so its landing is reviewed (see
+[Blocking findings](../reviews/blocking-findings.md#a-fix-run-again)). Tasks added while a run is going join it; the running task can't be
 edited.
 
 ## When a task ran

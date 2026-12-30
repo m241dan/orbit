@@ -457,7 +457,7 @@ class WorkCommands:
         state = await self._parts.tasks.change_task(task_id, edit)
         self._parts.lanes.kick_for(state.task.role)
         if lane is not None:
-            lane.edited(state)
+            await lane.edited(state)
             await self._parts.reviews_changed()
 
     async def _remove(self, task_id: str) -> None:

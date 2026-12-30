@@ -5,6 +5,7 @@ import pytest
 from orbit.agent.domain.merge_holds import (
     BLOCKING_REASON,
     NONE_LIFTED,
+    AnyHold,
     BlockingTask,
     FindingFix,
     FindingHold,
@@ -19,6 +20,7 @@ from orbit.agent.domain.merge_holds import (
     decide_filing,
     decide_fix_review,
     decide_proven_fix,
+    decide_reopened_fix,
     decide_unreviewed,
     filter_finding_holds,
     filter_set_holds,
@@ -27,6 +29,7 @@ from orbit.agent.domain.merge_holds import (
     keep_holds,
     view_hold,
     word_finding_held,
+    word_finding_rechecked,
     word_finding_resumed,
     word_finding_step_in,
     word_released,
@@ -57,6 +60,12 @@ def test_the_notices_name_the_lens_the_short_commit_the_title_and_the_fixes_trie
     assert word_unchecked(BUGS_REVIEWER) == (
         "The finding from bugs-reviewer can't be checked by a review; merges stay held. Release"
         " with ctrl+f or fix it yourself."
+    )
+
+
+def test_the_rechecked_notice_says_a_review_checks_the_finding_once_its_fix_lands() -> None:
+    assert word_finding_rechecked(BUGS_REVIEWER) == (
+        "The finding from bugs-reviewer will be checked again by a review once its fix lands."
     )
 
 
@@ -379,3 +388,51 @@ def test_a_finding_hold_shows_its_lens_commit_and_title() -> None:
         reason="blocking finding",
         finding="Fix the crash",
     )
+
+
+UNCHECKED = replace(HELD, batch=None)
+
+
+@pytest.mark.parametrize(
+    ("holds", "tasks", "armed", "notes"),
+    [
+        ((STRESS, UNCHECKED), ("9",), (STRESS, replace(HELD, batch="batch-7")), 1),
+        ((UNCHECKED,), ("12", "9"), (replace(HELD, batch="batch-7"),), 1),
+        ((UNCHECKED,), ("12",), (UNCHECKED,), 0),
+        ((HELD,), ("9",), (HELD,), 0),
+        ((STRESS,), ("9",), (STRESS,), 0),
+    ],
+    ids=[
+        "its own fix",
+        "a fix carrying on from it",
+        "another task",
+        "already checked",
+        "a set's hold",
+    ],
+)
+def test_a_reopened_fix_arms_only_the_unchecked_finding_holds_it_fixes(
+    holds: tuple[AnyHold, ...], tasks: tuple[str, ...], armed: tuple[AnyHold, ...], notes: int
+) -> None:
+    assert decide_reopened_fix(holds, tasks, "batch-7") == HoldDecision(
+        armed, (word_finding_rechecked(BUGS_REVIEWER),) * notes
+    )
+
+
+def test_a_reopened_hold_lifts_on_its_new_batchs_clearing_review_alone() -> None:
+    armed = decide_reopened_fix((UNCHECKED,), ("9",), "batch-7").holds
+    lens = frozenset({BUGS_REVIEWER})
+    assert decide_fix_review(armed, FixReview("batch-2", lens)) == HoldDecision(armed)
+    assert decide_fix_review(armed, FixReview("batch-7", lens)) == HoldDecision(
+        (), (word_finding_resumed(BUGS_REVIEWER),)
+    )
+
+
+def test_a_reopened_proven_hold_lifts_only_on_its_lens_verifying_its_own_fix() -> None:
+    armed = decide_reopened_fix((replace(HOLDING, batch=None),), ("9",), "batch-7").holds
+    elsewhere = FixedBy(BUGS_REVIEWER, "12", "F1")
+    review = FixReview("batch-7", frozenset({BUGS_REVIEWER}), verified=frozenset({elsewhere}))
+    assert decide_fix_review(armed, review) == HoldDecision(
+        (replace(HOLDING, batch=None),), (word_unchecked(BUGS_REVIEWER),)
+    )
+    verified = FixReview("batch-7", frozenset(), verified=frozenset({FIXED}))
+    assert decide_fix_review(armed, verified).holds == ()

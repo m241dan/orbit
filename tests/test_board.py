@@ -227,6 +227,15 @@ def test_setting_what_a_task_reviewed_records_the_ids_in_their_order() -> None:
     assert review in board.take_changes().written
 
 
+def test_setting_a_tasks_batch_moves_it_into_that_batch_alone() -> None:
+    board = TaskBoard()
+    task_id, other = board.add(ONE), board.add(TWO)
+    board.take_changes()
+    board.set_batch(task_id, "batch-4")
+    assert (board.get(task_id).batch, board.get(other).batch) == ("batch-4", None)
+    assert list(board.take_changes().written) == [task_id]
+
+
 def test_setting_a_reviews_findings_replaces_those_it_had() -> None:
     board = TaskBoard()
     review = board.add_triggered(TaskSpec(prompt="Look", role="bugs-reviewer"), "bugs", "review")

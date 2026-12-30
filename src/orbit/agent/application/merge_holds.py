@@ -26,10 +26,12 @@ from orbit.agent.domain.merge_holds import (
     decide_filing,
     decide_fix_review,
     decide_proven_fix,
+    decide_reopened_fix,
     decide_unlanded_fix,
     decide_unreviewed,
     filter_finding_holds,
     filter_set_holds,
+    filter_unchecked_holds,
     find_fix_root,
     find_fixed_set,
     find_hold,
@@ -217,6 +219,16 @@ class MergeHolds:
         """Lift the holds whose fix is one of ``tasks``, which ended without landing as its
         proofs already passed at the base, as a review showing the fix worked would."""
         await self._settle(decide_proven_fix(self._holds, tasks))
+
+    def is_unchecked_fix(self, tasks: Collection[str]) -> bool:
+        """Whether a blocking finding's hold no review is to check has one of ``tasks`` as its
+        fix."""
+        return bool(filter_unchecked_holds(self._holds, tasks))
+
+    async def hear_reopened_fix(self, tasks: Collection[str], batch: str) -> None:
+        """Have the unchecked holds whose fix is one of ``tasks``, which runs again, checked by
+        the review of ``batch`` once it lands, as a new fix's are."""
+        await self._settle(decide_reopened_fix(self._holds, tasks, batch))
 
     async def hear_unreviewed(self, unreviewed: Collection[FindingHold]) -> None:
         await self._settle(decide_unreviewed(self._holds, unreviewed))

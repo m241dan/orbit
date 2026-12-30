@@ -94,14 +94,16 @@ without landing (it gives up, its merge conflicts, or it fails verification and 
 on from it run out), the set's last failure handed on; past that the hold stays, with `benchmarks
 still fails after 3 fixes; merges stay held. Release with ctrl+f or fix it yourself.` A fix that
 ends in error, or that you stop or a crash cuts short, is left to run again, so it queues no other
-fix, and none is queued for its set while it waits. A commit of yours that makes the set pass lifts
+fix, and none is queued for its set while it waits. A blocking finding's hold whose fix ends in
+error is left unchecked instead, and is checked again once that fix runs again and lands (see
+[Blocking findings](../reviews/blocking-findings.md#a-fix-run-again)). A commit of yours that makes the set pass lifts
 its hold too, the next time its trigger runs it. Two sets holding at once each get their own fix,
 and merges wait until both lift.
 
 ## Holds outlive restarts
 
 Holds are kept per repository, beside the super review count, each with the commit it failed on and
-the fixes tried, and a blocking finding's with whether its finding was proven and the ids of the blocking findings it holds, so a hold outlives restarting orbit; a set removed from the configuration, or that
+the fixes tried, and a blocking finding's with whether its finding was proven, the ids of the blocking findings it holds and the batch whose review checks its fix, a fix run again included, so a hold outlives restarting orbit; a set removed from the configuration, or that
 no longer holds merges, drops its hold as orbit opens, or as a landing changes the checks (see
 [Checks reloaded on landing](reloading-checks.md)). The work waiting is saved with its session, so
 it outlives a restart too: it still shows as waiting, and lands, and is reviewed, once no hold is

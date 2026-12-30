@@ -296,6 +296,9 @@ class TaskBoard:
         if commit is not None and self.get(task_id).status == "completed":
             self.mark_fixed(task_id)
 
+    def set_batch(self, task_id: str, batch: str) -> None:
+        self._update(task_id, {"batch": batch})
+
     def set_reviewed(self, task_id: str, reviewed: tuple[str, ...]) -> None:
         self._update(task_id, {"reviewed": reviewed})
 

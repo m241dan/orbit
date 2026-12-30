@@ -455,6 +455,8 @@ class WorkLane:
             self._coders.release()
 
     async def _run_seated(self, task_id: str, tried: set[str]) -> RunEnd | None:
+        if self._review is not None:
+            await self._review.reopen_fix(task_id)
         if self._gate.halted() or self.next_work(tried) != task_id:
             return None
         tried.add(task_id)

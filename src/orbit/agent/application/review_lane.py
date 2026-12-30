@@ -727,10 +727,34 @@ class ReviewLane:
         open_batch = batch in self.planner.open_batches
         await self._queue(self.planner.review_ended(batch) if open_batch else None)
 
-    def edited(self, state: TaskState) -> None:
-        """A task was edited back to pending, as ``state``, so its batch waits for it again; it
-        isn't looked up, as it may have been removed since it was edited."""
+    async def edited(self, state: TaskState) -> None:
+        """A task was edited back to pending, as ``state``, so its batch waits for it again, or,
+        when it's the fix of a blocking finding's unchecked hold, a fix batch of its own; it isn't
+        looked up for its batch, as it may have been removed since it was edited."""
         self.planner.reopened(state)
+        await self.reopen_fix(state.id)
+
+    async def reopen_fix(self, task_id: str) -> None:
+        """Have task ``task_id``, set to run again, checked as the fix of the blocking findings'
+        unchecked holds it fixes, up its chain of fixes: it goes into a fix batch of its own, as a
+        new fix does, whose review decides the holds once it lands. A task already in an open
+        batch is left in it."""
+        holds = self.holds
+        state = self._board.find(task_id)
+        if holds is None or state is None:
+            return
+        fixed = self._board.list_fixed(state)
+        if not holds.is_unchecked_fix(fixed) or state.batch in self.planner.open_batches:
+            return
+
+        def reopen(board: TaskBoard) -> str:
+            batch = self.planner.open_fix_batch(state.round)
+            board.set_batch(task_id, batch)
+            self.planner.added(batch, task_id)
+            return batch
+
+        batch = await self._tasks.change_task(task_id, reopen)
+        await holds.hear_reopened_fix(fixed, batch)
 
     def joined(self, task_id: str) -> None:
         """Task ``task_id`` was added to fix another; if that one is in a batch, so is it."""

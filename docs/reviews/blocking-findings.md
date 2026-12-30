@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Blocking findings
-description: How a blocking finding the merge pass files holds merges until a review shows it fixed, a proven one until its lens verifies it, where its fix goes, a drafting role's included, and when the hold stays.
+description: How a blocking finding the merge pass files holds merges until a review shows it fixed, a proven one until its lens verifies it, where its fix goes, a drafting role's included, when the hold stays, and how a fix run again is checked.
 covers:
   - src/orbit/agent/domain/merge_holds.py
   - src/orbit/agent/application/merge_holds.py
@@ -65,8 +65,8 @@ If no review by that lens can check a hold proving didn't run for, as when its b
 that lens has no `verify_finding`, that lens's
 triggers are disabled or don't fire on a batch, that lens's task in the review doesn't complete,
 that lens finds something blocking and no merge pass completes to decide it (it fails, gives up or
-is cancelled), or the fix ends without landing (it gives up, or its chain of fixes runs out), the
-hold stays too: `The finding from bugs-reviewer can't be checked by a review; merges stay held.
+is cancelled), or the fix ends without landing (it gives up, ends in error, or its chain of fixes
+runs out), the hold stays too: `The finding from bugs-reviewer can't be checked by a review; merges stay held.
 Release with ctrl+f or fix it yourself.`
 
 A blocking finding the merge pass dismisses, or files as `normal`, holds nothing, and normal
@@ -78,6 +78,20 @@ not-applicable one only as `normal`, and a blocking task naming several blocking
 merges only for the lenses of those that qualify, so a task naming a proven finding of Bugs and
 an unproven one of Security holds for Bugs alone. A review proving didn't run for blocks exactly
 as before.
+
+## A fix run again
+
+An unchecked hold is checked again when its fix, or a fix carrying on from it, runs again and
+lands: as you edit it, requeue it or run a fix that ended in error again, orbit puts it in a fix
+batch of its own, as a new fix (Domain's `decide_reopened_fix`), with the notice `The finding from
+bugs-reviewer will be checked again by a review once its fix lands.` Once it lands, that batch's
+review decides the hold on the same evidence as the first time: a hold proving didn't run for
+lifts as its lens completes and either finds nothing blocking or a merge pass decides what it
+found, and a proven one only once its lens verifies every blocking finding it holds, filed into
+that fix. A fix that ends in error again leaves the hold unchecked again, with the same notice as
+before, and a fix that's never edited, requeued or run again leaves it unchecked until you release
+it. The hold and the batch are kept as a new fix's are, so a
+restart between the two keeps the check.
 
 ## A fix whose proofs already pass
 

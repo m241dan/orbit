@@ -158,6 +158,10 @@ def word_unchecked(lens: str) -> str:
     )
 
 
+def word_finding_rechecked(lens: str) -> str:
+    return f"The finding from {lens} will be checked again by a review once its fix lands."
+
+
 def word_step_in(name: str, fixes: int) -> str:
     return (
         f"{name} still fails after {counted(fixes, 'fix', 'fixes')}; merges stay held. Release"
@@ -329,6 +333,22 @@ def decide_unreviewed(
     holds: Sequence[AnyHold], unreviewed: Collection[FindingHold]
 ) -> HoldDecision:
     return _with_unchecked(HoldDecision(tuple(holds)), unreviewed)
+
+
+def filter_unchecked_holds(
+    holds: Sequence[AnyHold], tasks: Collection[str]
+) -> tuple[FindingHold, ...]:
+    return tuple(
+        hold for hold in filter_finding_holds(holds) if hold.batch is None and hold.task in tasks
+    )
+
+
+def decide_reopened_fix(
+    holds: Sequence[AnyHold], tasks: Collection[str], batch: str
+) -> HoldDecision:
+    reopened = filter_unchecked_holds(holds, tasks)
+    armed = tuple(replace(hold, batch=batch) if hold in reopened else hold for hold in holds)
+    return HoldDecision(armed, tuple(word_finding_rechecked(hold.lens) for hold in reopened))
 
 
 def _with_unchecked(decision: HoldDecision, unchecked: Collection[FindingHold]) -> HoldDecision:
