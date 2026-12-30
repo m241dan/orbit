@@ -126,9 +126,10 @@ and killed 10 seconds later if it hasn't stopped. It exits:
 
 `tests/test_mutation_round.py` holds the rules as tables, `tests/test_mutation_round_runs.py`
 the rounds against `FakeMutmut` (`tests/mutation_fakes.py`) with a fake clock, and the process
-handling, and `tests/test_mutation_round_sample.py` two real rounds on a tiny sample project: one
-finds its planted gap and deletes the finding once a test closes it; the other is killed at the
-start of its third `mutmut run` (`StopAtRun`) and carries on from the saved results.
+handling, and `tests/test_mutation_round_sample.py` one real sequence of rounds on a tiny sample
+project whose test imports a top-level package: the first round is killed at the start of its
+third `mutmut run` (`StopAtRun`), the next carries on from the saved results and reports the
+planted gap, and the last deletes the finding once a test closes it.
 
 ## The fuzz round
 
@@ -142,8 +143,9 @@ others. Each step runs pytest with one worker, without its cache, and with the p
 `fuzz/examples` and keys each test's saved inputs by its pytest node, as `hypothesis fuzz` does,
 so a normal run replays what fuzzing found. `HYPOTHESIS_STORAGE_DIRECTORY` points Hypothesis's
 other files at `fuzz/` too, so the round leaves the checkout untouched. The ordinary checks save
-no examples: `tests/conftest.py` loads a profile with no example database, and the plugin loads
-its own over it.
+no examples: `tests/conftest.py` loads a profile with no example database and few examples, and
+the plugin loads its own over it, with `FUZZ_EXAMPLES` (100) examples a test, so the round's
+normal runs aren't held to the ordinary run's count.
 
 ### A round
 
@@ -214,7 +216,8 @@ process handling, the bounding of the saved inputs at a size each test passes in
 plugin. `tests/test_fuzz_round_bounds.py` bounds them at the default size, and runs the plugin
 in-process to show every key Hypothesis saves a test's inputs under starts with a digest it
 recorded, each case of a parametrized test with its own, and that a plain test beside a property
-test gets no key. `tests/test_fuzz_round_sample.py` runs real 15-second rounds on
-a tiny sample project with a planted bug only some inputs hit: one finds it and deletes its
-finding once it's fixed; the other is killed before its last run, and the next round, killed when
-it starts fuzzing, has already written the finding from the saved inputs.
+test gets no key. `tests/test_fuzz_round_sample.py` runs one real sequence of 15-second rounds on
+a tiny sample project with a planted bug only some inputs hit: the first is killed before its last
+run, after fuzzing found the bug; the next, killed when it starts fuzzing, has already written the
+finding from the saved inputs; and once the bug is fixed, the last deletes the finding in its first
+run.

@@ -11,7 +11,7 @@ from hypothesis import settings
 from hypothesis.database import DirectoryBasedExampleDatabase
 from hypothesis.internal.reflection import function_digest
 
-from tests.conftest import TESTS_PROFILE
+from tests.conftest import TESTS_EXAMPLES, TESTS_PROFILE
 from tests.fuzz_fakes import (
     PASSING_CASE,
     PLANTED_CASE,
@@ -24,6 +24,7 @@ from tests.mutation_fakes import Killed
 from tools.affected_tests import ROOT
 from tools.background_round import BAD_BUDGET, CommandResult, Finished, TimedOut, make_key
 from tools.fuzz_profile import (
+    FUZZ_EXAMPLES,
     FUZZ_PROFILE,
     NO_STORAGE,
     STORAGE_VARIABLE,
@@ -309,6 +310,7 @@ def test_the_plugin_s_profile_saves_examples_in_the_folder_it_names(tmp_path: Pa
     assert settings.get_current_profile_name() == FUZZ_PROFILE
     assert settings().database == DirectoryBasedExampleDatabase(tmp_path / "examples")
     assert settings().derandomize is False
+    assert settings().max_examples == FUZZ_EXAMPLES != TESTS_EXAMPLES
 
 
 def test_the_plugin_keys_every_property_test_by_its_node_as_fuzzing_does(
@@ -342,6 +344,7 @@ from hypothesis.internal.reflection import function_digest
 def test_a(value):
     examples = Path({storage!r}) / "examples"
     assert settings().database == DirectoryBasedExampleDatabase(examples)
+    assert settings().max_examples == {fuzz_examples}
     assert test_a.hypothesis.inner_test._hypothesis_internal_add_digest == b"test_inner.py::test_a"
 """
 
@@ -352,7 +355,9 @@ def test_a_run_with_the_plugin_saves_examples_in_the_storage_folder_keyed_by_nod
 ) -> None:
     monkeypatch.setenv(STORAGE_VARIABLE, str(tmp_path))
     pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\n")
-    pytester.makepyfile(test_inner=INNER_TESTS.format(storage=str(tmp_path)))
+    pytester.makepyfile(
+        test_inner=INNER_TESTS.format(storage=str(tmp_path), fuzz_examples=FUZZ_EXAMPLES)
+    )
     result = pytester.runpytest_inprocess("-p", "tools.fuzz_profile", "-p", "no:cacheprovider")
     result.assert_outcomes(passed=1)
 
@@ -360,25 +365,28 @@ def test_a_run_with_the_plugin_saves_examples_in_the_storage_folder_keyed_by_nod
 INNER_CONFTEST = """
 from hypothesis import settings
 
-settings.register_profile("inner-tests", parent=settings(), database=None)
+settings.register_profile("inner-tests", parent=settings(), database=None, max_examples=3)
 settings.load_profile("inner-tests")
 """
 
 
 @pytest.mark.usefixtures("current_profile")
-def test_the_plugin_s_profile_wins_over_a_conftest_that_loads_one_without_a_database(
+def test_the_plugin_s_profile_wins_over_a_conftest_s_database_and_example_count(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv(STORAGE_VARIABLE, str(tmp_path))
     pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\n")
     pytester.makeconftest(INNER_CONFTEST)
-    pytester.makepyfile(test_inner=INNER_TESTS.format(storage=str(tmp_path)))
+    pytester.makepyfile(
+        test_inner=INNER_TESTS.format(storage=str(tmp_path), fuzz_examples=FUZZ_EXAMPLES)
+    )
     result = pytester.runpytest_inprocess("-p", "tools.fuzz_profile", "-p", "no:cacheprovider")
     result.assert_outcomes(passed=1)
 
 
-def test_an_ordinary_run_uses_the_tests_profile_with_no_example_database() -> None:
+def test_an_ordinary_run_uses_the_tests_profile_with_no_example_database_and_few_examples() -> None:
     assert settings().database is None
+    assert settings().max_examples == TESTS_EXAMPLES
     assert settings.get_current_profile_name() == TESTS_PROFILE
 
 

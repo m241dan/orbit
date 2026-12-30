@@ -1,5 +1,5 @@
 import pytest
-from hypothesis import given, settings
+from hypothesis import given
 from hypothesis import strategies as st
 
 from orbit.agent.domain.background_findings import (
@@ -24,8 +24,6 @@ from orbit.agent.domain.verification import MAX_OUTPUT_CHARACTERS
 LONGEST_KEY = "k" * 64
 
 KEY_CHARACTERS = frozenset("abcdefghijklmnopqrstuvwxyz0123456789-")
-
-_PROPERTY_SETTINGS = settings(max_examples=50)
 
 _KEYS = st.from_regex(r"[a-z0-9-]{1,64}", fullmatch=True)
 
@@ -78,7 +76,6 @@ def test_a_name_outside_the_contract_gives_no_key(name: str) -> None:
     assert parse_finding_key(name) is None
 
 
-@_PROPERTY_SETTINGS
 @given(_NAMES)
 def test_a_name_gives_its_key_exactly_when_it_is_a_short_lowercase_key_and_md(name: str) -> None:
     key = parse_finding_key(name)
@@ -99,7 +96,6 @@ def test_an_oversized_undecodable_or_untitled_finding_is_refused(data: bytes) ->
     assert parse_finding("a", data) is None
 
 
-@_PROPERTY_SETTINGS
 @given(_FINDING_BYTES)
 def test_any_bytes_are_read_as_a_finding_exactly_when_titled_utf8_within_the_limit(
     data: bytes,
@@ -109,6 +105,36 @@ def test_any_bytes_are_read_as_a_finding_exactly_when_titled_utf8_within_the_lim
     accepted = len(data) <= MAX_FINDING_BYTES and is_titled_utf8(data)
     assert (finding is not None) is accepted
     assert finding is None or (finding.text.encode() == data and finding.title != "")
+
+
+def parse_named(name: str, data: bytes) -> FindingFile | None:
+    key = parse_finding_key(name)
+    return None if key is None else parse_finding(key, data)
+
+
+def find_finding_names(contents: dict[str, bytes]) -> set[str]:
+    return {name for name, data in contents.items() if parse_named(name, data) is not None}
+
+
+def find_skipped(contents: dict[str, bytes], found: set[str]) -> set[str]:
+    return {name for name in contents if not is_temporary_name(name) and name not in found}
+
+
+@given(st.dictionaries(_NAMES, _FINDING_BYTES, max_size=6))
+def test_any_named_bytes_collect_as_the_findings_by_key_and_the_other_untemporary_names_skipped(
+    contents: dict[str, bytes],
+) -> None:
+    chosen = choose_finding_names(contents)
+
+    read = collect_findings(
+        ((name, parse_named(name, contents[name])) for name in chosen.names), chosen.extent
+    )
+
+    found = find_finding_names(contents)
+    assert [each.key for each in read.findings] == sorted(name[:-3] for name in found)
+    assert all(each.text.encode() == contents[f"{each.key}.md"] for each in read.findings)
+    assert set(read.skipped) == find_skipped(contents, found)
+    assert read.extent == "whole"
 
 
 def test_a_finding_of_exactly_the_limit_is_read() -> None:
@@ -225,7 +251,6 @@ def test_a_report_holds_the_first_unreported_findings_by_key_and_the_reported_ke
 _REPORT_KEYS = st.text(st.sampled_from("abcdef"), min_size=1, max_size=2)
 
 
-@_PROPERTY_SETTINGS
 @given(
     lengths=st.dictionaries(_REPORT_KEYS, st.integers(0, MAX_FINDING_BYTES), max_size=8),
     reported=st.frozensets(_REPORT_KEYS, max_size=8),

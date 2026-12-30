@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import given
 from hypothesis import strategies as st
 
 from orbit.agent.domain.agent_task import Limits
@@ -122,6 +122,8 @@ _KNOWN_TABLES = st.fixed_dictionaries(
 )
 
 _TOML_DOCUMENTS = st.dictionaries(_TOML_KEYS, _TOML_VALUES, max_size=5) | _KNOWN_TABLES
+
+_BUILT_IN_PACKAGE = Package(BUILT_IN_ROLES, BUILT_IN_TRIGGERS)
 
 
 def test_defaults_without_a_file() -> None:
@@ -1910,13 +1912,12 @@ def test_a_users_server_refusal_beside_a_skipped_key_is_unchanged() -> None:
     assert str(raised.value) == "mcp.github.headers: headers go with a url, not a command"
 
 
-@settings(max_examples=50)
 @given(_TOML_DOCUMENTS)
 def test_any_toml_document_loads_as_a_config_or_raises_a_config_error(
     data: dict[str, Any],
 ) -> None:
     try:
-        layered = load_layered(data, Package(BUILT_IN_ROLES, BUILT_IN_TRIGGERS))
+        layered = load_layered(data, _BUILT_IN_PACKAGE)
     except ConfigError:
         return
     assert isinstance(layered.config, OrbitConfig)

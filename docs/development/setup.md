@@ -178,17 +178,22 @@ escape. Messages printed outside `--help` don't go through rich and keep plain b
 leaves a `[` unescaped before a lowercase letter or another `[`, naming the command and parameter,
 so a snapshot regenerated with a dropped bracket can't pass.
 
-Property-based tests use Hypothesis, with no example database: `tests/conftest.py` loads a
-profile without one, so a run never replays examples an earlier one saved, and the tests leave the
-database to that profile, so the fuzz round's plugin can give them one; `tests/test_fuzz_round_runs.py`
-checks that an ordinary run has no database and that the plugin's profile wins over a conftest's. Most run at its default example count; those over
-the untrusted text orbit reads run 50 examples each, so they stay quick among the unit tests:
-`tests/test_wire.py` decodes any text or JSON as a command or an event, which gives a model, `None`
-for an unknown event type, or a `ProtocolError`, and decodes an encoded command or event to the
-same one; `tests/test_config.py` loads generated TOML tables, and `tests/test_config_file.py`
-reads any text as the project's `.orbit/config.toml`, each giving a config or a `ConfigError`;
-`tests/test_background_findings.py` and `tests/test_findings_folder.py` hold the findings
-folder's contract over generated names, bytes, reports and folders.
+Property-based tests use Hypothesis, with no example database and few examples: `tests/conftest.py`
+loads a profile without a database and with `TESTS_EXAMPLES` (25) examples per test, so a run never
+replays examples an earlier one saved and each property stays a quick check among the unit tests.
+The tests set neither: no `@settings(max_examples=...)` and no database of their own, so the
+profile governs the ordinary run and the fuzz round's plugin can load its own, with a database and
+`FUZZ_EXAMPLES` (100) examples, for the round's normal runs; the fuzz round is what runs them long.
+`tests/test_fuzz_round_runs.py` checks that an ordinary run has no database and the ordinary count,
+and that the plugin's profile wins over a conftest's on both. The tests over the untrusted text
+orbit reads keep each example cheap, with bounded sizes and depth and the trusted package data
+read once: `tests/test_wire.py` decodes any text or JSON as a command or an event, which gives a
+model, `None` for an unknown event type, or a `ProtocolError`, and decodes an encoded command or
+event to the same one; `tests/test_config.py` loads generated TOML tables, and
+`tests/test_config_file.py` reads any text as the project's `.orbit/config.toml`, rewriting one
+file per example, each giving a config or a `ConfigError`; `tests/test_background_findings.py`
+holds the findings folder's contract over generated names, bytes and reports in memory, and
+`tests/test_findings_folder.py` reads a table of real folders of untrusted names and bytes.
 
 The hot paths' benchmarks live in `benchmarks/`, apart from the tests, and use pytest-benchmark,
 which doesn't time under xdist, so they run unspread:

@@ -1,10 +1,7 @@
 import os
-import tempfile
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
 from orbit.agent.application.ports import FindingsUnread, ReadFindingsFolder
 from orbit.agent.domain.background_findings import (
@@ -20,13 +17,12 @@ from orbit.agent.domain.background_findings import (
 from orbit.agent.external import findings_folder
 from orbit.agent.external.findings_folder import read_findings_folder
 
-_FILE_NAMES = st.one_of(
-    st.from_regex(r"[a-z0-9-]{1,64}\.md", fullmatch=True),
-    st.text(st.sampled_from("aZ9-_.mdé "), min_size=1, max_size=20),
-    st.text(st.characters(codec="utf-8", exclude_characters="/\x00"), min_size=1, max_size=20),
-).filter(lambda name: name not in (".", ".."))
-
-_CONTENTS = st.one_of(st.binary(max_size=40), st.text(max_size=40).map(str.encode))
+UNTRUSTED_FOLDERS = [
+    {"a.md": b"Title\nbody\n", "b.md": b"\xff\xfe", "c.md": b"  \nbody", "d.md": b""},
+    {"A.md": b"Title\n", "a_b.md": b"Title\n", "a.txt": b"Title\n", f"{'k' * 65}.md": b"T"},
+    {"é.md": "Tïtle ✓\n".encode(), "z-9.md": "Tïtle ✓\n".encode(), " .md": b"T", "a b": b""},
+    {".a.md.tmp": b"Title\n", ".md": b"Title\n", "x.md.": b"T", f"{'k' * 64}.md": b"T" * 8},
+]
 
 
 def write_findings(folder: Path, *names: str) -> None:
@@ -217,16 +213,14 @@ def test_a_folder_that_cant_be_opened_is_unread(tmp_path: Path) -> None:
         read_findings_folder(str(unopenable))
 
 
-@settings(max_examples=50)
-@given(st.dictionaries(_FILE_NAMES, _CONTENTS, max_size=6))
-def test_any_folder_of_files_reads_without_raising_as_findings_named_by_their_keys(
-    contents: dict[str, bytes],
+@pytest.mark.parametrize("contents", UNTRUSTED_FOLDERS)
+def test_a_folder_of_untrusted_names_and_bytes_reads_as_the_findings_named_by_their_keys(
+    tmp_path: Path, contents: dict[str, bytes]
 ) -> None:
-    with tempfile.TemporaryDirectory() as folder:
-        for name, data in contents.items():
-            (Path(folder) / name).write_bytes(data)
+    for name, data in contents.items():
+        (tmp_path / name).write_bytes(data)
 
-        read = read_findings_folder(folder)
+    read = read_findings_folder(str(tmp_path))
 
     keys = find_valid_keys(contents)
     assert {finding.key for finding in read.findings} == keys

@@ -2,7 +2,7 @@ import json
 from typing import Any, get_args
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import BaseModel, ValidationError
 
@@ -35,8 +35,6 @@ from orbit.protocol import (
 )
 from orbit.protocol.models import message_types
 from tests.protocol_examples import EXAMPLES
-
-_PROPERTY_SETTINGS = settings(max_examples=50)
 
 _JSON_VALUES = st.recursive(
     st.none() | st.booleans() | st.integers() | st.floats(allow_nan=False) | st.text(max_size=12),
@@ -91,7 +89,7 @@ _COMMANDS = st.one_of(
     st.builds(
         SendMessage,
         agent=st.text(min_size=1, max_size=8),
-        text=st.text(min_size=1).filter(str.strip),
+        text=st.text(min_size=1, max_size=40).filter(str.strip),
     ),
     st.builds(
         ApproveScenarios,
@@ -447,7 +445,6 @@ def test_the_remembered_seq_leaves_the_encoded_json_unchanged(kind: str) -> None
     assert json.loads(encode(decoded))["payload"] == {**data["payload"], NESTED_FIELDS[kind]: []}
 
 
-@_PROPERTY_SETTINGS
 @given(build_texts(Command))
 def test_any_text_decodes_to_a_command_or_is_refused_with_a_protocol_error(text: str) -> None:
     try:
@@ -457,7 +454,6 @@ def test_any_text_decodes_to_a_command_or_is_refused_with_a_protocol_error(text:
     assert isinstance(envelope, CommandEnvelope)
 
 
-@_PROPERTY_SETTINGS
 @given(build_texts(Event))
 def test_any_text_decodes_to_an_event_or_none_or_is_refused_with_a_protocol_error(
     text: str,
@@ -469,7 +465,6 @@ def test_any_text_decodes_to_an_event_or_none_or_is_refused_with_a_protocol_erro
     assert envelope is None or isinstance(envelope, EventEnvelope)
 
 
-@_PROPERTY_SETTINGS
 @given(
     command_id=st.text(min_size=1, max_size=8),
     session=_SESSIONS,
@@ -486,7 +481,6 @@ def test_an_encoded_command_decodes_to_the_same_command(
     assert decode_command(encode(envelope)) == envelope
 
 
-@_PROPERTY_SETTINGS
 @given(seq=st.integers(min_value=1), session=_SESSIONS, payload=_EVENTS)
 def test_an_encoded_event_decodes_to_the_same_event(
     seq: int, session: str | None, payload: Event

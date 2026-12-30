@@ -57,36 +57,21 @@ def read_findings(kept: Path) -> list[str]:
     return [file.read_text() for file in folder.glob("*.md")] if folder.is_dir() else []
 
 
-def test_a_real_round_finds_the_planted_bug_and_deletes_its_finding_once_it_is_fixed(
+def stop_round(kept: Path, sample: Path, stop: StopAtCommand) -> None:
+    with pytest.raises(Killed):
+        main([str(kept)], ENVIRON, sample, replace(REAL_PORTS, run=stop))
+
+
+def test_real_rounds_find_the_planted_bug_after_a_kill_and_delete_its_finding_once_fixed(
     sample: Path, tmp_path: Path
 ) -> None:
     kept = tmp_path / "kept"
-    assert main([str(kept)], ENVIRON, sample, REAL_PORTS) == 75
+    stop_round(kept, sample, StopAtCommand(REAL_PORTS.run, is_testing, stop=2))
+    assert read_findings(kept) == []
+    stop_round(kept, sample, StopAtCommand(REAL_PORTS.run, is_fuzzing))
     findings = read_findings(kept)
     assert [text.split("\n", 1)[0] for text in findings] == [TITLE]
     assert EXAMPLE_LINE.search(findings[0])
     write_files(sample, {"planted.py": FIXED})
-    with pytest.raises(Killed):
-        main(
-            [str(kept)],
-            ENVIRON,
-            sample,
-            replace(REAL_PORTS, run=StopAtCommand(REAL_PORTS.run, is_fuzzing)),
-        )
+    stop_round(kept, sample, StopAtCommand(REAL_PORTS.run, is_fuzzing))
     assert read_findings(kept) == []
-
-
-def test_a_real_round_killed_partway_leaves_what_it_found_for_the_next_round_at_once(
-    sample: Path, tmp_path: Path
-) -> None:
-    kept = tmp_path / "kept"
-    before_last_run = StopAtCommand(REAL_PORTS.run, is_testing, stop=2)
-    with pytest.raises(Killed):
-        main([str(kept)], ENVIRON, sample, replace(REAL_PORTS, run=before_last_run))
-    assert read_findings(kept) == []
-    before_fuzzing = StopAtCommand(REAL_PORTS.run, is_fuzzing)
-    with pytest.raises(Killed):
-        main([str(kept)], ENVIRON, sample, replace(REAL_PORTS, run=before_fuzzing))
-    findings = read_findings(kept)
-    assert [text.split("\n", 1)[0] for text in findings] == [TITLE]
-    assert EXAMPLE_LINE.search(findings[0])

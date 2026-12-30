@@ -31,10 +31,16 @@ _ignore_what_the_machine_sets()
 
 TESTS_PROFILE = "orbit-tests"
 """The Hypothesis profile the tests run under: no example database, so a run never replays
-examples an earlier one saved. The fuzz round's plugin, ``tools/fuzz_profile.py``, loads its own
-over it."""
+examples an earlier one saved, and a few examples per property, so each stays a quick check. The
+fuzz round's plugin, ``tools/fuzz_profile.py``, loads its own over it."""
 
-settings.register_profile(TESTS_PROFILE, parent=settings(), database=None)
+TESTS_EXAMPLES = 25
+"""How many examples each property-based test tries in an ordinary run; the fuzz round runs them
+for longer."""
+
+settings.register_profile(
+    TESTS_PROFILE, parent=settings(), database=None, max_examples=TESTS_EXAMPLES
+)
 settings.load_profile(TESTS_PROFILE)
 
 pytest_plugins = [

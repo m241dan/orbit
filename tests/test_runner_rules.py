@@ -10,7 +10,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import given
 from hypothesis import strategies as st
 
 from orbit.agent.domain.containers import (
@@ -564,7 +564,6 @@ def expand_ids(maps: tuple[IdMap, ...]) -> tuple[list[int], list[int]]:
     )
 
 
-@settings(max_examples=25)
 @given(owner_id=st.integers(min_value=0, max_value=LAST_MAPPED_ID + 2))
 def test_build_id_maps_uses_no_id_twice_and_maps_no_other_id_to_root(owner_id: int) -> None:
     containers, hosts = expand_ids(build_id_maps(owner_id))

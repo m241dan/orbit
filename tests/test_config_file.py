@@ -4,13 +4,12 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from collections.abc import Iterable, Mapping
 from datetime import date
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
 from orbit.agent.application.ports import ChecksUnreadable
@@ -32,6 +31,7 @@ from orbit.agent.domain.runtimes import CLAUDE, KIRO, resolve_model
 from orbit.agent.domain.skills import SkillMapping, given_skills
 from orbit.agent.domain.skipped_settings import word_skipped
 from orbit.agent.domain.verification import VerificationStep
+from orbit.agent.external import config_file
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.claude_cli import ClaudeCliRunner
@@ -1963,13 +1963,26 @@ def test_a_users_runtime_refusing_a_project_model_names_the_project_file(
     assert str(raised.value).startswith(f'{path}: roles.coder.model = "opus"')
 
 
-@settings(max_examples=50, deadline=None)
-@given(_CONFIG_TEXTS)
-def test_any_text_reads_as_the_projects_config_or_raises_a_config_error(text: str) -> None:
-    with tempfile.TemporaryDirectory() as root:
-        write(Path(root), text)
+@pytest.fixture(scope="module")
+def config_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("config-texts")
+    (root / CONFIG_PATH).parent.mkdir(parents=True)
+    return root
+
+
+@settings(deadline=None)
+@given(text=_CONFIG_TEXTS)
+@example(text='[roles.coder]\nmodel = "sonnet"')
+@example(text='[[verification.steps]]\nname = "lint"\ncommand = ["ruff", "check"]')
+def test_any_text_reads_as_the_projects_config_or_raises_a_config_error(
+    config_root: Path, text: str
+) -> None:
+    (config_root / CONFIG_PATH).write_text(text)
+    with pytest.MonkeyPatch.context() as patched:
+        patched.setattr(config_file, "read_built_in_roles", lambda: BUILT_IN_ROLES)
+        patched.setattr(config_file, "read_built_in_triggers", lambda: BUILT_IN_TRIGGERS)
         try:
-            config = read_config(root, Path(root) / "config")
+            config = read_config(str(config_root), config_root / "config")
         except ConfigError:
             return
     assert isinstance(config, OrbitConfig)

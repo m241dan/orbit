@@ -16,6 +16,7 @@ STORAGE_VARIABLE = "HYPOTHESIS_STORAGE_DIRECTORY"
 EXAMPLES_FOLDER = "examples"
 CURRENT_KEYS_FILE = "current-keys.txt"
 FUZZ_PROFILE = "orbit-fuzz"
+FUZZ_EXAMPLES = 100
 NO_STORAGE = f"The fuzz round's plugin needs {STORAGE_VARIABLE}, the folder its examples live in."
 
 
@@ -32,7 +33,13 @@ def find_examples(environ: Mapping[str, str]) -> Path:
 
 def load_fuzz_profile(examples: Path) -> None:
     database = DirectoryBasedExampleDatabase(examples)
-    settings.register_profile(FUZZ_PROFILE, parent=settings(), database=database, derandomize=False)
+    settings.register_profile(
+        FUZZ_PROFILE,
+        parent=settings(),
+        database=database,
+        derandomize=False,
+        max_examples=FUZZ_EXAMPLES,
+    )
     settings.load_profile(FUZZ_PROFILE)
 
 
