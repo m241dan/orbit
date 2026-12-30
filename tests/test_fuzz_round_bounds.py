@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from hypothesis import settings
 from hypothesis.database import DirectoryBasedExampleDatabase
+from hypothesis.internal.reflection import function_digest
 
 from tests.fuzz_fakes import PASSING_CASE, FakeTools, PlannedRun
 from tools.background_round import CommandResult
@@ -94,18 +95,83 @@ def test_passes(value):
 """
 
 
+def run_plugin(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, storage: Path, tests: str
+) -> pytest.RunResult:
+    monkeypatch.setenv(STORAGE_VARIABLE, str(storage))
+    pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\n")
+    pytester.makepyfile(test_inner=tests)
+    return pytester.runpytest_inprocess("-p", "tools.fuzz_profile", "-p", "no:cacheprovider")
+
+
+def read_recorded_keys(storage: Path) -> list[bytes]:
+    recorded = storage / CURRENT_KEYS
+    lines = recorded.read_text().splitlines() if recorded.exists() else []
+    return [bytes.fromhex(line) for line in lines]
+
+
+def read_saved_digests(storage: Path) -> set[bytes]:
+    saved = DirectoryBasedExampleDatabase(storage / "examples").fetch(SAVED_KEYS)
+    return {key[:DIGEST_BYTES] for key in saved}
+
+
+PARAMETRIZED_FAILING_TESTS = """
+import pytest
+from hypothesis import given, strategies as st
+
+
+@pytest.mark.parametrize("case", [1, 2, 3])
+@given(st.integers())
+def test_fails(case, value):
+    assert value < 10
+"""
+
+
+@pytest.mark.usefixtures("current_profile")
+def test_a_run_with_the_plugin_records_each_parametrized_case_s_own_key(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    result = run_plugin(pytester, monkeypatch, tmp_path, PARAMETRIZED_FAILING_TESTS)
+    result.assert_outcomes(failed=3)
+    current = read_recorded_keys(tmp_path)
+    saved = read_saved_digests(tmp_path)
+    assert (len(set(current)), len(saved)) == (3, 3)
+    assert saved <= set(current)
+
+
+MIXED_TESTS = """
+from hypothesis import given, strategies as st
+
+
+@given(st.integers())
+def test_property(value):
+    pass
+
+
+def test_plain():
+    pass
+"""
+
+
+@pytest.mark.usefixtures("current_profile")
+def test_a_run_with_the_plugin_records_no_key_for_a_plain_test_beside_a_property_test(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    result = run_plugin(pytester, monkeypatch, tmp_path, MIXED_TESTS)
+    result.assert_outcomes(passed=2)
+    items, _ = pytester.inline_genitems("test_inner.py")
+    inner = items[0].obj.hypothesis.inner_test  # type: ignore[attr-defined]
+    inner._hypothesis_internal_add_digest = items[0].nodeid.encode()
+    assert read_recorded_keys(tmp_path) == [function_digest(inner)]
+
+
 @pytest.mark.usefixtures("current_profile")
 def test_a_run_with_the_plugin_records_the_keys_hypothesis_saves_its_inputs_under(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    monkeypatch.setenv(STORAGE_VARIABLE, str(tmp_path))
-    pytester.makeini("[pytest]\nasyncio_default_fixture_loop_scope = function\n")
-    pytester.makepyfile(test_inner=FAILING_TESTS)
-    result = pytester.runpytest_inprocess("-p", "tools.fuzz_profile", "-p", "no:cacheprovider")
+    result = run_plugin(pytester, monkeypatch, tmp_path, FAILING_TESTS)
     result.assert_outcomes(passed=1, failed=1)
-    recorded = tmp_path / CURRENT_KEYS
-    lines = recorded.read_text().splitlines() if recorded.exists() else []
-    current = {bytes.fromhex(line) for line in lines}
-    saved = list(DirectoryBasedExampleDatabase(tmp_path / "examples").fetch(SAVED_KEYS))
+    current = set(read_recorded_keys(tmp_path))
+    saved = read_saved_digests(tmp_path)
     assert (len(current), len(saved) > 0) == (2, True)
-    assert all(key[:DIGEST_BYTES] in current for key in saved)
+    assert saved <= current

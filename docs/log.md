@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-30
+
+- The fuzz round's plugin `tools/fuzz_profile.py` records each case of a parametrized property test under its own key in `fuzz/current-keys.txt`: `list_database_keys` sets each item's node id and takes its digest at once (`set_database_key`), where it set every case's node id on the shared function first and so recorded only the last case's digest, and compaction past `MAX_EXAMPLES_BYTES` dropped the other cases' failing inputs and corpus. Plain tests still get no key ([Orbit's mutation and fuzz rounds](development/mutation-round.md#keeping-the-saved-inputs-bounded)).
+
 ## 2026-12-29
 
 - The mutation round's fingerprint of a Domain file now covers the data its tests read and the project files, and no longer `tests/conftest.py`'s whole import closure: `read_blobs` keys every blob of the commit by path, and `list_fingerprinted_paths` names the file, its picked tests and what they import, `tests/conftest.py` with the test helpers it imports but not the `src` modules reached only through them, every file the `READS` globs of those modules match, and `pyproject.toml` and `uv.lock`. A commit changing only `web/src/link/scenarios.cases.json`, read data under `tests/` or a project file now redoes the files whose tests read it, and a Domain change reached only through conftest no longer redoes nearly every file. Every saved fingerprint changes once ([Orbit's mutation and fuzz rounds](development/mutation-round.md#when-a-file-is-redone)).

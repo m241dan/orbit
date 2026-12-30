@@ -161,7 +161,10 @@ whenever a test's source changes and never drops what it saved for tests that ar
 `fuzz/examples` would grow round after round. Every normal run, the plugin records the database
 key of each property test it collects in `fuzz/current-keys.txt`: the test's digest, as
 Hypothesis derives it from the test's source, signature and the node id the plugin adds, one hex
-line each. Every key Hypothesis or `hypothesis fuzz` saves a test's inputs under starts with that
+line each. Every case of a `@pytest.mark.parametrize`d property test has its own node id and so its
+own key, though the cases share one function: the plugin takes each case's digest as soon as it
+adds that case's node id (`list_database_keys`), before the next case replaces it. Items with no
+Hypothesis handle, the plain tests beside the property tests, get no key. Every key Hypothesis or `hypothesis fuzz` saves a test's inputs under starts with that
 digest: its failing inputs, their unshrunk `.secondary` copies, the `.pareto` front, and fuzzing's
 `.hypofuzz.corpus`, failures and reports. The round deletes the file before each run, so it never
 reads one an earlier run left.
@@ -203,7 +206,8 @@ line, the findings fixed and the exit code. `tests/test_fuzz_round_runs.py` runs
 process handling, the bounding of the saved inputs at a size each test passes in, and the
 plugin. `tests/test_fuzz_round_bounds.py` bounds them at the default size, and runs the plugin
 in-process to show every key Hypothesis saves a test's inputs under starts with a digest it
-recorded. `tests/test_fuzz_round_sample.py` runs real 15-second rounds on
+recorded, each case of a parametrized test with its own, and that a plain test beside a property
+test gets no key. `tests/test_fuzz_round_sample.py` runs real 15-second rounds on
 a tiny sample project with a planted bug only some inputs hit: one finds it and deletes its
 finding once it's fixed; the other is killed before its last run, and the next round, killed when
 it starts fuzzing, has already written the finding from the saved inputs.

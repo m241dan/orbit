@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 from hypothesis import settings
 from hypothesis.database import DirectoryBasedExampleDatabase
+from hypothesis.internal.reflection import function_digest
 
 from tests.conftest import TESTS_PROFILE
 from tests.fuzz_fakes import (
@@ -27,8 +28,8 @@ from tools.fuzz_profile import (
     NO_STORAGE,
     STORAGE_VARIABLE,
     find_examples,
+    list_database_keys,
     load_fuzz_profile,
-    set_database_keys,
 )
 from tools.fuzz_round import (
     FUZZ_OPTIONS,
@@ -322,9 +323,10 @@ def test_the_plugin_keys_every_property_test_by_its_node_as_fuzzing_does(
         "def test_b():\n"
         "    pass\n"
     )
-    set_database_keys(items)
+    keys = list_database_keys(items)
     keyed = items[0].obj.hypothesis.inner_test  # type: ignore[attr-defined]
     assert keyed._hypothesis_internal_add_digest == items[0].nodeid.encode()
+    assert keys == (function_digest(keyed),)
     assert not hasattr(items[1].obj, "hypothesis")  # type: ignore[attr-defined]
 
 
@@ -333,6 +335,7 @@ from pathlib import Path
 
 from hypothesis import given, settings, strategies as st
 from hypothesis.database import DirectoryBasedExampleDatabase
+from hypothesis.internal.reflection import function_digest
 
 
 @given(st.integers())
