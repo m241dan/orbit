@@ -8,6 +8,7 @@ from orbit.agent.domain.roles import RoleAvailability
 from orbit.agent.domain.scenarios import (
     LATE_SCENARIO,
     LISTED_SCENARIO,
+    ON_TIME_SCENARIO,
     UNLISTED_SCENARIO,
     UNWRITTEN_SCENARIO,
     ScenarioListing,
@@ -103,8 +104,30 @@ def approve_line(
     approved = approve_draft(stored)
     if not isinstance(approved, StoredScenario) or approved == stored:
         return approved
-    listing = decide_listing(approved, tasks, opening)
-    return replace(approved, scenario=replace(approved.scenario, listing=listing))
+    return _decide_line(approved, tasks, opening)
+
+
+def decide_undecided_lines(
+    scenarios: Sequence[StoredScenario], tasks: Sequence[TaskState], opening: Collection[str]
+) -> tuple[StoredScenario, ...]:
+    """The approved lines of ``scenarios`` still unlisted, approved before their listing was
+    decided as they were approved, each with the listing :func:`decide_listing` gives it over
+    ``tasks`` and the ``opening`` phase's tasks."""
+    return tuple(
+        _decide_line(stored, tasks, opening) for stored in scenarios if _is_undecided(stored)
+    )
+
+
+def _is_undecided(stored: StoredScenario) -> bool:
+    scenario = stored.scenario
+    return scenario.approval == APPROVED_SCENARIO and scenario.listing == UNLISTED_SCENARIO
+
+
+def _decide_line(
+    stored: StoredScenario, tasks: Sequence[TaskState], opening: Collection[str]
+) -> StoredScenario:
+    listing = decide_listing(stored, tasks, opening)
+    return replace(stored, scenario=replace(stored.scenario, listing=listing))
 
 
 def decide_listing(
@@ -112,8 +135,8 @@ def decide_listing(
 ) -> ScenarioListing:
     """The listing ``stored`` takes as it's approved: late when no phase's writer will list it,
     every need a task of ``tasks`` already queued, none among the ``opening`` phase's tasks,
-    whose writer lists it, and no writer's task of ``tasks`` listing it; a line marked listed
-    stays so."""
+    whose writer lists it, and no writer's task of ``tasks`` listing it, and on time, left to
+    its phase's writer, otherwise; a line marked listed stays so."""
     if stored.scenario.listing == LISTED_SCENARIO:
         return LISTED_SCENARIO
     is_late = (
@@ -121,7 +144,7 @@ def decide_listing(
         and _has_needs_queued(stored, tasks, opening)
         and not _is_listed(stored, tasks)
     )
-    return LATE_SCENARIO if is_late else UNLISTED_SCENARIO
+    return LATE_SCENARIO if is_late else ON_TIME_SCENARIO
 
 
 def _has_needs_queued(
@@ -179,6 +202,13 @@ def word_lines_unmarked(reason: str) -> str:
     return (
         "Orbit couldn't record which scenario lines a writer's task lists, so they're queued"
         f" again if that task is removed: {reason}"
+    )
+
+
+def word_listings_undecided(reason: str) -> str:
+    return (
+        "Orbit couldn't record which scenario lines approved before an upgrade are late, so"
+        f" they're decided again when the session's scenarios are next read: {reason}"
     )
 
 

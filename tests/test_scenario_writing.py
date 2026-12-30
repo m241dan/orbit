@@ -16,6 +16,7 @@ from orbit.agent.domain.scenario_writing import (
     approve_line,
     decide_listing,
     decide_repair,
+    decide_undecided_lines,
     find_late_lines,
     find_phase_lines,
     find_plan_records,
@@ -556,14 +557,14 @@ def test_a_line_is_late_when_found_late_as_approved_unwritten_and_no_writer_has_
     [
         (late_line(), (need("running"),), (), "late"),
         (late_line(), (need("completed"),), (), "late"),
-        (late_line(), (), (), "unlisted"),
-        (late_line(), (need("draft"),), (), "unlisted"),
-        (late_line(), (need("running"),), ("1",), "unlisted"),
+        (late_line(), (), (), "on_time"),
+        (late_line(), (need("draft"),), (), "on_time"),
+        (late_line(), (need("running"),), ("1",), "on_time"),
         (late_line(), (need("running"),), ("7",), "late"),
-        (late_line(writing="written"), (need("running"),), (), "unlisted"),
-        (late_line(), (need("running"), writer_listing(PHASE_PROMPT, "pending")), (), "unlisted"),
+        (late_line(writing="written"), (need("running"),), (), "on_time"),
+        (late_line(), (need("running"), writer_listing(PHASE_PROMPT, "pending")), (), "on_time"),
         (late_line(listing="listed"), (need("running"),), (), "listed"),
-        (late_line(listing="late"), (need("draft"),), (), "unlisted"),
+        (late_line(listing="late"), (need("draft"),), (), "on_time"),
     ],
     ids=[
         "its need running",
@@ -589,6 +590,42 @@ def test_approving_a_draft_line_whose_needs_are_queued_marks_it_late() -> None:
 
     assert isinstance(approved, StoredScenario)
     assert (approved.scenario.approval, approved.scenario.listing) == ("approved", "late")
+
+
+def test_approving_a_draft_line_whose_need_is_a_draft_marks_it_on_time() -> None:
+    approved = approve_line(late_line(approval="draft"), (need("draft"),), ())
+
+    assert isinstance(approved, StoredScenario)
+    assert approved.scenario.listing == "on_time"
+
+
+def test_only_approved_lines_still_unlisted_are_decided_again() -> None:
+    lines = (
+        late_line(32),
+        late_line(33, writing="written"),
+        late_line(34, approval="draft"),
+        late_line(35, listing="on_time"),
+        late_line(36, listing="late"),
+        late_line(37, listing="listed"),
+    )
+
+    decided = decide_undecided_lines(lines, (need("running"),), ())
+
+    assert [(stored.id, stored.scenario.listing) for stored in decided] == [
+        (32, "late"),
+        (33, "on_time"),
+    ]
+
+
+def test_an_undecided_line_is_decided_against_the_board_and_the_phase_opening() -> None:
+    lines = (late_line(32), late_line(320))
+    tasks = (need("running"), writer_listing(PHASE_PROMPT, "completed"))
+
+    opened = decide_undecided_lines(lines, tasks, ("1",))
+    decided = decide_undecided_lines(lines, tasks, ())
+
+    assert [stored.scenario.listing for stored in opened] == ["on_time", "on_time"]
+    assert [stored.scenario.listing for stored in decided] == ["on_time", "late"]
 
 
 def test_approving_an_approved_line_leaves_it_as_it_is() -> None:

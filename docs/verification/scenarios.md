@@ -49,8 +49,9 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
 - `fix_attempts` and `write_attempts`, how many fixes and writes it has taken;
 - `writing`, `unwritten` or `written`: whether its files and command are saved;
 - `question`, the arbiter's question waiting for the owner's answer, none when none waits;
-- `listing`, `unlisted` or `listed`: whether a scenario writer's task has ever listed it, kept
-  when that task is removed (see [The scenario writer](#the-scenario-writer)).
+- `listing`: `listed` when a scenario writer's task has ever listed it, kept when that task is
+  removed, and otherwise what was decided as it was approved, `late` or `on_time`, or
+  `unlisted` while undecided (see [The scenario writer](#the-scenario-writer)).
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
 `ScenarioFiles`, in the same row, with its `last_output`: the trimmed output (`trim_output`) of
@@ -213,9 +214,15 @@ it's live, `unwritten` with no writes tried, not marked `listed`, every need is 
 board that's no longer a draft and none is the phase opening's, and no writer's task on the
 board, in any status, lists it as `- S<id>:` (`is_listing_line`). A late line is marked
 `late` in its `listing`, in the same save as its approval; any other approval marks it
-`unlisted`, and a line marked `listed` stays so. Later events never decide it again: a need
-the owner accepts after the line was approved, an unrelated approval or proposal, a reread
-or a restart leave a line that wasn't late unwritten by any late writer.
+`on_time`, left to its phase's writer, and a line marked `listed` stays so. Later events never
+decide it again: a need the owner accepts after the line was approved, an unrelated approval or
+proposal, a reread or a restart leave a line that wasn't late unwritten by any late writer.
+A line approved before stores kept the decision is still `unlisted`; when the host opens or
+rereads a session's scenarios, it decides each approved line still `unlisted` once, by the same
+rule against the board and the phase opening then (`Scenarios.decide_listings`, with
+`decide_undecided_lines`), saved in the store and published to no frontend, before it queues
+the late lines. A decision the store fails to save is noted on the span, queues nothing, and is
+made again at the next open or reread; a read-only or closing host decides none.
 `ScenarioWriting.queue_late_lines` queues one `scenario-writer` task for the late lines, with
 origin `scenarios`, titled `Write hidden scenarios S<id>, …`, its prompt worded by
 `word_writer_prompt` with those lines and their needs' tasks. `scenario-writer.md` tells the

@@ -214,7 +214,11 @@ from orbit.agent.domain.roles import (
 from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, refuse_workspace_work
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
-from orbit.agent.domain.scenario_writing import approve_line, word_lines_unmarked
+from orbit.agent.domain.scenario_writing import (
+    approve_line,
+    word_lines_unmarked,
+    word_listings_undecided,
+)
 from orbit.agent.domain.scenarios import ScenarioRefused, StoredScenario
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.tools import choose_prover_job
@@ -1893,11 +1897,22 @@ class WorkspaceHost:
 
     async def _reopen_scenarios(self) -> None:
         await self._scenarios.reopen(self._keeper.id)
-        await self._queue_late_lines()
+        await self._queue_undecided_lines()
 
     async def _open_scenarios(self, session_id: str) -> None:
         await self._scenarios.open(session_id)
+        await self._queue_undecided_lines()
+
+    async def _queue_undecided_lines(self) -> None:
+        if not self._closing and not self._takeover.read_only:
+            await self._decide_listings()
         await self._queue_late_lines()
+
+    async def _decide_listings(self) -> None:
+        try:
+            await self._scenarios.decide_listings(self._board.tasks, self._writing.opening)
+        except StoreFailed as error:
+            current_span().error(word_listings_undecided(str(error)), error)
 
     def _approve_line(self, stored: StoredScenario) -> StoredScenario | ScenarioRefused:
         return approve_line(stored, self._board.tasks, self._writing.opening)

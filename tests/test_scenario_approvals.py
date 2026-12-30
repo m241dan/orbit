@@ -96,7 +96,7 @@ async def test_approving_keeps_the_status_attempts_files_and_command() -> None:
     await host.close()
 
     assert store.scenarios[added.id] == replace(
-        SCENARIO, write_attempts=1, writing="written", approval="approved"
+        SCENARIO, write_attempts=1, writing="written", approval="approved", listing="on_time"
     )
     assert store.scenario_files[added.id] == WRITTEN
 

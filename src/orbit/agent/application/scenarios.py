@@ -3,7 +3,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, 
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore
 from orbit.agent.domain.scenario_tools import refuse_live_scenario
-from orbit.agent.domain.scenario_writing import find_unmarked_lines
+from orbit.agent.domain.scenario_writing import decide_undecided_lines, find_unmarked_lines
 from orbit.agent.domain.scenarios import (
     LastRun,
     LoadedScenario,
@@ -167,6 +167,17 @@ class Scenarios:
             marked = [mark_listed(stored) for stored in unmarked]
             written = await self._store.update_scenarios(marked) if marked else frozenset()
             self._hold(_replace_held(self._scenarios, _list_saved(marked, written)))
+
+    async def decide_listings(self, tasks: Sequence[TaskState], opening: Collection[str]) -> None:
+        """Decide the listing of each held line approved before its listing was decided as it
+        was approved, over ``tasks`` and the ``opening`` phase's tasks, saving those changed in
+        one store call, so each is decided once. Nothing frontends see changes, so nothing is
+        published nor told. Raises :class:`StoreFailed` when they can't be saved, leaving them
+        as they were."""
+        async with self._changing:
+            decided = decide_undecided_lines(self._scenarios, tasks, opening)
+            written = await self._store.update_scenarios(decided) if decided else frozenset()
+            self._hold(_replace_held(self._scenarios, _list_saved(decided, written)))
 
     async def save_files(
         self, scenario_id: int, written: ScenarioFiles

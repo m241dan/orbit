@@ -342,6 +342,14 @@ UPGRADES = (
         insert="INSERT INTO scenarios VALUES (?, 6, 's', 'T', '', '', '[]', 'planner', 'then',"
         " 'approved', 'waiting', '{}', '[]', 0, 0, 'unwritten', NULL, NULL, NULL)",
     ),
+    Upgrade(
+        41,
+        "SELECT id, writing, write_attempts, listing FROM scenarios",
+        (7, "written", 1, "unlisted"),
+        insert="INSERT INTO scenarios VALUES (?, 7, 's', 'T', '', '', '[]', 'planner', 'then',"
+        " 'approved', 'passing', '{\"a.py\": \"x\"}', '[\"pytest\"]', 0, 1, 'written', NULL,"
+        " NULL, NULL)",
+    ),
 )
 
 
