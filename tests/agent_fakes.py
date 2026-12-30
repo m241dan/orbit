@@ -1571,7 +1571,8 @@ class FakeWriteTree:
 
 
 def _commit_number(commit: str) -> int:
-    return int(commit.removeprefix("c")) if commit.startswith("c") else 0
+    number = commit.removeprefix("c")
+    return int(number) if commit.startswith("c") and number.isdecimal() else 0
 
 
 class FakeTree:

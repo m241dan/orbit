@@ -2,7 +2,16 @@ import pytest
 
 from orbit.protocol import PLANNER, BusyChanged, SendMessage, SettingsChanged
 from tests import agent_fakes
-from tests.agent_fakes import agent_exited, chats, events_until, idle, send, session_for, settle
+from tests.agent_fakes import (
+    FakeTree,
+    agent_exited,
+    chats,
+    events_until,
+    idle,
+    send,
+    session_for,
+    settle,
+)
 
 
 async def test_events_until_fails_naming_the_event_when_it_never_comes() -> None:
@@ -28,3 +37,11 @@ async def test_settle_fails_with_a_timeout_when_the_events_never_settle(
     session, _, _ = session_for()
     with pytest.raises(TimeoutError):
         await settle(session, until=lambda events: False)
+
+
+async def test_a_fake_tree_lists_commits_from_a_real_commit_starting_with_c_from_the_start() -> (
+    None
+):
+    commits = await FakeTree().list_commits("cdae9b8b41fa3f1382313ef189d2e749ad000279", "c2")
+
+    assert [commit.id for commit in commits] == ["c1", "c2"]

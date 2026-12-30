@@ -188,7 +188,7 @@ from orbit.agent.domain.verification import (
     word_pass_reply,
     word_step_reply,
 )
-from orbit.execution.cancelling import cancelling, stop
+from orbit.execution.cancelling import cancelling, stop, waited_out
 from orbit.execution.crew import Crew
 from orbit.protocol import (
     AGENT_FAILED,
@@ -316,6 +316,7 @@ class AgentRun:
         self._checks_in_flight = Crew()
         self._turn = 0
         self._failure: StepFailure | None = None
+        self._fix_asked: str | None = None
         self._always_killed: Killed | None = None
         self._tree_at_start: Tree = NotTaken()
         self._tree_at_last_failure: Tree = NotTaken()
@@ -640,20 +641,26 @@ class AgentRun:
 
     async def _verify(self, before: Tree, claim: _Claim | None) -> None:
         """Verify the agent's work, as ``claim`` asks or as it exited; raises :class:`_Restarted`,
-        ``claim`` unanswered, when the agent is restarted meanwhile."""
+        ``claim`` unanswered, when the agent is restarted meanwhile before a fix was asked of it."""
         answer = None if claim is None else claim.answer
         turn = self._turn
+        self._fix_asked = None
         try:
             reply = await self._checks_in_flight.run(self._judge(before, claim))
         except asyncio.CancelledError as cancelled:
             if cancelling() or turn == self._turn:
                 _fail(answer, cancelled)
                 raise
-            raise _Restarted from None
+            reply = self._find_fix_asked()
         except BaseException as exc:
             _fail(answer, exc)
             raise
         _answer(answer, Reply(reply))
+
+    def _find_fix_asked(self) -> str:
+        if self._fix_asked is None:
+            raise _Restarted from None
+        return self._fix_asked
 
     def _keep_unchecked(self, failure: CheckoutFailed) -> str:
         self._unchecked = str(failure)
@@ -710,9 +717,18 @@ class AgentRun:
         if self._work.phase == "working":
             assert self._verifier is not None
             self._span.set_attributes({AttributeKey.FIX_ATTEMPTS: self._work.attempt})
-            self._tree_at_last_failure = await self._verifier.write_tree(self._root)
-            await self._tasks.change_task(self._task_id, self._retry)
+            self._fix_asked = reply
+            await self._record_fix(self._verifier)
         return reply
+
+    async def _record_fix(self, verifier: Verifier) -> None:
+        """Note the tree the fix was asked of and the board's attempt; stopped meanwhile, the
+        tree is left untaken, but the board still counts the attempt before this is cancelled."""
+        self._tree_at_last_failure = NotTaken()
+        try:
+            self._tree_at_last_failure = await verifier.write_tree(self._root)
+        finally:
+            await waited_out(self._tasks.change_task(self._task_id, self._retry))
 
     def _end_lacking(self, missing: MissingTool) -> str:
         self._habitat_need = make_tool_need(missing)

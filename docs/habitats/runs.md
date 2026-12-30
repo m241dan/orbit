@@ -179,7 +179,10 @@ files: each `run_check` in flight is stopped, its held call answered `You ran ou
 were restarted before the check finished; …` (`CHECK_RESTARTED`), and a claim being verified is
 stopped and taken back (`AgentTask.drop_claim`), the task working again so the resumed agent can
 claim again, its held call answered with `CLAIM_RESTARTED`; a claim the dead agent made that
-wasn't yet being verified is taken back the same way. Then the session gets the notice `agent-1
+wasn't yet being verified is taken back the same way. A claim whose verification has already
+failed, the fix asked of it and its attempt counted, isn't taken back: its held call gets the fix
+reply, the board still counts the attempt, and the tree the fix was asked of is left untaken, so
+the agent's exit is checked again in full. Then the session gets the notice `agent-1
 ran out of memory and was restarted, its conversation and files kept.`, a fresh container of the
 same run is entered, finding the run's conversation folder, and the launcher's `resume_agent`
 carries the conversation on from the session its `run_agent` reported, with the prompt
