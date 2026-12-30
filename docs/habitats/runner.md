@@ -192,8 +192,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   `FORWARDED_SIGNALS`. Any other, such as 19 (STOP) or 9 (KILL), would act on the runner's relay
   rather than the command, so it's refused like any bad frame, which ends the session and kills
   the command. Closing the connection kills the command. The `exited` frame says how the
-  command ended in `ending`: `"killed_for_memory"` when the container's memory ran out and
-  killed it, else `"exited"`, which is left off the frame, so a runner or client a version older
+  command ended in `ending`: `"killed_for_memory"` when the command was killed with SIGKILL as
+  the container's memory ran out, else `"exited"`, which is left off the frame, so a runner or client a version older
   reads it, and a frame without it reads as `"exited"`; `status` keeps its meaning either way,
   137 for a command killed for memory as for one killed with SIGKILL. See
   [A kill for memory](#a-kill-for-memory).
@@ -359,16 +359,20 @@ answered is the one the attempt that succeeded wrote.
 
 ## A kill for memory
 
-The runner tells a kill for memory from any other exit by the container's cgroup
-`memory.events` `oom_kill` count rising while the command ran (`PodmanRunner.watch_exec`). Once
+The runner tells a kill for memory from any other exit by the command exiting with SIGKILL's
+status, 137 (`SIGKILLED_STATUS`, 128 + SIGKILL, as the relay and `podman exec` report it), while
+the container's cgroup `memory.events` `oom_kill` count rose (`PodmanRunner.watch_exec`). The
+count covers every process in the container, so a rise alone could be another process's, such
+as a coder's `pytest` killed while Claude Code lived on and later failed for its own reasons. Once
 the container is found to be its own, it reads the file before it starts the command and again
 once the command has exited, each time with `podman exec <id> /bin/sh -c …`, which prints
 `/sys/fs/cgroup/memory.events` as the container sees it (`build_memory_events_arguments`, in
 `runner_rules`): a container has a cgroup namespace of its own, so that is its own cgroup's file,
 and the read works the same for a remote Podman, whose host's `/sys/fs/cgroup` the runner can't
 see. `parse_memory_events` (in `orbit.agent.domain.cgroup_memory`) reads the counts, a missing
-or malformed line counting 0, and `tell_ending` decides the ending from the two readings: a
-rising `oom_kill` is `"killed_for_memory"`, an equal one `"exited"`. A read that fails, as in an
+or malformed line counting 0, and `tell_ending` decides the ending from the two readings and the
+command's exit status: a rising `oom_kill` with the status 137 is `"killed_for_memory"`, and an
+equal one, or any other status, `"exited"`. A read that fails, as in an
 image without `/bin/sh` or a container already gone, counts as `"exited"` and adds an
 `orbit.habitat.memory_events_unread` event to the span current, its `error` Podman's; it never
 fails the exit, and a first read that failed skips the second.

@@ -408,13 +408,14 @@ class PodmanRunner:
     async def watch_exec(
         self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
     ) -> AsyncIterator[WatchedProcess]:
-        """Yield :meth:`exec`'s process with how it ended, told by the container's cgroup
-        ``memory.events`` read before it starts and once it has exited; a read that fails counts
-        as ``"exited"``, recorded on the current span. Raises as :meth:`exec` does."""
+        """Yield :meth:`exec`'s process with how it ended, told by its exit status and the
+        container's cgroup ``memory.events`` read before it starts and once it has exited: only a
+        SIGKILL status with a risen ``oom_kill`` count is ``"killed_for_memory"``. A read that
+        fails counts as ``"exited"``, recorded on the current span. Raises as :meth:`exec` does."""
         await self._check_exec(container_id, command, cwd, env)
         before = await self._read_memory_events(container_id)
         async with self._start_relay(container_id, command, cwd, env) as process:
-            yield WatchedProcess(process, partial(self._tell_ending, container_id, before))
+            yield WatchedProcess(process, partial(self._tell_ending, container_id, before, process))
 
     async def _check_exec(
         self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
@@ -456,10 +457,13 @@ class PodmanRunner:
         finally:
             await self._kill_recorded(container_id, pid_file)
 
-    async def _tell_ending(self, container_id: str, before: MemoryEvents | None) -> ProcessEnding:
+    async def _tell_ending(
+        self, container_id: str, before: MemoryEvents | None, process: asyncio.subprocess.Process
+    ) -> ProcessEnding:
+        status = await process.wait()
         if before is None:
             return "exited"
-        return tell_ending(before, await self._read_memory_events(container_id))
+        return tell_ending(before, await self._read_memory_events(container_id), status)
 
     async def _read_memory_events(self, container_id: str) -> MemoryEvents | None:
         try:

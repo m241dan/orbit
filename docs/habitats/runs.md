@@ -138,8 +138,10 @@ which start again at `agent-1`, name a folder again; a deletion that fails marks
 
 A turn killed for memory says so in its outcome, naming its size and the setting that gave it
 (`reader_memory_mb`, `agent_memory_mb` or `memory_mb` under `[habitats]` in Orbit's
-`config.toml`). The runner tells a kill for memory from any other exit by the container's cgroup
-`memory.events` `oom_kill` count rising while the process ran, and says so in its `exited` frame's
+`config.toml`). The runner tells a kill for memory from any other exit by the process exiting
+with SIGKILL's status, 137, while the container's cgroup `memory.events` `oom_kill` count rose,
+so a process of the turn's that failed after another one in its container was killed for memory
+still crashes with its own stderr; the runner says so in its `exited` frame's
 `ending` (see [The runner](runner.md#a-kill-for-memory)); the runner's process then has the
 ending `"killed_for_memory"`, and Claude Code's and Kiro's launchers, in `run_agent` and
 `converse` alike, raise `KilledForMemory` in place of `Crashed` when it exits without finishing

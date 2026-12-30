@@ -1,8 +1,10 @@
 import re
+import signal
 from dataclasses import dataclass
 from typing import Literal
 
 MEMORY_EVENTS = "/sys/fs/cgroup/memory.events"
+SIGKILLED_STATUS = 128 + signal.SIGKILL
 
 ProcessEnding = Literal["exited", "killed_for_memory"]
 
@@ -29,7 +31,9 @@ def parse_memory_events(text: str) -> MemoryEvents:
     )
 
 
-def tell_ending(before: MemoryEvents | None, after: MemoryEvents | None) -> ProcessEnding:
-    if before is None or after is None or after.oom_kill <= before.oom_kill:
+def tell_ending(
+    before: MemoryEvents | None, after: MemoryEvents | None, status: int
+) -> ProcessEnding:
+    if status != SIGKILLED_STATUS or before is None or after is None:
         return "exited"
-    return "killed_for_memory"
+    return "killed_for_memory" if after.oom_kill > before.oom_kill else "exited"

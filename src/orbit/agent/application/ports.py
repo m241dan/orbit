@@ -456,8 +456,8 @@ class RunningProcess(Protocol):
 
     @property
     def ending(self) -> ProcessEnding:
-        """How the process ended once ``wait`` has returned: ``"killed_for_memory"`` when its
-        container's memory ran out and killed it, else, and until then, ``"exited"``."""
+        """How the process ended once ``wait`` has returned: ``"killed_for_memory"`` when it was
+        SIGKILLed as its container's memory ran out, else, and until then, ``"exited"``."""
         ...
 
     async def wait(self) -> int: ...

@@ -1,6 +1,9 @@
+import signal
+
 import pytest
 
 from orbit.agent.domain.cgroup_memory import (
+    SIGKILLED_STATUS,
     MemoryEvents,
     ProcessEnding,
     parse_memory_events,
@@ -36,19 +39,25 @@ def test_a_malformed_line_leaves_the_others_counted() -> None:
 
 
 @pytest.mark.parametrize(
-    ("before", "after", "ending"),
+    ("before", "after", "status", "ending"),
     [
-        (MemoryEvents(oom_kill=0), MemoryEvents(oom_kill=1), "killed_for_memory"),
-        (MemoryEvents(oom_kill=2), MemoryEvents(oom_kill=5), "killed_for_memory"),
-        (MemoryEvents(oom_kill=1), MemoryEvents(oom_kill=1), "exited"),
-        (MemoryEvents(max=0), MemoryEvents(max=9), "exited"),
-        (MemoryEvents(oom_kill=3), MemoryEvents(oom_kill=0), "exited"),
-        (None, MemoryEvents(oom_kill=1), "exited"),
-        (MemoryEvents(oom_kill=0), None, "exited"),
-        (None, None, "exited"),
+        (MemoryEvents(oom_kill=0), MemoryEvents(oom_kill=1), SIGKILLED_STATUS, "killed_for_memory"),
+        (MemoryEvents(oom_kill=2), MemoryEvents(oom_kill=5), SIGKILLED_STATUS, "killed_for_memory"),
+        (MemoryEvents(oom_kill=0), MemoryEvents(oom_kill=1), 1, "exited"),
+        (MemoryEvents(oom_kill=2), MemoryEvents(oom_kill=3), 0, "exited"),
+        (MemoryEvents(oom_kill=1), MemoryEvents(oom_kill=1), SIGKILLED_STATUS, "exited"),
+        (MemoryEvents(max=0), MemoryEvents(max=9), SIGKILLED_STATUS, "exited"),
+        (MemoryEvents(oom_kill=3), MemoryEvents(oom_kill=0), SIGKILLED_STATUS, "exited"),
+        (None, MemoryEvents(oom_kill=1), SIGKILLED_STATUS, "exited"),
+        (MemoryEvents(oom_kill=0), None, SIGKILLED_STATUS, "exited"),
+        (None, None, SIGKILLED_STATUS, "exited"),
     ],
 )
-def test_a_process_was_killed_for_memory_only_when_the_oom_kill_count_rose(
-    before: MemoryEvents | None, after: MemoryEvents | None, ending: ProcessEnding
+def test_a_process_was_killed_for_memory_only_when_sigkilled_as_the_oom_kill_count_rose(
+    before: MemoryEvents | None, after: MemoryEvents | None, status: int, ending: ProcessEnding
 ) -> None:
-    assert tell_ending(before, after) == ending
+    assert tell_ending(before, after, status) == ending
+
+
+def test_the_sigkilled_status_is_the_one_a_shell_gives_a_command_killed_with_sigkill() -> None:
+    assert SIGKILLED_STATUS == 128 + signal.SIGKILL

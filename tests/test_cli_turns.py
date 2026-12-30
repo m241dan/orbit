@@ -15,7 +15,7 @@ from orbit.agent.application.ports import (
     SpawnOptions,
 )
 from orbit.agent.application.tasks import make_id
-from orbit.agent.domain.cgroup_memory import ProcessEnding
+from orbit.agent.domain.cgroup_memory import MemoryEvents, ProcessEnding, tell_ending
 from orbit.agent.external.cli_turns import (
     STDERR_TAIL,
     CliCommand,
@@ -142,6 +142,19 @@ async def test_a_cli_killed_for_memory_without_finishing_raises_killed_for_memor
             asyncio.subprocess.DEVNULL,
         )
         with pytest.raises(KilledForMemory, match=r"^out of memory$"):
+            [event async for event in followed(process, said, crash)]
+
+
+async def test_a_cli_failing_while_another_process_was_oom_killed_crashes_with_its_stderr(
+    tmp_path: Path,
+) -> None:
+    code = "import sys; sys.stderr.write('Request failed'); sys.exit(1)"
+    ending = tell_ending(MemoryEvents(oom_kill=0), MemoryEvents(oom_kill=1), 1)
+    async with contextlib.AsyncExitStack() as stack:
+        process = await started(
+            stack, EndingSpawner(ending), python(tmp_path, code), asyncio.subprocess.DEVNULL
+        )
+        with pytest.raises(Crashed, match=r"^Request failed$"):
             [event async for event in followed(process, said, crash)]
 
 
