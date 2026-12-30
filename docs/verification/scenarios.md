@@ -50,7 +50,8 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
 - `writing`, `unwritten` or `written`: whether its files and command are saved;
 - `question`, the arbiter's question waiting for the owner's answer, none when none waits;
 - `listing`: `listed` when a scenario writer's task has ever listed it, kept when that task is
-  removed, and otherwise what was decided as it was approved, `late` or `on_time`, or
+  removed, and otherwise what was decided as it was approved: `late` when it was found late and
+  waits for a writer's task of its own, `on_time` when it's left to its phase's writer, or
   `unlisted` while undecided (see [The scenario writer](#the-scenario-writer)).
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
