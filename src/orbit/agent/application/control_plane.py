@@ -42,6 +42,8 @@ from orbit.agent.application.pair_landings import LandingParts
 from orbit.agent.application.plane_gauges import PlaneGauges
 from orbit.agent.application.ports import (
     BatchStore,
+    IdentityStateFailed,
+    IdentityStates,
     PairStore,
     RuntimeFailed,
     SeqMark,
@@ -67,6 +69,7 @@ from orbit.agent.domain.catalog import (
 from orbit.agent.domain.command_targets import find_named_task
 from orbit.agent.domain.containers import UNNAMED_ORBIT, label_run
 from orbit.agent.domain.listings import LOCAL_BROWSING
+from orbit.agent.domain.mounts import AGENT_IDENTITY
 from orbit.agent.domain.previous_version import ProtocolSupport
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.workspaces import LOCAL_ONLY, addressed_workspace, served_workspace
@@ -225,15 +228,20 @@ class PlaneParts:
 async def _record_start_up(
     name: str, action: Callable[[], Awaitable[None]] | None, telemetry: Telemetry
 ) -> None:
-    """Run ``action``, if any, on a span of its own; a runtime failure marks the span failed
-    rather than raising, so start-up goes on."""
+    """Run ``action``, if any, on a span of its own; a runtime or identity state failure marks the
+    span failed rather than raising, so start-up goes on."""
     if action is None:
         return
     with no_span(), telemetry.span(name) as span:
         try:
             await action()
-        except RuntimeFailed as error:
+        except (RuntimeFailed, IdentityStateFailed) as error:
             span.error(str(error), error)
+
+
+async def _remove_run_conversations(identities: Iterable[IdentityStates]) -> None:
+    for each in identities:
+        await each.remove_run_conversations(AGENT_IDENTITY)
 
 
 class ControlPlane:
@@ -641,6 +649,8 @@ class ControlPlane:
         prune = self._habitat.prune_containers
         leftovers = None if prune is None else functools.partial(prune, label_run(self._orbit_id))
         await _record_start_up(SpanName.HABITAT_PRUNE, leftovers, self._telemetry)
+        conversations = self._find_run_conversations_removal()
+        await _record_start_up(SpanName.HABITAT_RUN_CONVERSATIONS, conversations, self._telemetry)
         registries = self._habitat.configure_registries
         await _record_start_up(SpanName.HABITAT_REGISTRIES, registries, self._telemetry)
         for host in self.hosts:
@@ -650,6 +660,12 @@ class ControlPlane:
         if self._runner is not None:
             self._runner.start()
         self._background_tests.start()
+
+    def _find_run_conversations_removal(self) -> Callable[[], Awaitable[None]] | None:
+        identities = {id(each): each for host in self.hosts if (each := host.identities)}
+        if not identities:
+            return None
+        return functools.partial(_remove_run_conversations, tuple(identities.values()))
 
     async def _begin(self, host: WorkspaceHost) -> None:
         await self._open_latest(host)

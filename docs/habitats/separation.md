@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Keeping agent roles apart
-description: What is kept from whom among agents, by what each container mounts under the one identity orbit-agent with one login per runtime, a role's conversations its own per workspace, the gaps accepted, and the rules later features follow to keep it so.
+description: What is kept from whom among agents, by what each container mounts under the one identity orbit-agent with one login per runtime, a role's conversations its own per workspace, each other run's its own until it ends, the gaps accepted, and the rules later features follow to keep it so.
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/application/turn_containers.py
@@ -10,7 +10,8 @@ covers:
 
 # Keeping agent roles apart
 
-No agent can read or change another role's saved conversations, or another workspace's. Every
+No agent can read or change another role's saved conversations, another workspace's, or another
+run's. Every
 agent turn runs in a fresh container of its own (see [How a turn runs in a container](runs.md)),
 so this is done by what is mounted into each container, all under the one identity
 `orbit-agent`: a container can't open what isn't mounted. All agents share one login per
@@ -21,7 +22,8 @@ runtime (see [An identity's runtime state](identity.md)).
 | Orbit's database, tokens and certificates | Every agent | Never mounted ([How a turn runs in a container](runs.md)) |
 | Your real checkout and your own files, except uploads, which the planner reads | Every agent | Never mounted ([A run's mounts](mounts.md)) |
 | The commit under review | Reviewers, from writes | Read-only mount, or, for a reviewer whose role's `workspace` is `copy`, a throwaway writable copy at that commit, dropped after the run, so the mirror and the commit are never changed ([A run's mounts](mounts.md)) |
-| A role's saved conversations | Every other role and workspace | Mounted only for that role in that workspace, from `<state>/homes/orbit-agent/conversations/<workspace-id>/<role>/<runtime>/`; task roles get none, so theirs go with the container ([Conversation folders](identity.md#conversation-folders)) |
+| A role's saved conversations | Every other role and workspace | Mounted only for that role in that workspace, from `<state>/homes/orbit-agent/conversations/<workspace-id>/<role>/<runtime>/` ([Conversation folders](identity.md#conversation-folders)) |
+| A task run's conversation | Every other run, role and workspace | Kept in a private folder of its own, `<state>/homes/orbit-agent/runs/<workspace-id>/<run-id>/<runtime>/`, mounted only into that run's containers, so the next task can carry on after a kill, and deleted when the run ends, however it ends, and by Orbit as it starts ([Conversation folders](identity.md#conversation-folders)) |
 | Your Kiro shell history and conversations | Every agent on Kiro | Left out of the login copy as it's seeded ([Seeding](identity.md#seeding)) |
 | The spec folder, which every agent with a writable checkout and every check reads | Every agent, from changes | Orbit's copy, the base's folder with the proofs the task carries, mounted read-only over the folder in the agent's container and its check containers, and built afresh from the rebased base for a landing's recheck; the `prover`'s and `experimenter`'s throwaway copies stay writable. Changes reaching it through git are refused at the claim and at the landing, the habitat builder's proposals included ([A run's mounts](mounts.md), [Finding proofs](../reviews/proofs.md#at-the-landing)) |
 | A proof's hidden variant, a test of the same case its fix mustn't see | Every agent | Kept in Orbit's store, never written into a checkout, Orbit's copy of the spec folder, a commit, a prompt, a note, a finding or an event; only the container running it gets its files, in a copy of the spec folder bound read-only over the folder there, with no network, no test Podman and none of the run's variables, and a failure tells the coder only that a hidden variant fails ([Finding proofs](../reviews/proofs.md#hidden-variants)) |
@@ -41,7 +43,7 @@ runtime (see [An identity's runtime state](identity.md)).
 ## Rules for later features
 
 1. A new role needs no identity or login. Its `conversation` setting decides whether it keeps
-   conversations, and they are its own.
+   conversations for good or only for each run, and they are its own.
 2. A file a role may read but not change is kept in Orbit's store, written out by Orbit and
    mounted read-only, in the agent's container and its check containers, as paired tasks do for
    contracts (`ContractMount`, `find_contract_binds` in `orbit.agent.domain.mounts`; see

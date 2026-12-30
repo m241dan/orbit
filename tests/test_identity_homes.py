@@ -575,3 +575,110 @@ async def test_preparing_leaves_the_old_shared_conversation_folders_as_they_were
     assert sorted(path.name for path in (root / "claude" / "projects").iterdir()) == ["p"]
     assert sorted(path.name for path in (root / "kiro" / "sessions").iterdir()) == ["s.json"]
     assert not (root / "kiro" / "session-index").exists()
+
+
+@pytest.mark.parametrize("runtime", ["claude", "kiro"])
+async def test_a_runs_conversation_folder_and_every_directory_above_it_are_private(
+    state: Path, own_home: Path, runtime: str
+) -> None:
+    homes = IdentityHomes(state, own_home)
+
+    folder = Path(await homes.prepare_run_conversation("orbit-agent", runtime, "ws1", "agent-1"))
+
+    assert folder == state / "homes" / "orbit-agent" / "runs" / "ws1" / "agent-1" / runtime
+    above = [folder.parents[index] for index in range(len(folder.relative_to(state).parts) - 1)]
+    sources = [Path(bind.source) for bind in choose_conversation_binds(str(folder), runtime, "/h")]
+    assert sources
+    for directory in (folder, *above, *sources):
+        assert read_mode(directory) == 0o700
+
+
+@pytest.mark.parametrize(
+    ("workspace_id", "run_id"),
+    [("../x", "agent-1"), ("a/b", "agent-1"), ("", "agent-1"), ("ws1", ".."), ("ws1", "a/b")],
+)
+async def test_a_workspace_or_run_that_isnt_one_path_segment_is_refused_touching_nothing(
+    state: Path, own_home: Path, workspace_id: str, run_id: str
+) -> None:
+    homes = IdentityHomes(state, own_home)
+
+    with pytest.raises(IdentityStateFailed, match="one path segment"):
+        await homes.prepare_run_conversation("orbit-agent", "claude", workspace_id, run_id)
+    with pytest.raises(IdentityStateFailed, match="one path segment"):
+        await homes.remove_run_conversation("orbit-agent", workspace_id, run_id)
+
+    assert list(state.iterdir()) == []
+
+
+async def test_a_runs_conversation_folder_that_cant_be_made_fails_naming_it(
+    state: Path, own_home: Path
+) -> None:
+    runs = state / "homes" / "orbit-agent" / "runs"
+    runs.parent.mkdir(parents=True)
+    runs.write_text("not a directory")
+
+    with pytest.raises(IdentityStateFailed, match=r"orbit-agent's kiro conversations in .*agent-1"):
+        await IdentityHomes(state, own_home).prepare_run_conversation(
+            "orbit-agent", "kiro", "ws1", "agent-1"
+        )
+
+
+async def put_runs_and_planner(homes: IdentityHomes) -> tuple[Path, Path, Path]:
+    run = Path(await homes.prepare_run_conversation("orbit-agent", "claude", "ws1", "agent-1"))
+    await homes.prepare_run_conversation("orbit-agent", "kiro", "ws1", "agent-1")
+    other = Path(await homes.prepare_run_conversation("orbit-agent", "claude", "ws1", "agent-2"))
+    planner = Path(await homes.prepare_conversations("orbit-agent", "claude", "ws1", "planner"))
+    for folder in (run, other, planner):
+        (folder / "projects" / "turn").write_text("said")
+    return run, other, planner
+
+
+async def test_removing_a_runs_conversation_removes_it_for_every_runtime_and_nothing_else(
+    state: Path, own_home: Path
+) -> None:
+    homes = IdentityHomes(state, own_home)
+    run, other, planner = await put_runs_and_planner(homes)
+
+    await homes.remove_run_conversation("orbit-agent", "ws1", "agent-1")
+
+    assert sorted(path.name for path in run.parents[1].iterdir()) == ["agent-2"]
+    assert (other / "projects" / "turn").read_text() == "said"
+    assert (planner / "projects" / "turn").read_text() == "said"
+
+
+async def test_removing_every_runs_conversation_removes_the_runs_folder_and_keeps_the_planners(
+    state: Path, own_home: Path
+) -> None:
+    homes = IdentityHomes(state, own_home)
+    _, _, planner = await put_runs_and_planner(homes)
+
+    await homes.remove_run_conversations("orbit-agent")
+
+    assert not (state / "homes" / "orbit-agent" / "runs").exists()
+    assert (planner / "projects" / "turn").read_text() == "said"
+
+
+async def test_removing_run_conversations_that_arent_there_is_no_error(
+    state: Path, own_home: Path
+) -> None:
+    homes = IdentityHomes(state, own_home)
+
+    await homes.remove_run_conversation("orbit-agent", "ws1", "agent-1")
+    await homes.remove_run_conversations("orbit-agent")
+
+    assert list(state.iterdir()) == []
+
+
+async def test_a_run_conversation_that_cant_be_removed_fails_naming_it(
+    state: Path, own_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(directory: Path) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(identity_homes, "remove_moved_aside", refuse)
+    homes = IdentityHomes(state, own_home)
+
+    with pytest.raises(IdentityStateFailed, match=r"run conversations in .*ws1/agent-1"):
+        await homes.remove_run_conversation("orbit-agent", "ws1", "agent-1")
+    with pytest.raises(IdentityStateFailed, match=r"run conversations in .*orbit-agent/runs"):
+        await homes.remove_run_conversations("orbit-agent")

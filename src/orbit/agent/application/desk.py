@@ -23,6 +23,7 @@ from orbit.agent.application.carried_proofs import (
     SessionCommands,
     collect_carried_proofs,
 )
+from orbit.agent.application.cleanups import clean_up
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
@@ -84,7 +85,7 @@ from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.memory import choose_turn_rank, word_memory_kill
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
-from orbit.agent.domain.mounts import find_conversation_keeping
+from orbit.agent.domain.mounts import AGENT_IDENTITY, find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
 from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.proving import CannotProve
@@ -551,6 +552,16 @@ class AgentDesk:
                 yield contained, container
             finally:
                 self._containers.pop(agent.id, None)
+
+    async def remove_run_conversation(self, agent: Agent) -> None:
+        """Remove the folder ``agent``'s run kept its conversation in, however often this is
+        cancelled, recording a failure on the current span rather than raising it."""
+        containers = self.agents.containers
+        assert containers is not None
+        identities = containers.identities
+        await clean_up(
+            identities.remove_run_conversation(AGENT_IDENTITY, self._workspace_id, agent.id)
+        )
 
     def launched(self, agent_id: str | None) -> LaunchPlan | None:
         return None if agent_id is None else self._launches.get(agent_id)

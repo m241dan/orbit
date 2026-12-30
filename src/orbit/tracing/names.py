@@ -21,6 +21,7 @@ class SpanName:
     HABITAT_BUILD: Final = "orbit.habitat.build"
     HABITAT_PRUNE: Final = "orbit.habitat.prune"
     HABITAT_REGISTRIES: Final = "orbit.habitat.registries"
+    HABITAT_RUN_CONVERSATIONS: Final = "orbit.habitat.run_conversations"
     HABITAT_GATEWAY: Final = "orbit.habitat.gateway"
     BATCH_STAGE: Final = "orbit.batch.stage"
     PAIR_INTEGRATION: Final = "orbit.pair.integration"

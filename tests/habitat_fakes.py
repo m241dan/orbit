@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import posixpath
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -32,7 +33,13 @@ from orbit.agent.domain.containers import (
     RunNetwork,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
-from orbit.agent.domain.mounts import SpecMount, find_conversation_root
+from orbit.agent.domain.mounts import (
+    SpecMount,
+    find_conversation_root,
+    find_run_conversation_root,
+    find_run_folder,
+)
+from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.domain.proofs import HiddenVariant
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.runner_networks import GatewayTarget
@@ -364,12 +371,18 @@ HOMES = "/state/homes/orbit-agent"
 
 class FakeIdentityStates:
     """Identity states that are only paths under :data:`HOMES`, noting each prepared; a
-    ``conversation_failure`` has preparing conversations raise :class:`IdentityStateFailed`."""
+    ``conversation_failure`` has preparing conversations raise :class:`IdentityStateFailed`, as
+    :attr:`removal_failure` has removing runs' folders. :attr:`run_folders` holds the runs'
+    folders prepared and not yet removed."""
 
     def __init__(self, conversation_failure: str | None = None) -> None:
         self.conversation_failure = conversation_failure
+        self.removal_failure: str | None = None
         self.prepared: list[tuple[str, str]] = []
         self.conversations: list[tuple[str, str, str, str]] = []
+        self.run_folders: set[str] = set()
+        self.removed: list[tuple[str, str, str]] = []
+        self.removed_all: list[str] = []
 
     async def prepare(self, identity: str, runtime: str) -> str:
         self.prepared.append((identity, runtime))
@@ -382,6 +395,35 @@ class FakeIdentityStates:
             raise IdentityStateFailed(self.conversation_failure)
         self.conversations.append((identity, runtime, workspace_id, role))
         return find_conversation_root(HOMES, workspace_id, role, runtime)
+
+    async def prepare_run_conversation(
+        self, identity: str, runtime: str, workspace_id: str, run_id: str
+    ) -> str:
+        check_run_segments(workspace_id, run_id)
+        if self.conversation_failure is not None:
+            raise IdentityStateFailed(self.conversation_failure)
+        folder = find_run_conversation_root(HOMES, workspace_id, run_id, runtime)
+        self.run_folders.add(folder)
+        return folder
+
+    async def remove_run_conversation(self, identity: str, workspace_id: str, run_id: str) -> None:
+        check_run_segments(workspace_id, run_id)
+        self.removed.append((identity, workspace_id, run_id))
+        if self.removal_failure is not None:
+            raise IdentityStateFailed(self.removal_failure)
+        run = find_run_folder(HOMES, workspace_id, run_id)
+        self.run_folders = {each for each in self.run_folders if posixpath.dirname(each) != run}
+
+    async def remove_run_conversations(self, identity: str) -> None:
+        self.removed_all.append(identity)
+        if self.removal_failure is not None:
+            raise IdentityStateFailed(self.removal_failure)
+        self.run_folders = set()
+
+
+def check_run_segments(workspace_id: str, run_id: str) -> None:
+    if not (is_path_segment(workspace_id) and is_path_segment(run_id)):
+        raise IdentityStateFailed(f"{workspace_id!r} and {run_id!r} must be one path segment")
 
 
 CHECKOUTS = "/state/checkouts"

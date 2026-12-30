@@ -28,6 +28,9 @@ from orbit.agent.domain.mounts import (
     find_handed_folders,
     find_identity_root,
     find_leftover_excludes,
+    find_run_conversation_root,
+    find_run_conversations,
+    find_run_folder,
     find_spec_binds,
     find_state_layout,
     name_checkout,
@@ -394,6 +397,25 @@ def test_a_conversation_folder_is_under_the_identity_by_workspace_role_and_runti
     )
 
 
+def test_a_runs_conversation_folder_is_under_the_identitys_runs_by_workspace_run_and_runtime() -> (
+    None
+):
+    assert find_run_conversations(ROOT) == f"{ROOT}/runs"
+    assert find_run_folder(ROOT, "ws1", "agent-1") == f"{ROOT}/runs/ws1/agent-1"
+    assert (
+        find_run_conversation_root(ROOT, "ws1", "agent-1", "claude")
+        == f"{ROOT}/runs/ws1/agent-1/claude"
+    )
+
+
+def test_run_conversation_folders_differ_by_run_and_workspace_and_from_kept_ones() -> None:
+    run = find_run_conversation_root(ROOT, "ws1", "agent-1", "claude")
+
+    assert run != find_run_conversation_root(ROOT, "ws1", "agent-2", "claude")
+    assert run != find_run_conversation_root(ROOT, "ws2", "agent-1", "claude")
+    assert run != find_conversation_root(ROOT, "ws1", "agent-1", "claude")
+
+
 def test_conversation_folders_differ_by_role_and_workspace_and_repeat_for_the_same() -> None:
     planner = find_conversation_root(ROOT, "ws1", PLANNER, "claude")
 
@@ -402,19 +424,17 @@ def test_conversation_folders_differ_by_role_and_workspace_and_repeat_for_the_sa
     assert planner == find_conversation_root(ROOT, "ws1", PLANNER, "claude")
 
 
-def test_every_built_in_task_role_drops_its_conversation_and_each_conversational_one_keeps_it() -> (
-    None
-):
+def test_a_task_role_keeps_its_conversation_for_its_run_and_a_conversational_one_for_good() -> None:
     keepings = {name: find_conversation_keeping(role) for name, role in ROLES.items()}
 
     kept = {name for name, keeping in keepings.items() if keeping == "kept"}
     assert kept == {PLANNER, "experimenter"}
     assert {"coder", "lessons-writer"} <= keepings.keys() - kept
-    assert all(keepings[name] == "dropped" for name, role in ROLES.items() if not role.conversation)
+    assert all(keepings[name] == "run" for name, role in ROLES.items() if not role.conversation)
 
 
 @pytest.mark.parametrize("suggestions", ["queued", "draft"])
-@pytest.mark.parametrize(("name", "keeping"), [("coder", "dropped"), (PLANNER, "kept")])
+@pytest.mark.parametrize(("name", "keeping"), [("coder", "run"), (PLANNER, "kept")])
 def test_a_roles_suggestions_dont_change_what_becomes_of_its_conversation(
     suggestions: str, name: str, keeping: str
 ) -> None:
@@ -445,14 +465,12 @@ KIRO_CONVERSATIONS = (
 @pytest.mark.parametrize(
     ("runtime", "conversation_root", "binds"),
     [
-        ("claude", None, (*PLACE_BINDS, *CLAUDE_LOGINS)),
-        ("kiro", None, (*PLACE_BINDS, *KIRO_LOGINS)),
         ("claude", "/c", (*PLACE_BINDS, *CLAUDE_LOGINS, *CLAUDE_CONVERSATIONS)),
         ("kiro", "/c", (*PLACE_BINDS, *KIRO_LOGINS, *KIRO_CONVERSATIONS)),
     ],
 )
-def test_a_turn_binds_its_place_then_its_logins_then_only_kept_conversations(
-    runtime: str, conversation_root: str | None, binds: tuple[BindMount, ...]
+def test_a_turn_binds_its_place_then_its_logins_then_its_conversation(
+    runtime: str, conversation_root: str, binds: tuple[BindMount, ...]
 ) -> None:
     assert choose_turn_binds(PLACE_BINDS, "/i", runtime, conversation_root) == binds
 

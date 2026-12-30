@@ -15,10 +15,14 @@ from orbit.agent.domain.mounts import (
     StateSeed,
     find_conversation_root,
     find_identity_root,
+    find_run_conversation_root,
+    find_run_conversations,
+    find_run_folder,
     find_state_layout,
     find_workspace_conversations,
 )
 from orbit.agent.domain.path_segments import is_path_segment
+from orbit.agent.external.moved_dirs import remove_moved_aside
 from orbit.agent.external.sqlite_backup import WAL_FILE_ENDINGS
 from orbit.agent.external.whole_files import replacing
 from orbit.protocol.privacy import PRIVATE_DIRECTORY, PRIVATE_FILE
@@ -73,7 +77,28 @@ class IdentityHomes:
                 " each must be one path segment"
             )
         identity_root = find_identity_root(str(self._state_dir), identity)
-        root = Path(find_conversation_root(identity_root, workspace_id, role, runtime))
+        root = find_conversation_root(identity_root, workspace_id, role, runtime)
+        return self._make_conversation_folder(identity, runtime, Path(root))
+
+    async def prepare_run_conversation(
+        self, identity: str, runtime: str, workspace_id: str, run_id: str
+    ) -> str:
+        """The folder keeping run ``run_id``'s ``runtime`` conversation in ``workspace_id``, made
+        with every directory private to orbit's user. Raises :class:`IdentityStateFailed` when
+        ``workspace_id`` or ``run_id`` isn't one path segment, or the folder can't be made."""
+        return await asyncio.to_thread(
+            self._prepare_run_conversation, identity, runtime, workspace_id, run_id
+        )
+
+    def _prepare_run_conversation(
+        self, identity: str, runtime: str, workspace_id: str, run_id: str
+    ) -> str:
+        _check_run(workspace_id, run_id)
+        identity_root = find_identity_root(str(self._state_dir), identity)
+        root = find_run_conversation_root(identity_root, workspace_id, run_id, runtime)
+        return self._make_conversation_folder(identity, runtime, Path(root))
+
+    def _make_conversation_folder(self, identity: str, runtime: str, root: Path) -> str:
         try:
             _make_private_directories(self._state_dir, root)
             for path in find_state_layout(runtime).conversations:
@@ -84,6 +109,39 @@ class IdentityHomes:
                 f" {word_error(error)}"
             ) from None
         return str(root)
+
+    async def remove_run_conversation(self, identity: str, workspace_id: str, run_id: str) -> None:
+        """Remove run ``run_id``'s folder in ``workspace_id`` as :func:`remove_moved_aside` does,
+        if there is one. Raises :class:`IdentityStateFailed` when ``workspace_id`` or ``run_id``
+        isn't one path segment, or the folder can't be removed."""
+        _check_run(workspace_id, run_id)
+        identity_root = find_identity_root(str(self._state_dir), identity)
+        folder = Path(find_run_folder(identity_root, workspace_id, run_id))
+        await asyncio.to_thread(_remove_folder, identity, folder)
+
+    async def remove_run_conversations(self, identity: str) -> None:
+        """Remove every run's folder as :func:`remove_moved_aside` does, if there are any. Raises
+        :class:`IdentityStateFailed` when they can't be removed."""
+        identity_root = find_identity_root(str(self._state_dir), identity)
+        runs = Path(find_run_conversations(identity_root))
+        await asyncio.to_thread(_remove_folder, identity, runs)
+
+
+def _check_run(workspace_id: str, run_id: str) -> None:
+    if not (is_path_segment(workspace_id) and is_path_segment(run_id)):
+        raise IdentityStateFailed(
+            f"Couldn't keep run {run_id!r}'s conversation in workspace {workspace_id!r}:"
+            " each must be one path segment"
+        )
+
+
+def _remove_folder(identity: str, folder: Path) -> None:
+    try:
+        remove_moved_aside(folder)
+    except OSError as error:
+        raise IdentityStateFailed(
+            f"Couldn't remove {identity}'s run conversations in {folder}: {word_error(error)}"
+        ) from None
 
 
 def find_conversations_dir(state_dir: Path | str, workspace_id: str) -> Path | None:

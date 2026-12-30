@@ -83,6 +83,7 @@ from orbit.agent.application.ports import (
     DrawSeed,
     Fallback,
     HabitatRuntime,
+    IdentityStates,
     MountContract,
     ReadFindings,
     ReadFindingsFolder,
@@ -1485,6 +1486,11 @@ class WorkspaceHost:
     @property
     def path(self) -> str | None:
         return self._workspace
+
+    @property
+    def identities(self) -> IdentityStates | None:
+        containers = self._desk.agents.containers
+        return None if containers is None else containers.identities
 
     @property
     def display_name(self) -> str:

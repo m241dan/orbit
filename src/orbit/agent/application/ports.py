@@ -757,6 +757,26 @@ class IdentityStates(Protocol):
         isn't one path segment, or the folder can't be made."""
         ...
 
+    async def prepare_run_conversation(
+        self, identity: str, runtime: str, workspace_id: str, run_id: str
+    ) -> str:
+        """The folder keeping run ``run_id``'s ``runtime`` conversation in ``workspace_id`` until
+        the run ends, made as :meth:`prepare_conversations` makes its folder. Raises
+        :class:`IdentityStateFailed` when ``workspace_id`` or ``run_id`` isn't one path segment, or
+        the folder can't be made."""
+        ...
+
+    async def remove_run_conversation(self, identity: str, workspace_id: str, run_id: str) -> None:
+        """Remove run ``run_id``'s folder in ``workspace_id``, for every runtime, if there is one.
+        Raises :class:`IdentityStateFailed` when ``workspace_id`` or ``run_id`` isn't one path
+        segment, or the folder can't be removed."""
+        ...
+
+    async def remove_run_conversations(self, identity: str) -> None:
+        """Remove every run's folder, in every workspace, if there are any. Raises
+        :class:`IdentityStateFailed` when they can't be removed."""
+        ...
+
 
 WriteContract = Callable[[Contract], Awaitable[str]]
 """The directory holding the files of a version of a pair's contract, written once, never over

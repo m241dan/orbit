@@ -36,7 +36,9 @@ one turn, from its agent's launch until its process exits; a conversation has on
    `choose_state_binds` binds it under the container's home, `/home/orbit-agent`
    (`AGENT_HOME`). For a conversational role, `IdentityStates.prepare_conversations` readies its
    folder for the workspace, role and runtime, and `choose_conversation_binds` binds it there
-   too; a task role's conversation stays in its container. `choose_turn_binds` puts the place's
+   too; for any other role, `IdentityStates.prepare_run_conversation` readies a private folder of
+   the run's own, under its agent's id, bound at the same paths, which a second container of the
+   run binds again and no other run binds. `choose_turn_binds` puts the place's
    binds, the login's and the conversations' together in that order. All are as
    [An identity's runtime state](identity.md) says, and what they keep from whom as
    [Keeping agent roles apart](separation.md) does.
@@ -86,7 +88,10 @@ one turn, from its agent's launch until its process exits; a conversation has on
    removal that fails is recorded on the span and the turn's outcome stands, and the limit it
    held is given back, letting the next in line at the gate try. A turn cancelled while its
    container starts waits for the start and removes what started; one cancelled while it waits
-   at the gate leaves the line holding nothing.
+   at the gate leaves the line holding nothing. Once a task's run has ended and its container is
+   gone, its run's conversation folder is deleted too, a deletion that fails recorded on the span
+   and the run's outcome standing (see
+   [Conversation folders](identity.md#conversation-folders)).
 
 ## A previous orbit's containers
 
@@ -122,6 +127,12 @@ or a serve's containers carry other ids and run on. The gateway is kept, and run
 through it.
 A prune the runner fails or doesn't answer is recorded on an `orbit.habitat.prune` span and
 start-up goes on; runs then fail as the runner does.
+
+Then, still before it opens any session, the control plane deletes every run's conversation
+folder, `<state>/homes/orbit-agent/runs/`, through each workspace host's `IdentityStates`
+(`remove_run_conversations`), so those a run killed with its orbit left are gone before agent ids,
+which start again at `agent-1`, name a folder again; a deletion that fails marks its
+`orbit.habitat.run_conversations` span failed and start-up goes on.
 
 ## A turn killed for memory
 

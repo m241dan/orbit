@@ -376,7 +376,10 @@ class AgentRun:
             finally:
                 self._desk.close(self.agent)
                 self._drain()
-                await self._end_checks()
+                try:
+                    await self._end_checks()
+                finally:
+                    await self._desk.remove_run_conversation(self.agent)
         return self._make_outcome()
 
     def _hold_image(self) -> AbstractContextManager[None]:

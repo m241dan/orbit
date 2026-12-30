@@ -297,9 +297,10 @@ class StateSeed:
 @dataclass(frozen=True)
 class StateLayout:
     """The ``logins`` are bound from the runtime's state for every turn, the ``conversations``
-    from a conversational role's own folder; ``directories`` are made in the runtime's state. The
-    ``seeds`` are copied in order, ``login`` last, each ``"sqlite"`` seed without the rows of its
-    ``left_out_tables``; while orbit's user lacks its source, nothing is copied."""
+    from a conversational role's own folder or the run's; ``directories`` are made in the
+    runtime's state. The ``seeds`` are copied in order, ``login`` last, each ``"sqlite"`` seed
+    without the rows of its ``left_out_tables``; while orbit's user lacks its source, nothing is
+    copied."""
 
     directories: tuple[str, ...]
     placeholders: tuple[str, ...]
@@ -345,7 +346,9 @@ NO_STATE = StateLayout((), (), (), (), (), "")
 
 CONVERSATIONS_DIRECTORY = "conversations"
 
-ConversationKeeping = Literal["kept", "dropped"]
+RUNS_DIRECTORY = "runs"
+
+ConversationKeeping = Literal["kept", "run"]
 
 
 def find_state_layout(runtime: str) -> StateLayout:
@@ -364,8 +367,22 @@ def find_conversation_root(identity_root: str, workspace_id: str, role: str, run
     return posixpath.join(find_workspace_conversations(identity_root, workspace_id), role, runtime)
 
 
+def find_run_conversations(identity_root: str) -> str:
+    return posixpath.join(identity_root, RUNS_DIRECTORY)
+
+
+def find_run_folder(identity_root: str, workspace_id: str, run_id: str) -> str:
+    return posixpath.join(find_run_conversations(identity_root), workspace_id, run_id)
+
+
+def find_run_conversation_root(
+    identity_root: str, workspace_id: str, run_id: str, runtime: str
+) -> str:
+    return posixpath.join(find_run_folder(identity_root, workspace_id, run_id), runtime)
+
+
 def find_conversation_keeping(role: Role) -> ConversationKeeping:
-    return "kept" if role.conversation else "dropped"
+    return "kept" if role.conversation else "run"
 
 
 def choose_state_binds(
@@ -385,14 +402,10 @@ def choose_turn_binds(
     place_binds: Sequence[BindMount],
     identity_root: str,
     runtime: str,
-    conversation_root: str | None,
+    conversation_root: str,
 ) -> tuple[BindMount, ...]:
     logins = choose_state_binds(identity_root, runtime, AGENT_HOME)
-    conversations = (
-        ()
-        if conversation_root is None
-        else choose_conversation_binds(conversation_root, runtime, AGENT_HOME)
-    )
+    conversations = choose_conversation_binds(conversation_root, runtime, AGENT_HOME)
     return (*place_binds, *logins, *conversations)
 
 

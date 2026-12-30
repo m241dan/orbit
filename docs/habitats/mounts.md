@@ -60,8 +60,9 @@ unless it's named `prover` or `experimenter`. A project with
 no spec folder, and a task with no proofs, mount nothing more; a read-only checkout never mounts
 the copy. Each turn's
 container, once its runtime is known, also binds that runtime's login for the agent's identity,
-the paths `choose_state_binds` gives, and, for a conversational role only, its own conversation
-folder for the workspace, role and runtime, the paths `choose_conversation_binds` gives (see
+the paths `choose_state_binds` gives, and its conversation folder, the paths
+`choose_conversation_binds` gives: a conversational role's own for the workspace, role and
+runtime, and any other run's own until the run ends (see
 [An identity's runtime state](identity.md)).
 
 ## Making them

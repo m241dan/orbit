@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, fields, replace
+from typing import assert_never
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.cleanups import enter_container
@@ -69,8 +70,8 @@ async def enter_turn_container(
 
     Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that needs
     one; as the bootstrap slice's build, the identity's state, the gateway or the container's start
-    fail, it raises as they do, an :class:`IdentityStateFailed` from the identity's state or a kept
-    conversation's folder before any container starts.
+    fail, it raises as they do, an :class:`IdentityStateFailed` from the identity's state, a kept
+    conversation's folder or the run's before any container starts.
     """
     containers, run = site.containers, site.run
     image = await _choose_image(turn, containers)
@@ -104,12 +105,19 @@ def place_launch(plan: LaunchPlan, place: ContainerPlace) -> AgentLaunch:
     return AgentLaunch(**planned, place=place)
 
 
-async def _prepare_conversations(turn: ContainedTurn, identities: IdentityStates) -> str | None:
-    if turn.conversation == "dropped":
-        return None
-    return await identities.prepare_conversations(
-        AGENT_IDENTITY, turn.runtime, turn.launch.workspace_id, turn.launch.agent.role
-    )
+async def _prepare_conversations(turn: ContainedTurn, identities: IdentityStates) -> str:
+    workspace_id, agent = turn.launch.workspace_id, turn.launch.agent
+    match turn.conversation:
+        case "kept":
+            return await identities.prepare_conversations(
+                AGENT_IDENTITY, turn.runtime, workspace_id, agent.role
+            )
+        case "run":
+            return await identities.prepare_run_conversation(
+                AGENT_IDENTITY, turn.runtime, workspace_id, agent.id
+            )
+        case _:
+            assert_never(turn.conversation)
 
 
 async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:

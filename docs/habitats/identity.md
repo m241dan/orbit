@@ -1,12 +1,13 @@
 ---
 type: concept
 title: An identity's runtime state
-description: Where each identity's runtime login lives under orbit's state directory and where each conversational role keeps its conversations, per workspace, role and runtime, what a container binds from them for Claude Code and for Kiro and why never Kiro's whole data directory, why task roles keep no conversation, how the login is seeded by copying your own once, what it holds without one, and the home files written fresh into each container.
+description: Where each identity's runtime login lives under orbit's state directory and where each conversational role keeps its conversations, per workspace, role and runtime, where every other run keeps its conversation until it ends, what a container binds from them for Claude Code and for Kiro and why never Kiro's whole data directory, how the login is seeded by copying your own once, what it holds without one, and the home files written fresh into each container.
 covers:
   - src/orbit/agent/domain/mounts.py
   - src/orbit/agent/external/identity_homes.py
   - src/orbit/agent/external/kiro_agents.py
   - src/orbit/agent/external/claude_cli.py
+  - src/orbit/agent/application/turn_containers.py
 ---
 
 # An identity's runtime state
@@ -16,26 +17,30 @@ Each agent turn runs in a fresh container, as habitats are always on (see
 [How a turn runs in a container](runs.md)), as an identity: `orbit-agent` for now
 (`AGENT_IDENTITY`), whose home in the container is `/home/orbit-agent` (`AGENT_HOME`). The only
 parts of its home a container keeps between turns, in orbit's state directory, are its runtime's
-login, shared by every role, and, for a conversational role, that role's own conversations. The
-rest of the home is written fresh into each container and goes with it, so a compromised turn
+login, shared by every role, and its conversations: a conversational role's own, and, until it
+ends, each other run's. The rest of the home is written fresh into each container and goes with it, so a compromised turn
 can't plant something that runs on the next. Agents never use your own Claude Code settings or
 Kiro agent configs.
 
 Roles are kept apart by what each container mounts, all under the one identity: they share one
 login per runtime, but no role sees another's conversations. A task role (`conversation =
-false`, such as the coder, the reviewers and `lessons-writer`) keeps nothing: no conversation
-folder is mounted, so its runtime writes its conversation inside the container and it goes with
-it, whatever the role's `suggestions`. A conversational role (`conversation = true`, the planner
-and the experimenter) keeps one folder per workspace, role and runtime, which two sessions in one
-workspace share. `find_conversation_keeping(role)` decides, `"kept"` or `"dropped"`. What
+false`, such as the coder, the reviewers and `lessons-writer`) keeps its conversation for its run
+only, whatever the role's `suggestions`: each run gets a private folder of its own, bound where a
+conversational role's is, which every container of that run binds and no other run does, so a
+next container of the run, such as the one the next task starts to carry on after a kill, finds
+the conversation; the folder is deleted when the run ends, however it ends. A conversational role
+(`conversation = true`, the planner and the experimenter) keeps one folder per workspace, role and
+runtime, which two sessions in one workspace share. `find_conversation_keeping(role)` decides,
+`"kept"` or `"run"`. What
 else is kept from whom is in [Keeping agent roles apart](separation.md).
 
 ## Where it lives
 
 Each identity's state is `<state>/homes/<identity>/` (`find_identity_root` in
 `orbit.agent.domain.mounts`), with one directory per runtime for its login, and the conversation
-folders under `conversations/<workspace-id>/<role>/<runtime>/` (`find_conversation_root`), every
-directory mode 700 and every file 600:
+folders under `conversations/<workspace-id>/<role>/<runtime>/` (`find_conversation_root`) and,
+for every other run, `runs/<workspace-id>/<run-id>/<runtime>/` (`find_run_conversation_root`, the
+run id being the agent's, such as `agent-3`), every directory mode 700 and every file 600:
 
 ```
 <state>/homes/orbit-agent/
@@ -60,6 +65,14 @@ directory mode 700 and every file 600:
           session-index/
       experimenter/
         ...
+  runs/
+    <workspace-id>/
+      <run-id>/
+        claude/
+          projects/
+        kiro/
+          sessions/
+          session-index/
 ```
 
 An orbit before this layout kept every role's conversations in shared folders, `claude/projects`,
@@ -78,9 +91,10 @@ container_home)` gives, from `<root>/<runtime>/` into the container's home, writ
 | `claude` | `.credentials.json` | `.claude/.credentials.json` |
 | `kiro` | `kiro-cli-db/data.sqlite3`, `-wal`, `-shm` | `.local/share/kiro-cli/data.sqlite3`, `-wal`, `-shm`, each file on its own |
 
-Only a conversational role's turn also binds its conversations, the paths
-`choose_conversation_binds(conversation_root, runtime, container_home)` gives, from its
-workspace's, role's and runtime's folder, writable:
+Every turn also binds its conversations, the paths
+`choose_conversation_binds(conversation_root, runtime, container_home)` gives, writable: a
+conversational role's from its workspace's, role's and runtime's folder, any other run's from its
+own run's folder:
 
 | Runtime | From the conversation folder | At, under the home |
 |---|---|---|
@@ -91,8 +105,7 @@ workspace's, role's and runtime's folder, writable:
 A runtime orbit doesn't know gets neither.
 
 `choose_turn_binds(place_binds, identity_root, runtime, conversation_root)` combines them for a
-turn, in this order: the place's binds, then the login binds, then, unless `conversation_root` is
-`None` for a role that drops its conversations, the conversation binds. Both the turn's container
+turn, in this order: the place's binds, then the login binds, then the conversation binds. Both the turn's container
 and the real-Podman separation tests build their binds through it.
 
 Kiro's `~/.local/share/kiro-cli` is never bound whole: besides its database it holds a `node`
@@ -158,9 +171,29 @@ runtime's state or the old shared folders. A `workspace_id` or `role` that isn't
 nothing, as is a folder that can't be made, its message naming paths only. Directories a racing
 call made first are kept, so two turns of one workspace's planner both get the folder.
 
-`enter_turn_container` calls `prepare` for every turn and `prepare_conversations` only for a turn
-whose `ContainedTurn.conversation` is `"kept"`, which `AgentDesk.enter_container` gives from the
-role; an `IdentityStateFailed` from either fails the turn before any container starts.
+`IdentityHomes.prepare_run_conversation(identity, runtime, workspace_id, run_id)` makes a run's
+folder the same way, refusing a `workspace_id` or `run_id` that isn't one path segment with
+`IdentityStateFailed`. `remove_run_conversation(identity, workspace_id, run_id)` deletes the run's
+folder, `runs/<workspace-id>/<run-id>/` with every runtime's in it, and
+`remove_run_conversations(identity)` the whole `runs/` folder, each moving it aside first as
+purging does, so one that stops partway is finished by the next; a folder that isn't there is no
+error, and one that can't be deleted raises `IdentityStateFailed` naming it. All of them run off
+the event loop.
+
+`enter_turn_container` calls `prepare` for every turn, then `prepare_conversations` for a turn
+whose `ContainedTurn.conversation` is `"kept"` and `prepare_run_conversation`, under the agent's
+id, for one whose is `"run"`, which `AgentDesk.enter_container` gives from the role; an
+`IdentityStateFailed` from either fails the turn before any container starts. A second container
+entered for the same run binds the same folder, with what the first left in it.
+
+A run's folder is deleted when the run ends: `AgentRun.run` calls
+`AgentDesk.remove_run_conversation` last in its `finally`, once its container is gone, whether it
+completed, failed or was cancelled, and a deletion that fails is an
+`orbit.habitat.cleanup_failed` event on the span current, the run's outcome as it was. As agent
+ids start again at `agent-1` in each process and no run outlives a restart, the control plane's
+`start` deletes every run's folder, through each served workspace's `IdentityStates`, before it
+opens any session; one that fails marks its `orbit.habitat.run_conversations` span failed and
+start-up goes on. None of this touches a conversational role's folder.
 
 Purging a workspace deletes its folder, `conversations/<workspace-id>/`, with every role's and
 runtime's conversations in it, and nothing else here (`find_conversations_dir`, `None` for an id

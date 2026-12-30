@@ -18,11 +18,12 @@ from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import (
     ContainerPlace,
+    IdentityStates,
     MakeUploads,
     Reply,
 )
 from orbit.agent.application.role_workspace import enter_review_place, place_for
-from orbit.agent.application.run_mounts import RunMounts
+from orbit.agent.application.run_mounts import RunMounts, RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_containers import TurnContainers
@@ -46,6 +47,7 @@ from orbit.agent.domain.mounts import (
     choose_conversation_binds,
     choose_state_binds,
     find_conversation_root,
+    find_run_conversation_root,
 )
 from orbit.agent.domain.proving import ProofAttachment
 from orbit.agent.domain.repairs import RepairRequest
@@ -57,6 +59,7 @@ from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL, TURN_LABEL
 from orbit.agent.domain.uploads import AttachedPath
 from orbit.agent.external.file_uploads import make_uploads
+from orbit.agent.external.identity_homes import IdentityHomes
 from orbit.protocol import (
     APPEAL_ORIGIN,
     ARBITER,
@@ -177,6 +180,20 @@ def make_contained(
     return Contained(desk, built, launcher, checkouts, states, tree, events)
 
 
+def rehouse(contained: Contained, identities: IdentityStates) -> AgentDesk:
+    agents = contained.desk.agents
+    assert agents.containers is not None
+    containers = replace(agents.containers, identities=identities)
+    desk = AgentDesk(
+        replace(agents, containers=containers),
+        contained.desk.publish,
+        workspace=serve_workspace(WORKSPACE),
+    )
+    desk.habitat_record = contained.desk.habitat_record
+    desk.run_site = contained.desk.run_site
+    return desk
+
+
 def queue(contained: Contained, role: str | None = None) -> tuple[Tasks, str]:
     tasks = Tasks(TaskBoard(), contained.desk.publish)
     spec = TaskSpec(prompt="Add a flag.") if role is None else TaskSpec(prompt="Look.", role=role)
@@ -202,7 +219,8 @@ async def test_a_coder_turn_runs_in_a_container_of_the_proven_slice() -> None:
     await run_in_role_workspace(task_id, tasks, contained.desk)
     [spec] = contained.specs
     assert (spec.image, spec.identity, spec.network) == (DIGEST, "mapped", RunNetwork(WORKSPACE))
-    assert spec.binds == (CODER_BIND, MIRROR_BIND, *choose_state_binds(HOMES, CLAUDE, AGENT_HOME))
+    logins = choose_state_binds(HOMES, CLAUDE, AGENT_HOME)
+    assert spec.binds == (CODER_BIND, MIRROR_BIND, *logins, *bind_run("agent-1", CLAUDE))
     assert spec.labels[TASK_LABEL] == task_id
     assert (spec.labels[ROLE_LABEL], spec.labels[TURN_LABEL]) == ("coder", "agent-1")
     assert spec.home_files == {".fake/settings.json": f'{{"url": "{GATEWAY_URL}"}}\n'}
@@ -767,16 +785,196 @@ def bind_conversations(role: str, runtime: str) -> tuple[BindMount, ...]:
     return choose_conversation_binds(folder, runtime, AGENT_HOME)
 
 
+def bind_run(run_id: str, runtime: str) -> tuple[BindMount, ...]:
+    folder = find_run_conversation_root(HOMES, WORKSPACE, run_id, runtime)
+    return choose_conversation_binds(folder, runtime, AGENT_HOME)
+
+
 @pytest.mark.parametrize("runtime", [CLAUDE, KIRO])
-async def test_a_coder_turn_binds_its_login_and_keeps_no_conversation(runtime: str) -> None:
+async def test_a_coder_turn_binds_its_login_and_its_runs_own_conversation_folder(
+    runtime: str,
+) -> None:
     contained = make_contained(claims_done, roles=with_runtime(runtime))
     tasks, task_id = queue(contained)
     await run_in_role_workspace(task_id, tasks, contained.desk)
     [spec] = contained.specs
-    logins = choose_state_binds(HOMES, runtime, AGENT_HOME)
-    assert logins
-    assert spec.binds == (CODER_BIND, MIRROR_BIND, *logins)
+    logins, conversation = (
+        choose_state_binds(HOMES, runtime, AGENT_HOME),
+        bind_run("agent-1", runtime),
+    )
+    assert logins and conversation
+    assert spec.binds == (CODER_BIND, MIRROR_BIND, *logins, *conversation)
     assert contained.identities.conversations == []
+
+
+def find_conversation_source(spec: ContainerSpec) -> Path:
+    [source] = [Path(bind.source) for bind in spec.binds if bind.target.endswith("/projects")]
+    return source
+
+
+def make_reentering_script(
+    contained: Contained, seen: list[bool]
+) -> Callable[[Call], Awaitable[TurnEndReason]]:
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        (find_conversation_source(contained.specs[0]) / "turn").write_text("said")
+        launch = contained.desk.launched("agent-1")
+        assert launch is not None
+        place = RunPlace(FakeTree.path, FakeTree.path, (CODER_BIND, MIRROR_BIND))
+        async with contained.desk.enter_container(launch, place, "agent-1-again"):
+            seen.append((find_conversation_source(contained.specs[1]) / "turn").exists())
+        return await claims_done(call)
+
+    return script
+
+
+async def test_a_second_container_of_one_run_binds_its_folder_with_its_files_still_there(
+    tmp_path: Path,
+) -> None:
+    seen: list[bool] = []
+    (tmp_path / "state").mkdir()
+    made = make_contained()
+    contained = replace(
+        made, desk=rehouse(made, IdentityHomes(tmp_path / "state", tmp_path / "own"))
+    )
+    contained.launcher.scripts.append(make_reentering_script(contained, seen))
+    tasks, task_id = queue(contained)
+
+    outcome = await run_in_role_workspace(task_id, tasks, contained.desk)
+
+    first, second = (find_conversation_source(spec) for spec in contained.specs)
+    run = tmp_path / "state" / "homes" / AGENT_IDENTITY / "runs" / WORKSPACE / "agent-1"
+    assert outcome.status == "completed"
+    assert first == second == run / CLAUDE / "projects"
+    assert seen == [True]
+    assert not run.exists()
+
+
+async def test_two_runs_at_once_bind_folders_apart() -> None:
+    both_in = asyncio.Barrier(2)
+
+    async def waits_for_the_other(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await asyncio.wait_for(both_in.wait(), 5)
+        return await claims_done(call)
+
+    contained = make_contained(waits_for_the_other, waits_for_the_other)
+    tasks = Tasks(TaskBoard(), contained.desk.publish)
+    task_ids = [tasks.board.add(TaskSpec(prompt=f"Add flag {n}.")) for n in (1, 2)]
+
+    await asyncio.gather(
+        *(run_in_role_workspace(task_id, tasks, contained.desk) for task_id in task_ids)
+    )
+
+    by_turn = {spec.labels[TURN_LABEL]: set(spec.binds) for spec in contained.specs}
+    first, second = set(bind_run("agent-1", CLAUDE)), set(bind_run("agent-2", CLAUDE))
+    assert first <= by_turn["agent-1"] and first.isdisjoint(by_turn["agent-2"])
+    assert second <= by_turn["agent-2"] and second.isdisjoint(by_turn["agent-1"])
+
+
+class RemovalAfterContainers(FakeIdentityStates):
+    """Identity states noting, as each run's folder is removed, which containers still run."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.runtime: FakeBuildRuntime | None = None
+        self.running_at_removal: list[list[str]] = []
+
+    async def remove_run_conversation(self, identity: str, workspace_id: str, run_id: str) -> None:
+        assert self.runtime is not None
+        self.running_at_removal.append(list(self.runtime.running))
+        await super().remove_run_conversation(identity, workspace_id, run_id)
+
+
+def make_removing(script: Callable[[Call], Awaitable[TurnEndReason]]) -> Contained:
+    made, states = make_contained(script), RemovalAfterContainers()
+    states.runtime = made.runtime
+    return replace(made, desk=rehouse(made, states), identities=states)
+
+
+def assert_run_folder_removed(contained: Contained) -> None:
+    states = contained.identities
+    assert isinstance(states, RemovalAfterContainers)
+    assert states.removed == [(AGENT_IDENTITY, WORKSPACE, "agent-1")]
+    assert states.running_at_removal == [[]]
+    assert states.run_folders == set()
+
+
+async def test_a_completed_runs_conversation_folder_is_removed_after_its_container() -> None:
+    contained = make_removing(claims_done)
+    tasks, task_id = queue(contained)
+    outcome = await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert outcome.status == "completed"
+    assert_run_folder_removed(contained)
+
+
+async def test_a_failed_runs_conversation_folder_is_removed_after_its_container() -> None:
+    async def crashes(call: Call) -> TurnEndReason:
+        await call("get_task")
+        raise RuntimeError("The agent crashed.")
+
+    contained = make_removing(crashes)
+    tasks, task_id = queue(contained)
+    outcome = await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert outcome.status == "error"
+    assert_run_folder_removed(contained)
+
+
+async def test_a_runs_conversation_folder_is_removed_after_its_container_as_it_is_cancelled() -> (
+    None
+):
+    fetched = asyncio.Event()
+
+    async def works_forever(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fetched.set()
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    contained = make_removing(works_forever)
+    tasks, task_id = queue(contained)
+    running = asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
+    await asyncio.wait_for(fetched.wait(), 5)
+    assert contained.identities.run_folders == {
+        find_run_conversation_root(HOMES, WORKSPACE, "agent-1", CLAUDE)
+    }
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    assert_run_folder_removed(contained)
+
+
+async def test_a_run_whose_conversation_folder_cant_be_removed_keeps_its_outcome() -> None:
+    contained = make_contained(claims_done)
+    contained.identities.removal_failure = "Couldn't remove the folder"
+    tasks, task_id = queue(contained)
+    with use_span(EventSpan("task")) as span:
+        outcome = await run_in_role_workspace(task_id, tasks, contained.desk)
+    assert outcome.status == "completed"
+    assert span.events == [
+        (
+            SpanEventName.HABITAT_CLEANUP_FAILED,
+            {AttributeKey.ERROR_MESSAGE: "Couldn't remove the folder"},
+        )
+    ]
+
+
+async def test_a_workspace_that_isnt_one_path_segment_fails_the_turn_before_any_container() -> None:
+    contained = make_contained(claims_done)
+    desk = AgentDesk(
+        contained.desk.agents, contained.desk.publish, workspace=serve_workspace("a/b")
+    )
+    desk.habitat_record = lambda: PROVEN
+    desk.run_site = contained.desk.run_site
+    tasks = Tasks(TaskBoard(), desk.publish)
+    task_id = tasks.board.add(TaskSpec(prompt="Add a flag."))
+    outcome = await run_in_role_workspace(task_id, tasks, desk)
+    assert (outcome.status, outcome.detail) == (
+        "error",
+        "'a/b' and 'agent-1' must be one path segment",
+    )
+    assert contained.runtime.started == []
+    assert contained.launcher.launches == []
 
 
 @pytest.mark.parametrize("runtime", [CLAUDE, KIRO])
@@ -792,6 +990,7 @@ async def test_a_planners_turns_bind_its_login_and_its_own_conversation_folder(
     tail = (*choose_state_binds(HOMES, runtime, AGENT_HOME), *conversations)
     assert [spec.binds[-len(tail) :] for spec in contained.specs] == [tail, tail]
     assert contained.identities.conversations == [(AGENT_IDENTITY, runtime, WORKSPACE, PLANNER)] * 2
+    assert (contained.identities.run_folders, contained.identities.removed) == (set(), [])
 
 
 async def test_an_experimenters_turn_binds_a_conversation_folder_apart_from_the_planners() -> None:

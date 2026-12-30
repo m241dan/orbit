@@ -575,18 +575,21 @@ class RoleTurn:
     role: str
     runtime: str
     workspace_id: str
+    run_id: str = "agent-1"
 
 
 async def prepare_role_binds(scratch: Path, turn: RoleTurn) -> tuple[BindMount, ...]:
     homes = IdentityHomes(scratch / "state", scratch / "own-home")
     root = await homes.prepare(AGENT_IDENTITY, turn.runtime)
-    folder = await prepare_kept_conversations(homes, turn)
+    folder = await prepare_conversation(homes, turn)
     return choose_turn_binds((), root, turn.runtime, folder)
 
 
-async def prepare_kept_conversations(homes: IdentityHomes, turn: RoleTurn) -> str | None:
-    if find_conversation_keeping(ROLES[turn.role]) == "dropped":
-        return None
+async def prepare_conversation(homes: IdentityHomes, turn: RoleTurn) -> str:
+    if find_conversation_keeping(ROLES[turn.role]) == "run":
+        return await homes.prepare_run_conversation(
+            AGENT_IDENTITY, turn.runtime, turn.workspace_id, turn.run_id
+        )
     return await homes.prepare_conversations(
         AGENT_IDENTITY, turn.runtime, turn.workspace_id, turn.role
     )
@@ -671,20 +674,24 @@ async def test_a_planners_kept_conversation_is_found_only_by_its_next_container_
 @pytest.mark.podman_userns
 @needs_podman_userns
 @KEPT_RUNTIMES
-async def test_a_task_roles_container_makes_its_conversation_folder_and_the_next_has_none_of_it(
+async def test_a_task_runs_conversation_is_found_by_its_next_container_and_by_no_other_run(
     role_site: RoleSite, runtime: str
 ) -> None:
     folders = find_conversation_folders(runtime)
     turn = RoleTurn("coder", runtime, WORKSPACE_A)
-    script = " && ".join(
-        [f"mkdir -p {' '.join(folders)}", *(f"echo dropped > {folder}/turn" for folder in folders)]
-    )
+    script = " && ".join(f"echo said > {folder}/turn" for folder in folders)
 
     written = await run_turn(role_site, turn, script)
-    left, _ = await run_turn(role_site, turn, list_folders(runtime))
+    kept, _ = await run_turn(role_site, turn, list_folders(runtime))
+    other, _ = await run_turn(role_site, replace(turn, run_id="agent-2"), list_folders(runtime))
+    homes = IdentityHomes(role_site.scratch / "state", role_site.scratch / "own-home")
+    await homes.remove_run_conversation(AGENT_IDENTITY, WORKSPACE_A, turn.run_id)
 
     assert written == (b"", 0)
-    assert left == b""
+    assert kept == b"turn\n" * len(folders)
+    assert other == b""
+    runs = role_site.scratch / "state" / "homes" / AGENT_IDENTITY / "runs" / WORKSPACE_A
+    assert sorted(path.name for path in runs.iterdir()) == ["agent-2"]
 
 
 async def wait_forever(_length: timedelta) -> None:
