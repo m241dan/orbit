@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import suppress
+from typing import Any
 
 import pytest
 
@@ -174,6 +175,71 @@ async def test_a_claim_being_verified_when_killed_is_taken_back_and_a_later_clai
     [task] = board(events)
     assert task.status == "completed"
     await session.close()
+
+
+class HeldInbox[T](asyncio.Queue[T]):
+    """A run's inbox whose items wait to be taken until ``release`` is set; ``filled`` is set once
+    one is put."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.filled = asyncio.Event()
+        self.release = asyncio.Event()
+
+    def put_nowait(self, item: T) -> None:
+        super().put_nowait(item)
+        self.filled.set()
+
+    async def get(self) -> T:
+        await asyncio.wait_for(self.release.wait(), 5)
+        return await super().get()
+
+
+class CountsRuns:
+    def __init__(self) -> None:
+        self.runs = 0
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        self.runs += 1
+        return StepPassed("all good")
+
+
+async def test_a_claim_queued_when_killed_is_taken_back_unverified_and_a_later_claim_lands() -> (
+    None
+):
+    runner = CountsRuns()
+    inbox: HeldInbox[Any] = HeldInbox()
+    held: list[asyncio.Future[Reply]] = []
+
+    async def released_on_restart(event: Event) -> None:
+        if event == RESTART_NOTICE:
+            inbox.release.set()
+
+    async def killed_with_a_claim_queued(call: Call) -> TurnEndReason:
+        await call("get_task")
+        held.append(asyncio.ensure_future(call("complete_task", summary="first")))
+        await asyncio.wait_for(inbox.filled.wait(), 5)
+        raise KilledForMemory("claude was killed for memory")
+
+    desk, launcher = build_desk(
+        released_on_restart, killed_with_a_claim_queued, claims_done, task_checks=(STEP,)
+    )
+    tasks = TaskBoard()
+    task_id = tasks.add(TaskSpec(prompt="a"))
+    board_tasks = Tasks(tasks, ignore_awaited)
+    verifier = Verifier(Verification(runner), lambda: (STEP,), board_tasks, ignore_awaited)
+    verifier.images = local_step_images()
+    agent_run = AgentRun(task_id, board_tasks, verifier, desk)
+    agent_run._inbox = inbox
+
+    outcome = await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
+
+    assert await asyncio.wait_for(held[0], 5) == Reply(CLAIM_RESTARTED, is_error=True)
+    assert runner.runs == 1
+    assert len(launcher.resumes) == 1
+    assert outcome.status == "completed"
 
 
 def resumes_nothing(launcher: ScriptedLauncher) -> None:
