@@ -741,7 +741,7 @@ class WorkspaceHost:
         task = role_task(PROVER, role, prompt)
         task_id = await self._tasks.change(lambda board: board.add_first(task, APPEAL_ORIGIN))
         self._lanes.kick_for(PROVER)
-        return find_root_id(task_id, self._board.find)
+        return task_id
 
     async def _see_habitat(self, waits: HabitatWaits, record: HabitatRecord) -> None:
         await waits.see(record)
