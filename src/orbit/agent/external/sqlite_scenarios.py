@@ -32,6 +32,7 @@ _STATE_COLUMNS = (
     "write_attempts",
     "writing",
     "question",
+    "listing",
 )
 _FILE_COLUMNS = ("files", "command")
 _CHANGEABLE = tuple(column for column in _STATE_COLUMNS if column != "session_id")
@@ -244,6 +245,7 @@ def _encode(scenario: Scenario) -> tuple[str | int | None, ...]:
         scenario.write_attempts,
         scenario.writing,
         scenario.question,
+        scenario.listing,
     )
 
 

@@ -18,6 +18,7 @@ from orbit.agent.domain.scenario_writing import (
     find_phase_lines,
     find_plan_records,
     find_plan_texts,
+    find_unmarked_lines,
     is_background_task,
     is_listing_line,
     word_disputed_repair,
@@ -495,6 +496,7 @@ PHASE_PROMPT = word_writer_prompt(
         (late_line(status="retired"), (need("running"),), False),
         (late_line(writing="written"), (need("running"),), False),
         (late_line(write_attempts=1), (need("running"),), False),
+        (late_line(listing="listed"), (need("running"),), False),
         (late_line(), (), False),
         (late_line(), (need("draft"),), False),
         (late_line(), (need("running"), writer_listing(PHASE_PROMPT, "pending")), False),
@@ -508,6 +510,7 @@ PHASE_PROMPT = word_writer_prompt(
         "retired",
         "written",
         "a write tried",
+        "marked listed with no writer left",
         "a need not on the board",
         "a need still a draft",
         "a pending writer lists it",
@@ -526,6 +529,13 @@ def test_only_a_writers_task_listing_the_lines_name_carries_it() -> None:
     named = writer_listing("Mentions S32 in passing", "pending")
     assert [is_listing_line(state, 32) for state in (coder, named)] == [False, False]
     assert is_listing_line(writer_listing(PHASE_PROMPT, "cancelled"), 32)
+
+
+def test_unmarked_lines_are_those_a_writers_task_lists_not_yet_marked_listed() -> None:
+    listed, marked, unlisted = late_line(32), late_line(32, listing="listed"), late_line(320)
+    tasks = (need("running"), writer_listing(PHASE_PROMPT, "cancelled"))
+
+    assert find_unmarked_lines((listed, marked, unlisted), tasks) == (listed,)
 
 
 def test_late_lines_are_titled_by_their_names() -> None:

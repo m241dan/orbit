@@ -48,7 +48,9 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
 - its state, as `approval` and `status`;
 - `fix_attempts` and `write_attempts`, how many fixes and writes it has taken;
 - `writing`, `unwritten` or `written`: whether its files and command are saved;
-- `question`, the arbiter's question waiting for the owner's answer, none when none waits.
+- `question`, the arbiter's question waiting for the owner's answer, none when none waits;
+- `listing`, `unlisted` or `listed`: whether a scenario writer's task has ever listed it, kept
+  when that task is removed (see [The scenario writer](#the-scenario-writer)).
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
 `ScenarioFiles`, in the same row, with its `last_output`: the trimmed output (`trim_output`) of
@@ -202,13 +204,23 @@ phase's writer lists it. `ScenarioWriting.queue_late_lines` queues one `scenario
 for such lines, with origin `scenarios`, titled `Write hidden scenarios S<id>, …`, its prompt
 worded by `word_writer_prompt` with those lines and their needs' tasks. A line is late
 (`find_late_lines`, `orbit.agent.domain.scenario_writing`) when it's approved, not retired,
-`unwritten` with no writes tried, every need is a task on the board that's no longer a draft,
-and no writer's task on the board, in any status, lists it as `- S<id>:` (`is_listing_line`).
+`unwritten` with no writes tried, never marked `listed`, every need is a task on the board
+that's no longer a draft, and no writer's task on the board, in any status, lists it as
+`- S<id>:` (`is_listing_line`).
 The workspace host asks for it when a line is approved, when one is proposed, and when it opens
 or rereads a session's scenarios, so a line stored this way before a restart is picked up; a
 read-only or closing host queues none, and taking the repository over rereads the scenarios. It
 queues nothing with the role missing or disabled, and a second call finds the first task
 listing the line and queues none.
+
+After queuing a phase's writer or the late lines' writer, the host marks every line a writer's
+task on the board lists as `listed` (`Scenarios.mark_listed`, with `find_unmarked_lines`),
+saved in the store and published to no frontend, since nothing they see changes. The mark
+outlives the task: removing a writer's task, pending or finished without saving its lines, never
+queues those lines again, after a restart too; retiring the line is the owner's way to drop it.
+A mark the store fails to save is noted on the span current, as
+`word_lines_unmarked` words it, and the next call marks the lines while their task is still on
+the board.
 
 The writer's prompt, worded by `word_writer_prompt` (`orbit.agent.domain.scenario_writing`), is
 titled `Write the hidden scenarios of phase <n>`, the phase the goal now counts. It carries the

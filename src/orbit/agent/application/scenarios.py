@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, 
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore
 from orbit.agent.domain.scenario_tools import refuse_live_scenario
+from orbit.agent.domain.scenario_writing import find_unmarked_lines
 from orbit.agent.domain.scenarios import (
     LastRun,
     LoadedScenario,
@@ -12,12 +13,13 @@ from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     StoredScenario,
     describe_scenario,
+    mark_listed,
     save_scenario_files,
     word_unknown_scenario,
     word_unread_scenarios,
 )
 from orbit.execution import ignore_change
-from orbit.protocol import INTERNAL, ErrorOccurred, ScenarioChanged
+from orbit.protocol import INTERNAL, ErrorOccurred, ScenarioChanged, TaskState
 from orbit.tracing import current_span
 
 type ScenarioTransition[R] = Callable[[StoredScenario], StoredScenario | R]
@@ -154,6 +156,17 @@ class Scenarios:
     ) -> StoredScenario | ScenarioRefused | R:
         current = self.find(scenario_id)
         return _refuse_unknown(scenario_id) if current is None else transition(current)
+
+    async def mark_listed(self, tasks: Sequence[TaskState]) -> None:
+        """Mark each held scenario a writer's task of ``tasks`` lists as listed, saving those
+        changed in one store call, so the mark outlives the task. Nothing frontends see changes,
+        so nothing is published nor told. Raises :class:`StoreFailed` when they can't be saved,
+        leaving them as they were."""
+        async with self._changing:
+            unmarked = find_unmarked_lines(self._scenarios, tasks)
+            marked = [mark_listed(stored) for stored in unmarked]
+            written = await self._store.update_scenarios(marked) if marked else frozenset()
+            self._hold(_replace_held(self._scenarios, _list_saved(marked, written)))
 
     async def save_files(
         self, scenario_id: int, written: ScenarioFiles

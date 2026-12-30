@@ -174,6 +174,21 @@ async def test_a_status_only_update_keeps_the_question(stores: Stores) -> None:
     assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, counted),)
 
 
+async def test_a_scenario_marked_listed_in_many_lists_listed_and_keeps_it_on_later_updates(
+    stores: Stores,
+) -> None:
+    scenario_id = await stores.store.add_scenario(SCENARIO)
+    listed = replace(SCENARIO, listing="listed")
+
+    assert await stores.store.update_scenarios((StoredScenario(scenario_id, listed),)) == {
+        scenario_id
+    }
+    approved = replace(listed, approval="approved")
+    await stores.store.update_scenario(StoredScenario(scenario_id, approved))
+
+    assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, approved),)
+
+
 async def test_the_writing_an_update_saves_is_the_one_read_back_whatever_the_files(
     stores: Stores,
 ) -> None:

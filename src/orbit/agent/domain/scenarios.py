@@ -19,6 +19,7 @@ ScenarioApproval = Literal["draft", "approved"]
 ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
 ScenarioRunResult = Literal["passed", "failed"]
 ScenarioWriting = Literal["unwritten", "written"]
+ScenarioListing = Literal["unlisted", "listed"]
 
 NO_FILES = "Give the scenario at least one file."
 NO_COMMAND = "Give the command that runs the scenario."
@@ -29,6 +30,8 @@ RUN_STATUSES: Mapping[ScenarioRunResult, ScenarioStatus] = {
 SETTLED_STATUSES: frozenset[ScenarioStatus] = frozenset({DISPUTED_SCENARIO, RETIRED_SCENARIO})
 UNWRITTEN_SCENARIO: Final = "unwritten"
 WRITTEN_SCENARIO: Final = "written"
+UNLISTED_SCENARIO: Final = "unlisted"
+LISTED_SCENARIO: Final = "listed"
 
 
 @dataclass(frozen=True)
@@ -36,7 +39,8 @@ class Scenario:
     """The state of a hidden scenario of the session ``session_id``: its one-line ``title``,
     its Given/When/Then ``sentence``, the ``interface`` it drives and the tasks it ``needs``,
     written by ``author`` at ``at``; ``writing`` says whether its files and command are saved,
-    which are kept apart, in :class:`ScenarioFiles`, and ``question`` is the arbiter's question
+    which are kept apart, in :class:`ScenarioFiles`, ``listing`` whether a writer's task has
+    ever listed it, kept when that task is removed, and ``question`` is the arbiter's question
     waiting for the owner's answer, if one is."""
 
     session_id: str
@@ -52,6 +56,7 @@ class Scenario:
     write_attempts: int = 0
     writing: ScenarioWriting = UNWRITTEN_SCENARIO
     question: str | None = None
+    listing: ScenarioListing = UNLISTED_SCENARIO
 
 
 @dataclass(frozen=True)
@@ -255,6 +260,10 @@ def wait_scenario(stored: StoredScenario) -> StoredScenario:
     if is_retired(stored):
         return stored
     return replace(stored, scenario=replace(stored.scenario, status=WAITING_SCENARIO))
+
+
+def mark_listed(stored: StoredScenario) -> StoredScenario:
+    return replace(stored, scenario=replace(stored.scenario, listing=LISTED_SCENARIO))
 
 
 def count_scenario_fix(stored: StoredScenario) -> StoredScenario:

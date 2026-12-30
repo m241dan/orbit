@@ -353,6 +353,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (workspace_id, set_name, key)
         )""",
     ),
+    ("ALTER TABLE scenarios ADD COLUMN listing TEXT NOT NULL DEFAULT 'unlisted'",),
 )
 
 

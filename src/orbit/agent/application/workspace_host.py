@@ -92,6 +92,7 @@ from orbit.agent.application.ports import (
     RoundStart,
     RuntimeFailed,
     SessionStore,
+    StoreFailed,
     TreeFailed,
     UsageLedger,
     WriteContract,
@@ -213,6 +214,7 @@ from orbit.agent.domain.roles import (
 from orbit.agent.domain.run_images import DetectionPhase, WorkspaceKind, refuse_workspace_work
 from orbit.agent.domain.run_proxy import word_gateway_failure
 from orbit.agent.domain.runtimes import ModelAliases
+from orbit.agent.domain.scenario_writing import word_lines_unmarked
 from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.tools import choose_prover_job
@@ -1189,9 +1191,7 @@ class WorkspaceHost:
             outages=self._outages,
             announce=self._events.put_nowait,
             save=self._save,
-            phase_queued=lambda task_ids: self._writing.queue_phase(
-                task_ids, self._autopilot.phase
-            ),
+            phase_queued=self._queue_phase,
             scenarios=lambda: self._scenarios.stored,
             fix_cap=lambda: self._verifier.verification.fallback_fixes,
             running=lambda: self._scenario_runs.running,
@@ -1901,9 +1901,20 @@ class WorkspaceHost:
         await self._judging.queue_arbiter(stored)
         await self._queue_late_lines()
 
+    async def _queue_phase(self, task_ids: Sequence[str]) -> None:
+        await self._writing.queue_phase(task_ids, self._autopilot.phase)
+        await self._mark_listed()
+
     async def _queue_late_lines(self) -> None:
         if not self._closing and not self._takeover.read_only:
             await self._writing.queue_late_lines()
+            await self._mark_listed()
+
+    async def _mark_listed(self) -> None:
+        try:
+            await self._scenarios.mark_listed(self._board.tasks)
+        except StoreFailed as error:
+            current_span().error(word_lines_unmarked(str(error)), error)
 
     async def _reread_saved(self) -> None:
         await self._reread_scenarios()

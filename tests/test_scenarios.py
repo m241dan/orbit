@@ -22,6 +22,7 @@ from orbit.agent.domain.scenarios import (
     dispute_scenario,
     edit_scenario,
     is_retired,
+    mark_listed,
     read_question,
     record_scenario_run,
     refuse_scenario_save,
@@ -107,6 +108,7 @@ def test_a_new_scenario_is_an_unwritten_waiting_draft_with_no_attempts() -> None
         "unwritten",
     )
     assert (SCENARIO.fix_attempts, SCENARIO.write_attempts) == (0, 0)
+    assert SCENARIO.listing == "unlisted"
 
 
 def test_a_scenarios_state_holds_no_files_or_command() -> None:
@@ -307,6 +309,13 @@ def test_counting_a_fix_adds_one_fix_attempt_and_nothing_else(
     before = StoredScenario(7, replace(SCENARIO, status=status, approval=approval, fix_attempts=2))
 
     assert count_scenario_fix(before) == changed(before, fix_attempts=3)
+
+
+@pytest.mark.parametrize("status", STATUSES)
+def test_marking_a_scenario_listed_changes_nothing_else(status: ScenarioStatus) -> None:
+    before = stored(status, "approved")
+
+    assert mark_listed(before) == changed(before, listing="listed")
 
 
 QUESTION = "Is a token expired at its expiry second, or only after it?"

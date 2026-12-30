@@ -53,13 +53,13 @@ def racing(
     monkeypatch.setattr(sqlite_schema, "_schema_version", read_then_race)
 
 
-async def test_a_database_one_version_past_background_findings_is_refused(
+async def test_a_database_one_version_past_scenario_listing_is_refused(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     await (await open_store(workspace)).close()
     with database(state) as connection:
-        connection.execute("INSERT INTO schema_version (version) VALUES (42)")
-    with pytest.raises(StoreError, match=r"schema version 42, newer than .* 41;"):
+        connection.execute("INSERT INTO schema_version (version) VALUES (43)")
+    with pytest.raises(StoreError, match=r"schema version 43, newer than .* 42;"):
         await open_store(workspace)
 
 
@@ -335,6 +335,13 @@ UPGRADES = (
         " 'approved', 'failing', '{\"a.py\": \"x\"}', '[\"pytest\"]', 1, 3, 'written',"
         " '1 failed', 'Which?', '7')",
     ),
+    Upgrade(
+        41,
+        "SELECT id, writing, listing FROM scenarios",
+        (6, "unwritten", "unlisted"),
+        insert="INSERT INTO scenarios VALUES (?, 6, 's', 'T', '', '', '[]', 'planner', 'then',"
+        " 'approved', 'waiting', '{}', '[]', 0, 0, 'unwritten', NULL, NULL, NULL)",
+    ),
 )
 
 
@@ -352,7 +359,7 @@ async def test_an_older_database_upgrades_to_the_newest_version_keeping_its_rows
 
 
 BEFORE_SCENARIOS = 34
-WITH_BACKGROUND_FINDINGS = 41
+WITH_SCENARIO_LISTING = 42
 BEFORE_SCENARIOS_WRITING = 36
 
 
@@ -372,7 +379,7 @@ async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_sce
 
     with database(state) as connection:
         assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            WITH_BACKGROUND_FINDINGS,
+            WITH_SCENARIO_LISTING,
         )
         assert connection.execute("SELECT id, name FROM sessions").fetchall() == [("s", "kept")]
         assert connection.execute("SELECT id, finding FROM finding_proofs").fetchall() == [

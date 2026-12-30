@@ -5,7 +5,12 @@ from typing import Final, Literal
 
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.roles import RoleAvailability
-from orbit.agent.domain.scenarios import UNWRITTEN_SCENARIO, StoredScenario, is_retired
+from orbit.agent.domain.scenarios import (
+    UNLISTED_SCENARIO,
+    UNWRITTEN_SCENARIO,
+    StoredScenario,
+    is_retired,
+)
 from orbit.protocol import (
     APPROVED_SCENARIO,
     SCENARIO_ORIGIN,
@@ -88,7 +93,8 @@ def find_late_lines(
     scenarios: Sequence[StoredScenario], tasks: Sequence[TaskState]
 ) -> tuple[StoredScenario, ...]:
     """The lines of ``scenarios`` no phase's writer will list: approved, live and never written,
-    every need a task of ``tasks`` already queued, and no writer's task carrying them yet."""
+    every need a task of ``tasks`` already queued, never marked listed, and no writer's task
+    carrying them yet."""
     queued = frozenset(state.id for state in tasks if state.status != "draft")
     return tuple(stored for stored in scenarios if _is_late(stored, queued, tasks))
 
@@ -108,6 +114,27 @@ def _is_awaiting_writer(stored: StoredScenario) -> bool:
         and not is_retired(stored)
         and scenario.writing == UNWRITTEN_SCENARIO
         and scenario.write_attempts == 0
+        and scenario.listing == UNLISTED_SCENARIO
+    )
+
+
+def find_unmarked_lines(
+    scenarios: Sequence[StoredScenario], tasks: Sequence[TaskState]
+) -> tuple[StoredScenario, ...]:
+    """The lines of ``scenarios`` a writer's task of ``tasks`` lists that aren't marked listed
+    yet."""
+    return tuple(
+        stored
+        for stored in scenarios
+        if stored.scenario.listing == UNLISTED_SCENARIO
+        and any(is_listing_line(state, stored.id) for state in tasks)
+    )
+
+
+def word_lines_unmarked(reason: str) -> str:
+    return (
+        "Orbit couldn't record which scenario lines a writer's task lists, so they're queued"
+        f" again if that task is removed: {reason}"
     )
 
 

@@ -154,6 +154,9 @@ async def test_a_first_phase_writer_gets_the_unlanded_record_and_the_sessions_li
     assert RECORD in prompt
     assert "- S1: Fast skips: Given --fast" in prompt
     assert SECRET not in prompt
+    listed = session.scenarios.find(1)
+    assert listed is not None
+    assert listed.scenario.listing == "listed"
     await session.close()
 
 
