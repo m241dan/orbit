@@ -11,7 +11,7 @@ import {
   JSON_LANGUAGE,
   type Segment,
 } from "./highlight";
-import type { ToolCall } from "./toolCalls";
+import { findShell, type ToolCall } from "./toolCalls";
 import { textLines } from "./transcript";
 import { countNoun } from "./wording";
 
@@ -119,7 +119,7 @@ function outputCopy(call: ToolCall): string {
   if (waiting || call.output === "") {
     return dumpJson(call.args);
   }
-  return call.kind === "tool" && call.name === "Bash" ? stripEscapes(call.output) : call.output;
+  return findShell(call) === null ? call.output : stripEscapes(call.output);
 }
 
 export function copiedNote(text: string): string {
@@ -359,7 +359,6 @@ function requestView(call: ToolCall): Row[] {
 
 const TOOL_VIEWS: Readonly<Record<string, View>> = {
   Read: readView,
-  Bash: bashView,
   Grep: searchView,
   Glob: searchView,
   Edit: editView,
@@ -376,5 +375,8 @@ export function detailBody(call: ToolCall | null): Row[] {
 }
 
 function viewCall(call: ToolCall): View {
+  if (findShell(call) !== null) {
+    return bashView;
+  }
   return call.kind === "request" ? requestView : (TOOL_VIEWS[call.name] ?? genericView);
 }

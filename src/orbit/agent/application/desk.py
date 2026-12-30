@@ -348,11 +348,12 @@ class DeskWorkspace:
 
 @dataclass(frozen=True)
 class RunCommands:
-    """A run's ``commands`` in Forge pods, and the ``sleep`` a wait for one of them waits
-    through."""
+    """A run's ``commands`` in Forge pods, the ``sleep`` a wait for one of them waits through, and
+    the ``telemetry`` each one's span is recorded on."""
 
     commands: PodCommands
     sleep: Sleep
+    telemetry: Telemetry
 
 
 class CallTarget(Protocol):
@@ -567,7 +568,7 @@ class AgentDesk:
         )
         with site.images.hold_image(image):
             async with enter_pod_commands(site, CommandsRun(agent.id, place, image, hold)) as run:
-                yield RunCommands(run, site.sleep)
+                yield RunCommands(run, site.sleep, self._tracing.telemetry)
 
     async def _find_appealing(self, agent: Agent, role: Role) -> None:
         offered = APPEAL_SPEC in role.granted_tools and await self.appealable(agent.task_id)

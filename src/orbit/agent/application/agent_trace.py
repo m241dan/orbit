@@ -1,6 +1,6 @@
 import asyncio
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
@@ -8,6 +8,13 @@ from typing import Literal
 from orbit.agent.application.ports import RunStep
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.command_endings import (
+    CommandEndingName,
+    CommandExited,
+    CommandRun,
+    count_output_bytes,
+    name_command_ending,
+)
 from orbit.agent.domain.shell_commands import find_tool_program
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -35,12 +42,15 @@ from orbit.tracing import (
     SpanHandle,
     SpanName,
     Telemetry,
+    drop_unknown,
     use_span,
 )
 
 type TurnSpanReason = TurnEndReason | Literal["unfinished"]
 
 type ToolOutcome = Literal["ok", "error", "unfinished"]
+
+type CommandSpanEnding = CommandEndingName | Literal["cancelled"]
 
 
 def skill_attributes(skill: str, path: str) -> dict[str, AttributeValue]:
@@ -266,3 +276,33 @@ def traced_steps(telemetry: Telemetry, parent: Span, run_step: RunStep) -> RunSt
             return outcome
 
     return run
+
+
+def describe_command_run(run: CommandRun) -> dict[str, AttributeValue]:
+    """What a span of a command records of ``run``: its times, ending, exit status and output
+    size, never the command line or its output."""
+    ending: CommandSpanEnding = name_command_ending(run.ending)
+    status = run.ending.status if isinstance(run.ending, CommandExited) else None
+    known: dict[str, AttributeValue | None] = {
+        AttributeKey.POD_COMMAND_WAIT_SECONDS: run.times.waiting.total_seconds(),
+        AttributeKey.POD_COMMAND_START_SECONDS: run.times.starting.total_seconds(),
+        AttributeKey.POD_COMMAND_RUN_SECONDS: run.times.running.total_seconds(),
+        AttributeKey.POD_COMMAND_ENDING: ending,
+        AttributeKey.POD_COMMAND_EXIT_STATUS: status,
+        AttributeKey.POD_COMMAND_OUTPUT_BYTES: count_output_bytes(run.ending),
+    }
+    return drop_unknown(known)
+
+
+async def trace_command(telemetry: Telemetry, running: Awaitable[CommandRun]) -> CommandRun:
+    """The command ``running`` comes to, in a span of its own under the current one, ended
+    ``cancelled`` if it's cancelled first."""
+    with telemetry.span(SpanName.POD_COMMAND) as span:
+        try:
+            run = await running
+        except asyncio.CancelledError:
+            cancelled: CommandSpanEnding = "cancelled"
+            span.set_attributes({AttributeKey.POD_COMMAND_ENDING: cancelled})
+            raise
+        span.set_attributes(describe_command_run(run))
+        return run

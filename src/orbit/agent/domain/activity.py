@@ -145,6 +145,7 @@ def _report_memory_waits(waits: tuple[MemoryWait, ...]) -> tuple[Reported, ...]:
             task_id=wait.task_id,
             free_bytes=wait.free.bytes,
             needed_bytes=wait.needed.bytes,
+            work=wait.work,
         )
         for wait in waits
     )

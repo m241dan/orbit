@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a task's turn killed for memory restarted once in a fresh container of the same run and a second kill named in its outcome with its size and setting, the memory each turn used read from the runner as it ends and recorded on its span and in the store, and summarized per role for orbit habitat memory, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, an agent's command run in a fresh Forge pod of its own sharing the agent's files with a /tmp kept for the run, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
+description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a task's turn killed for memory restarted once in a fresh container of the same run and a second kill named in its outcome with its size and setting, the memory each turn used read from the runner as it ends and recorded on its span and in the store, and summarized per role for orbit habitat memory, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, an agent's command run in a fresh Forge pod of its own sharing the agent's files with a /tmp kept for the run, shown as a shell command, its memory wait labelled a command and its span holding no command text, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/application/turn_memory.py
@@ -293,7 +293,20 @@ never a login, the agent's token or home folder, the test Podman or a hidden tes
   run's end answer a held call as they answer a check. The call answers within
   `RUN_COMMAND_ANSWER_LIMIT`, 28 minutes from the call, waiting for the lock and for memory
   included, stopping the command and saying whether it had started (`on_start` notes it); the
-  reply's words are `orbit.agent.domain.command_places`'.
+  reply's words are `orbit.agent.domain.command_places`'. Each command it runs is an
+  `orbit.pod_command` span under the call's, with its times, ending, exit status and output
+  size, never the command or its output (see
+  [Agent spans](../telemetry/agent-spans.md#orbitpod_command)).
+- **What the session shows.** The call shows in the conversation as a shell command does: the
+  web app draws a `run_command` call, the runtime's call to it and the request to orbit alike,
+  as it draws a `Bash` call, with the command line as the command and the reply, its exit status
+  and output, as the result, `✗ exit 1` for a command exiting 1 (see
+  [Conversation](../web/conversation.md#tool-calls-and-requests-to-orbit) and
+  [Detail pane](../web/detail-pane.md)). While it waits for memory, its wait is the session's as
+  a check's is, on the same path, member and asker, with the `Activity`'s `work` set to
+  `command` (`COMMAND_WORK`, which `COMMAND_HOLDING` carries into the `MemoryWait`), so the
+  task's row reads `command waiting for memory: 0 GB free, needs 4.3 GB`; the wait is gone once
+  its container starts.
 
 ## The environment
 

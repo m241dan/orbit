@@ -11,6 +11,8 @@ const ORBIT_TOOL_PREFIX = "mcp__orbit__";
 
 const ORBIT_TOOL_FIELDS = ["summary", "title", "note", "reason", "name"];
 
+const RUN_COMMAND = "run_command";
+
 type ToolCallStatus = "running" | "passed" | "failed" | "no_result";
 
 type CallKind = "tool" | "request";
@@ -87,13 +89,22 @@ function pythonJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-function findOrbitArgument(args: Arguments): string | null {
-  const text = ORBIT_TOOL_FIELDS.map((key) => textAt(args, key)).find((each) => each !== null);
-  return text === undefined ? null : squeezeText(text);
+const ORBIT_KEY_ARGUMENTS: Readonly<Record<string, (args: Arguments) => string | null>> = {
+  [RUN_COMMAND]: commandLine,
+};
+
+function findTextField(args: Arguments): string | null {
+  return ORBIT_TOOL_FIELDS.map((key) => textAt(args, key)).find((each) => each !== null) ?? null;
+}
+
+function findOrbitArgument(tool: string, args: Arguments): string | null {
+  const key = ORBIT_KEY_ARGUMENTS[tool] ?? findTextField;
+  const text = key(args);
+  return text === null ? null : squeezeText(text);
 }
 
 function orbitToolSummary(tool: string, args: Arguments): string {
-  const text = findOrbitArgument(args);
+  const text = findOrbitArgument(tool, args);
   return text === null ? tool : `${tool} ${text}`;
 }
 
@@ -123,10 +134,9 @@ export function describeCallArgument(name: string, args: Arguments, orbitTool?: 
   if (Object.keys(args).length === 0) {
     return "";
   }
+  const tool = findOrbitTool(name, orbitTool);
   const argument =
-    findOrbitTool(name, orbitTool) === null
-      ? describeBuiltInArgument(name, args)
-      : (findOrbitArgument(args) ?? "");
+    tool === null ? describeBuiltInArgument(name, args) : (findOrbitArgument(tool, args) ?? "");
   return cutText(argument, TOOL_CALL_SUMMARY_LIMIT);
 }
 
@@ -144,6 +154,20 @@ export function startToolCall(event: ToolCallStarted | AgentRequest): ToolCall {
   const summary = toolCallTitle(event.name, event.arguments, orbitTool);
   const call = { ...base, callId: event.call_id, name: event.name, summary, kind: "tool" } as const;
   return orbitTool === undefined ? call : { ...call, orbitTool };
+}
+
+type Shell = "Bash" | typeof RUN_COMMAND;
+
+/** The shell `call` runs its command line in: Claude Code's `Bash`, or orbit's `run_command`,
+ * whether the runtime's call to it or the request to orbit. */
+export function findShell(call: ToolCall): Shell | null {
+  if (call.kind === "request") {
+    return call.name === RUN_COMMAND ? RUN_COMMAND : null;
+  }
+  if (call.name === "Bash") {
+    return "Bash";
+  }
+  return findOrbitTool(call.name, call.orbitTool) === RUN_COMMAND ? RUN_COMMAND : null;
 }
 
 export function finishToolCall(call: ToolCall, event: ToolCallFinished | AgentReply): ToolCall {
@@ -167,7 +191,10 @@ const SEARCH_NOTES: readonly RegExp[] = [
   /^(?:\[Showing results with pagination = |No entries at this offset\b)/,
 ];
 
-const EXIT_CODE = /^Exit code (\d+)\b/m;
+const EXIT_LINES: Readonly<Record<Shell, RegExp>> = {
+  Bash: /^Exit code (\d+)\b/m,
+  [RUN_COMMAND]: /^Exit status (\d+)\b/,
+};
 
 type FinishedResult =
   | { readonly tone: "ok" | "err"; readonly words: string }
@@ -210,29 +237,27 @@ const RESULT_SUMMARIES: Readonly<
   Edit: (args, output) => describeChange("Edit", args, output),
   MultiEdit: (args, output) => describeChange("MultiEdit", args, output),
   Write: written,
-  Bash: () => sayOk(""),
   Grep: (_, output) => found(output),
   Glob: (_, output) => found(output),
 };
 
-function readFailure(name: string, output: string): FinishedResult {
-  if (name !== "Bash") {
+function readFailure(shell: Shell | null, output: string): FinishedResult {
+  if (shell === null) {
     return { tone: "err", words: lineCount(output) };
   }
-  const exit = EXIT_CODE.exec(output);
+  const exit = EXIT_LINES[shell].exec(output);
   return { tone: "err", words: exit === null ? "" : `exit ${exit[1]}` };
 }
 
-function readFinishedResult(
-  name: string,
-  args: Arguments,
-  output: string,
-  outcome: "passed" | "failed",
-): FinishedResult {
+function readFinishedResult(call: ToolCall, outcome: "passed" | "failed"): FinishedResult {
+  const shell = findShell(call);
   if (outcome === "failed") {
-    return readFailure(name, output);
+    return readFailure(shell, call.output);
   }
-  return RESULT_SUMMARIES[name]?.(args, output) ?? sayOk(lineCount(output));
+  if (shell !== null) {
+    return sayOk("");
+  }
+  return RESULT_SUMMARIES[call.name]?.(call.args, call.output) ?? sayOk(lineCount(call.output));
 }
 
 export function readCallResult(call: ToolCall): CallResult {
@@ -242,7 +267,7 @@ export function readCallResult(call: ToolCall): CallResult {
     case "no_result":
       return { tone: "plain", words: "no result" };
     default:
-      return readFinishedResult(call.name, call.args, call.output, call.status);
+      return readFinishedResult(call, call.status);
   }
 }
 

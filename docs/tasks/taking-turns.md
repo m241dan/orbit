@@ -129,7 +129,11 @@ The web app's task list shows `waiting for memory: 0 GB free, needs 4.3 GB` (one
 bytes; the state carries the free bytes rounded to that tenth of a GB, so a reading that moves
 less tells no one) on that task's row while it's pending, running or verifying, as with 8 GB of
 capacity and two 4096 MB turns running a third does; its session picker shows `waiting for
-memory: 0 GB free, needs 4.3 GB` and its workspace picker `waiting: memory`. `ctrl+s`, cancelling
+memory: 0 GB free, needs 4.3 GB` and its workspace picker `waiting: memory`. An agent's
+`run_command` command waiting for memory shows the same way, its `MemoryWait`'s `work`,
+`command`, carried from its `MemoryHolding` (`COMMAND_HOLDING`) into the `Activity`, so it reads
+`command waiting for memory: 0 GB free, needs 4.3 GB` (see
+[A command in a Forge pod](../habitats/runs.md#a-command-in-a-forge-pod)). `ctrl+s`, cancelling
 the task, removing its workspace or switching its session ends the wait, starting nothing and
 holding nothing: `ctrl+s` and cancelling cancel the run waiting, while removing the workspace and
 switching the session drop its waits, `ContainerMemory.drop` ending them cancelled as `Slots.drop`

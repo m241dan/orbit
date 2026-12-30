@@ -4,7 +4,9 @@ from dataclasses import replace
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, Reply
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import AddTask, CancelTurn, RunTasks, TaskSpec, TurnEndReason
+from orbit.tracing import AttributeKey, SpanName
 from tests.agent_fakes import Call, send
+from tests.background_fakes import RecordedSpan, RecordingTelemetry
 from tests.command_scenarios import (
     LISTED,
     SHELL_TASK,
@@ -177,3 +179,16 @@ async def test_a_command_held_when_orbit_shuts_down_is_answered() -> None:
 
     reply = await asyncio.wait_for(hanging.replies[0], 10)
     assert reply.is_error
+
+
+async def test_a_command_is_recorded_in_a_span_under_its_request_without_its_line() -> None:
+    telemetry = RecordingTelemetry()
+
+    await run_scenario(CommandingCoder(), RecordedSteps(), telemetry=telemetry)
+
+    [span] = telemetry.named(SpanName.POD_COMMAND)
+    assert isinstance(span.parent, RecordedSpan)
+    assert span.parent.name == SpanName.AGENT_REQUEST
+    assert span.attributes[AttributeKey.POD_COMMAND_ENDING] == "exited"
+    assert span.attributes[AttributeKey.POD_COMMAND_EXIT_STATUS] == 0
+    assert all("echo" not in str(value) for value in span.attributes.values())

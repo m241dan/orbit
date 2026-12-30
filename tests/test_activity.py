@@ -14,7 +14,7 @@ from orbit.agent.domain.activity import (
     switch_refusal,
 )
 from orbit.agent.domain.memory import Memory, MemoryWait
-from orbit.protocol import PLANNER
+from orbit.protocol import COMMAND_WORK, PLANNER
 from orbit.protocol import Activity as Reported
 
 PLANNING = (PLANNER,)
@@ -245,4 +245,18 @@ def test_each_run_waiting_for_memory_is_reported_with_what_is_free_and_needed() 
         Reported(kind="task_run", task_id="t1"),
         Reported(kind="waiting_for_memory", task_id="t1", free_bytes=1, needed_bytes=2),
         Reported(kind="waiting_for_memory", free_bytes=1, needed_bytes=2),
+    )
+
+
+def test_a_command_waiting_for_memory_is_reported_as_a_command() -> None:
+    wait = MemoryWait("t1", Memory(bytes=1), Memory(bytes=2), COMMAND_WORK)
+
+    assert reported(Activity(waiting_for_memory=(wait,))) == (
+        Reported(
+            kind="waiting_for_memory",
+            task_id="t1",
+            free_bytes=1,
+            needed_bytes=2,
+            work=COMMAND_WORK,
+        ),
     )

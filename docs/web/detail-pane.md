@@ -45,7 +45,9 @@ rows of text whose pieces each have a tone, which `web/src/ui/Inspector.tsx` dra
   into runs (`parseAnsi` in `web/src/view/ansi.ts`), each drawn in its foreground and background,
   of the 16 colours, the 256 or truecolour, and bold, dim, italic or underlined, until a reset.
   Every other escape, such as a cursor move, a title or a link, is left out, and a malformed or
-  cut-off one is dropped.
+  cut-off one is dropped. A `run_command` call, the runtime's call or the request to orbit,
+  shows the same way: `$ ` and its command line, then orbit's reply, its exit status and output,
+  and `y` copies the reply without its escapes.
 - Grep and Glob: the pattern (and `in` the path, if given), then the matches.
 - Edit, MultiEdit and Write: the change as a diff (`readDetailDiff`, built by `fileDiff` in `web/src/view/diffs.ts`), in a box headed by the file's path: each line
   after its number and its marker, removed lines `−` on red, added lines `+` on green and unchanged

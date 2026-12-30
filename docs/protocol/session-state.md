@@ -18,14 +18,17 @@ Each session in a `Catalog` carries its state as it is when the Catalog is sent:
 - `viewers`: how many welcomed connections view it: the open session's, and, for another
   session, those attached to it (see [Attaching](attaching.md)).
 - `activity`: what's in progress in the open session, in this order, each an
-  `Activity(kind, task_id, position, busy, free_bytes, needed_bytes)`: a `task_run` of task
+  `Activity(kind, task_id, position, busy, free_bytes, needed_bytes, work)`: a `task_run` of task
   `task_id`,
   `waiting_for_coder` while that task waits for a coder, `waiting_for_checks` of task `task_id`
   while that task's verification or the `run_check` of the agent working on it waits for a
   check run's slot, one per waiting task in line's order, `waiting_for_memory` for each coder's
   turn or check run whose container waits for room under the runner's memory capacity, of its
   task `task_id`, null for a check run no task asked for, with `free_bytes` and `needed_bytes`,
-  the capacity not yet held and the container's limit in bytes, a `task_run` of each
+  the capacity not yet held and the container's limit in bytes, and for each agent's
+  `run_command` command whose Forge pod waits so too, with `work` set to `command`
+  (`COMMAND_WORK`; `work` is an open set a newer server may extend, null for a turn or a check
+  run, and for every other kind), a `task_run` of each
   task running in a
   lane of its own (a lane other than the work lane whose tasks start by themselves, such as a
   custom role's), a `review` of task `task_id`, the task whose work it reviews,

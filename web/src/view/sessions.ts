@@ -299,7 +299,17 @@ export function describeWait(wait: Activity): string {
   return place === null ? what : `${what}: ${place} in line`;
 }
 
+const WAITING_WORK: Readonly<Record<string, string>> = { command: "command " };
+
 function memoryWait(wait: Activity): string {
+  return `${nameWaitingWork(wait)}${describeMemoryNeed(wait)}`;
+}
+
+function nameWaitingWork(wait: Activity): string {
+  return WAITING_WORK[wait.work ?? ""] ?? "";
+}
+
+function describeMemoryNeed(wait: Activity): string {
   const { free_bytes: free = null, needed_bytes: needed = null } = wait;
   if (free === null || needed === null) {
     return "waiting for memory";

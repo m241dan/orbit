@@ -9,7 +9,7 @@ LIMIT = convert_megabytes(4096)
 
 CAPACITY = convert_megabytes(2 * 4096)
 
-TODAYS_GATE = MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None)
+GATE_AS_TODAY = MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None)
 
 AS_TURN = MemoryHolding("ahead", "agent", "lends")
 
@@ -47,7 +47,7 @@ async def is_started_within(started: asyncio.Event, seconds: float) -> bool:
 
 
 async def test_a_second_check_of_a_turn_passes_once_the_first_check_ends() -> None:
-    memory = ContainerMemory(TODAYS_GATE, find_capacity)
+    memory = ContainerMemory(GATE_AS_TODAY, find_capacity)
     turn, turn_started, turn_removed = await start_holding(memory, "t1", AS_TURN)
     other, other_started, other_removed = await start_holding(memory, "t2", AS_TURN)
     assert await is_started_within(turn_started, 5)

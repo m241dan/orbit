@@ -90,7 +90,7 @@ class ContainerMemory:
     def find_waits(self, group: str, member: str) -> tuple[MemoryWait, ...]:
         free = max((self._capacity or NO_MEMORY) - self._reserved.total, NO_MEMORY)
         return tuple(
-            MemoryWait(waiter.asker, free, waiter.limit)
+            MemoryWait(waiter.asker, free, waiter.limit, waiter.holding.work)
             for waiter in self._line
             if (waiter.group, waiter.member) == (group, member)
         )

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from orbit.protocol import (
+    COMMAND_WORK,
     CONTROL_PLANE_STREAM,
     FILED_OUTCOME,
     PAUSED_FOR_API_UNAVAILABLE,
@@ -559,6 +560,13 @@ EVENTS: tuple[EventEnvelope, ...] = (
                     task_id="t1",
                     free_bytes=1_200_000_000,
                     needed_bytes=2_000_000_000,
+                ),
+                Activity(
+                    kind="waiting_for_memory",
+                    task_id="t1",
+                    free_bytes=0,
+                    needed_bytes=2_000_000_000,
+                    work=COMMAND_WORK,
                 ),
                 Activity(kind="review", task_id="t2"),
                 Activity(kind="planner"),

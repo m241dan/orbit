@@ -12,6 +12,7 @@ class SpanName:
     AGENT_REQUEST: Final = "orbit.agent.request"
     TOOL_CALL: Final = "orbit.tool.call"
     VERIFY_STEP: Final = "orbit.verify.step"
+    POD_COMMAND: Final = "orbit.pod_command"
     PLANNER_TURN: Final = "orbit.planner.turn"
     CONSULTATION: Final = "orbit.consultation"
     REVIEW: Final = "orbit.review"
@@ -152,6 +153,13 @@ class AttributeKey:
     FETCH_URL: Final = "orbit.fetch.url"
     FETCH_OUTCOME: Final = "orbit.fetch.outcome"
     FETCH_BYTES: Final = "orbit.fetch.bytes"
+
+    POD_COMMAND_WAIT_SECONDS: Final = "orbit.pod_command.wait_seconds"
+    POD_COMMAND_START_SECONDS: Final = "orbit.pod_command.start_seconds"
+    POD_COMMAND_RUN_SECONDS: Final = "orbit.pod_command.run_seconds"
+    POD_COMMAND_ENDING: Final = "orbit.pod_command.ending"
+    POD_COMMAND_EXIT_STATUS: Final = "orbit.pod_command.exit_status"
+    POD_COMMAND_OUTPUT_BYTES: Final = "orbit.pod_command.output_bytes"
 
     AGENT_SKILLS: Final = "orbit.agent.skills"
     AGENT_SKILL_FILES: Final = "orbit.agent.skill_files"

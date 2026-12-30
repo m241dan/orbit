@@ -8,12 +8,13 @@ from orbit.agent.application.check_slots import BACKGROUND
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.habitat_parts import LockHold, build_habitat_parts
+from orbit.agent.application.pod_commands import hold_command_memory
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_settings import HabitatSettings
-from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.memory import NO_MEMORY, Memory, MemoryWait, convert_megabytes
 from orbit.agent.domain.registries_conf import RegistryPlan
-from orbit.protocol import Activity, NewSession, RemoveWorkspace, SessionStateChanged
+from orbit.protocol import COMMAND_WORK, Activity, NewSession, RemoveWorkspace, SessionStateChanged
 from tests.agent_fakes import ROOMY_HABITAT, STEP, Steps, build_host
 from tests.connection_helpers import joined, say, taken
 from tests.local_runtime import LocalRuntime
@@ -169,4 +170,30 @@ async def test_local_pods_limit_the_pods_in_the_planes_memory_line(
     await other.__aexit__(None, None, None)
     await asyncio.wait_for(entering, 5)
     await second.__aexit__(None, None, None)
+    await plane.close()
+
+
+async def test_a_command_waiting_for_memory_is_told_as_a_command_until_it_starts() -> None:
+    host = workspace(Steps())
+    plane = memory_capped(host)
+    connection = await joined(plane, host=host)
+    taken(connection)
+    full = host.container_memory.hold("b", "b-1", "t9", LIMIT, as_pod("ahead"))
+    await full.__aenter__()
+    hold = hold_command_memory(host.container_memory, "a", host.saved_session.id, "t1")
+    held = hold(LIMIT)
+    entering = asyncio.create_task(held.__aenter__())
+    await eventually(lambda: host.activity.waiting_for_memory != ())
+
+    needed = LIMIT.bytes
+    assert host.activity.waiting_for_memory == (MemoryWait("t1", NO_MEMORY, LIMIT, COMMAND_WORK),)
+    wait = Activity(
+        kind="waiting_for_memory", task_id="t1", free_bytes=0, needed_bytes=needed, work="command"
+    )
+    assert wait in told_activity(connection)
+    await full.__aexit__(None, None, None)
+    await asyncio.wait_for(entering, 5)
+    assert not host.activity.waiting_for_memory
+    assert all(each.kind != "waiting_for_memory" for each in told_activity(connection))
+    await held.__aexit__(None, None, None)
     await plane.close()

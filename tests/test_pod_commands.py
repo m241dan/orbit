@@ -6,9 +6,11 @@ from datetime import timedelta
 
 import pytest
 
+from orbit.agent.application.agent_trace import trace_command
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
+from orbit.agent.application.keeper import Clock
 from orbit.agent.application.pod_commands import (
     CommandSite,
     CommandsRun,
@@ -39,13 +41,16 @@ from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
 )
-from orbit.protocol import GIT_FAILED, ErrorOccurred, Event
+from orbit.protocol import COMMAND_WORK, GIT_FAILED, ErrorOccurred, Event
+from orbit.tracing import AttributeKey, SpanName
+from tests.background_fakes import RecordedSpan, RecordingTelemetry
 from tests.habitat_fakes import FakeCheckouts
 from tests.pod_command_fakes import (
     GatedSleep,
     LoggedRuntime,
     NotedHold,
     RecordedSteps,
+    SteppedClock,
     TickingClock,
     UnwrittenCheckouts,
 )
@@ -91,7 +96,7 @@ class Rig:
     published: list[Event] = field(default_factory=list)
     record: HabitatRecord | None = PROVEN
     start_failure: str | None = None
-    clock: TickingClock = field(default_factory=TickingClock)
+    clock: Clock = field(default_factory=TickingClock)
     sleep: GatedSleep = field(default_factory=GatedSleep)
 
     def __post_init__(self) -> None:
@@ -466,4 +471,90 @@ async def test_a_commands_memory_is_held_as_a_forge_pods_ranked_ahead_lending_no
     assert memory.holds == [
         ("w1", "session-1", "task-7", convert_megabytes(4096), COMMAND_HOLDING),
     ]
-    assert MemoryHolding("ahead", "pod", "lends_nothing") == COMMAND_HOLDING
+    assert MemoryHolding("ahead", "pod", "lends_nothing", COMMAND_WORK) == COMMAND_HOLDING
+
+
+SECRET_LINE = "deploy --token hunter2"
+
+SECRET_OUTPUT = "hunter2 accepted, café\n"
+
+
+async def trace_of(rig: Rig, timeout: timedelta = TEN_MINUTES) -> RecordedSpan:
+    telemetry = RecordingTelemetry()
+    await trace_command(telemetry, rig.commands().run(SECRET_LINE, timeout))
+    [span] = telemetry.named(SpanName.POD_COMMAND)
+    return span
+
+
+def is_secret_in(span: RecordedSpan) -> bool:
+    texts = [str(value) for value in span.attributes.values()]
+    return any(secret in text for text in texts for secret in ("hunter2", "café", "deploy"))
+
+
+async def test_a_commands_span_holds_its_wait_start_and_run_its_status_and_output_size() -> None:
+    rig = Rig(clock=SteppedClock(0, 2, 5, 9))
+    rig.steps.outcome = StepFailed(SECRET_OUTPUT, exit_status=1)
+
+    span = await trace_of(rig)
+
+    assert span.attributes == {
+        AttributeKey.POD_COMMAND_WAIT_SECONDS: 2.0,
+        AttributeKey.POD_COMMAND_START_SECONDS: 3.0,
+        AttributeKey.POD_COMMAND_RUN_SECONDS: 4.0,
+        AttributeKey.POD_COMMAND_ENDING: "exited",
+        AttributeKey.POD_COMMAND_EXIT_STATUS: 1,
+        AttributeKey.POD_COMMAND_OUTPUT_BYTES: len(SECRET_OUTPUT.encode()),
+    }
+    assert span.ends == [None]
+    assert not is_secret_in(span)
+
+
+async def test_an_unstarted_commands_span_holds_its_wait_and_no_status_or_output() -> None:
+    rig = Rig(start_failure="hunter2 couldn't start")
+
+    span = await trace_of(rig)
+
+    assert span.attributes[AttributeKey.POD_COMMAND_ENDING] == "unstarted"
+    assert AttributeKey.POD_COMMAND_EXIT_STATUS not in span.attributes
+    assert AttributeKey.POD_COMMAND_OUTPUT_BYTES not in span.attributes
+    assert not is_secret_in(span)
+
+
+async def test_a_command_killed_for_memory_has_its_ending_and_output_size_on_its_span() -> None:
+    rig = Rig()
+    rig.steps.outcome = StepKilled(SECRET_OUTPUT)
+
+    span = await trace_of(rig)
+
+    assert span.attributes[AttributeKey.POD_COMMAND_ENDING] == "killed_for_memory"
+    assert span.attributes[AttributeKey.POD_COMMAND_OUTPUT_BYTES] == len(SECRET_OUTPUT.encode())
+    assert AttributeKey.POD_COMMAND_EXIT_STATUS not in span.attributes
+
+
+async def test_a_command_past_its_timeout_has_timed_out_on_its_span() -> None:
+    rig = Rig()
+    rig.steps.gate = asyncio.Event()
+    rig.sleep.gate.set()
+
+    span = await trace_of(rig)
+
+    assert span.attributes[AttributeKey.POD_COMMAND_ENDING] == "timed_out"
+    assert span.attributes[AttributeKey.POD_COMMAND_OUTPUT_BYTES] == 0
+
+
+async def test_a_command_cancelled_mid_run_ends_its_span_cancelled_without_times() -> None:
+    rig = Rig()
+    rig.steps.gate = asyncio.Event()
+    telemetry = RecordingTelemetry()
+    running = asyncio.create_task(
+        trace_command(telemetry, rig.commands().run(SECRET_LINE, TEN_MINUTES))
+    )
+    await eventually(lambda: rig.steps.runs != [])
+
+    running.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await running
+    [span] = telemetry.named(SpanName.POD_COMMAND)
+    assert span.attributes == {AttributeKey.POD_COMMAND_ENDING: "cancelled"}
+    assert (span.ends, span.errors) == ([None], [])

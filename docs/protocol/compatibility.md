@@ -180,6 +180,11 @@ sets (see [The handshake](handshake.md#welcome-and-the-catalog)).
 `TaskState`'s `landed_fix`, the fix whose landed work completed the task, defaulting to `null`,
 came within version 7; an older frontend ignores the field (see [Tasks](tasks.md)).
 
+`Activity`'s `work`, naming what waits for memory when it's neither a turn nor checks, such as
+`command` for an agent's `run_command`, defaulting to `null`, came within version 7, an open set
+a newer server may extend; an older frontend ignores the field, and shows a command's wait as a
+check's (see [Session state](session-state.md)).
+
 `ReadMemoryUse`, the command asking for a workspace's memory use per role, and `MemoryUse`, its
 answer, came within version 7; an older backend doesn't know the command, and an older frontend
 never gets the event, which goes only to the connection that sent the command (see

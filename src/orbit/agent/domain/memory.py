@@ -4,7 +4,7 @@ from functools import reduce
 from typing import Literal, assert_never, get_args
 
 from orbit.agent.domain.verification import SetVisibility
-from orbit.protocol import ARBITER, SCENARIO_WRITER
+from orbit.protocol import ARBITER, SCENARIO_WRITER, WaitingWork
 from orbit.protocol.models import WorkspaceLevel
 
 _BYTES_PER_MEGABYTE = 1024 * 1024
@@ -104,6 +104,7 @@ class MemoryWait:
     task_id: str | None
     free: Memory
     needed: Memory
+    work: WaitingWork | None = None
 
 
 MemoryRank = Literal["ahead", "behind", "last"]
@@ -143,6 +144,7 @@ class MemoryHolding:
     rank: MemoryRank
     kind: HolderKind
     lending: Lending
+    work: WaitingWork | None = None
 
 
 @dataclass(frozen=True)

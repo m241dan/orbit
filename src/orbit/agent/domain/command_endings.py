@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from types import MappingProxyType
-from typing import assert_never
+from typing import Literal, assert_never
 
 from orbit.agent.domain.containers import BindMount, MountMode
 from orbit.agent.domain.memory import MemoryHolding, choose_work_rank
@@ -13,6 +13,7 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
+from orbit.protocol import COMMAND_WORK
 
 COMMAND_STEP = "command"
 
@@ -20,7 +21,9 @@ COMMAND_TMP = "/tmp"
 
 COMMAND_VARIABLES: Mapping[str, str] = MappingProxyType({"XDG_CACHE_HOME": f"{COMMAND_TMP}/.cache"})
 
-COMMAND_HOLDING = MemoryHolding(choose_work_rank("command"), "pod", "lends_nothing")
+COMMAND_HOLDING = MemoryHolding(
+    choose_work_rank("command"), "pod", "lends_nothing", work=COMMAND_WORK
+)
 
 COMMANDS_CLOSED = "The run has ended, so its commands can't run."
 
@@ -47,6 +50,8 @@ class CommandUnstarted:
 
 
 CommandEnding = CommandExited | CommandKilledForMemory | CommandTimedOut | CommandUnstarted
+
+CommandEndingName = Literal["exited", "timed_out", "killed_for_memory", "unstarted"]
 
 
 @dataclass(frozen=True)
@@ -97,6 +102,25 @@ def find_command_output(ending: CommandEnding) -> str | None:
             return None
         case unexpected:
             assert_never(unexpected)
+
+
+def name_command_ending(ending: CommandEnding) -> CommandEndingName:
+    match ending:
+        case CommandExited():
+            return "exited"
+        case CommandTimedOut():
+            return "timed_out"
+        case CommandKilledForMemory():
+            return "killed_for_memory"
+        case CommandUnstarted():
+            return "unstarted"
+        case unexpected:
+            assert_never(unexpected)
+
+
+def count_output_bytes(ending: CommandEnding) -> int | None:
+    output = find_command_output(ending)
+    return None if output is None else len(output.encode())
 
 
 def name_output_file(number: int) -> str:

@@ -192,6 +192,11 @@ PAUSED_FOR_API_UNAVAILABLE = "api_unavailable"
 PAUSED_FOR_HABITAT = "habitat"
 
 
+WaitingWork = str
+
+COMMAND_WORK = "command"
+
+
 ScenarioAuthor = str
 
 PLANNER_SCENARIO_AUTHOR: Final = "planner"

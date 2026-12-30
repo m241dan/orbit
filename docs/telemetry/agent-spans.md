@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Agent spans
-description: The orbit.agent.process span of each agent process, and its orbit.agent.turn, orbit.tool.call, orbit.agent.request, orbit.mcp.call and orbit.verify.step children.
+description: The orbit.agent.process span of each agent process, and its orbit.agent.turn, orbit.tool.call, orbit.agent.request, orbit.mcp.call, orbit.verify.step and orbit.pod_command children.
 covers:
   - src/orbit/agent/application/agent_trace.py
   - src/orbit/agent/application/tool_proxy.py
@@ -162,5 +162,27 @@ pass, which doesn't run.
 | --- | --- | --- |
 | `orbit.verify.step.name` | string | The step's name, such as `Unit tests`. |
 | `orbit.verify.step.result` | string | How it came out: `passed`, `failed` or `killed`; absent when it was cut short. |
+
+## `orbit.pod_command`
+
+One span for each command a `run_command` call runs in a Forge pod (see
+[A command in a Forge pod](../habitats/runs.md#a-command-in-a-forge-pod)), a child of that
+call's `orbit.agent.request` span, from when the command asks for memory, once it holds the run's
+step lock, until it ends (`trace_command`, in `orbit.agent.application.agent_trace`). Its times
+are the ones the command's `CommandTimes` measured on the run's clock, not the span's own
+duration. Neither the command line nor its output is ever recorded, nor an unstarted command's
+reason, which may quote either.
+
+| Attribute | Type | Meaning |
+| --- | --- | --- |
+| `orbit.pod_command.wait_seconds` | float | How long it waited for memory. |
+| `orbit.pod_command.start_seconds` | float | How long its container took to start, from holding the memory until its shell started; for a command that never started, until it gave up. |
+| `orbit.pod_command.run_seconds` | float | How long it ran, from its shell's start until its container was removed; 0 for a command that never started. |
+| `orbit.pod_command.ending` | string | How it ended: `exited`, `timed_out`, `killed_for_memory` or `unstarted`, or `cancelled` when the call stopped it first, as the run's end, its agent's restart or the call's answer limit do, with no other attribute. |
+| `orbit.pod_command.exit_status` | int | The shell's exit status, for an `exited` command; absent otherwise. |
+| `orbit.pod_command.output_bytes` | int | The size of its whole output, in UTF-8 bytes, 0 for a timed-out one; absent for an `unstarted` command. |
+
+The span has no error status: a command that exits non-zero, times out or is killed for memory is
+the agent's to read about in its reply.
 
 The [remaining spans plan](../plans/00022-feature-remaining-spans.md) records the requirements.

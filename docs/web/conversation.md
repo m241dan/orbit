@@ -124,7 +124,10 @@ counts them, in `web/src/view/diffs.ts`), a write's lines (`+41`), a search's ma
 (`4 matches`, `1 match`, `0 matches`), a Bash command's no words, only its `✓`, and otherwise
 the output's lines; a failed Bash command's exit code (`exit 1`), or nothing past its `✗` when
 the output names none, never its lines, and another failed call's lines, in the error colour
-(`.result.err`). While it runs, a
+(`.result.err`). A call to orbit's `run_command`, by any runtime, is a shell command as a Bash
+command is (`findShell`): its command line's first line as its argument (`run_command uv run
+pytest`), its `✓` alone, and when it fails the exit status its reply opens with (`Exit status
+1.` reads `exit 1`), or nothing past its `✗` when the reply names none, as for a timeout. While it runs, a
 running `StatusIcon` stands in for the result, turned by CSS, so nothing redraws the line. A call
 still running when its turn ends, or its agent exits, shows `no result`. The words come from
 `readCallResult` in `web/src/view/toolCalls.ts`, an edit's and a write's counts from the

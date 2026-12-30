@@ -628,3 +628,37 @@ test.each([
 ])("a copy refused with %j notes %s", (error, note) => {
   expect(copyFailedNote(error)).toBe(note);
 });
+
+const RUN_COMMAND_ARGS = { command: "make test", timeout_minutes: 10 };
+
+test("a run_command call shows its command line, then its reply's exit status and output", () => {
+  const ran = call(
+    "mcp__orbit__run_command",
+    RUN_COMMAND_ARGS,
+    "Exit status 0.\n\n\u001b[32mok\u001b[0m",
+    {
+      orbitTool: "run_command",
+    },
+  );
+
+  expect(texts(detailBody(ran))).toEqual(["$ make test", "—", "Exit status 0.", "", "ok"]);
+  expect(detailCopy(ran)).toBe("Exit status 0.\n\nok");
+});
+
+test("a failed run_command call shows as a failed Bash command does", () => {
+  const reply = "Exit status 1.\n\nboom";
+  const failed = { status: "failed", orbitTool: "run_command" } as const;
+  const ran = call("mcp__orbit__run_command", RUN_COMMAND_ARGS, reply, failed);
+  const bash = call("Bash", { command: "make test" }, reply, { status: "failed" });
+
+  expect(detailBody(ran)).toEqual(detailBody(bash));
+});
+
+test("a request to orbit to run a command shows as the command does", () => {
+  const asked = call("run_command", RUN_COMMAND_ARGS, "Exit status 2.\n\nboom", {
+    kind: "request",
+    status: "failed",
+  });
+
+  expect(texts(detailBody(asked))).toEqual(["$ make test", "—", "Exit status 2.", "", "boom"]);
+});

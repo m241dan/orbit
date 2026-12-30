@@ -229,6 +229,12 @@ test.each([
     { kind: "waiting_for_memory" as const, free_bytes: 1_200_000_000, needed_bytes: 2e9 },
     "waiting for memory: 1.2 GB free, needs 2 GB",
   ],
+  [
+    { kind: "waiting_for_memory" as const, free_bytes: 0, needed_bytes: 2e9, work: "command" },
+    "command waiting for memory: 0 GB free, needs 2 GB",
+  ],
+  [{ kind: "waiting_for_memory" as const, work: "command" }, "command waiting for memory"],
+  [{ kind: "waiting_for_memory" as const, work: "newer" }, "waiting for memory"],
 ])("the wait %j reads %s", (wait, text) => {
   expect(describeWait(wait)).toBe(text);
 });

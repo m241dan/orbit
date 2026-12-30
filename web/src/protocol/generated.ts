@@ -181,7 +181,10 @@ export interface ActivateSession {
  * line, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it
  * waits for; both are none otherwise. A run ``waiting_for_memory``, the task's agent or its
  * checks, or a check run no task asked for without a ``task_id``, waits while ``free_bytes``
- * bytes of memory are free and it needs ``needed_bytes``; both are none otherwise.
+ * bytes of memory are free and it needs ``needed_bytes``; both are none otherwise. ``work``
+ * names what waits for memory when it's neither an agent's turn nor checks, such as
+ * ``command`` for an agent's ``run_command``, an open set a newer peer may extend, and is none
+ * otherwise.
  */
 export interface Activity {
   busy?: number | null;
@@ -196,6 +199,7 @@ export interface Activity {
   needed_bytes?: number | null;
   position?: number | null;
   task_id?: string | null;
+  work?: string | null;
 }
 /**
  * Append ``task`` to the backend's task list.

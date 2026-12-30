@@ -4,6 +4,7 @@ from contextlib import AbstractContextManager, asynccontextmanager, nullcontext,
 from dataclasses import dataclass, replace
 from typing import Any, Literal, assert_never
 
+from orbit.agent.application.agent_trace import trace_command
 from orbit.agent.application.desk import (
     AgentDesk,
     OpenAppeal,
@@ -975,7 +976,8 @@ class AgentRun:
         self, commands: RunCommands, request: CommandRequest, start: _CommandStart
     ) -> CommandRun:
         async with self._step_lock:
-            return await commands.commands.run(request.command, request.timeout, start.note)
+            running = commands.commands.run(request.command, request.timeout, start.note)
+            return await trace_command(commands.telemetry, running)
 
     def _find_habitat_asking(self) -> HabitatAsking:
         granted = self._desk.grant_tools(self.role, self.agent.id)

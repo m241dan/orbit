@@ -24,6 +24,16 @@ class TickingClock:
         return COMMANDS_START + timedelta(seconds=self.reads - 1)
 
 
+class SteppedClock:
+    """A clock reading each of ``seconds`` after :data:`COMMANDS_START` in turn."""
+
+    def __init__(self, *seconds: int) -> None:
+        self._readings = iter(seconds)
+
+    def __call__(self) -> datetime:
+        return COMMANDS_START + timedelta(seconds=next(self._readings))
+
+
 class LoggedRuntime(FakeBuildRuntime):
     """A build runtime noting each container's start and stop in the shared :attr:`log`."""
 

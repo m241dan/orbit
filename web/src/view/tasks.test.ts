@@ -251,6 +251,26 @@ test("a task whose checks or runs wait says where, while it runs or verifies", (
   ]);
 });
 
+test("a command waiting for memory shows on its task's row as a command", () => {
+  const activity: Activity[] = [
+    {
+      kind: "waiting_for_memory",
+      task_id: "t5",
+      free_bytes: 0,
+      needed_bytes: 2e9,
+      work: "command",
+    },
+  ];
+
+  expect(findWaitRows(activity)).toEqual([
+    {
+      taskId: "t5",
+      note: "command waiting for memory: 0 GB free, needs 2 GB",
+      statuses: ["pending", "running", "verifying"],
+    },
+  ]);
+});
+
 test("a row's notes come from the catalog's role, the waits and the merges", () => {
   const context = {
     agents: [

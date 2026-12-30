@@ -2,6 +2,7 @@ import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from
 import {
   describeCallArgument,
   endToolCall,
+  findShell,
   finishToolCall,
   readCallKind,
   readCallResult,
@@ -352,4 +353,60 @@ test.each<[ToolCall, ReturnType<typeof readRequestReply>]>([
   [request("no_result"), { tone: "plain", words: "no reply" }],
 ])("a request %# stands as its line words it", (shown, reply) => {
   expect(readRequestReply(shown)).toEqual(reply);
+});
+
+const RUN_COMMAND_REPLY =
+  "Exit status 2.\n\nboom\n\nThe whole output is in /tmp/orbit-output-1.txt.";
+
+function runCommand(status: ToolCall["status"], output = "", fields: Partial<ToolCall> = {}) {
+  const args = { command: "uv  run\npytest", timeout_minutes: 10 };
+  return { ...call("mcp__orbit__run_command", status, output, args), ...fields };
+}
+
+test("a run_command call is summed up by its command line, as a Bash call is", () => {
+  const args = { command: "uv  run\npytest", timeout_minutes: 10 };
+
+  expect(toolCallSummary("mcp__orbit__run_command", args)).toBe("run_command uv run");
+  expect(describeCallArgument("@orbit/run_command", args, "run_command")).toBe("uv run");
+});
+
+test("a request to orbit to run a command is titled by its command line", () => {
+  const event: AgentRequest = {
+    type: "agent_request",
+    agent_id: "agent-1",
+    request_id: "r1",
+    tool: "run_command",
+    arguments: { command: "make test" },
+  };
+
+  expect(startToolCall(event).summary).toBe("run_command make test");
+});
+
+test.each<[ToolCall, ReturnType<typeof readCallResult>]>([
+  [runCommand("passed", "Exit status 0.\n\nok"), { tone: "ok", words: "" }],
+  [runCommand("failed", RUN_COMMAND_REPLY), { tone: "err", words: "exit 2" }],
+  [runCommand("failed", "boom\nExit status 3."), { tone: "err", words: "" }],
+  [runCommand("failed", "The command couldn't start: no image"), { tone: "err", words: "" }],
+  [
+    runCommand("failed", "Exit status 1.", {
+      name: "@orbit/run_command",
+      orbitTool: "run_command",
+    }),
+    { tone: "err", words: "exit 1" },
+  ],
+  [runCommand("failed", "Exit code 4\nboom"), { tone: "err", words: "" }],
+  [call("Bash", "failed", "Exit status 4."), { tone: "err", words: "" }],
+])("a run_command call %# reads its result as a shell command does", (shown, result) => {
+  expect(readCallResult(shown)).toEqual(result);
+});
+
+test.each<[ToolCall, string | null]>([
+  [call("Bash", "passed"), "Bash"],
+  [runCommand("passed"), "run_command"],
+  [{ ...call("run_command", "passed"), kind: "request" }, "run_command"],
+  [{ ...call("Bash", "passed"), kind: "request" }, null],
+  [call("run_command", "passed"), null],
+  [call("mcp__orbit__get_task", "passed"), null],
+])("call %# runs in the shell %j", (shown, shell) => {
+  expect(findShell(shown)).toBe(shell);
 });

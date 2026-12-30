@@ -20,6 +20,7 @@ from orbit.protocol.names import (
     PauseReason,
     ProofState,
     TaskOrigin,
+    WaitingWork,
 )
 
 
@@ -405,7 +406,10 @@ class Activity(_Message):
     line, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it
     waits for; both are none otherwise. A run ``waiting_for_memory``, the task's agent or its
     checks, or a check run no task asked for without a ``task_id``, waits while ``free_bytes``
-    bytes of memory are free and it needs ``needed_bytes``; both are none otherwise."""
+    bytes of memory are free and it needs ``needed_bytes``; both are none otherwise. ``work``
+    names what waits for memory when it's neither an agent's turn nor checks, such as
+    ``command`` for an agent's ``run_command``, an open set a newer peer may extend, and is none
+    otherwise."""
 
     kind: ActivityKind
     task_id: str | None = None
@@ -413,6 +417,7 @@ class Activity(_Message):
     busy: int | None = Field(default=None, ge=0)
     free_bytes: int | None = Field(default=None, ge=0)
     needed_bytes: int | None = Field(default=None, ge=0)
+    work: WaitingWork | None = None
 
 
 class SessionSummary(_Message):
