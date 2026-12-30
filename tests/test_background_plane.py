@@ -62,6 +62,7 @@ from tests.background_fakes import FakeClock, GatedSleep, HeldBackground, backgr
 from tests.batch_fakes import FakeBatchStore, summary
 from tests.connection_helpers import joined, say, taken, until
 from tests.loop_quiet import quiet_within
+from tests.memory_fakes import as_pod
 from tests.plane_fakes import FakeSource, idle, welcomed
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -148,7 +149,7 @@ async def test_memory_passes_a_coder_then_a_scenario_run_then_a_background_round
     plane = plane_of(host, parts=PlaneParts(habitat=habitat))
     memory = host.container_memory
     order = steps.passed
-    full = memory.hold("other", "full", None, LIMIT, "ahead")
+    full = memory.hold("other", "full", None, LIMIT, as_pod("ahead"))
     await full.__aenter__()
     await plane.start()
     await eventually(lambda: memory.find_waits("a", "background-mutation") != ())
@@ -158,7 +159,9 @@ async def test_memory_passes_a_coder_then_a_scenario_run_then_a_background_round
         ("a", "scenario", "behind"),
     ]
     entering = [
-        asyncio.create_task(enter(memory.hold(group, member, None, LIMIT, rank), order, member))
+        asyncio.create_task(
+            enter(memory.hold(group, member, None, LIMIT, as_pod(rank)), order, member)
+        )
         for group, member, rank in asking
     ]
     await eventually(lambda: memory.find_waits("a", "scenario") != ())

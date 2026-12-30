@@ -85,6 +85,7 @@ from tests.habitat_hosts import (
     tree_tracking,
 )
 from tests.loop_quiet import quiet_within
+from tests.memory_fakes import as_pod
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -1069,7 +1070,9 @@ async def test_the_proof_waits_for_its_containers_memory_before_running_a_step()
         session,
         parts=PlaneParts(habitat=replace(ROOMY_HABITAT, container_capacity=runtime.find_capacity)),
     )
-    other = session.container_memory.hold("w2", BACKGROUND, None, convert_megabytes(4096), "ahead")
+    other = session.container_memory.hold(
+        "w2", BACKGROUND, None, convert_megabytes(4096), as_pod("ahead")
+    )
     await other.__aenter__()
 
     await until_marked(session)

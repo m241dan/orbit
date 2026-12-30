@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Taking turns
-description: The caps on coders, on check runs and on background tests going at once across the workspaces a server serves, the lines they wait in, the gate on containers' memory limits, and how a wait shows.
+description: The caps on coders, on check runs and on background tests going at once across the workspaces a server serves, the lines they wait in, the gate on containers' memory limits and the room it keeps for a Forge pod, and how a wait shows.
 covers:
   - src/orbit/agent/application/coder_slots.py
   - src/orbit/agent/application/check_slots.py
@@ -106,8 +106,11 @@ scenario writer's or an arbiter's turn (`choose_turn_rank`, from the roles in `B
 set's run, a scenario run (`choose_set_rank`), wait `behind`; every other turn and check run,
 task checks, proofs, setup, the habitat's proof, shown sets and a pair's integration check, waits
 `ahead`; each work kind that isn't a turn or a set's run, task checks, a proof, a hidden proof
-variant's run, the tree's setup, the habitat's proof and a pair's integration check (`SeatedWork`),
-gets its rank from `choose_work_rank`, as `ContainerMemory.hold` and `CheckSeat.hold` each require a rank of their caller. A
+variant's run, the tree's setup, the habitat's proof, a pair's integration check and a running
+agent's command, which waits `ahead` whatever the agent's own rank (`SeatedWork`),
+gets its rank from `choose_work_rank`, as `CheckSeat.hold` requires a rank of its caller and
+`ContainerMemory.hold` a `MemoryHolding`: the rank, the holder's kind and whether it lends (see
+[Room kept for a Forge pod](#room-kept-for-a-forge-pod)). A
 `behind` or `last` container already running is never stopped when one ranked before it starts waiting; it only
 gives way to those waiting when its memory is next free. Each holds its own size, as above, and
 the ranks need no setting of their own. `find_passing` (in `orbit.agent.domain.memory`) decides who
@@ -169,11 +172,42 @@ hold: with capacity for four 4096 MB turns all running, each one's check still r
 check of a task with no turn running waits. A borrowed limit is lent back as the check ends, and
 the turn's own given back as its container is removed, so nothing stays held.
 
+### Room kept for a Forge pod
+
+The line above is the line as long as `[habitats] pod_commands` lists no workspace
+(`choose_memory_line` gives `as_today`): it doesn't ask who holds what. Once it lists any
+workspace, known or not, the line keeps room for a Forge pod (`pod_room`), `ContainerMemory`
+being given the line and the memory sizes as the control plane builds it (`find_memory_gate`, in
+`orbit.agent.domain.habitat_settings`, through `HabitatParts.memory_gate`). Each hold then names
+its kind (`HolderKind`): a turn is an `agent`, a shell-level turn holding `memory_mb` too; a check
+run, a habitat's proof and a pair's integration check, its one hold for both sides, are each a
+`pod`; a background round is a `round`, the only work ranked `last`. `ContainerMemory` keeps what
+each kind holds (`HeldMemory`), and `find_room_passing` (in `orbit.agent.domain.memory`) decides
+who passes, still rank by rank, nothing passing while one of a higher rank waits, agent or pod:
+
+- An agent starts only if `memory_mb` would still be free or held by pods afterwards, and fits;
+  if no agent is running, one always starts, whatever the sizes.
+- Within a rank, waiting agents go first, first come, first served, then waiting pods, first come,
+  first served, which start when they fit; while an agent waits, only the first pod in line may
+  start, and only if no pod is running. If no pod is running, one always starts, whatever the
+  sizes, even while agents wait. A round doesn't count as a pod running.
+- A round starts only once no agent or pod of its rank waits, when it fits and `memory_mb` would
+  still be free or held by pods afterwards, so it never takes the room kept for a pod. On a runner
+  too small for an agent (`agent_memory_mb`), a pod and a round together, one round may start
+  whenever it fits, and a pod arriving meanwhile starts at once, as no pod is running, even past
+  the capacity. A running round is never stopped to make room.
+
+Only a turn at the `shell` level lends its memory to its own checks and proofs, which still pass
+at once as above (`choose_turn_lending`); a turn at any other level lends nothing, so its checks
+wait in line as pods, which can't wait forever, since one pod always starts while none runs. On
+the `as_today` line every turn lends, as before (`choose_lending`).
+
 The [coder cap and control-plane stream plan](../plans/00018-feature-coder-cap-and-control-plane-stream.md)
 records the requirements, and the [batches plan](../plans/00059-feature-batches.md) those of
-the check cap and the memory gate, and the
+the check cap and the memory gate, the
 [check slot and memory deadlock plan](../plans/00110-bugfix-check-slot-memory-deadlock.md) why
-memory comes before the slot and proofs borrow from their prover.
+memory comes before the slot and proofs borrow from their prover, and the
+[habitats update plan](../plans/00121-feature-habitats-update.md) the room kept for a Forge pod.
 
 ## Background tests
 

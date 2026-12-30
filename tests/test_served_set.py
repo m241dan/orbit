@@ -12,6 +12,7 @@ from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import INVALID, AddWorkspace, RemoveWorkspace
 from tests.agent_fakes import PLANE_PARTS
+from tests.memory_fakes import TODAYS_GATE
 from tests.plane_fakes import FakeSource
 
 
@@ -23,7 +24,7 @@ def _closing_parts(source: FakeSource, changing: asyncio.Lock) -> ServedParts:
         closing=lambda: True,
         coders=CoderSlots(),
         checks=CheckSlots(),
-        containers=ContainerMemory(),
+        containers=ContainerMemory(TODAYS_GATE),
         drop_background_tests=ignore_awaited,
         clones=Clones(ignore_change),
         browsing=None,

@@ -7,7 +7,8 @@ from opentelemetry.trace import StatusCode
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.habitat_parts import LockHold, build_habitat_parts
 from orbit.agent.domain.containers import name_orbit
-from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings
+from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings, find_memory_sizes
+from orbit.agent.domain.memory import MemoryGate
 from orbit.agent.domain.registries_conf import RegistryPlan, build_registry_plan
 from orbit.agent.domain.storage import StorageSettings
 from orbit.cli.backend import UserConfig, choose_habitat_parts
@@ -40,7 +41,7 @@ class OrderedRuntime(FakeBuildRuntime):
 async def test_starting_makes_the_drop_in_the_runtimes_registries_after_the_prune() -> None:
     runtime, traced = OrderedRuntime(), Traced()
     parts = PlaneParts(
-        habitat=build_habitat_parts(runtime, DROP_IN, LockHold.HELD),
+        habitat=build_habitat_parts(runtime, HabitatSettings(), DROP_IN, LockHold.HELD),
         orbit_id=SERVE,
         telemetry=traced.telemetry,
     )
@@ -58,7 +59,7 @@ async def test_registries_the_runtime_refuses_are_on_their_span_and_start_up_com
     runtime, traced = OrderedRuntime(), Traced()
     runtime.registries_failure = REFUSAL
     parts = PlaneParts(
-        habitat=build_habitat_parts(runtime, DROP_IN, LockHold.HELD),
+        habitat=build_habitat_parts(runtime, HabitatSettings(), DROP_IN, LockHold.HELD),
         telemetry=traced.telemetry,
     )
 
@@ -91,3 +92,12 @@ async def test_the_cli_gives_the_runtime_the_users_images_in_its_network_mode(
     await configure()
 
     assert runtime.registries == [build_registry_plan(images, "mirrors-only")]
+
+
+def test_the_cli_gives_the_memory_line_the_users_pod_commands(tmp_path: Path) -> None:
+    habitats = HabitatSettings(memory_mb=2048, pod_commands=("w1",))
+    user = UserConfig(tmp_path, StorageSettings(), habitats, ImageSettings())
+
+    gate = choose_habitat_parts(FakeBuildRuntime(), user, LockHold.READ).memory_gate
+
+    assert gate == MemoryGate("pod_room", find_memory_sizes(habitats))

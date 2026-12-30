@@ -356,7 +356,9 @@ URL = "http://127.0.0.1:8123/mcp"
 """Where :class:`FakeHost` serves: on a port of its own, as orbit's MCP host does, so a gateway
 can relay to it."""
 
-ROOMY_HABITAT: HabitatParts = build_habitat_parts(LocalRuntime(), RegistryPlan(), LockHold.READ)
+ROOMY_HABITAT: HabitatParts = build_habitat_parts(
+    LocalRuntime(), HabitatSettings(), RegistryPlan(), LockHold.READ
+)
 """Habitat parts reading a capacity no test reaches, and neither pruning nor setting registries."""
 
 PLANE_PARTS = PlaneParts(habitat=ROOMY_HABITAT)

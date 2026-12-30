@@ -62,7 +62,8 @@ one turn, from its agent's launch until its process exits; a conversation has on
    control plane's gate on containers' limits, `ContainerMemory` (in
    `orbit.agent.application.container_memory`), through the `hold_memory` its `TurnSite` is
    given, at the rank its role gets (`choose_turn_rank`: a scenario writer's or an arbiter's turn
-   behind coders, every other ahead): it waits there, in rank and then first come, first served across the
+   behind coders, every other ahead), as an agent, lending its memory to its own checks only at
+   the `shell` level (`choose_turn_lending`): it waits there, in rank and then first come, first served across the
    workspaces served, while what
    the runner can give less the limits of the containers started and not yet removed is less
    than its own, its session showing the wait as a memory wait, and holds the limit until its

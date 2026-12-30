@@ -298,6 +298,7 @@ def test_habitats_settings_show_their_defaults(project: Path) -> None:
         "habitats.mirror_env = {}   default\n"
         "habitats.open_network = []   default\n"
         "habitats.fetch_blocked = []   default\n"
+        "habitats.pod_commands = []   default\n"
     )
 
 

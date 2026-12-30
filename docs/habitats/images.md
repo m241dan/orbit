@@ -36,7 +36,9 @@ As `orbit serve` starts, once it has pruned its previous run's containers
 `configure_registries` request (see [The runner](runner.md#the-wire)). An orbit
 running its backend in-process and holding its workspace's lock does the same; one reading a workspace whose lock another
 orbit holds neither prunes nor sends it. Both commands build these parts with one rule,
-`build_habitat_parts` in `orbit.agent.application.habitat_parts`, from the runtime, the plan
+`build_habitat_parts` in `orbit.agent.application.habitat_parts`, from the runtime, the
+`[habitats]` settings (whose memory gate, `memory_gate`, the control plane's memory line takes, see
+[Room kept for a Forge pod](../tasks/taking-turns.md#room-kept-for-a-forge-pod)), the plan
 and a `LockHold` (`held` or `read`), and hand them to the control plane as `PlaneParts.habitat`;
 the runtime is required. `ControlPlane.start` sets the registries on a span of its own, after
 the prune; a refusal or a runtime failure marks the span failed, and start-up goes on with the

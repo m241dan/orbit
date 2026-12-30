@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, where agents' work always runs, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image every none-, read- or write-level role and every habitat-builder run runs in, as the planner does before its repository's habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, agent_memory_mb and reader_memory_mb, the memory limits of a check's container and of a turn's by its workspace level, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit-tui chat and orbit overview in-process) reads it as it starts and refuses to start when no runner answers there; a config still setting the removed enabled key is refused.
+description: The [habitats] table of your config.toml, where agents' work always runs, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image every none-, read- or write-level role and every habitat-builder run runs in, as the planner does before its repository's habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, agent_memory_mb and reader_memory_mb, the memory limits of a check's container and of a turn's by its workspace level, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked, and pod_commands, which keeps memory free for a Forge pod; every command that starts a backend (orbit serve, and orbit-tui chat and orbit overview in-process) reads it as it starts and refuses to start when no runner answers there; a config still setting the removed enabled key is refused.
 covers:
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/domain/hosts.py
@@ -31,6 +31,7 @@ mirror_hosts = []   # the mirrors runs may reach in mirrors-only
 mirror_env = {}   # variables naming the mirrors, such as PIP_INDEX_URL, for mirrors-only builds
 open_network = []   # workspaces, by id, kept open in allow-list
 fetch_blocked = []   # hosts fetch_page refuses, with every host under them
+pod_commands = []   # workspaces, by id, that run commands in Forge pods
 ```
 
 Habitats are always on: there's no host mode. A git workspace's coder works in a checkout of the
@@ -93,6 +94,13 @@ project's in-memory `/tmp`, its `[habitat] check_tmp_mb` (see
 [The habitat](../configuration/project-config.md#the-habitat)), is memory too: its files count
 towards `memory_mb`, which it must be below, else the project's config is refused as it's read.
 
+`pod_commands` lists workspaces, by id, that run commands in Forge pods, by default none. While it
+lists any workspace, the memory gate keeps room for one Forge pod: an agent's turn starts only if
+`memory_mb` would still be free or held by Forge pods afterwards, waiting agents go before
+waiting checks, and background rounds never take that room (see
+[Room kept for a Forge pod](../tasks/taking-turns.md#room-kept-for-a-forge-pod)). An id that names
+no workspace served still counts, as `open_network`'s do. Empty, the gate is as it was.
+
 `network` says what runs may reach: `allow-list`, by default, the hosts their work needs; `open`,
 anything, which `open_network` gives the workspaces named there in `allow-list`; `mirrors-only`, the mirrors and the hosts orbit itself needs. `public_registries` are
 the package registries runs may reach in `allow-list`, by default PyPI, npm, crates.io, the Go
@@ -110,7 +118,7 @@ the gateway's proxy applies them, as every contained run, check, proof and build
 `habitats.mcp_upstream_host`, `habitats.memory_mb`, `habitats.agent_memory_mb`,
 `habitats.reader_memory_mb`, `habitats.network`,
 `habitats.public_registries`, `habitats.mirror_hosts`, `habitats.mirror_env`,
-`habitats.open_network` and `habitats.fetch_blocked`, each with the layer it came from, and
+`habitats.open_network`, `habitats.fetch_blocked` and `habitats.pod_commands`, each with the layer it came from, and
 the user reference config (see [Your own config.toml](../configuration/user-reference.md)) carries
 them commented out at their
 defaults, `mcp_listen` unset and `public_registries` by how many it holds, too long for a line.
@@ -141,7 +149,7 @@ an IP address, a `memory_mb`, `agent_memory_mb` or `reader_memory_mb` that's neg
 `open`, `allow-list` or `mirrors-only` (such as `"closed"`), a `public_registries`,
 `mirror_hosts` or `fetch_blocked` entry that isn't a host name (such as `"https://x"`,
 `"mirror:8080"` or `"mirror-.lan"`), a `mirror_env` name that isn't an environment variable
-name (such as `1X`) or a value that's empty, or an `open_network` entry that isn't a string,
+name (such as `1X`) or a value that's empty, or an `open_network` or `pod_commands` entry that isn't a string,
 stops whichever of `orbit serve`, `orbit-tui chat` or `orbit overview` starts the backend with
 status 2 and a message naming the file and the key, such as `habitats.foo`; other tables are
 ignored here.

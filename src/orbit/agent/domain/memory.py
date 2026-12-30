@@ -1,5 +1,5 @@
-from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass, replace
 from typing import Literal, assert_never, get_args
 
 from orbit.agent.domain.verification import SetVisibility
@@ -110,8 +110,20 @@ MemoryRank = Literal["ahead", "behind", "last"]
 MEMORY_RANKS: tuple[MemoryRank, ...] = get_args(MemoryRank)
 
 SeatedWork = Literal[
-    "verify", "proof", "proof_variant", "tree_setup", "habitat_proof", "pair_integration"
+    "verify",
+    "proof",
+    "proof_variant",
+    "tree_setup",
+    "habitat_proof",
+    "pair_integration",
+    "command",
 ]
+
+HolderKind = Literal["agent", "pod", "round"]
+
+Lending = Literal["lends", "lends_nothing"]
+
+MemoryLine = Literal["as_today", "pod_room"]
 
 BEHIND_ROLES = frozenset({SCENARIO_WRITER, ARBITER})
 
@@ -120,6 +132,80 @@ BEHIND_ROLES = frozenset({SCENARIO_WRITER, ARBITER})
 class MemoryNeed:
     limit: Memory
     rank: MemoryRank
+    kind: HolderKind
+
+
+@dataclass(frozen=True)
+class MemoryHolding:
+    rank: MemoryRank
+    kind: HolderKind
+    lending: Lending
+
+
+@dataclass(frozen=True)
+class HeldMemory:
+    agents: Memory = NO_MEMORY
+    pods: Memory = NO_MEMORY
+    rounds: Memory = NO_MEMORY
+
+    @property
+    def total(self) -> Memory:
+        return self.agents + self.pods + self.rounds
+
+    def add(self, kind: HolderKind, memory: Memory) -> HeldMemory:
+        match kind:
+            case "agent":
+                return replace(self, agents=self.agents + memory)
+            case "pod":
+                return replace(self, pods=self.pods + memory)
+            case "round":
+                return replace(self, rounds=self.rounds + memory)
+            case _:
+                assert_never(kind)
+
+
+@dataclass(frozen=True)
+class MemoryGate:
+    line: MemoryLine
+    sizes: MemorySizes
+
+
+@dataclass(frozen=True)
+class TodaysLine:
+    capacity: Memory
+
+
+@dataclass(frozen=True)
+class PodRoom:
+    capacity: Memory
+    pod: Memory
+    agent: Memory
+
+
+type LineRules = TodaysLine | PodRoom
+
+
+def choose_memory_line(pod_commands: Collection[str]) -> MemoryLine:
+    return "pod_room" if pod_commands else "as_today"
+
+
+def choose_line_rules(gate: MemoryGate, capacity: Memory) -> LineRules:
+    match gate.line:
+        case "as_today":
+            return TodaysLine(capacity)
+        case "pod_room":
+            pod, agent = gate.sizes.pod or NO_MEMORY, gate.sizes.agent or NO_MEMORY
+            return PodRoom(capacity, pod, agent)
+        case _:
+            assert_never(gate.line)
+
+
+def choose_lending(line: MemoryLine, lending: Lending) -> Lending:
+    return lending if line == "pod_room" else "lends"
+
+
+def choose_turn_lending(level: WorkspaceLevel) -> Lending:
+    return "lends" if level == "shell" else "lends_nothing"
 
 
 def choose_turn_rank(role: str) -> MemoryRank:
@@ -139,6 +225,7 @@ def choose_work_rank(work: SeatedWork) -> MemoryRank:
             | "tree_setup"
             | "habitat_proof"
             | "pair_integration"
+            | "command"
         ):
             return "ahead"
         case _:
@@ -188,6 +275,121 @@ def _find_ranked(line: Sequence[MemoryNeed], rank: MemoryRank) -> tuple[int, ...
 def is_passing_at_once(
     capacity: Memory, reserved: Memory, line: Sequence[MemoryNeed], need: MemoryNeed, held: Memory
 ) -> bool:
+    return is_line_passing_at_once(
+        TodaysLine(capacity), HeldMemory(pods=reserved), line, need, held
+    )
+
+
+def is_line_passing_at_once(
+    rules: LineRules,
+    reserved: HeldMemory,
+    line: Sequence[MemoryNeed],
+    need: MemoryNeed,
+    held: Memory,
+) -> bool:
     if held > NO_MEMORY or need.limit == NO_MEMORY:
         return True
-    return len(line) in find_passing(capacity, reserved, [*line, need])
+    return len(line) in find_line_passing(rules, reserved, [*line, need])
+
+
+def find_line_passing(
+    rules: LineRules, reserved: HeldMemory, line: Sequence[MemoryNeed]
+) -> tuple[int, ...]:
+    match rules:
+        case TodaysLine(capacity):
+            return find_passing(capacity, reserved.total, line)
+        case PodRoom():
+            return find_room_passing(rules, reserved, line)
+        case _:
+            assert_never(rules)
+
+
+def find_room_passing(
+    room: PodRoom, reserved: HeldMemory, line: Sequence[MemoryNeed]
+) -> tuple[int, ...]:
+    return _find_room_passing_from(room, reserved, line, MEMORY_RANKS)
+
+
+type _Waiting = Sequence[tuple[int, MemoryNeed]]
+
+type _CanStart = Callable[[PodRoom, HeldMemory, Memory], bool]
+
+
+@dataclass(frozen=True)
+class _Passed:
+    at: tuple[int, ...]
+    reserved: HeldMemory
+
+
+def _find_room_passing_from(
+    room: PodRoom, reserved: HeldMemory, line: Sequence[MemoryNeed], ranks: Sequence[MemoryRank]
+) -> tuple[int, ...]:
+    if not ranks:
+        return ()
+    ranked = [(at, line[at]) for at in _find_ranked(line, ranks[0])]
+    passed = _pass_rank(room, reserved, ranked)
+    if len(passed.at) < len(ranked):
+        return passed.at
+    return (*passed.at, *_find_room_passing_from(room, passed.reserved, line, ranks[1:]))
+
+
+def _pass_rank(room: PodRoom, reserved: HeldMemory, ranked: _Waiting) -> _Passed:
+    agents, pods, rounds = (_find_kind(ranked, kind) for kind in ("agent", "pod", "round"))
+    passed_agents = _pass_in_order(room, reserved, agents, _can_agent_start)
+    agents_wait = len(passed_agents.at) < len(agents)
+    passed_pods = (
+        _pass_in_order(room, passed_agents.reserved, pods[:1], _can_lone_pod_start)
+        if agents_wait
+        else _pass_in_order(room, passed_agents.reserved, pods, _can_pod_start)
+    )
+    if agents_wait or len(passed_pods.at) < len(pods):
+        return _Passed((*passed_agents.at, *passed_pods.at), passed_pods.reserved)
+    passed_rounds = _pass_in_order(room, passed_pods.reserved, rounds, _can_round_start)
+    return _Passed((*passed_agents.at, *passed_pods.at, *passed_rounds.at), passed_rounds.reserved)
+
+
+def _find_kind(ranked: _Waiting, kind: HolderKind) -> _Waiting:
+    return [(at, need) for at, need in ranked if need.kind == kind]
+
+
+def _pass_in_order(
+    room: PodRoom, reserved: HeldMemory, waiting: _Waiting, can_start: _CanStart
+) -> _Passed:
+    if not waiting or not can_start(room, reserved, waiting[0][1].limit):
+        return _Passed((), reserved)
+    at, need = waiting[0]
+    rest = _pass_in_order(room, reserved.add(need.kind, need.limit), waiting[1:], can_start)
+    return _Passed((at, *rest.at), rest.reserved)
+
+
+def _can_agent_start(room: PodRoom, reserved: HeldMemory, needed: Memory) -> bool:
+    return reserved.agents == NO_MEMORY or (
+        _can_fit(room, reserved, needed) and _can_keep_pod_room(room, reserved, needed)
+    )
+
+
+def _can_pod_start(room: PodRoom, reserved: HeldMemory, needed: Memory) -> bool:
+    return _can_lone_pod_start(room, reserved, needed) or _can_fit(room, reserved, needed)
+
+
+def _can_lone_pod_start(room: PodRoom, reserved: HeldMemory, needed: Memory) -> bool:
+    return reserved.pods == NO_MEMORY
+
+
+def _can_round_start(room: PodRoom, reserved: HeldMemory, needed: Memory) -> bool:
+    return can_take_memory(room.capacity, reserved.total, needed) and (
+        _can_keep_pod_room(room, reserved, needed)
+        or _is_lone_round_on_small_runner(room, reserved, needed)
+    )
+
+
+def _can_fit(room: PodRoom, reserved: HeldMemory, needed: Memory) -> bool:
+    return room.capacity - reserved.total >= needed
+
+
+def _can_keep_pod_room(room: PodRoom, reserved: HeldMemory, needed: Memory) -> bool:
+    return room.capacity - reserved.agents - reserved.rounds - needed >= room.pod
+
+
+def _is_lone_round_on_small_runner(room: PodRoom, reserved: HeldMemory, needed: Memory) -> bool:
+    return reserved.rounds == NO_MEMORY and room.capacity < room.agent + room.pod + needed

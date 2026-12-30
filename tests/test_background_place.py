@@ -20,7 +20,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.domain.background_tests import BACKGROUND_SECONDS_VARIABLE, ROUND_OVERTIME
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.memory import Memory, MemoryHolding, convert_megabytes
 from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -32,7 +32,7 @@ from tests.agent_fakes import START, FakeTree, Steps
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
-from tests.memory_fakes import RankedMemory
+from tests.memory_fakes import TODAYS_GATE, RankedMemory, as_pod
 from tests.round_fakes import CountingTree, FakeSleep, HeldSteps, Starts
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -111,7 +111,7 @@ class Filled:
         self.tasks = [asyncio.create_task(self._hold(name)) for name in ("a", "b")]
 
     async def _hold(self, member: str) -> None:
-        async with self.memory.hold("other", member, None, LIMIT, "ahead"):
+        async with self.memory.hold("other", member, None, LIMIT, as_pod("ahead")):
             self.holding.append(member)
             await self.freed.wait()
 
@@ -242,7 +242,7 @@ async def test_a_round_past_its_overtime_is_stopped_as_overtime() -> None:
 
 
 async def test_a_round_waiting_for_memory_starts_only_once_it_holds_it() -> None:
-    memory = ContainerMemory(find_capacity)
+    memory = ContainerMemory(TODAYS_GATE, find_capacity)
     tree = CountingTree()
     place = Place(Steps(True, True), tree, memory)
     filled = await fill(memory)
@@ -259,7 +259,7 @@ async def test_a_round_waiting_for_memory_starts_only_once_it_holds_it() -> None
 
 
 async def test_a_round_cancelled_while_waiting_for_memory_leaves_the_line_holding_nothing() -> None:
-    memory = ContainerMemory(find_capacity)
+    memory = ContainerMemory(TODAYS_GATE, find_capacity)
     tree = CountingTree()
     place = Place(Steps(), tree, memory)
     filled = await fill(memory)
@@ -273,12 +273,15 @@ async def test_a_round_cancelled_while_waiting_for_memory_leaves_the_line_holdin
 
     assert memory.find_waits("ws", AGENT) == ()
     assert (place.starts.heard, tree.base_reads) == ([], 0)
-    async with asyncio.timeout(5), memory.hold("other", "all", None, LIMIT + LIMIT, "ahead"):
+    async with (
+        asyncio.timeout(5),
+        memory.hold("other", "all", None, LIMIT + LIMIT, as_pod("ahead")),
+    ):
         pass
 
 
 async def test_a_round_cancelled_mid_step_stops_it_drops_the_checkout_and_frees_memory() -> None:
-    memory = ContainerMemory(find_capacity)
+    memory = ContainerMemory(TODAYS_GATE, find_capacity)
     steps = HeldSteps()
     place = Place(steps, memory=memory)
     running = place.start()
@@ -291,7 +294,10 @@ async def test_a_round_cancelled_mid_step_stops_it_drops_the_checkout_and_frees_
     assert steps.cancelled == ["Smoke"]
     assert place.checkouts.dropped == [CHECKOUT]
     assert place.runtime.containers == {}
-    async with asyncio.timeout(5), memory.hold("other", "all", None, LIMIT + LIMIT, "ahead"):
+    async with (
+        asyncio.timeout(5),
+        memory.hold("other", "all", None, LIMIT + LIMIT, as_pod("ahead")),
+    ):
         pass
 
 
@@ -318,3 +324,12 @@ async def test_a_round_holds_its_memory_at_the_last_rank() -> None:
     await place.run()
 
     assert memory.ranks == ["last"]
+
+
+async def test_a_round_holds_its_memory_as_a_round_lending_nothing() -> None:
+    memory = RankedMemory()
+    place = Place(Steps(True, True), memory=memory)
+
+    await place.run()
+
+    assert memory.holdings == [MemoryHolding("last", "round", "lends_nothing")]

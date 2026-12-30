@@ -84,7 +84,13 @@ from orbit.agent.domain.finding_verdicts import Verdict
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
-from orbit.agent.domain.memory import choose_turn_rank, word_memory_kill, word_resume_failure
+from orbit.agent.domain.memory import (
+    MemoryHolding,
+    choose_turn_lending,
+    choose_turn_rank,
+    word_memory_kill,
+    word_resume_failure,
+)
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.mounts import AGENT_IDENTITY, RunKey, find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
@@ -534,16 +540,21 @@ class AgentDesk:
         self, launch: LaunchPlan, place: RunPlace, turn_id: str
     ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer]]:
         """``launch`` for turn ``turn_id`` as it runs in a fresh container of its own, removed on
-        the way out however the turn ends, its memory held while it lives. Raises as
+        the way out however the turn ends, its memory held as an agent's while it lives, lent to
+        its own checks only at the ``shell`` level. Raises as
         :func:`enter_turn_container` does."""
         containers, run_site = self.agents.containers, self.run_site
         assert containers is not None and run_site is not None
         agent = launch.agent
         role = self.agents.roles[agent.role]
         memory = self.container_memory()
-        rank = choose_turn_rank(agent.role)
+        holding = MemoryHolding(
+            choose_turn_rank(agent.role),
+            "agent",
+            choose_turn_lending(launch.settings.workspace_level),
+        )
         hold = partial(
-            memory.hold, launch.workspace_id, launch.session_id, agent.task_id, rank=rank
+            memory.hold, launch.workspace_id, launch.session_id, agent.task_id, holding=holding
         )
         launcher = self.agents.launcher(agent.role)
         site = TurnSite(

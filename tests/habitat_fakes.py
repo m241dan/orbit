@@ -53,6 +53,7 @@ from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.verification import StepFailed, StepOutcome, StepPassed, VerificationStep
 from orbit.tracing import Attributes, AttributeValue, NoSpan
+from tests.memory_fakes import as_pod
 from tests.waiting import eventually, take_a_while
 
 HABITAT_ID = "sha256:habitat"
@@ -340,11 +341,11 @@ class FakeBuildRuntime:
 
 
 async def is_gating(memory: ContainerMemory, limit: Memory) -> bool:
-    async with memory.hold("w", "s", "t1", limit, "ahead"):
+    async with memory.hold("w", "s", "t1", limit, as_pod("ahead")):
         entered = asyncio.Event()
 
         async def hold_second() -> None:
-            async with memory.hold("w", "s", "t2", limit, "ahead"):
+            async with memory.hold("w", "s", "t2", limit, as_pod("ahead")):
                 entered.set()
 
         second = asyncio.create_task(hold_second())

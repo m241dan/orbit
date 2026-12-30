@@ -32,19 +32,21 @@ from orbit.agent.domain.background_tests import (
 )
 from orbit.agent.domain.checker_agents import name_kept_directory
 from orbit.agent.domain.containers import MountMode
-from orbit.agent.domain.memory import Memory
+from orbit.agent.domain.memory import Memory, MemoryHolding
 from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.verification import StepOutcome
 from orbit.execution.racing import Finished, run_unless
 from orbit.execution.sleeping import Sleep
 
+_ROUND = MemoryHolding("last", "round", "lends_nothing")
+
 
 @dataclass(frozen=True)
 class MachinePlace:
     """The place that runs background rounds on this machine, in containers from the proven
-    habitat image, holding their memory from ``containers`` at the ``last`` rank, within
-    ``limit``, and no check slot; ``sleep`` times a round's overtime, and ``trace_steps`` wraps
-    each runner of a round's steps as the round's span is current."""
+    habitat image, holding their memory from ``containers`` as a round's, at the ``last`` rank,
+    within ``limit``, and no check slot; ``sleep`` times a round's overtime, and ``trace_steps``
+    wraps each runner of a round's steps as the round's span is current."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -58,7 +60,8 @@ class MachinePlace:
     async def run(self, request: RoundRequest, started: Callable[[RoundStart], None]) -> RoundEnd:
         """Run a round as :data:`~orbit.agent.application.ports.RunRound` says."""
         agent = name_background_agent(request.set_name)
-        async with self.containers().hold(request.workspace_id, agent, None, self.limit, "last"):
+        held = self.containers().hold(request.workspace_id, agent, None, self.limit, _ROUND)
+        async with held:
             try:
                 commit = await self.tree.base_commit()
             except TreeFailed as exc:

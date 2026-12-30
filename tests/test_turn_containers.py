@@ -38,7 +38,13 @@ from orbit.agent.domain.containers import (
     name_orbit,
 )
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.agent.domain.memory import NO_MEMORY, MemoryRank, MemorySizes, convert_megabytes
+from orbit.agent.domain.memory import (
+    NO_MEMORY,
+    MemoryGate,
+    MemoryRank,
+    MemorySizes,
+    convert_megabytes,
+)
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
@@ -103,7 +109,7 @@ from tests.habitat_fakes import (
     FakeIdentityStates,
     GatedStartRuntime,
 )
-from tests.memory_fakes import RankedMemory
+from tests.memory_fakes import POD_ROOM_GATE, TODAYS_GATE, RankedMemory, as_pod, as_turn
 from tests.scanner_fakes import FakeContainerScanner
 from tests.waiting import eventually
 
@@ -706,9 +712,11 @@ class HeldTurns:
         return await claims_done(call)
 
 
-def gated_memory(contained: Contained, capacity: int = 8192) -> ContainerMemory:
+def gated_memory(
+    contained: Contained, capacity: int = 8192, gate: MemoryGate = TODAYS_GATE
+) -> ContainerMemory:
     contained.runtime.memory_capacity = convert_megabytes(capacity)
-    memory = ContainerMemory(contained.runtime.find_capacity)
+    memory = ContainerMemory(gate, contained.runtime.find_capacity)
     contained.desk.container_memory = lambda: memory
     return memory
 
@@ -1111,3 +1119,53 @@ async def test_a_provers_proof_runs_borrow_under_the_id_its_turn_container_holds
     await asyncio.wait_for(run_in_role_workspace(task_id, tasks, contained.desk), 10)
 
     assert proofs.askers == [task_id]
+
+
+class CheckingTurn:
+    """A turn that holds its task's check seat once it has its task, as a check of its own does;
+    :attr:`seat` and :attr:`task_id` are set before it runs."""
+
+    def __init__(self) -> None:
+        self.seat: ProofSeat | None = None
+        self.task_id = ""
+
+    async def play(self, call: Call) -> TurnEndReason:
+        await call("get_task")
+        assert self.seat is not None
+        await self.seat.hold(self.task_id)
+        return "completed"
+
+
+@pytest.mark.parametrize(("level", "waits"), [("write", True), ("shell", False)])
+async def test_on_the_pod_room_line_only_a_shell_turns_check_borrows_its_memory_at_once(
+    level: WorkspaceLevel, waits: bool
+) -> None:
+    turn = CheckingTurn()
+    contained = make_contained(turn.play)
+    memory = gated_memory(contained, gate=POD_ROOM_GATE)
+    other_pod = memory.hold("w2", "s", None, convert_megabytes(4096), as_pod("ahead"))
+    await other_pod.__aenter__()
+    seat = turn.seat = ProofSeat(memory)
+    tasks, turn.task_id = queue_at(contained, level)
+    run = asyncio.create_task(run_in_role_workspace(turn.task_id, tasks, contained.desk))
+
+    await eventually(lambda: memory.find_waits(WORKSPACE, "") != () or seat.askers != [])
+    assert (seat.askers == []) is waits
+    await other_pod.__aexit__(None, None, None)
+    await asyncio.wait_for(run, 10)
+    assert seat.askers == [turn.task_id]
+
+
+async def test_on_the_pod_room_line_a_turn_waits_as_an_agent_for_a_pods_room() -> None:
+    contained = make_contained(claims_done)
+    memory = gated_memory(contained, gate=POD_ROOM_GATE)
+    other_turn = memory.hold("w2", "s", "t9", convert_megabytes(4096), as_turn("ahead"))
+    await other_turn.__aenter__()
+    tasks, task_id = queue_at(contained, "write")
+    run = asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
+
+    await eventually(lambda: memory.find_waits(WORKSPACE, "") != ())
+    assert contained.runtime.started == []
+    await other_turn.__aexit__(None, None, None)
+    await asyncio.wait_for(run, 10)
+    assert len(contained.runtime.started) == 1

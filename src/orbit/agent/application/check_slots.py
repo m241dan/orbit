@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.domain.activity import CheckPlace
-from orbit.agent.domain.memory import Memory, MemoryRank
+from orbit.agent.domain.memory import Memory, MemoryHolding, MemoryRank
 from orbit.execution.slots import Seat, Slots
 
 BACKGROUND = ""
@@ -19,8 +19,8 @@ def _find_unlimited() -> ContainerMemory:
 
 @dataclass(frozen=True)
 class CheckSeat(Seat):
-    """A workspace's seat at the check slots, holding its containers' memory before it takes a
-    slot, so no slot is held while memory is waited for."""
+    """A workspace's seat at the check slots, holding its containers' memory as a Forge pod's
+    before it takes a slot, so no slot is held while memory is waited for."""
 
     containers: Callable[[], ContainerMemory] = _find_unlimited
     limit: Memory | None = None
@@ -30,7 +30,9 @@ class CheckSeat(Seat):
         self, rank: MemoryRank, asker: str | None = None
     ) -> AsyncIterator[None]:
         async with (
-            self.containers().hold(self.group, self.member(), asker, self.limit, rank),
+            self.containers().hold(
+                self.group, self.member(), asker, self.limit, MemoryHolding(rank, "pod", "lends")
+            ),
             super().hold(asker),
         ):
             yield

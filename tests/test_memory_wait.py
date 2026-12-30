@@ -7,13 +7,17 @@ import pytest
 from orbit.agent.application.check_slots import BACKGROUND
 from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
+from orbit.agent.application.habitat_parts import LockHold, build_habitat_parts
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.protocol import Activity, NewSession, RemoveWorkspace, SessionStateChanged
 from tests.agent_fakes import ROOMY_HABITAT, STEP, Steps, build_host
 from tests.connection_helpers import joined, say, taken
-from tests.memory_fakes import wait_in_bytes
+from tests.local_runtime import LocalRuntime
+from tests.memory_fakes import as_pod, as_turn, wait_in_bytes
 from tests.plane_fakes import FakeSource, payloads, welcomed
 from tests.waiting import eventually
 
@@ -51,9 +55,9 @@ async def test_a_containers_wait_for_its_limit_is_told_in_its_sessions_activity(
     )
     connection = await joined(plane, host=host)
     taken(connection)
-    other = host.container_memory.hold("b", "b-1", "t9", LIMIT, "ahead")
+    other = host.container_memory.hold("b", "b-1", "t9", LIMIT, as_pod("ahead"))
     await other.__aenter__()
-    waiting = host.container_memory.hold("a", host.saved_session.id, "t1", LIMIT, "ahead")
+    waiting = host.container_memory.hold("a", host.saved_session.id, "t1", LIMIT, as_pod("ahead"))
     entering = asyncio.create_task(waiting.__aenter__())
     await eventually(lambda: host.activity.waiting_for_memory != ())
 
@@ -75,7 +79,7 @@ def memory_capped(*hosts: WorkspaceHost, source: FakeSource | None = None) -> Co
 
 async def waiting_for_memory(host: WorkspaceHost, group: str, member: str) -> asyncio.Task[None]:
     waiting = asyncio.create_task(
-        enter(host.container_memory.hold(group, member, "t1", LIMIT, "ahead"))
+        enter(host.container_memory.hold(group, member, "t1", LIMIT, as_pod("ahead")))
     )
     await eventually(lambda: host.container_memory.find_waits(group, member) != ())
     return waiting
@@ -90,7 +94,7 @@ async def test_switching_sessions_ends_the_memory_waits_of_the_session_left() ->
     host = workspace(Steps())
     plane = memory_capped(host)
     connection = await joined(plane, host=host)
-    full = host.container_memory.hold("b", "b-1", "t9", LIMIT, "ahead")
+    full = host.container_memory.hold("b", "b-1", "t9", LIMIT, as_pod("ahead"))
     await full.__aenter__()
     waiting = await waiting_for_memory(host, "a", host.saved_session.id)
 
@@ -107,7 +111,7 @@ async def test_removing_a_workspace_ends_its_memory_waits() -> None:
     host, other = workspace(Steps()), workspace(Steps(), "c")
     plane = memory_capped(host, other, source=FakeSource())
     connection = await welcomed(plane)
-    full = host.container_memory.hold("a", "a-1", "t9", LIMIT, "ahead")
+    full = host.container_memory.hold("a", "a-1", "t9", LIMIT, as_pod("ahead"))
     await full.__aenter__()
     waiting = await waiting_for_memory(other, "c", BACKGROUND)
 
@@ -117,4 +121,30 @@ async def test_removing_a_workspace_ends_its_memory_waits() -> None:
         await asyncio.wait_for(waiting, 5)
     assert host.container_memory.find_waits("c", BACKGROUND) == ()
     await full.__aexit__(None, None, None)
+    await plane.close()
+
+
+async def capacity_of_8192() -> Memory:
+    return LIMIT + LIMIT
+
+
+@pytest.mark.parametrize(("pod_commands", "waits"), [((), False), (("no-such-workspace",), True)])
+async def test_pod_commands_keep_a_pods_room_in_the_planes_memory_line(
+    pod_commands: tuple[str, ...], waits: bool
+) -> None:
+    host = workspace(Steps())
+    settings = HabitatSettings(pod_commands=pod_commands)
+    built = build_habitat_parts(LocalRuntime(), settings, RegistryPlan(), LockHold.READ)
+    habitat = replace(built, container_capacity=capacity_of_8192)
+    plane = ControlPlane([host], parts=PlaneParts(habitat=habitat))
+    other = host.container_memory.hold("b", "b-1", "t9", LIMIT, as_turn("ahead"))
+    await other.__aenter__()
+    second = host.container_memory.hold("a", "a-1", "t1", convert_megabytes(1024), as_turn("ahead"))
+    entering = asyncio.create_task(second.__aenter__())
+    await eventually(lambda: entering.done() or host.container_memory.find_waits("a", "a-1") != ())
+
+    assert (not entering.done()) is waits
+    await other.__aexit__(None, None, None)
+    await asyncio.wait_for(entering, 5)
+    await second.__aexit__(None, None, None)
     await plane.close()

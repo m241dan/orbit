@@ -37,6 +37,7 @@ from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.memory import (
     NO_MEMORY,
     Memory,
+    MemoryGate,
     MemoryRank,
     MemoryWait,
     convert_megabytes,
@@ -109,6 +110,7 @@ from tests.habitat_fakes import (
     Spawned,
 )
 from tests.loop_quiet import quiet_within
+from tests.memory_fakes import POD_ROOM_GATE, TODAYS_GATE, as_pod, as_turn
 from tests.pair_fakes import (
     FakePairStore,
     GatedPairStore,
@@ -1379,7 +1381,11 @@ def seated() -> Seated:
     async def find_capacity() -> Memory:
         return LIMIT
 
-    slots, memory, images = CheckSlots(1), ContainerMemory(find_capacity), StepImages(site)
+    slots, memory, images = (
+        CheckSlots(1),
+        ContainerMemory(TODAYS_GATE, find_capacity),
+        StepImages(site),
+    )
     seat = CheckSeat(
         lambda: slots, "api", lambda: BACKGROUND, containers=lambda: memory, limit=LIMIT
     )
@@ -1433,11 +1439,11 @@ class Place:
     capacity: Memory
 
 
-def place_for(max_checks: int, capacity: Memory) -> Place:
+def place_for(max_checks: int, capacity: Memory, gate: MemoryGate = TODAYS_GATE) -> Place:
     async def find_capacity() -> Memory:
         return capacity
 
-    return Place(CheckSlots(max_checks), ContainerMemory(find_capacity), capacity)
+    return Place(CheckSlots(max_checks), ContainerMemory(gate, find_capacity), capacity)
 
 
 def seat_pair(landed: Landings, place: Place) -> Landings:
@@ -1472,7 +1478,10 @@ async def start_checks(*pairs: Landings) -> None:
 
 async def assert_place_free(place: Place) -> None:
     assert place.slots.taken == 0
-    async with asyncio.timeout(5), place.memory.hold("probe", "s9", None, place.capacity, "ahead"):
+    async with (
+        asyncio.timeout(5),
+        place.memory.hold("probe", "s9", None, place.capacity, as_pod("ahead")),
+    ):
         pass
 
 
@@ -1534,9 +1543,30 @@ async def test_a_pair_needing_more_than_the_whole_capacity_runs_alone() -> None:
     assert landed.state == "landed"
 
 
+async def test_a_pair_finishes_as_one_pod_on_the_pod_room_line_while_agents_fill_the_runner() -> (
+    None
+):
+    place = place_for(1, POD_LIMIT + POD_LIMIT, POD_ROOM_GATE)
+    landed = await seated_pair(place)
+    gate = gate_pod(landed)
+
+    async with place.memory.hold("coder", "s9", "c1", place.capacity, as_turn("ahead")):
+        await start_checks(landed)
+        await eventually(lambda: is_in_pod(landed))
+        assert place.slots.taken == 1
+        late_pod = asyncio.create_task(hold_until_cancelled(place, "ahead"))
+        await eventually(lambda: place.memory.find_waits("writer", "s9"))
+        gate.set()
+        await eventually(lambda: landed.state == "landed")
+        late_pod.cancel()
+        await asyncio.gather(late_pod, return_exceptions=True)
+    assert place.memory.find_waits("writer", "s9") == ()
+    await assert_place_free(place)
+
+
 @asynccontextmanager
 async def occupied(place: Place) -> AsyncIterator[None]:
-    async with place.memory.hold("other", "s9", None, place.capacity, "ahead"):
+    async with place.memory.hold("other", "s9", None, place.capacity, as_pod("ahead")):
         yield
 
 
@@ -1558,7 +1588,7 @@ async def test_a_pair_waiting_for_memory_holds_no_slot_and_waits_as_its_provider
 
 
 async def hold_until_cancelled(place: Place, rank: MemoryRank) -> None:
-    async with place.memory.hold("writer", "s9", "w1", POD_LIMIT, rank):
+    async with place.memory.hold("writer", "s9", "w1", POD_LIMIT, as_pod(rank)):
         await asyncio.Event().wait()
 
 

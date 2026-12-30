@@ -15,7 +15,13 @@ from orbit.agent.domain.hosts import (
     is_host_or_address,
     parse_address,
 )
-from orbit.agent.domain.memory import Memory, MemorySizes, convert_megabytes
+from orbit.agent.domain.memory import (
+    Memory,
+    MemoryGate,
+    MemorySizes,
+    choose_memory_line,
+    convert_megabytes,
+)
 
 _REGISTRY = re.compile(r"(?P<host>[^:/]+)(:(?P<port>[0-9]{1,5}))?(?P<path>(/[A-Za-z0-9._-]+)*)")
 _UNIX_SCHEME = "unix://"
@@ -125,6 +131,12 @@ class HabitatSettings(BaseModel):
         strict=False,
         description="Hosts fetch_page refuses, each with every host under it.",
     )
+    pod_commands: tuple[str, ...] = Field(
+        default=(),
+        strict=False,
+        description="The workspaces, by id, running commands in Forge pods; listing any keeps room"
+        " for one.",
+    )
 
     @field_validator("mcp_listen")
     @classmethod
@@ -228,6 +240,10 @@ def find_memory_sizes(settings: HabitatSettings) -> MemorySizes:
         agent=_convert_limit(settings.agent_memory_mb),
         reader=_convert_limit(settings.reader_memory_mb),
     )
+
+
+def find_memory_gate(settings: HabitatSettings) -> MemoryGate:
+    return MemoryGate(choose_memory_line(settings.pod_commands), find_memory_sizes(settings))
 
 
 def _convert_limit(megabytes: int) -> Memory | None:

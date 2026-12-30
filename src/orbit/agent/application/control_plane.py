@@ -276,7 +276,9 @@ class ControlPlane:
         self._clones = Clones(self._events.announce)
         self._coders = CoderSlots(changed=self._check_states)
         self._checks = CheckSlots(changed=self._check_states)
-        self._containers = ContainerMemory(parts.habitat.container_capacity, self._check_states)
+        self._containers = ContainerMemory(
+            parts.habitat.memory_gate, parts.habitat.container_capacity, self._check_states
+        )
         self._background_tests = BackgroundRuns(
             lambda: self._hosts.values(),
             parts.clock,

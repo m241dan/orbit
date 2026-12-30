@@ -1,0 +1,358 @@
+from dataclasses import dataclass
+from functools import partial, reduce
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_gate
+from orbit.agent.domain.memory import (
+    MEMORY_RANKS,
+    NO_MEMORY,
+    HeldMemory,
+    HolderKind,
+    Lending,
+    Memory,
+    MemoryGate,
+    MemoryLine,
+    MemoryNeed,
+    MemoryRank,
+    MemorySizes,
+    PodRoom,
+    TodaysLine,
+    choose_lending,
+    choose_line_rules,
+    choose_memory_line,
+    choose_turn_lending,
+    choose_work_rank,
+    convert_megabytes,
+    find_line_passing,
+    find_passing,
+    is_line_passing_at_once,
+)
+from orbit.protocol.models import WorkspaceLevel
+
+ROOMY = PodRoom(convert_megabytes(16384), convert_megabytes(4096), convert_megabytes(1024))
+
+SMALL = PodRoom(convert_megabytes(8192), convert_megabytes(4096), convert_megabytes(1024))
+
+type Waiting = tuple[HolderKind, MemoryRank, int]
+
+
+@pytest.mark.parametrize(
+    ("pod_commands", "line"), [((), "as_today"), (("w1",), "pod_room"), (("w1", "w2"), "pod_room")]
+)
+def test_the_line_keeps_pod_room_once_any_workspace_runs_pod_commands(
+    pod_commands: tuple[str, ...], line: MemoryLine
+) -> None:
+    assert choose_memory_line(pod_commands) == line
+
+
+def test_an_unknown_workspace_in_pod_commands_still_keeps_pod_room() -> None:
+    settings = HabitatSettings.model_validate({"pod_commands": ["no-such-workspace"]})
+
+    assert find_memory_gate(settings).line == "pod_room"
+
+
+def test_the_settings_gate_carries_the_memory_sizes() -> None:
+    settings = HabitatSettings(memory_mb=2048, agent_memory_mb=700, pod_commands=("w1",))
+
+    rules = choose_line_rules(find_memory_gate(settings), convert_megabytes(9000))
+
+    assert rules == PodRoom(convert_megabytes(9000), _mb(2048), _mb(700))
+
+
+def test_todays_line_ignores_the_sizes() -> None:
+    gate = MemoryGate("as_today", MemorySizes(_mb(1), _mb(1), _mb(1)))
+
+    assert choose_line_rules(gate, _mb(8192)) == TodaysLine(_mb(8192))
+
+
+def test_unlimited_sizes_keep_no_room() -> None:
+    gate = MemoryGate("pod_room", MemorySizes(None, None, None))
+
+    assert choose_line_rules(gate, _mb(8192)) == PodRoom(_mb(8192), NO_MEMORY, NO_MEMORY)
+
+
+@pytest.mark.parametrize(
+    ("line", "lending", "lent"),
+    [
+        ("as_today", "lends", "lends"),
+        ("as_today", "lends_nothing", "lends"),
+        ("pod_room", "lends", "lends"),
+        ("pod_room", "lends_nothing", "lends_nothing"),
+    ],
+)
+def test_a_holder_lends_nothing_only_on_the_pod_room_line(
+    line: MemoryLine, lending: Lending, lent: Lending
+) -> None:
+    assert choose_lending(line, lending) == lent
+
+
+@pytest.mark.parametrize(
+    ("level", "lending"),
+    [("none", "lends_nothing"), ("read", "lends_nothing"), ("write", "lends_nothing"),
+     ("shell", "lends")],
+)  # fmt: skip
+def test_only_a_shell_turn_lends_to_its_checks(level: WorkspaceLevel, lending: Lending) -> None:
+    assert choose_turn_lending(level) == lending
+
+
+def test_a_command_is_ranked_ahead_whatever_its_agents_rank() -> None:
+    assert choose_work_rank("command") == "ahead"
+
+
+@pytest.mark.parametrize(
+    ("held", "line", "passing"),
+    [
+        ((4096, 0, 0), [("agent", "ahead", 1024)], ()),
+        ((1024, 2048, 0), [("agent", "ahead", 2048)], (0,)),
+        ((2048, 4096, 0), [("agent", "ahead", 1024)], (0,)),
+        ((1024, 4096, 0), [("pod", "ahead", 3072), ("agent", "ahead", 3072)], (1,)),
+        ((6144, 0, 0), [("agent", "ahead", 1024), ("pod", "ahead", 4096)], (1,)),
+        ((6144, 0, 0), [("agent", "ahead", 1024), ("pod", "ahead", 1024), ("pod", "ahead", 1024)],
+         (1,)),
+        ((4096, 2048, 0), [("agent", "ahead", 1024), ("pod", "ahead", 1024)], ()),
+        ((0, 8192, 0), [("agent", "ahead", 1024)], (0,)),
+        ((8192, 0, 0), [("pod", "ahead", 4096)], (0,)),
+        ((0, 4096, 0), [("agent", "ahead", 9000), ("agent", "ahead", 1024)], (0,)),
+        ((0, 0, 0), [("pod", "ahead", 4096), ("pod", "ahead", 4096), ("pod", "ahead", 4096)],
+         (0, 1)),
+        ((6144, 0, 0), [("agent", "behind", 1024), ("pod", "behind", 1024)], (1,)),
+        ((6144, 0, 0), [("agent", "ahead", 1024), ("pod", "behind", 1024)], ()),
+        ((0, 0, 0), [("agent", "behind", 1024), ("pod", "ahead", 1024)], (1, 0)),
+    ],
+)  # fmt: skip
+def test_agents_go_before_pods_keeping_one_pods_room_and_one_of_each_always_runs(
+    held: tuple[int, int, int], line: list[Waiting], passing: tuple[int, ...]
+) -> None:
+    assert find_line_passing(SMALL, _held(*held), _needs(line)) == passing
+
+
+@pytest.mark.parametrize(
+    ("held", "line", "passing"),
+    [
+        ((8192, 0, 0), [("round", "last", 4096)], (0,)),
+        ((9216, 0, 0), [("round", "last", 4096)], ()),
+        ((4096, 8192, 0), [("round", "last", 4096)], (0,)),
+        ((0, 0, 8192), [("round", "last", 4096)], (0,)),
+        ((0, 0, 8192), [("round", "last", 4096), ("round", "last", 1024)], (0,)),
+        ((1024, 0, 0), [("agent", "ahead", 16384), ("round", "last", 1024)], ()),
+        ((0, 12288, 0), [("pod", "ahead", 8192), ("round", "last", 1024)], ()),
+        ((0, 0, 0), [("round", "last", 20000)], (0,)),
+        ((0, 1, 0), [("round", "last", 20000)], ()),
+        ((8192, 0, 0), [("agent", "last", 5000), ("round", "last", 1024)], ()),
+        ((0, 14336, 0), [("pod", "last", 4096), ("round", "last", 1024)], ()),
+    ],
+)
+def test_a_round_waits_behind_agents_and_pods_and_never_takes_the_pods_room(
+    held: tuple[int, int, int], line: list[Waiting], passing: tuple[int, ...]
+) -> None:
+    assert find_line_passing(ROOMY, _held(*held), _needs(line)) == passing
+
+
+@pytest.mark.parametrize(
+    ("held", "line", "passing"),
+    [
+        ((1024, 0, 0), [("round", "last", 4096)], (0,)),
+        ((1024, 0, 0), [("round", "last", 4096), ("round", "last", 1024)], (0,)),
+        ((1024, 0, 4096), [("round", "last", 1024)], ()),
+        ((4096, 0, 0), [("round", "last", 4096)], (0,)),
+        ((6144, 0, 0), [("round", "last", 4096)], ()),
+    ],
+)
+def test_on_a_runner_too_small_for_one_of_each_one_round_starts_when_it_fits(
+    held: tuple[int, int, int], line: list[Waiting], passing: tuple[int, ...]
+) -> None:
+    assert find_line_passing(SMALL, _held(*held), _needs(line)) == passing
+
+
+def test_a_pod_arriving_while_a_round_runs_on_a_small_runner_starts_at_once() -> None:
+    need = MemoryNeed(_mb(4096), "ahead", "pod")
+
+    assert is_line_passing_at_once(SMALL, _held(1024, 0, 4096), [], need, NO_MEMORY)
+
+
+def test_a_pod_borrowing_its_agents_memory_starts_at_once_on_the_pod_room_line() -> None:
+    line = _needs([("agent", "ahead", 1024)])
+    need = MemoryNeed(_mb(4096), "ahead", "pod")
+
+    assert not is_line_passing_at_once(SMALL, _held(8192, 4096, 0), line, need, NO_MEMORY)
+    assert is_line_passing_at_once(SMALL, _held(8192, 4096, 0), line, need, _mb(4096))
+
+
+needs_today = st.lists(
+    st.builds(
+        MemoryNeed,
+        st.integers(0, 12000).map(convert_megabytes),
+        st.sampled_from(MEMORY_RANKS),
+        st.sampled_from(("agent", "pod", "round")),
+    ),
+    max_size=8,
+)
+
+
+@given(needs_today, st.integers(0, 12000), st.integers(0, 12000))
+def test_todays_line_passes_exactly_what_find_passing_does(
+    line: list[MemoryNeed], capacity: int, reserved: int
+) -> None:
+    held = HeldMemory(agents=_mb(reserved))
+
+    assert find_line_passing(TodaysLine(_mb(capacity)), held, line) == find_passing(
+        _mb(capacity), _mb(reserved), line
+    )
+
+
+@dataclass(frozen=True)
+class Arrival:
+    kind: HolderKind
+    rank: MemoryRank
+    megabytes: int
+
+
+@dataclass(frozen=True)
+class Runner:
+    """A runner of ``room``, its holders arriving in order, one a step, and at each of those steps
+    the running one ``leaving`` picks leaving first, if any; after the last arrival, one running
+    leaves each step."""
+
+    room: PodRoom
+    arrivals: tuple[Arrival, ...]
+    leaving: tuple[int | None, ...]
+
+
+def _arrival(room: PodRoom) -> st.SearchStrategy[Arrival]:
+    agent = st.builds(
+        Arrival,
+        st.just("agent"),
+        st.sampled_from(("ahead", "behind")),
+        st.integers(1, room.agent.megabytes),
+    )
+    pod = st.builds(
+        Arrival,
+        st.just("pod"),
+        st.sampled_from(("ahead", "behind")),
+        st.sampled_from((room.pod.megabytes, 2 * room.pod.megabytes)),
+    )
+    background = st.builds(Arrival, st.just("round"), st.just("last"), st.just(room.pod.megabytes))
+    return st.one_of(agent, pod, background)  # fmt: skip
+
+
+@st.composite
+def runners(draw: st.DrawFn, roomy: bool) -> Runner:
+    agent = draw(st.integers(256, 2048))
+    pod = draw(st.integers(1024, 4096))
+    least = agent + 2 * pod
+    capacity = draw(st.integers(least, least + 8192) if roomy else st.integers(512, least - 1))
+    room = PodRoom(_mb(capacity), _mb(pod), _mb(agent))
+    arrivals = draw(st.lists(_arrival(room), min_size=1, max_size=10))
+    picks = st.one_of(st.none(), st.integers(0, 20))
+    leaving = draw(st.lists(picks, min_size=len(arrivals), max_size=len(arrivals)))
+    return Runner(room, tuple(arrivals), tuple(leaving))
+
+
+@dataclass(frozen=True)
+class Moment:
+    line: tuple[int, ...]
+    running: tuple[int, ...]
+    started: frozenset[int]
+    rooms: tuple[bool, ...]
+
+
+def simulate(runner: Runner) -> Moment:
+    """Run ``runner`` until every holder has had the chance to leave twice over, noting after each
+    admission whether the memory not held by pods still has a pod's room, or one agent runs
+    alone."""
+    steps = range(3 * len(runner.arrivals))
+    return reduce(partial(_step, runner), steps, Moment((), (), frozenset(), ()))
+
+
+def _step(runner: Runner, moment: Moment, step: int) -> Moment:
+    arrivals = runner.arrivals
+    joined = (*moment.line, step) if step < len(arrivals) else moment.line
+    running = _leave(runner, moment.running, step)
+    needs = [_need(arrivals[at]) for at in joined]
+    admitted = tuple(
+        joined[at] for at in find_line_passing(runner.room, _held_by(arrivals, running), needs)
+    )
+    now = (*running, *admitted)
+    return Moment(
+        tuple(at for at in joined if at not in admitted),
+        now,
+        moment.started | frozenset(admitted),
+        (*moment.rooms, _keeps_room(runner.room, arrivals, now)),
+    )
+
+
+def _leave(runner: Runner, running: tuple[int, ...], step: int) -> tuple[int, ...]:
+    pick = runner.leaving[step] if step < len(runner.leaving) else step
+    if pick is None or not running:
+        return running
+    gone = pick % len(running)
+    return (*running[:gone], *running[gone + 1 :])
+
+
+@given(runners(roomy=True))
+def test_every_holder_starts_in_the_end_on_a_roomy_runner(runner: Runner) -> None:
+    assert simulate(runner).started == frozenset(range(len(runner.arrivals)))
+
+
+@given(runners(roomy=False))
+def test_every_holder_starts_in_the_end_on_a_small_runner(runner: Runner) -> None:
+    assert simulate(runner).started == frozenset(range(len(runner.arrivals)))
+
+
+@given(runners(roomy=True))
+def test_agents_and_rounds_never_take_the_last_pods_room_unless_one_agent_runs_alone(
+    runner: Runner,
+) -> None:
+    assert all(simulate(runner).rooms)
+
+
+@given(runners(roomy=False), st.sampled_from(MEMORY_RANKS))
+def test_a_runner_smaller_than_one_of_each_still_runs_one_agent_and_one_pod(
+    runner: Runner, rank: MemoryRank
+) -> None:
+    line = [MemoryNeed(runner.room.agent, rank, "agent"), MemoryNeed(runner.room.pod, rank, "pod")]
+
+    assert find_line_passing(runner.room, HeldMemory(), line) == (0, 1)
+
+
+@given(runners(roomy=False), st.integers(0, 8192), st.integers(0, 8192))
+def test_a_pod_starts_at_once_while_a_round_runs_and_no_pod_does(
+    runner: Runner, agents: int, rounds: int
+) -> None:
+    held = HeldMemory(agents=_mb(agents), rounds=_mb(rounds + 1))
+    need = MemoryNeed(runner.room.pod, "ahead", "pod")
+
+    assert is_line_passing_at_once(runner.room, held, [], need, NO_MEMORY)
+
+
+def _keeps_room(room: PodRoom, arrivals: tuple[Arrival, ...], running: tuple[int, ...]) -> bool:
+    held = _held_by(arrivals, running)
+    agents = sum(1 for at in running if arrivals[at].kind == "agent")
+    return room.capacity - held.agents - held.rounds >= room.pod or agents == 1
+
+
+def _held_by(arrivals: tuple[Arrival, ...], running: tuple[int, ...]) -> HeldMemory:
+    return reduce(
+        lambda held, at: held.add(arrivals[at].kind, _mb(arrivals[at].megabytes)),
+        running,
+        HeldMemory(),
+    )
+
+
+def _need(arrival: Arrival) -> MemoryNeed:
+    return MemoryNeed(_mb(arrival.megabytes), arrival.rank, arrival.kind)
+
+
+def _needs(line: list[Waiting]) -> list[MemoryNeed]:
+    return [MemoryNeed(_mb(megabytes), rank, kind) for kind, rank, megabytes in line]
+
+
+def _held(agents: int, pods: int, rounds: int) -> HeldMemory:
+    return HeldMemory(_mb(agents), _mb(pods), _mb(rounds))
+
+
+def _mb(megabytes: int) -> Memory:
+    return convert_megabytes(megabytes)

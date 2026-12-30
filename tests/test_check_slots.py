@@ -6,6 +6,7 @@ from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat,
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.domain.activity import CheckPlace
 from orbit.agent.domain.memory import Memory, convert_megabytes
+from tests.memory_fakes import TODAYS_GATE, as_pod, as_turn
 from tests.waiting import eventually
 
 
@@ -158,9 +159,11 @@ class Runner:
 
     def __init__(self) -> None:
         self.slots = CheckSlots(1)
-        self.memory = ContainerMemory(find_two_limits)
+        self.memory = ContainerMemory(TODAYS_GATE, find_two_limits)
         self.seat = CheckSeat(lambda: self.slots, "a", lambda: "s", lambda: self.memory, LIMIT)
-        self.turns = {task: self.memory.hold("a", "s", task, LIMIT, "ahead") for task in TURNS}
+        self.turns = {
+            task: self.memory.hold("a", "s", task, LIMIT, as_turn("ahead")) for task in TURNS
+        }
 
     async def start(self) -> Runner:
         for turn in self.turns.values():
@@ -220,7 +223,7 @@ async def test_a_proof_and_a_check_asked_while_two_turns_fill_the_memory_both_ru
 
 async def test_a_proof_and_a_check_run_while_another_provers_turn_waits_for_memory() -> None:
     runner = await Runner().start()
-    other_turn = runner.memory.hold("a", "s", "prover-2", LIMIT, "ahead")
+    other_turn = runner.memory.hold("a", "s", "prover-2", LIMIT, as_turn("ahead"))
     entering = asyncio.create_task(other_turn.__aenter__())
     await eventually(lambda: runner.memory.find_waits("a", "s") != ())
 
@@ -327,7 +330,10 @@ async def test_a_seat_dropped_ends_its_waits_for_memory_and_for_a_slot() -> None
 
 async def whole_capacity_passes(runner: Runner) -> None:
     """Hold the whole capacity at once, which passes only once nothing is held or lent."""
-    async with asyncio.timeout(5), runner.memory.hold("a", "s", "x", LIMIT + LIMIT, "ahead"):
+    async with (
+        asyncio.timeout(5),
+        runner.memory.hold("a", "s", "x", LIMIT + LIMIT, as_pod("ahead")),
+    ):
         assert runner.memory.find_waits("a", "s") == ()
     async with asyncio.timeout(5), runner.seat.hold("ahead", "coder"):
         assert runner.slots.taken == 1

@@ -141,7 +141,7 @@ def test_a_container_needing_no_memory_passes_at_once_even_past_the_capacity() -
 def test_each_rank_passes_in_order_only_once_none_of_a_rank_before_it_waits(
     reserved: int, line: list[tuple[MemoryRank, int]], passing: tuple[int, ...]
 ) -> None:
-    needs = [MemoryNeed(_mb(limit), rank) for rank, limit in line]
+    needs = [MemoryNeed(_mb(limit), rank, "pod") for rank, limit in line]
 
     assert find_passing(_mb(8192), _mb(reserved), needs) == passing
 
@@ -168,8 +168,8 @@ def test_each_rank_passes_in_order_only_once_none_of_a_rank_before_it_waits(
 def test_a_lower_ranked_container_passes_at_once_only_when_its_asker_holds_or_none_above_waits(
     reserved: int, line: list[tuple[MemoryRank, int]], rank: MemoryRank, held: int, passes: bool
 ) -> None:
-    needs = [MemoryNeed(_mb(limit), each) for each, limit in line]
-    need = MemoryNeed(_mb(4096), rank)
+    needs = [MemoryNeed(_mb(limit), each, "pod") for each, limit in line]
+    need = MemoryNeed(_mb(4096), rank, "pod")
 
     assert is_passing_at_once(_mb(8192), _mb(reserved), needs, need, _mb(held)) is passes
 
@@ -197,6 +197,7 @@ WORK_RANKS: dict[SeatedWork, MemoryRank] = {
     "tree_setup": "ahead",
     "habitat_proof": "ahead",
     "pair_integration": "ahead",
+    "command": "ahead",
 }
 
 
@@ -210,7 +211,7 @@ def test_the_work_rank_table_names_every_seated_work_kind() -> None:
 
 
 def _ahead(megabytes: int) -> MemoryNeed:
-    return MemoryNeed(_mb(megabytes), "ahead")
+    return MemoryNeed(_mb(megabytes), "ahead", "pod")
 
 
 def _mb(megabytes: int) -> Memory:

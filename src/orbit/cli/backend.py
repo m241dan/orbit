@@ -383,7 +383,7 @@ async def _ask_runner(runtime: HabitatRuntime) -> None:
 
 def choose_habitat_parts(runtime: HabitatRuntime, user: UserConfig, hold: LockHold) -> HabitatParts:
     plan = build_registry_plan(user.images, user.habitats.network)
-    return build_habitat_parts(runtime, plan, hold)
+    return build_habitat_parts(runtime, user.habitats, plan, hold)
 
 
 def build_usage_source(flags: Backend) -> UsageApi | None:

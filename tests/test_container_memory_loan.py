@@ -4,6 +4,7 @@ import pytest
 
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.domain.memory import Memory, MemoryWait, convert_megabytes
+from tests.memory_fakes import TODAYS_GATE, as_pod
 from tests.waiting import eventually
 
 LIMIT = convert_megabytes(4096)
@@ -14,7 +15,7 @@ class Holder:
     ``memory``, kept from :meth:`start` until :meth:`end`; :attr:`started` is set once it holds."""
 
     def __init__(self, memory: ContainerMemory, asker: str | None, limit: Memory = LIMIT) -> None:
-        self.held = memory.hold("a", "s", asker, limit, "ahead")
+        self.held = memory.hold("a", "s", asker, limit, as_pod("ahead"))
         self.started = asyncio.Event()
         self._ended = asyncio.Event()
         self.task = asyncio.create_task(self._live())
@@ -39,7 +40,7 @@ def capacity_of(capacity: Memory) -> ContainerMemory:
     async def find_capacity() -> Memory:
         return capacity
 
-    return ContainerMemory(find_capacity)
+    return ContainerMemory(TODAYS_GATE, find_capacity)
 
 
 @pytest.mark.parametrize("turns", [1, 2])

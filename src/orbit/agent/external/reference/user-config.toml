@@ -94,6 +94,8 @@
 # open_network = []
 # Hosts fetch_page refuses, each with every host under it.
 # fetch_blocked = []
+# The workspaces, by id, running commands in Forge pods; listing any keeps room for one.
+# pod_commands = []
 
 # [images]
 # The registry prefixes holding Chainguard images, in order.
