@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitats on the wire
-description: HabitatChanged, the event that carries a workspace's habitat record and the proposal awaiting the owner to frontends, the Snapshot's habitat, HabitatProgress, the lines of a habitat build's progress, BuildHabitat, the command asking for a build, and ConfirmHabitat, the command confirming the proposal awaiting, with their refusals, and habitat_not_ready, the refusal of work before a habitat is proven.
+description: HabitatChanged, the event that carries a workspace's habitat record and the proposal awaiting the owner to frontends, the Snapshot's habitat, HabitatProgress, the lines of a habitat build's progress, BuildHabitat, the command asking for a build, ConfirmHabitat, the command confirming the proposal awaiting, with their refusals, ReadMemoryUse and MemoryUse, a workspace's memory use per role answered to the connection asking, and habitat_not_ready, the refusal of work before a habitat is proven.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/agent/domain/habitats.py
@@ -102,6 +102,36 @@ The reasons are `ConfirmRefusal`s in `orbit.protocol.habitats` (`NOTHING_AWAITIN
 `find_confirm_refusal_code` there; the backend's `check_confirmation`, in
 `orbit.agent.domain.habitat_proposals`, and `refuse_confirmation`, in
 `orbit.agent.domain.habitats`, use them.
+
+## ReadMemoryUse
+
+`ReadMemoryUse` (`workspace_id`) asks for the memory each role's turns in the workspace
+`workspace_id` used, as `orbit habitat memory` shows it (see
+[The habitat commands](../habitats/commands.md#orbit-habitat-memory)). Like `BuildHabitat`, it's
+a control-plane command, its envelope's `workspace` `null`, and it may come before `Attach`. It
+only reads, so a read-only orbit answers it too, as does a host whose storage is halted. The workspace host lists the turns its store keeps of that workspace alone
+(`list_turn_memory`) and answers with a `MemoryUse`, sent to the connection that asked alone,
+then the command is accepted. Refused:
+
+| Code | Message | When |
+|---|---|---|
+| `unknown` | `No workspace '<id>'; …`, naming those served | The workspace isn't served. |
+| `invalid` | `Orbit is stopping.` | The workspace's host is closing. |
+| `internal` | Why the store couldn't be read | The store's read of the turns failed. |
+
+`MemoryUse` (`workspace_id`, `roles`) carries one `RoleMemoryUse` per role with turns, sorted by
+role, and none when the workspace has none, in whole megabytes, as the field names say:
+
+- `role`: the role whose turns they are.
+- `turns`: how many it had, of the newest the store keeps.
+- `typical_mb`: the median of each turn's highest `anon`, and `highest_mb`, the highest of them.
+- `held_mb`: the size its latest turn's container held, `null` for no limit.
+- `kills`: how many of its turns were killed for memory.
+
+It belongs to no session and to no workspace's stream, so its envelope carries `workspace=null`
+and `session=null`, and it's never logged. Only the connection that sent `ReadMemoryUse` gets it,
+so an app a version older, which doesn't know the command, never does. The backend makes it with
+`show_memory_use`, in `orbit.agent.domain.turn_memory`.
 
 ## Work before a proven habitat
 

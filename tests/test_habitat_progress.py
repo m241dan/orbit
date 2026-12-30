@@ -8,23 +8,28 @@ from orbit.headless.habitat_progress import (
     BUILD_ID,
     CONFIRM_ID,
     FAILURE_LINES,
+    MEMORY_ID,
     NO_HABITAT,
+    NO_TURNS,
     Broken,
     BuildOutcome,
     Confirmed,
     ExitCode,
     Proven,
     WorkspaceHabitat,
+    WorkspaceMemory,
     exit_code,
     find_named_workspaces,
     find_viewed_session,
     follow_build,
     make_confirmation,
     pick_confirmation,
+    pick_memory_use,
     pick_snapshot,
     shorten_digest,
     word_confirming,
     word_habitats,
+    word_memory_uses,
 )
 from orbit.protocol import (
     Catalog,
@@ -37,6 +42,8 @@ from orbit.protocol import (
     HabitatProgress,
     HabitatState,
     HabitatStep,
+    MemoryUse,
+    RoleMemoryUse,
     SessionSummary,
     WorkspaceEntry,
 )
@@ -290,3 +297,49 @@ def test_the_confirmations_answer_is_picked_and_its_refusal_fails() -> None:
     assert pick_confirmation(CommandAccepted(command_id=CONFIRM_ID)) == Confirmed()
     assert pick_confirmation(refusal) == Failed("Nothing waits.")
     assert pick_confirmation(CommandAccepted(command_id=BUILD_ID)) is None
+
+
+CODER = RoleMemoryUse(role="coder", turns=12, typical_mb=640, highest_mb=980, held_mb=1024, kills=1)
+REVIEWER = RoleMemoryUse(role="reviewer", turns=3, typical_mb=210, highest_mb=260, kills=0)
+
+
+def memory_of(path: str | None, *roles: RoleMemoryUse) -> WorkspaceMemory:
+    entry = WorkspaceEntry(id="w1", label="project", path=path, sessions=())
+    return WorkspaceMemory(entry, MemoryUse(workspace_id="w1", roles=roles))
+
+
+def test_each_roles_memory_is_a_row_of_a_table_aligned_under_its_headings() -> None:
+    assert word_memory_uses([memory_of("/code/project", CODER, REVIEWER)]) == (
+        "/code/project",
+        "  role      turns  typical  highest      held  kills",
+        "  coder        12   640 MB   980 MB   1024 MB      1",
+        "  reviewer      3   210 MB   260 MB  no limit      0",
+    )
+
+
+def test_a_workspace_with_no_turns_says_so_under_its_label_when_it_has_no_path() -> None:
+    assert word_memory_uses([memory_of(None), memory_of("/code/other", REVIEWER)]) == (
+        "project",
+        f"  {NO_TURNS}",
+        "/code/other",
+        "  role      turns  typical  highest      held  kills",
+        "  reviewer      3   210 MB   260 MB  no limit      0",
+    )
+
+
+def test_a_roles_control_characters_are_left_out_of_its_row() -> None:
+    [_, _, row] = word_memory_uses(
+        [memory_of("/p", CODER.model_copy(update={"role": "co\x1bder"}))]
+    )
+
+    assert row.startswith("  coder ")
+
+
+def test_the_memory_use_of_the_workspace_asked_is_picked_and_its_refusal_fails() -> None:
+    use = MemoryUse(workspace_id="w1")
+    refusal = CommandRefused(command_id=MEMORY_ID, code="unknown", message="No\x1b workspace.")
+
+    assert pick_memory_use(use, "w1") == use
+    assert pick_memory_use(MemoryUse(workspace_id="w2"), "w1") is None
+    assert pick_memory_use(refusal, "w1") == Failed("No workspace.")
+    assert pick_memory_use(CommandAccepted(command_id=MEMORY_ID), "w1") is None

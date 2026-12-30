@@ -15,6 +15,7 @@ from orbit.protocol.events import (
     HabitatChanged,
     HabitatProgress,
     HistoryPage,
+    MemoryUse,
     ReportShown,
     ReportsListed,
     SessionStateChanged,
@@ -42,6 +43,7 @@ SESSIONLESS_EVENTS: tuple[type[Event], ...] = (
     DirectoryListing,
     ReportsListed,
     ReportShown,
+    MemoryUse,
 )
 
 CONNECTION_EVENTS: tuple[type[Event], ...] = (
@@ -55,6 +57,7 @@ CONNECTION_EVENTS: tuple[type[Event], ...] = (
     DirectoryListing,
     ReportsListed,
     ReportShown,
+    MemoryUse,
 )
 
 CONTROL_PLANE_EVENTS: tuple[type[Event], ...] = (
@@ -68,6 +71,7 @@ CONTROL_PLANE_EVENTS: tuple[type[Event], ...] = (
     AgentsChanged,
     UsageTotals,
     DirectoryListing,
+    MemoryUse,
 )
 
 

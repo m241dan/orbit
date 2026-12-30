@@ -68,6 +68,7 @@ const EVENT_TYPES: Readonly<Record<EventType, true>> = {
   directory_listing: true,
   reports_listed: true,
   report_shown: true,
+  memory_use: true,
   welcome: true,
   command_accepted: true,
   command_refused: true,

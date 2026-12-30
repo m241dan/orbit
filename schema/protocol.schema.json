@@ -1303,6 +1303,7 @@
               "list_directory": "#/$defs/ListDirectory",
               "list_reports": "#/$defs/ListReports",
               "new_session": "#/$defs/NewSession",
+              "read_memory_use": "#/$defs/ReadMemoryUse",
               "release_hold": "#/$defs/ReleaseHold",
               "remove_task": "#/$defs/RemoveTask",
               "remove_workspace": "#/$defs/RemoveWorkspace",
@@ -1438,6 +1439,9 @@
             },
             {
               "$ref": "#/$defs/ConfirmHabitat"
+            },
+            {
+              "$ref": "#/$defs/ReadMemoryUse"
             },
             {
               "$ref": "#/$defs/EditContract"
@@ -2200,6 +2204,7 @@
               "habitat_progress": "#/$defs/HabitatProgress",
               "history_page": "#/$defs/HistoryPage",
               "log_gap": "#/$defs/LogGap",
+              "memory_use": "#/$defs/MemoryUse",
               "message_sent": "#/$defs/MessageSent",
               "notice": "#/$defs/Notice",
               "ownership_declined": "#/$defs/OwnershipDeclined",
@@ -2424,6 +2429,9 @@
             },
             {
               "$ref": "#/$defs/ReportShown"
+            },
+            {
+              "$ref": "#/$defs/MemoryUse"
             },
             {
               "$ref": "#/$defs/Welcome"
@@ -3077,6 +3085,35 @@
       "title": "LogGap",
       "type": "object"
     },
+    "MemoryUse": {
+      "description": "The memory each role's turns in the workspace ``workspace_id`` used, of its newest turns\nthe store keeps, one ``roles`` row per role sorted by role, none when no turn is kept; which\n``ReadMemoryUse`` asked for. A control-plane event, sent to the connection that asked alone\nand never logged.",
+      "properties": {
+        "roles": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/RoleMemoryUse"
+          },
+          "title": "Roles",
+          "type": "array"
+        },
+        "type": {
+          "const": "memory_use",
+          "default": "memory_use",
+          "title": "Type",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "type"
+      ],
+      "title": "MemoryUse",
+      "type": "object"
+    },
     "MergeHold": {
       "description": "A hold on merges into the user's branch: a named set's, the ``set`` that failed, the\n``commit`` it failed on and why (``reason``), such as ``Stress tests failed``; or a blocking\nfinding's, the lens role that raised it as ``set``, the ``commit`` reviewed, ``reason``\n``blocking finding``, and the title of the task it was filed as, ``finding``, which a set's\nhold has none of.",
       "properties": {
@@ -3492,6 +3529,28 @@
       "title": "ProgressNoted",
       "type": "object"
     },
+    "ReadMemoryUse": {
+      "description": "Ask for the memory each role's turns in the workspace ``workspace_id`` used, answered to\nthis connection alone with ``MemoryUse``. A control-plane command: its envelope's\n``workspace`` is ``null``, and it may come before ``Attach``; it only reads, so a read-only\norbit answers it too.\n\nRefused with ``unknown`` for a workspace not served, and with ``invalid`` once its host is\nclosing.",
+      "properties": {
+        "type": {
+          "const": "read_memory_use",
+          "default": "read_memory_use",
+          "title": "Type",
+          "type": "string"
+        },
+        "workspace_id": {
+          "minLength": 1,
+          "title": "Workspace Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "type"
+      ],
+      "title": "ReadMemoryUse",
+      "type": "object"
+    },
     "ReasoningMessage": {
       "description": "The agent's reasoning during the turn ``turn_id``, ``text``: kept in the session log and\nsent to telemetry, but not shown.",
       "properties": {
@@ -3889,6 +3948,57 @@
         "type"
       ],
       "title": "ReviewStatus",
+      "type": "object"
+    },
+    "RoleMemoryUse": {
+      "description": "The memory the turns of ``role`` used, as ``MemoryUse`` lists it: how many ``turns``, the\nmedian of their highest ``anon``, ``typical_mb``, the highest of all, ``highest_mb``, the\nmemory its latest turn held, ``held_mb``, ``null`` for no limit, and how many were killed for\nmemory, ``kills``, in whole megabytes.",
+      "properties": {
+        "held_mb": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Held Mb"
+        },
+        "highest_mb": {
+          "minimum": 0,
+          "title": "Highest Mb",
+          "type": "integer"
+        },
+        "kills": {
+          "minimum": 0,
+          "title": "Kills",
+          "type": "integer"
+        },
+        "role": {
+          "title": "Role",
+          "type": "string"
+        },
+        "turns": {
+          "minimum": 1,
+          "title": "Turns",
+          "type": "integer"
+        },
+        "typical_mb": {
+          "minimum": 0,
+          "title": "Typical Mb",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "role",
+        "turns",
+        "typical_mb",
+        "highest_mb",
+        "kills"
+      ],
+      "title": "RoleMemoryUse",
       "type": "object"
     },
     "RunTasks": {

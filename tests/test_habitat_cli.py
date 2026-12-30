@@ -15,6 +15,7 @@ from orbit.headless.habitat_progress import CONFIRMED, DETACHED, Proven
 from orbit.protocol import (
     INVALID,
     NOT_CONFIGURED,
+    UNKNOWN,
     Attach,
     BuildHabitat,
     CommandAccepted,
@@ -26,6 +27,9 @@ from orbit.protocol import (
     HabitatState,
     HabitatStep,
     Hello,
+    MemoryUse,
+    ReadMemoryUse,
+    RoleMemoryUse,
 )
 from orbit.protocol.habitats import (
     NO_HABITAT_DOCKERFILE,
@@ -245,3 +249,67 @@ def test_confirm_with_nothing_awaiting_says_the_refusal_and_exits_1(joined: Join
     assert result.stdout == ""
     assert result.stderr.strip() == reason
     assert joined.connection.commands[-1] == ConfirmHabitat(workspace_id=WORKSPACE)
+
+
+def answering_memory(*roles: RoleMemoryUse) -> Any:
+    return lambda command_id: (
+        MemoryUse(workspace_id=WORKSPACE, roles=roles),
+        CommandAccepted(command_id=command_id),
+    )
+
+
+def test_memory_lists_each_roles_turns_typical_and_highest_use_size_and_kills(
+    joined: Joined,
+) -> None:
+    joined.connection.answers[ReadMemoryUse] = answering_memory(
+        RoleMemoryUse(
+            role="coder", turns=12, typical_mb=640, highest_mb=980, held_mb=1024, kills=1
+        ),
+        RoleMemoryUse(role="reviewer", turns=3, typical_mb=210, highest_mb=260, kills=0),
+    )
+
+    result = _habitat("memory")
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [
+        REPOSITORY,
+        "  role      turns  typical  highest      held  kills",
+        "  coder        12   640 MB   980 MB   1024 MB      1",
+        "  reviewer      3   210 MB   260 MB  no limit      0",
+    ]
+    assert joined.connection.commands[-1] == ReadMemoryUse(workspace_id=WORKSPACE)
+    assert not any(isinstance(command, Attach) for command in joined.connection.commands)
+    assert joined.connection.closed
+
+
+def test_memory_of_a_named_workspace_with_no_turns_says_so(joined: Joined) -> None:
+    joined.connection.answers[ReadMemoryUse] = answering_memory()
+
+    result = _habitat("memory", WORKSPACE)
+
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == [REPOSITORY, "  no turns recorded"]
+
+
+def test_memory_of_a_workspace_not_served_exits_1_asking_nothing(joined: Joined) -> None:
+    result = _habitat("memory", "elsewhere")
+
+    assert result.exit_code == 1
+    assert "No workspace elsewhere is served" in result.stderr
+    assert not any(isinstance(command, ReadMemoryUse) for command in joined.connection.commands)
+
+
+def test_memory_refused_says_why_and_exits_1(joined: Joined) -> None:
+    joined.connection.answers[ReadMemoryUse] = refusing(UNKNOWN, "No workspace.")
+
+    result = _habitat("memory", WORKSPACE)
+
+    assert result.exit_code == 1
+    assert result.stderr.strip() == "No workspace."
+
+
+def test_memory_without_a_running_orbit_serve_exits_1_saying_so() -> None:
+    result = _habitat("memory")
+
+    assert result.exit_code == 1
+    assert result.stderr.strip() == NO_SERVE

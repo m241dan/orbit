@@ -17,8 +17,14 @@ from orbit.headless.habitat_progress import (
     Proven,
     exit_code,
     word_habitats,
+    word_memory_uses,
 )
-from orbit.headless.habitat_run import build_habitat, confirm_habitat, read_habitats
+from orbit.headless.habitat_run import (
+    build_habitat,
+    confirm_habitat,
+    read_habitats,
+    read_memory_uses,
+)
 
 NO_SERVE = word_no_serve("orbit habitat", Targets.LOCAL_ONLY)
 CLIENT = f"orbit-habitat {__version__}"
@@ -76,6 +82,31 @@ def show_status(
         name,
     )
     for line in word_habitats(habitats, None):
+        typer.echo(line)
+
+
+def show_memory(
+    workspace: StatusWorkspaceArgument = None,
+    state: StateDirOption = None,
+    config_dir: ConfigDirOption = None,
+) -> None:
+    """Show the memory each role uses in each workspace the orbit serve running here serves.
+
+    Each workspace, or WORKSPACE alone, gets its path, then a row for each role with turns among
+    the newest the store keeps: its number of turns, its typical (median) and highest use, the
+    memory its latest turn held, or "no limit", and how many were killed for memory; or "no turns
+    recorded". A size a role's turns are never killed at, staying well under it, may be lowered.
+
+    Exits with status 0 once shown. Exits with 1 if no orbit serve is running, it can't be
+    asked, or it serves no workspace WORKSPACE.
+    """
+    name = None if workspace is None else _name_workspace(workspace)
+    memories = ask_joined(
+        Asking(state, config_dir, NO_SERVE, GREETING),
+        read_memory_uses,
+        name,
+    )
+    for line in word_memory_uses(memories):
         typer.echo(line)
 
 

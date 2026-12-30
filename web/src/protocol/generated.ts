@@ -76,6 +76,7 @@ export interface ProtocolMessages {
   ListDirectory?: ListDirectory;
   ListReports?: ListReports;
   LogGap?: LogGap;
+  MemoryUse?: MemoryUse;
   MergeHold?: MergeHold;
   MessageSent?: MessageSent;
   NewSession?: NewSession;
@@ -88,6 +89,7 @@ export interface ProtocolMessages {
   PeerMessageSent?: PeerMessageSent;
   PlannerDepthChanged?: PlannerDepthChanged;
   ProgressNoted?: ProgressNoted;
+  ReadMemoryUse?: ReadMemoryUse;
   ReasoningMessage?: ReasoningMessage;
   ReleaseHold?: ReleaseHold;
   RemoveTask?: RemoveTask;
@@ -102,6 +104,7 @@ export interface ProtocolMessages {
   ResumeStorage?: ResumeStorage;
   RetireScenarios?: RetireScenarios;
   ReviewStatus?: ReviewStatus;
+  RoleMemoryUse?: RoleMemoryUse;
   RunTasks?: RunTasks;
   RunningAgent?: RunningAgent;
   ScenarioChanged?: ScenarioChanged;
@@ -752,6 +755,7 @@ export interface CommandEnvelope {
     | DeleteBatch
     | BuildHabitat
     | ConfirmHabitat
+    | ReadMemoryUse
     | EditContract
     | ListReports
     | ShowReport
@@ -1094,6 +1098,19 @@ export interface HabitatStep {
   name: string;
 }
 /**
+ * Ask for the memory each role's turns in the workspace ``workspace_id`` used, answered to
+ * this connection alone with ``MemoryUse``. A control-plane command: its envelope's
+ * ``workspace`` is ``null``, and it may come before ``Attach``; it only reads, so a read-only
+ * orbit answers it too.
+ *
+ * Refused with ``unknown`` for a workspace not served, and with ``invalid`` once its host is
+ * closing.
+ */
+export interface ReadMemoryUse {
+  type: "read_memory_use";
+  workspace_id: string;
+}
+/**
  * Change the contract of the pair of tasks ``pair_id`` while it's a draft, to its prose,
  * ``text``, its ``files`` (relative path to text), the ``services`` its integration check
  * starts and the ``steps`` it then runs: accepted once that's a new version of it, told to the
@@ -1325,6 +1342,7 @@ export interface EventEnvelope {
     | DirectoryListing
     | ReportsListed
     | ReportShown
+    | MemoryUse
     | Welcome
     | CommandAccepted
     | CommandRefused;
@@ -2071,6 +2089,31 @@ export interface ReportShown {
   time: string;
   title: string;
   type: "report_shown";
+}
+/**
+ * The memory each role's turns in the workspace ``workspace_id`` used, of its newest turns
+ * the store keeps, one ``roles`` row per role sorted by role, none when no turn is kept; which
+ * ``ReadMemoryUse`` asked for. A control-plane event, sent to the connection that asked alone
+ * and never logged.
+ */
+export interface MemoryUse {
+  roles?: RoleMemoryUse[];
+  type: "memory_use";
+  workspace_id: string;
+}
+/**
+ * The memory the turns of ``role`` used, as ``MemoryUse`` lists it: how many ``turns``, the
+ * median of their highest ``anon``, ``typical_mb``, the highest of all, ``highest_mb``, the
+ * memory its latest turn held, ``held_mb``, ``null`` for no limit, and how many were killed for
+ * memory, ``kills``, in whole megabytes.
+ */
+export interface RoleMemoryUse {
+  held_mb?: number | null;
+  highest_mb: number;
+  kills: number;
+  role: string;
+  turns: number;
+  typical_mb: number;
 }
 /**
  * ``Hello`` ``command_id`` was received, in place of its ``CommandAccepted``: the backend,

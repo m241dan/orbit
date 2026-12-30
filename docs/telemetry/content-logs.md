@@ -28,7 +28,7 @@ plane's own events) is sent as it's stamped, with or without a session. Left out
 
 - the events answering one connection (`CONNECTION_EVENTS`: `Welcome`, `Catalog`, `Snapshot`,
   `HistoryPage`, `TaskShown`, `AgentsChanged`, `UsageTotals`, `DirectoryListing`, `ReportsListed`,
-  `ReportShown`), as they're copies of what was sent already;
+  `ReportShown`, `MemoryUse`), as they're copies of what was sent already;
 - a connection's greetings, stamped `logged=False`;
 - events re-sent for a connection viewing a session that isn't open (stamped as `viewed`).
 

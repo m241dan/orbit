@@ -102,7 +102,8 @@ shows no background sets.
 `Hello` attaches the connection to nothing, and nothing more reaches it until its first
 `Attach(workspace, session)` (see [Attaching](attaching.md)); every command but `Attach` and the
 control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartBatch`,
-`StopBatch`, `ResumeBatch`, `DeleteBatch`, `BuildHabitat`, `ConfirmHabitat` and `EditContract`
+`StopBatch`, `ResumeBatch`, `DeleteBatch`, `BuildHabitat`, `ConfirmHabitat`, `ReadMemoryUse` and
+`EditContract`
 (see [Workspaces](workspaces.md), [Browsing the server's directories](browsing.md),
 [Batches on the wire](batches.md), [Habitats on the wire](habitats.md) and
 [Pairs on the wire](pairs.md)) and `Watch`

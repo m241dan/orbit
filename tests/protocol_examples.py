@@ -73,6 +73,7 @@ from orbit.protocol import (
     ListDirectory,
     ListReports,
     LogGap,
+    MemoryUse,
     MergeHold,
     MessageSent,
     NewSession,
@@ -85,6 +86,7 @@ from orbit.protocol import (
     PeerMessageSent,
     PlannerDepthChanged,
     ProgressNoted,
+    ReadMemoryUse,
     ReasoningMessage,
     ReleaseHold,
     RemoveTask,
@@ -98,6 +100,7 @@ from orbit.protocol import (
     ResumeStorage,
     RetireScenarios,
     ReviewStatus,
+    RoleMemoryUse,
     RunningAgent,
     RunTasks,
     ScenarioChanged,
@@ -388,6 +391,7 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
             allowed_hosts=("pypi.org",),
         )
     ),
+    command(ReadMemoryUse(workspace_id="w1")),
     command(EditContract(pair_id="p1", text="GET /items returns a list.")),
     command(
         EditContract(
@@ -756,6 +760,17 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(
         ReportShown(
             id=3, title="Timings", body="It took 3s.", author="experimenter", time=REPORT_TIME
+        )
+    ),
+    event(
+        MemoryUse(
+            workspace_id="w1",
+            roles=(
+                RoleMemoryUse(
+                    role="coder", turns=12, typical_mb=640, highest_mb=980, held_mb=1024, kills=1
+                ),
+                RoleMemoryUse(role="reviewer", turns=3, typical_mb=210, highest_mb=260, kills=0),
+            ),
         )
     ),
     event(Welcome(command_id="c1", server_version="0.1.0")),

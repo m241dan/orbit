@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a task's turn killed for memory restarted once in a fresh container of the same run and a second kill named in its outcome with its size and setting, the memory each turn used read from the runner as it ends and recorded on its span and in the store, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
+description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a task's turn killed for memory restarted once in a fresh container of the same run and a second kill named in its outcome with its size and setting, the memory each turn used read from the runner as it ends and recorded on its span and in the store, and summarized per role for orbit habitat memory, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/application/turn_memory.py
@@ -225,6 +225,13 @@ prompt, command or output is recorded. A read that fails adds an
 `orbit.habitat.turn_memory_unread` event to the span and records nothing; a record that fails
 adds `orbit.habitat.turn_memory_unrecorded`; neither changes the turn's outcome. Each turn costs
 one runner request and one store insert, and a running turn a sample every 10 seconds.
+
+`orbit habitat memory` reads the turns back (see
+[The habitat commands](commands.md#orbit-habitat-memory)): `summarize_turn_memory`, in
+`orbit.agent.domain.turn_memory`, makes one `RoleMemory` of each role's turns, sorted by role:
+how many, the median and the highest of their highest `anon`, the median of an even count the
+mean of its two middle values, the size its latest turn held, and how many were killed for
+memory; `show_memory_use` puts them in a `MemoryUse` in whole megabytes.
 
 ## The environment
 

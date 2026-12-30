@@ -231,6 +231,7 @@ from orbit.agent.domain.triggers import (
     scheduled_crons,
     verification_state,
 )
+from orbit.agent.domain.turn_memory import show_memory_use
 from orbit.agent.domain.usage_limits import Outages, RuntimeStop
 from orbit.agent.domain.usage_totals import UsageRow
 from orbit.agent.domain.verification import SCENARIO_SET, CheckSet
@@ -254,6 +255,7 @@ from orbit.protocol import (
     Event,
     History,
     ListReports,
+    MemoryUse,
     MergeHold,
     NewSession,
     Notice,
@@ -1664,6 +1666,14 @@ class WorkspaceHost:
             raise refuse_confirmation(NOTHING_AWAITING)
         await self._proposals.confirm(command.verify, command.allowed_hosts)
         await self._tell_gateway()
+
+    async def read_memory_use(self) -> MemoryUse:
+        """Raises :class:`Refused` once closing, and :class:`ReadFailed` when the store can't list
+        the turns."""
+        if self._closing:
+            raise Refused(INVALID, STOPPING)
+        turns = await self._store.list_turn_memory([self._workspace_id])
+        return show_memory_use(self._workspace_id, turns)
 
     def check_addressed(self, connection: SessionConnection, session: str | None) -> None:
         """Raises :class:`Refused` when ``session`` names one other than the session

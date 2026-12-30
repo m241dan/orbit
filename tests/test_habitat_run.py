@@ -3,8 +3,19 @@ from collections.abc import Sequence
 
 from orbit.headless.exchange import Channel, Greeting
 from orbit.headless.exchange_progress import CLOSED, Failed
-from orbit.headless.habitat_progress import HELLO_ID, Broken, Proven, WorkspaceHabitat
-from orbit.headless.habitat_run import build_habitat, confirm_habitat, read_habitats
+from orbit.headless.habitat_progress import (
+    HELLO_ID,
+    Broken,
+    Proven,
+    WorkspaceHabitat,
+    WorkspaceMemory,
+)
+from orbit.headless.habitat_run import (
+    build_habitat,
+    confirm_habitat,
+    read_habitats,
+    read_memory_uses,
+)
 from orbit.protocol import (
     UNKNOWN,
     Attach,
@@ -17,6 +28,9 @@ from orbit.protocol import (
     HabitatChanged,
     HabitatProgress,
     Hello,
+    MemoryUse,
+    ReadMemoryUse,
+    RoleMemoryUse,
     Welcome,
     WorkspaceEntry,
 )
@@ -248,3 +262,80 @@ async def test_confirming_in_a_workspace_with_no_habitat_sends_nothing_to_confir
     assert outcome == Failed("Nothing waits.")
     assert connection.commands[-1] == ConfirmHabitat(workspace_id=WORKSPACE)
     assert said == []
+
+
+def memory_use_of(workspace_id: str) -> MemoryUse:
+    role = RoleMemoryUse(
+        role="coder", turns=1, typical_mb=100, highest_mb=100, held_mb=1024, kills=0
+    )
+    return MemoryUse(workspace_id=workspace_id, roles=(role,))
+
+
+def spread_memory(refused: str | None = None) -> FakeConnection:
+    connection = spread()
+
+    def read(command_id: str) -> Sequence[Event]:
+        asked = connection.commands[-1]
+        assert isinstance(asked, ReadMemoryUse)
+        if asked.workspace_id == refused:
+            return refusing(UNKNOWN, f"No workspace {refused}.")(command_id)
+        others = memory_use_of("elsewhere")
+        return (others, memory_use_of(asked.workspace_id), CommandAccepted(command_id=command_id))
+
+    connection.answers[ReadMemoryUse] = read
+    return connection
+
+
+def memory_asked(connection: FakeConnection) -> list[str]:
+    return [
+        command.workspace_id
+        for command in connection.commands
+        if isinstance(command, ReadMemoryUse)
+    ]
+
+
+async def test_each_workspaces_memory_use_is_read_in_catalog_order_without_attaching() -> None:
+    connection = spread_memory()
+
+    memories = await asyncio.wait_for(
+        read_memory_uses(Channel(connection, None, GREETING), None), 2
+    )
+
+    [w1, w2, w3] = SPREAD.workspaces
+    assert memories == (
+        WorkspaceMemory(w1, memory_use_of("w1")),
+        WorkspaceMemory(w2, memory_use_of("w2")),
+        WorkspaceMemory(w3, memory_use_of("w3")),
+    )
+    assert attached(connection) == []
+
+
+async def test_a_named_workspace_alone_has_its_memory_use_read() -> None:
+    connection = spread_memory()
+
+    memories = await asyncio.wait_for(
+        read_memory_uses(Channel(connection, None, GREETING), "/code/w2"), 2
+    )
+
+    assert memories == (WorkspaceMemory(SPREAD.workspaces[1], memory_use_of("w2")),)
+    assert memory_asked(connection) == ["w2"]
+
+
+async def test_reading_the_memory_of_a_workspace_not_served_fails_asking_nothing() -> None:
+    connection = spread_memory()
+
+    memories = await read_memory_uses(Channel(connection, None, GREETING), "/elsewhere")
+
+    assert memories == Failed("No workspace /elsewhere is served by the orbit serve running here.")
+    assert memory_asked(connection) == []
+
+
+async def test_a_refused_memory_read_after_the_first_workspace_fails_reading() -> None:
+    connection = spread_memory(refused="w2")
+
+    memories = await asyncio.wait_for(
+        read_memory_uses(Channel(connection, None, GREETING), None), 2
+    )
+
+    assert memories == Failed("No workspace w2.")
+    assert memory_asked(connection) == ["w1", "w2"]

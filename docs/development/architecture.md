@@ -136,7 +136,8 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   the same way: `habitat_progress` is Domain, what it shows of each habitat and makes of a
   build's events, and its confirmation rules (`make_confirmation`, `pick_confirmation`,
   `word_confirming`); and `habitat_run` is Application, reading the habitats, building one and
-  confirming one (sending `ConfirmHabitat`) over the `Connection` port (see [The habitat commands](../habitats/commands.md)).
+  confirming one (sending `ConfirmHabitat`) and reading each role's memory use (sending
+  `ReadMemoryUse`) over the `Connection` port (see [The habitat commands](../habitats/commands.md)).
   `orbit status` too: `status_progress` is Domain, what it makes of each answer, refusal of its
   own commands, error and link change, giving up on a reconnect; `status_report` is Domain, what
   it reports and how it prints it; and `status_run` is Application, `read_status`, greeting,

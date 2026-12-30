@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 from functools import partial
 
 from orbit.headless.exchange import (
@@ -15,18 +16,21 @@ from orbit.headless.habitat_progress import (
     ATTACH_ID,
     BUILD_ID,
     CONFIRM_ID,
+    MEMORY_ID,
     BuildOutcome,
     Confirmed,
     WorkspaceHabitat,
+    WorkspaceMemory,
     find_named_workspaces,
     find_viewed_session,
     follow_build,
     make_confirmation,
     pick_confirmation,
+    pick_memory_use,
     pick_snapshot,
     word_confirming,
 )
-from orbit.protocol import Attach, BuildHabitat, Catalog, WorkspaceEntry
+from orbit.protocol import Attach, BuildHabitat, Catalog, ReadMemoryUse, WorkspaceEntry
 
 
 async def read_habitats(
@@ -38,21 +42,36 @@ async def read_habitats(
         named = find_named_workspaces(catalog.workspaces, name)
         if isinstance(named, Failed):
             return named
-        return await _read_each(channel.connection, items, named)
+        return await _read_each(named, partial(_read_one, channel.connection, items))
 
     return await exchange(channel, ask)
 
 
-async def _read_each(
-    connection: Connection, items: asyncio.Queue[Item], entries: tuple[WorkspaceEntry, ...]
-) -> tuple[WorkspaceHabitat, ...] | Failed:
-    habitats: list[WorkspaceHabitat] = []
+async def read_memory_uses(
+    channel: Channel, name: str | None
+) -> tuple[WorkspaceMemory, ...] | Failed:
+    async def ask(
+        catalog: Catalog, items: asyncio.Queue[Item]
+    ) -> tuple[WorkspaceMemory, ...] | Failed:
+        named = find_named_workspaces(catalog.workspaces, name)
+        if isinstance(named, Failed):
+            return named
+        return await _read_each(named, partial(_read_memory_use, channel.connection, items))
+
+    return await exchange(channel, ask)
+
+
+async def _read_each[T](
+    entries: tuple[WorkspaceEntry, ...],
+    read: Callable[[WorkspaceEntry], Awaitable[T | Failed]],
+) -> tuple[T, ...] | Failed:
+    shown: list[T] = []
     for entry in entries:
-        habitat = await _read_one(connection, items, entry)
-        if isinstance(habitat, Failed):
-            return habitat
-        habitats.append(habitat)
-    return tuple(habitats)
+        each = await read(entry)
+        if isinstance(each, Failed):
+            return each
+        shown.append(each)
+    return tuple(shown)
 
 
 async def _read_one(
@@ -66,6 +85,16 @@ async def _read_one(
     if isinstance(snapshot, Failed):
         return snapshot
     return WorkspaceHabitat(entry, snapshot.habitat)
+
+
+async def _read_memory_use(
+    connection: Connection, items: asyncio.Queue[Item], entry: WorkspaceEntry
+) -> WorkspaceMemory | Failed:
+    await send_command(connection, MEMORY_ID, ReadMemoryUse(workspace_id=entry.id))
+    use = await wait_for(items, partial(pick_memory_use, workspace_id=entry.id))
+    if isinstance(use, Failed):
+        return use
+    return WorkspaceMemory(entry, use)
 
 
 async def build_habitat(channel: Channel, name: str, say: Say) -> BuildOutcome:

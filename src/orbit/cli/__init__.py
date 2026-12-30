@@ -33,7 +33,10 @@ batch_app = typer.Typer(
 )
 app.add_typer(batch_app, name="batch")
 habitat_app = typer.Typer(
-    help="Show, build and confirm the habitats of the workspaces orbit serve serves.",
+    help=(
+        "Show, build and confirm the habitats of the workspaces orbit serve serves, and show their"
+        " memory use."
+    ),
     no_args_is_help=True,
 )
 app.add_typer(habitat_app, name="habitat")
@@ -64,3 +67,4 @@ batch_app.command()(batch.delete)
 habitat_app.command("status")(habitat.show_status)
 habitat_app.command()(habitat.build)
 habitat_app.command()(habitat.confirm)
+habitat_app.command("memory")(habitat.show_memory)

@@ -50,7 +50,7 @@ An event travels in an `EventEnvelope`:
 - `session`: the session the event belongs to. The event's type decides it: the types in
   `SESSIONLESS_EVENTS` (`UsageChanged`, `Catalog`, `SessionStateChanged`, `HabitatChanged`,
   `HabitatProgress`, `WorkspaceCloning`,
-  `BatchChanged`, `BatchDeleted`, `BatchFinished`, `AgentsChanged`, `UsageTotals`, `DirectoryListing`, `ReportsListed` and `ReportShown`)
+  `BatchChanged`, `BatchDeleted`, `BatchFinished`, `AgentsChanged`, `UsageTotals`, `DirectoryListing`, `ReportsListed`, `ReportShown` and `MemoryUse`)
   belong to no session, carry `null` and are never logged, and every other event carries the
   open session's id, but for the answers to a connection viewing another session (its
   `Snapshot`, `CommandAccepted` and `CommandRefused`), which carry that session's id and are
@@ -60,16 +60,16 @@ An event travels in an `EventEnvelope`:
   whatever their type: those answering a connection attached to no workspace yet, or no longer
   (one detached as its workspace was removed), such as its `Welcome`, the `CommandRefused`
   saying `Send Hello first.`, and the `CommandAccepted` of a `Watch`, `ListDirectory`,
-  `AddWorkspace` or `StartBatch` sent before `Attach`, carry `null`, and their `workspace` is
+  `AddWorkspace`, `ReadMemoryUse` or `StartBatch` sent before `Attach`, carry `null`, and their `workspace` is
   `null` too. Every event of a session is kept in the store's event log but for
   `CONNECTION_EVENTS` (`Welcome`, `Catalog`, `Snapshot`, `HistoryPage`, `AgentsChanged`,
-  `UsageTotals`, `DirectoryListing`, `ReportsListed`, `ReportShown` and `TaskShown`),
+  `UsageTotals`, `DirectoryListing`, `ReportsListed`, `ReportShown`, `MemoryUse` and `TaskShown`),
   which answer one connection or the connections watching a stream, and a connection's greeting (see
   [The handshake](handshake.md)).
 - `workspace`: the id of the workspace the event belongs to, but for the control plane's own
   events, the types in `CONTROL_PLANE_EVENTS` (`Welcome`, `Catalog`, `UsageChanged`,
-  `WorkspaceCloning`, `BatchChanged`, `BatchDeleted`, `BatchFinished`, `AgentsChanged`, `UsageTotals` and
-  `DirectoryListing`),
+  `WorkspaceCloning`, `BatchChanged`, `BatchDeleted`, `BatchFinished`, `AgentsChanged`, `UsageTotals`,
+  `DirectoryListing` and `MemoryUse`),
   which carry
   `null`, as does the `ErrorOccurred` telling of a failed clone (see
   [Workspaces](workspaces.md)), whose `session` is `null` too, and every event answering a

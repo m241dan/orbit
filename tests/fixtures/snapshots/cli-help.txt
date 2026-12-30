@@ -27,7 +27,7 @@
 │ certs     Make the certificates orbit serve uses for TLS and mutual TLS.                                                                                                                             │
 │ config    Show the configuration orbit resolves for a workspace.                                                                                                                                     │
 │ batch     Run one staged goal across many repositories, as a batch file says.                                                                                                                        │
-│ habitat   Show, build and confirm the habitats of the workspaces orbit serve serves.                                                                                                                 │
+│ habitat   Show, build and confirm the habitats of the workspaces orbit serve serves, and show their memory use.                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 === orbit batch
@@ -434,7 +434,7 @@
                                                                                                                                                                                                         
  Usage: root habitat [OPTIONS] COMMAND [ARGS]...                                                                                                                                                        
                                                                                                                                                                                                         
- Show, build and confirm the habitats of the workspaces orbit serve serves.                                                                                                                             
+ Show, build and confirm the habitats of the workspaces orbit serve serves, and show their memory use.                                                                                                  
                                                                                                                                                                                                         
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --help          Show this message and exit.                                                                                                                                                          │
@@ -443,6 +443,7 @@
 │ status   Show the habitat of each workspace the orbit serve running here serves, or of WORKSPACE.                                                                                                    │
 │ build    Build and prove the habitat of WORKSPACE on the orbit serve running here, and follow it.                                                                                                    │
 │ confirm  Confirm the habitat change awaiting the owner in WORKSPACE on the orbit serve running here.                                                                                                 │
+│ memory   Show the memory each role uses in each workspace the orbit serve running here serves.                                                                                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 === orbit habitat build
@@ -484,6 +485,31 @@
                                                                                                                                                                                                         
 ╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   WORKSPACE      <str>  The workspace to confirm in, by its path or id; the current directory's if left out.                                                                                         │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │
+│ --config-dir        <path>  The directory of your own config.toml, whose [storage] sets what orbit keeps of sessions, [server] how orbit serve listens and [remotes] the control planes a frontend's │
+│                             --remote joins, of the token frontends show it and of the certificates orbit certs makes (default: $ORBIT_CONFIG_DIR, else $XDG_CONFIG_HOME/orbit, else                  │
+│                             ~/.config/orbit).                                                                                                                                                        │
+│ --help                      Show this message and exit.                                                                                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+=== orbit habitat memory
+                                                                                                                                                                                                        
+ Usage: root habitat memory [OPTIONS] [WORKSPACE]                                                                                                                                                       
+                                                                                                                                                                                                        
+ Show the memory each role uses in each workspace the orbit serve running here serves.                                                                                                                  
+                                                                                                                                                                                                        
+ Each workspace, or WORKSPACE alone, gets its path, then a row for each role with turns among                                                                                                           
+ the newest the store keeps: its number of turns, its typical (median) and highest use, the                                                                                                             
+ memory its latest turn held, or "no limit", and how many were killed for memory; or "no turns                                                                                                          
+ recorded". A size a role's turns are never killed at, staying well under it, may be lowered.                                                                                                           
+                                                                                                                                                                                                        
+ Exits with status 0 once shown. Exits with 1 if no orbit serve is running, it can't be                                                                                                                 
+ asked, or it serves no workspace WORKSPACE.                                                                                                                                                            
+                                                                                                                                                                                                        
+╭─ Arguments ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│   WORKSPACE      <str>  The workspace to show, by its path or id; every one served if left out.                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ╭─ Options ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ --state-dir         <path>  The directory orbit keeps its database of saved sessions, and their locks, in (default: $ORBIT_STATE_DIR, else $XDG_STATE_HOME/orbit, else ~/.local/state/orbit).        │

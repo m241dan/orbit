@@ -94,6 +94,7 @@ from orbit.protocol import (
     EventEnvelope,
     Hello,
     ListDirectory,
+    ReadMemoryUse,
     RemoveWorkspace,
     ResumeBatch,
     StartBatch,
@@ -126,6 +127,7 @@ _OwnCommand = (
     | ListDirectory
     | BuildHabitat
     | ConfirmHabitat
+    | ReadMemoryUse
     | EditContract
 )
 
@@ -592,7 +594,7 @@ class ControlPlane:
         elif isinstance(command, EditContract):
             await self._edit_contract(command)
         else:
-            await self._handle_habitat(command)
+            await self._handle_habitat(command, connection)
 
     async def _edit_contract(self, command: EditContract) -> None:
         if self._pairs is None:
@@ -602,12 +604,16 @@ class ControlPlane:
             )
         await self._pairs.edit_contract(command)
 
-    async def _handle_habitat(self, command: BuildHabitat | ConfirmHabitat) -> None:
+    async def _handle_habitat(
+        self, command: BuildHabitat | ConfirmHabitat | ReadMemoryUse, connection: SessionConnection
+    ) -> None:
         host = self._hosts[served_workspace(command.workspace_id, self._served)]
         if isinstance(command, BuildHabitat):
             host.build_habitat()
-        else:
+        elif isinstance(command, ConfirmHabitat):
             await host.confirm_habitat(command)
+        else:
+            await connection.publish_here(await host.read_memory_use())
 
     async def _change(
         self, command: AddWorkspace | RemoveWorkspace, connection: SessionConnection

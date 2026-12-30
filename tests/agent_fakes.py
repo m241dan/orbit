@@ -944,6 +944,7 @@ class FakeStore:
         self.task_states_listed: list[str] = []
         self.turn_memory: tuple[TurnMemory, ...] = ()
         self.turn_memory_failure: str | None = None
+        self.turn_memory_read_failure: str | None = None
 
     @property
     def last(self) -> SessionRecord:
@@ -1283,6 +1284,8 @@ class FakeStore:
 
     async def list_turn_memory(self, workspace_ids: Collection[str]) -> list[TurnMemory]:
         await take_a_while()
+        if self.turn_memory_read_failure is not None:
+            raise ReadFailed(self.turn_memory_read_failure)
         return [memory for memory in self.turn_memory if memory.workspace_id in workspace_ids]
 
     async def save_habitat_proof(self, proof: HabitatProof) -> int:

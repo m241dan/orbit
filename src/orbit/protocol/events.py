@@ -591,6 +591,31 @@ class HabitatProgress(_Message):
     line: str
 
 
+class RoleMemoryUse(_Message):
+    """The memory the turns of ``role`` used, as ``MemoryUse`` lists it: how many ``turns``, the
+    median of their highest ``anon``, ``typical_mb``, the highest of all, ``highest_mb``, the
+    memory its latest turn held, ``held_mb``, ``null`` for no limit, and how many were killed for
+    memory, ``kills``, in whole megabytes."""
+
+    role: str
+    turns: int = Field(ge=1)
+    typical_mb: int = Field(ge=0)
+    highest_mb: int = Field(ge=0)
+    held_mb: int | None = Field(default=None, ge=0)
+    kills: int = Field(ge=0)
+
+
+class MemoryUse(_Message):
+    """The memory each role's turns in the workspace ``workspace_id`` used, of its newest turns
+    the store keeps, one ``roles`` row per role sorted by role, none when no turn is kept; which
+    ``ReadMemoryUse`` asked for. A control-plane event, sent to the connection that asked alone
+    and never logged."""
+
+    type: Literal["memory_use"] = "memory_use"
+    workspace_id: str
+    roles: tuple[RoleMemoryUse, ...] = ()
+
+
 class PairChanged(_Message):
     """The pair ``pair_id``, two tasks in two workspaces that land together, as it now stands:
     its ``state``, the task ``provider_task`` in the workspace ``provider_workspace``, which
@@ -1189,6 +1214,7 @@ Event = Annotated[
     | DirectoryListing
     | ReportsListed
     | ReportShown
+    | MemoryUse
     | Welcome
     | CommandAccepted
     | CommandRefused,

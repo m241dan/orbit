@@ -463,6 +463,19 @@ class ConfirmHabitat(_Message):
     allowed_hosts: tuple[str, ...] | None = None
 
 
+class ReadMemoryUse(_Message):
+    """Ask for the memory each role's turns in the workspace ``workspace_id`` used, answered to
+    this connection alone with ``MemoryUse``. A control-plane command: its envelope's
+    ``workspace`` is ``null``, and it may come before ``Attach``; it only reads, so a read-only
+    orbit answers it too.
+
+    Refused with ``unknown`` for a workspace not served, and with ``invalid`` once its host is
+    closing."""
+
+    type: Literal["read_memory_use"] = "read_memory_use"
+    workspace_id: str = Field(min_length=1)
+
+
 class EditContract(_Message):
     """Change the contract of the pair of tasks ``pair_id`` while it's a draft, to its prose,
     ``text``, its ``files`` (relative path to text), the ``services`` its integration check
@@ -548,6 +561,7 @@ Command = Annotated[
     | DeleteBatch
     | BuildHabitat
     | ConfirmHabitat
+    | ReadMemoryUse
     | EditContract
     | ListReports
     | ShowReport

@@ -52,7 +52,9 @@
   task on the work it left.
 - [The habitat commands](commands.md): `orbit habitat status`, which prints each served
   workspace's habitat, `orbit habitat build`, which asks for a build and follows it until
-  it's proven or broken, and `orbit habitat confirm`, which confirms the change awaiting.
+  it's proven or broken, `orbit habitat confirm`, which confirms the change awaiting, and
+  `orbit habitat memory`, which lists each role's turns, typical and highest memory use, size
+  held and kills.
 - [Image registries](images.md): `[images]` in your `config.toml`, `chainguard` and `mirrors`;
   the `registries.conf.d` drop-in `orbit serve` has the runner write as it starts,
   each public registry's mirrors, and in `mirrors-only` the well-known public registries not

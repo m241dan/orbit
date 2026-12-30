@@ -11,6 +11,8 @@ from orbit.protocol import (
     HabitatChanged,
     HabitatProgress,
     HabitatStep,
+    MemoryUse,
+    RoleMemoryUse,
     Snapshot,
     WorkspaceEntry,
 )
@@ -20,6 +22,7 @@ HELLO_ID = "habitat-hello"
 ATTACH_ID = "habitat-attach"
 BUILD_ID = "habitat-build"
 CONFIRM_ID = "habitat-confirm"
+MEMORY_ID = "habitat-memory"
 
 NOT_SERVED = "No workspace {name} is served by the orbit serve running here."
 
@@ -34,6 +37,14 @@ DIGEST_LENGTH = 12
 CONFIRM_HINT = "  confirm it with orbit habitat confirm"
 
 CONFIRMED = "Confirmed; the habitat's build has started."
+
+NO_TURNS = "no turns recorded"
+
+NO_LIMIT = "no limit"
+
+MEMORY_HEADINGS = ("role", "turns", "typical", "highest", "held", "kills")
+
+COLUMN_GAP = "  "
 
 
 class ExitCode(IntEnum):
@@ -72,10 +83,22 @@ class WorkspaceHabitat:
     habitat: HabitatChanged | None
 
 
+@dataclass(frozen=True)
+class WorkspaceMemory:
+    entry: WorkspaceEntry
+    use: MemoryUse
+
+
 def pick_snapshot(event: Event) -> Snapshot | Failed | None:
     if isinstance(event, Snapshot):
         return event
     return pick_refusal(event, ATTACH_ID)
+
+
+def pick_memory_use(event: Event, workspace_id: str) -> MemoryUse | Failed | None:
+    if isinstance(event, MemoryUse) and event.workspace_id == workspace_id:
+        return event
+    return pick_refusal(event, MEMORY_ID)
 
 
 def find_named_workspaces(
@@ -142,11 +165,51 @@ def word_habitats(habitats: Sequence[WorkspaceHabitat], zone: tzinfo | None) -> 
 
 
 def word_workspace_habitat(shown: WorkspaceHabitat, zone: tzinfo | None) -> tuple[str, ...]:
-    entry = shown.entry
-    heading = strip_controls(entry.label if entry.path is None else entry.path)
     habitat = shown.habitat
     details = (NO_HABITAT,) if habitat is None else word_habitat(habitat, zone)
-    return (heading, *(f"  {line}" for line in details))
+    return (word_heading(shown.entry), *(f"  {line}" for line in details))
+
+
+def word_heading(entry: WorkspaceEntry) -> str:
+    return strip_controls(entry.label if entry.path is None else entry.path)
+
+
+def word_memory_uses(memories: Sequence[WorkspaceMemory]) -> tuple[str, ...]:
+    return tuple(line for each in memories for line in word_workspace_memory(each))
+
+
+def word_workspace_memory(shown: WorkspaceMemory) -> tuple[str, ...]:
+    roles = shown.use.roles
+    details = word_memory_table(roles) if roles else (NO_TURNS,)
+    return (word_heading(shown.entry), *(f"  {line}" for line in details))
+
+
+def word_memory_table(roles: Sequence[RoleMemoryUse]) -> tuple[str, ...]:
+    rows = (MEMORY_HEADINGS, *(word_role_cells(role) for role in roles))
+    widths = tuple(max(len(row[column]) for row in rows) for column in range(len(MEMORY_HEADINGS)))
+    return tuple(word_aligned_row(row, widths) for row in rows)
+
+
+def word_role_cells(role: RoleMemoryUse) -> tuple[str, ...]:
+    held = NO_LIMIT if role.held_mb is None else word_megabytes(role.held_mb)
+    return (
+        strip_controls(role.role),
+        str(role.turns),
+        word_megabytes(role.typical_mb),
+        word_megabytes(role.highest_mb),
+        held,
+        str(role.kills),
+    )
+
+
+def word_megabytes(megabytes: int) -> str:
+    return f"{megabytes} MB"
+
+
+def word_aligned_row(row: Sequence[str], widths: Sequence[int]) -> str:
+    first = row[0].ljust(widths[0])
+    rest = (cell.rjust(width) for cell, width in zip(row[1:], widths[1:], strict=True))
+    return COLUMN_GAP.join((first, *rest))
 
 
 def word_habitat(habitat: HabitatChanged, zone: tzinfo | None) -> tuple[str, ...]:
