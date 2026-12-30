@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.config_errors import ConfigError
-from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings, find_memory_limit
+from orbit.agent.domain.habitat_settings import HabitatSettings, ImageSettings, find_memory_sizes
 from orbit.agent.domain.layers import Layer, RoleFields, UserRoles
-from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.memory import MemorySizes, convert_megabytes
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.user_config import (
@@ -184,21 +184,38 @@ def test_an_invalid_habitat_setting_names_the_file_and_the_key(tmp_path: Path) -
         read_habitats(tmp_path)
 
 
-def test_each_run_container_gets_4096_mb_unless_the_file_says_otherwise(tmp_path: Path) -> None:
-    (tmp_path / "config.toml").write_text("[habitats]\nmemory_mb = 2048\n")
-    assert find_memory_limit(read_habitats(tmp_path / "missing")) == convert_megabytes(4096)
-    assert find_memory_limit(read_habitats(tmp_path)) == convert_megabytes(2048)
+def test_memory_sizes_are_4096_1024_and_512_mb_without_a_file(tmp_path: Path) -> None:
+    assert find_memory_sizes(read_habitats(tmp_path / "missing")) == MemorySizes(
+        pod=convert_megabytes(4096), agent=convert_megabytes(1024), reader=convert_megabytes(512)
+    )
 
 
-def test_a_memory_mb_of_0_sets_no_limit(tmp_path: Path) -> None:
-    (tmp_path / "config.toml").write_text("[habitats]\nmemory_mb = 0\n")
-    assert find_memory_limit(read_habitats(tmp_path)) is None
+def test_memory_sizes_are_the_files_when_it_sets_them(tmp_path: Path) -> None:
+    (tmp_path / "config.toml").write_text(
+        "[habitats]\nmemory_mb = 3000\nagent_memory_mb = 1500\nreader_memory_mb = 700\n"
+    )
+    assert find_memory_sizes(read_habitats(tmp_path)) == MemorySizes(
+        pod=convert_megabytes(3000), agent=convert_megabytes(1500), reader=convert_megabytes(700)
+    )
 
 
-def test_a_negative_memory_mb_names_the_key(tmp_path: Path) -> None:
+@pytest.mark.parametrize("key", ["memory_mb", "agent_memory_mb", "reader_memory_mb"])
+def test_a_memory_setting_of_0_sets_no_limit_for_its_size_alone(tmp_path: Path, key: str) -> None:
+    (tmp_path / "config.toml").write_text(f"[habitats]\n{key} = 0\n")
+    sizes = find_memory_sizes(read_habitats(tmp_path))
+    unset = {
+        "memory_mb": sizes.pod,
+        "agent_memory_mb": sizes.agent,
+        "reader_memory_mb": sizes.reader,
+    }
+    assert [key for key, size in unset.items() if size is None] == [key]
+
+
+@pytest.mark.parametrize("key", ["memory_mb", "agent_memory_mb", "reader_memory_mb"])
+def test_a_negative_memory_setting_names_the_key(tmp_path: Path, key: str) -> None:
     path = tmp_path / "config.toml"
-    path.write_text("[habitats]\nmemory_mb = -1\n")
-    with pytest.raises(ConfigError, match=f"^{re.escape(str(path))}: habitats.memory_mb: "):
+    path.write_text(f"[habitats]\n{key} = -1\n")
+    with pytest.raises(ConfigError, match=f"^{re.escape(str(path))}: habitats.{key}: "):
         read_habitats(tmp_path)
 
 

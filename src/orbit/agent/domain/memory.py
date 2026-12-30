@@ -4,6 +4,7 @@ from typing import Literal, assert_never, get_args
 
 from orbit.agent.domain.verification import SetVisibility
 from orbit.protocol import ARBITER, SCENARIO_WRITER
+from orbit.protocol.models import WorkspaceLevel
 
 _BYTES_PER_MEGABYTE = 1024 * 1024
 
@@ -37,6 +38,37 @@ def convert_kibibytes(kibibytes: int) -> Memory:
 
 def convert_megabytes(megabytes: int) -> Memory:
     return Memory(bytes=megabytes * _BYTES_PER_MEGABYTE)
+
+
+@dataclass(frozen=True)
+class MemorySizes:
+    pod: Memory | None
+    agent: Memory | None
+    reader: Memory | None
+
+
+def choose_turn_memory(level: WorkspaceLevel, sizes: MemorySizes) -> Memory | None:
+    match level:
+        case "none" | "read":
+            return sizes.reader
+        case "write":
+            return sizes.agent
+        case "shell":
+            return sizes.pod
+        case _:
+            assert_never(level)
+
+
+def name_memory_setting(level: WorkspaceLevel) -> str:
+    match level:
+        case "none" | "read":
+            return "reader_memory_mb"
+        case "write":
+            return "agent_memory_mb"
+        case "shell":
+            return "memory_mb"
+        case _:
+            assert_never(level)
 
 
 @dataclass(frozen=True)

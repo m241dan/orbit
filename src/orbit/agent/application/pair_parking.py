@@ -82,7 +82,7 @@ class PairParking:
         run = StepRun(
             self._workspace_id,
             site.run.orbit_id,
-            site.run.memory,
+            site.run.memory.pod,
             test_access=site.test_access,
             tmp_size=site.tmp_size,
         )

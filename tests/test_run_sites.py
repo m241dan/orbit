@@ -15,7 +15,7 @@ from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.step_images import DigestSteps
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
-from orbit.protocol import TurnEndReason
+from orbit.protocol import Settings, TaskSpec, TurnEndReason
 from orbit.tracing import AttributeKey, SpanName
 from tests.agent_fakes import Call, FakeHost, board_of, checking, find_no_uploads, run, session_for
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, FakeIdentityStates, PlacedSteps
@@ -92,13 +92,16 @@ def run_site_of(session: WorkspaceHost) -> RunSite:
     return site
 
 
-async def test_turn_check_and_proof_containers_share_the_hosts_orbit_id_and_memory_limit() -> None:
+async def test_a_shell_turn_check_and_proof_containers_share_the_orbit_id_and_memory_limit() -> (
+    None
+):
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     session = hosting(runtime, steps, LIMITED)
     await built(session)
     proofs = list(runtime.started)
 
-    await asyncio.wait_for(run(session), 10)
+    shell = TaskSpec(prompt="Add a flag.", settings=Settings(workspace_level="shell"))
+    await asyncio.wait_for(run(session, shell), 10)
 
     later = [spec for _, spec in runtime.started[len(proofs) :]]
     assert [state.status for state in board_of(session).tasks] == ["completed"]

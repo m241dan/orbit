@@ -40,6 +40,8 @@ _SYSTEM_DIRECTORIES = frozenset({"proc", "sys", "dev"})
 
 _TMP_MOUNT_OPTIONS = "/tmp:rw,exec,nosuid,nodev,mode=1777"
 
+_SWAP_RATIO = 2
+
 RECORD_PID = 'echo $$ > "$0" && exec "$@"'
 
 DELIVER_SIGNAL = (
@@ -526,7 +528,10 @@ def _build_map_arguments(owner_id: int) -> tuple[str, ...]:
 
 
 def _build_memory_arguments(spec: ContainerSpec) -> tuple[str, ...]:
-    return ("--memory", f"{spec.memory.megabytes}m") if spec.memory is not None else ()
+    if spec.memory is None:
+        return ()
+    megabytes = spec.memory.megabytes
+    return ("--memory", f"{megabytes}m", "--memory-swap", f"{megabytes * _SWAP_RATIO}m")
 
 
 def _build_tmp_arguments(spec: ContainerSpec) -> tuple[str, ...]:

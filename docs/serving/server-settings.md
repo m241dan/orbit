@@ -57,8 +57,8 @@ instead, as [Taking turns](../tasks/taking-turns.md#containers-memory-limits) sa
 
 ## Memory and the OOM killer
 
-Agents and verification steps run in containers through the runner, each limited to
-`[habitats] memory_mb` (see [How a turn runs in a container](../habitats/runs.md)), so one that
+Agents and verification steps run in containers through the runner, each limited to its
+`[habitats]` memory size, `memory_mb` for a step and its level's for a turn (see [How a turn runs in a container](../habitats/runs.md)), so one that
 runs out of memory is killed inside its container, and stopping the container as its turn or
 step ends stops everything it started. On Linux, every process orbit starts itself (git, MCP
 servers, and the runner's Podman commands) gets an

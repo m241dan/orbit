@@ -172,7 +172,9 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   or `overlay`), `env`, `network` (`none`, or `{"workspace_id": …}`, that workspace's run
   network alone, `--network orbit-run-<runner id>-<workspace id>`, with no capability added;
   see [The gateway](gateway.md#networks); never Podman's default network, which only a `build`
-  may name), `memory_mb`, `labels` and
+  may name), `memory_mb` (passed to Podman as `--memory <n>m --memory-swap <2n>m`, so the
+  container may swap as much again as its limit, Podman's own default; neither when it's
+  `null`), `labels` and
   `identity` (`image`, the default, or `mapped`; see [Mapped containers](#mapped-containers)),
   `home_files` (see [Home files](#home-files)), `kind` and `test_access` (see [The test
   Podman](#the-test-podman)), and `tmp_mb` (see [An in-memory /tmp](#an-in-memory-tmp)).

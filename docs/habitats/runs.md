@@ -49,7 +49,11 @@ one turn, from its agent's launch until its process exits; a conversation has on
    container's home (`AgentLauncher.build_home_files`): Claude Code's empty settings, or the
    agent's Kiro config, which then holds the gateway's URL, and Kiro's `settings/cli.json`
    turning off its telemetry and updates.
-5. **The memory gate.** With a `[habitats] memory_mb` limit, the turn first holds it at the
+5. **The memory gate.** The turn's memory size is its role's workspace level's, the task's
+   `workspace_level` (`choose_turn_memory`, in `orbit.agent.domain.memory`, from the
+   `MemorySizes` its `RunSite` carries): `[habitats] reader_memory_mb` at `none` or `read`,
+   `agent_memory_mb` at `write` and `memory_mb` at `shell` (see
+   [Habitat settings](settings.md)). With a limit, the turn first holds that size at the
    control plane's gate on containers' limits, `ContainerMemory` (in
    `orbit.agent.application.container_memory`), through the `hold_memory` its `TurnSite` is
    given, at the rank its role gets (`choose_turn_rank`: a scenario writer's or an arbiter's turn
@@ -63,7 +67,8 @@ one turn, from its agent's launch until its process exits; a conversation has on
    `orbit.agent.domain.turn_specs`): the image, `identity = "mapped"`, the binds, `HOME` set to
    the container's home, the variables sending its traffic through the gateway's proxy and
    keeping its runtime quiet (`build_turn_env`; see
-   [Network modes](network.md#through-the-proxy)), the workspace's run network alone, the memory limit `memory_mb` sets,
+   [Network modes](network.md#through-the-proxy)), the workspace's run network alone, the memory limit its level's size sets, the one it holds at
+   the gate,
    the home files, and the labels `orbit.workspace`, `orbit.task`, `orbit.role` and
    `orbit.turn` (a task's turn is its agent's id; a conversation's, the turn's own), beside
    `orbit.started-by`, its orbit's id (see

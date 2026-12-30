@@ -76,8 +76,12 @@
 # mcp_listen: unset
 # The name or address the runner's gateway reaches orbit serve by.
 # mcp_upstream_host = "orbit"
-# The memory limit of each container a run or check starts, in MB; the memory gate counts it.
+# The memory limit of each check's container and of a shell-level turn's, in MB; 0 for none.
 # memory_mb = 4096
+# The memory limit of a write-level turn's container, in MB; 0 for none.
+# agent_memory_mb = 1024
+# The memory limit of a none- or read-level turn's container, in MB; 0 for none.
+# reader_memory_mb = 512
 # What runs may reach: "allow-list" (default), "open" or "mirrors-only"; open_network opens some.
 # network = "allow-list"
 # The package registries runs may reach in allow-list, host names.

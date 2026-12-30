@@ -30,7 +30,7 @@ from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.agent.domain.memory import NO_MEMORY, MemoryWait, convert_megabytes
+from orbit.agent.domain.memory import NO_MEMORY, MemorySizes, MemoryWait, convert_megabytes
 from orbit.agent.domain.mounts import KEPT_TARGET
 from orbit.agent.domain.runtimes import CLAUDE
 from orbit.agent.domain.step_images import DigestSteps
@@ -187,7 +187,7 @@ async def test_a_task_verified_with_two_steps_runs_each_in_a_fresh_container() -
     assert checked.runtime.stopped == ["container-1", "container-2"]
 
 
-async def test_step_containers_have_4096_mb_unless_their_site_says_otherwise() -> None:
+async def test_step_containers_have_the_pods_memory_whatever_a_turns_sizes() -> None:
     runtime, steps = FakeBuildRuntime(), PlacedSteps()
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="a"))
@@ -195,15 +195,16 @@ async def test_step_containers_have_4096_mb_unless_their_site_says_otherwise() -
         Verification(steps), lambda: CHECKS, Tasks(board, ignore_awaited), ignore_awaited
     )
     record = proven_on("sha256:a")
-    for memory in (convert_megabytes(4096), None):
-        run_site = RunSite(runtime, memory=memory, addresses=RunAddresses())
+    for pod in (convert_megabytes(3000), None):
+        sizes = MemorySizes(pod, convert_megabytes(1500), convert_megabytes(700))
+        run_site = RunSite(runtime, memory=sizes, addresses=RunAddresses())
         site = ContainerSite(run_site, "w1", MIRROR, lambda: record, FakeCheckouts())
         verifier.images = StepImages(site)
         assert await verifier.check(task_id, NotTaken(), CHECKOUT) is None
 
     assert [spec.memory for _, spec in runtime.started] == [
-        convert_megabytes(4096),
-        convert_megabytes(4096),
+        convert_megabytes(3000),
+        convert_megabytes(3000),
         None,
         None,
     ]

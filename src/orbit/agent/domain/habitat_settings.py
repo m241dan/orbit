@@ -15,7 +15,7 @@ from orbit.agent.domain.hosts import (
     is_host_or_address,
     parse_address,
 )
-from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.memory import Memory, MemorySizes, convert_megabytes
 
 _REGISTRY = re.compile(r"(?P<host>[^:/]+)(:(?P<port>[0-9]{1,5}))?(?P<path>(/[A-Za-z0-9._-]+)*)")
 _UNIX_SCHEME = "unix://"
@@ -35,7 +35,15 @@ PUBLIC_REGISTRIES = (
 
 DEFAULT_MEMORY_MB = 4096
 
-DEFAULT_MEMORY = convert_megabytes(DEFAULT_MEMORY_MB)
+DEFAULT_AGENT_MEMORY_MB = 1024
+
+DEFAULT_READER_MEMORY_MB = 512
+
+DEFAULT_MEMORY_SIZES = MemorySizes(
+    pod=convert_megabytes(DEFAULT_MEMORY_MB),
+    agent=convert_megabytes(DEFAULT_AGENT_MEMORY_MB),
+    reader=convert_megabytes(DEFAULT_READER_MEMORY_MB),
+)
 
 
 class HabitatSettings(BaseModel):
@@ -72,8 +80,19 @@ class HabitatSettings(BaseModel):
     memory_mb: int = Field(
         default=DEFAULT_MEMORY_MB,
         ge=0,
-        description="The memory limit of each container a run or check starts, in MB; the memory"
-        " gate counts it.",
+        description="The memory limit of each check's container and of a shell-level turn's, in"
+        " MB; 0 for none.",
+    )
+    agent_memory_mb: int = Field(
+        default=DEFAULT_AGENT_MEMORY_MB,
+        ge=0,
+        description="The memory limit of a write-level turn's container, in MB; 0 for none.",
+    )
+    reader_memory_mb: int = Field(
+        default=DEFAULT_READER_MEMORY_MB,
+        ge=0,
+        description="The memory limit of a none- or read-level turn's container, in MB; 0 for"
+        " none.",
     )
 
     network: NetworkMode = Field(
@@ -203,8 +222,16 @@ def is_registry_name(registry: str) -> bool:
     return port is None or 1 <= int(port) <= HIGHEST_PORT
 
 
-def find_memory_limit(settings: HabitatSettings) -> Memory | None:
-    return convert_megabytes(settings.memory_mb) if settings.memory_mb else None
+def find_memory_sizes(settings: HabitatSettings) -> MemorySizes:
+    return MemorySizes(
+        pod=_convert_limit(settings.memory_mb),
+        agent=_convert_limit(settings.agent_memory_mb),
+        reader=_convert_limit(settings.reader_memory_mb),
+    )
+
+
+def _convert_limit(megabytes: int) -> Memory | None:
+    return convert_megabytes(megabytes) if megabytes else None
 
 
 def find_runner_socket(runner: str) -> str:

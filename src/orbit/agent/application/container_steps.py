@@ -211,7 +211,7 @@ class StepImages:
 
     @property
     def memory(self) -> Memory | None:
-        return None if self._site is None else self._site.run.memory
+        return None if self._site is None else self._site.run.memory.pod
 
     @property
     def held(self) -> frozenset[str]:
@@ -408,7 +408,7 @@ def _run_from_digest(digest_run: DigestRun, run_step: StepRunner) -> RunStep:
             step_run = StepRun(
                 site.workspace_id,
                 run_site.orbit_id,
-                run_site.memory,
+                run_site.memory.pod,
                 variables,
                 site.test_access,
                 site.tmp_size,

@@ -9,9 +9,10 @@ from orbit.agent.application.run_mounts import RunMounts
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.containers import WORKSPACE_LABEL
+from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.turn_specs import TASK_LABEL
-from orbit.protocol import TurnEndReason
+from orbit.protocol import Settings, TaskSpec, TurnEndReason
 from tests.agent_fakes import (
     ROOMY_HABITAT,
     Call,
@@ -46,13 +47,18 @@ class CheckingCoder:
         return "completed"
 
 
-def contained(runtime: FakeBuildRuntime, steps: PlacedSteps, coder: CheckingCoder) -> WorkspaceHost:
-    slices = BootstrapSlices(runtime, ON.tools_image, {WORKSPACE_LABEL: WORKSPACE})
+def contained(
+    runtime: FakeBuildRuntime,
+    steps: PlacedSteps,
+    coder: CheckingCoder,
+    habitats: HabitatSettings = ON,
+) -> WorkspaceHost:
+    slices = BootstrapSlices(runtime, habitats.tools_image, {WORKSPACE_LABEL: WORKSPACE})
     session, _, _ = session_for(
         coder.play,
         tree=tree_tracking(*TRACKED),
         workspace_id=WORKSPACE,
-        habitats=ON,
+        habitats=habitats,
         habitat_runtime=runtime,
         habitat_checkouts=HabitatCheckouts(FakeCheckouts(), MIRROR),
         verification=checking((LINT,), steps),
@@ -89,4 +95,22 @@ async def test_a_turn_holding_the_whole_capacity_runs_its_own_check_and_verifica
     assert desk is not None
     await eventually(lambda: turn in runtime.stopped and desk.running == ())
     assert session.container_memory.find_waits(WORKSPACE, session.saved_session.id) == ()
+    await session.close()
+
+
+async def test_a_shell_turn_and_its_check_both_have_memory_mb_whatever_the_other_sizes() -> None:
+    habitats = ON.model_copy(
+        update={"memory_mb": 3000, "agent_memory_mb": 1500, "reader_memory_mb": 700}
+    )
+    runtime, steps, coder = FakeBuildRuntime(), PlacedSteps(), CheckingCoder()
+    runtime.memory_capacity = convert_megabytes(3000)
+    session = contained(runtime, steps, coder, habitats)
+    await built(session)
+    started = len(runtime.started)
+
+    shell = TaskSpec(prompt="Add a flag.", settings=Settings(workspace_level="shell"))
+    await asyncio.wait_for(run(session, shell), 10)
+
+    assert [spec.memory for _, spec in runtime.started[started:]] == [convert_megabytes(3000)] * 3
+    assert len(coder.replies) == 3 and LINT.name in coder.replies[1]
     await session.close()

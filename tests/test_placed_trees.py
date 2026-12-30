@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.domain.habitat_settings import HabitatSettings
-from orbit.agent.domain.memory import Memory, convert_megabytes
+from orbit.agent.domain.memory import MemorySizes, convert_megabytes
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.cloner import Cloner
 from orbit.agent.external.served_workspaces import Configuring, ServedWorkspaces
@@ -16,13 +16,33 @@ FLAGS = Backend(None, None, None, False, False, new=False, name=None)
 
 
 @pytest.mark.parametrize(
-    ("memory_mb", "limit"),
-    [(4096, convert_megabytes(4096)), (0, None), (2048, convert_megabytes(2048))],
+    ("megabytes", "sizes"),
+    [
+        (
+            (4096, 1024, 512),
+            MemorySizes(convert_megabytes(4096), convert_megabytes(1024), convert_megabytes(512)),
+        ),
+        ((0, 0, 0), MemorySizes(None, None, None)),
+        (
+            (3000, 1500, 700),
+            MemorySizes(convert_megabytes(3000), convert_megabytes(1500), convert_megabytes(700)),
+        ),
+    ],
 )
-async def test_run_containers_have_the_habitats_memory_limit(
-    store: SqliteStore, repo: Path, tmp_path: Path, memory_mb: int, limit: Memory | None
+async def test_run_containers_have_the_habitats_memory_sizes(
+    store: SqliteStore,
+    repo: Path,
+    tmp_path: Path,
+    megabytes: tuple[int, int, int],
+    sizes: MemorySizes,
 ) -> None:
-    habitats = HabitatSettings(runner=f"unix://{tmp_path}/runner.sock", memory_mb=memory_mb)
+    pod, agent, reader = megabytes
+    habitats = HabitatSettings(
+        runner=f"unix://{tmp_path}/runner.sock",
+        memory_mb=pod,
+        agent_memory_mb=agent,
+        reader_memory_mb=reader,
+    )
     user = UserConfig(tmp_path / "config", StorageSettings(), habitats)
     make = build_maker(FLAGS, user, build_habitat_runtime(habitats), pick_session=False)
     configuring = Configuring(user.directory, worktree=True)
@@ -34,7 +54,7 @@ async def test_run_containers_have_the_habitats_memory_limit(
 
     assert host.agents is not None and host.agents.containers is not None
     assert host._run_site is not None
-    assert host._run_site.memory == limit
+    assert host._run_site.memory == sizes
 
 
 async def test_the_configured_spec_folder_reaches_the_agents(

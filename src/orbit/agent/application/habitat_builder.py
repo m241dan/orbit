@@ -431,7 +431,7 @@ class HabitatBuilder:
         run = StepRun(
             self._parts.workspace_id,
             site.run.orbit_id,
-            site.run.memory,
+            site.run.memory.pod,
             variables,
             choose_test_access(config),
             choose_tmp_size(config),

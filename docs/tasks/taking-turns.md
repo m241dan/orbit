@@ -67,8 +67,11 @@ does while it runs.
 
 ## Containers' memory limits
 
-Every turn and check run starts a container limited to `[habitats] memory_mb` MB (see
-[Habitat settings](../habitats/settings.md)), so the gate counts those limits rather than the
+Every check run starts a container limited to `[habitats] memory_mb` MB, and every turn one
+limited to its role's workspace level's size, the task's `workspace_level`
+(`choose_turn_memory`): `reader_memory_mb` at `none` or `read`, `agent_memory_mb` at `write`
+and `memory_mb` at `shell` (see [Habitat settings](../habitats/settings.md)), so the gate counts
+those limits rather than the
 machine's free memory: `ContainerMemory` (in `orbit.agent.application.container_memory`), one per
 control plane, gates them. `min_free_memory_gb`, in the `[server]` table, is accepted and
 ignored: nothing gates runs on the machine's free memory. A turn,
@@ -106,11 +109,12 @@ task checks, proofs, setup, the habitat's proof, shown sets and a pair's integra
 variant's run, the tree's setup, the habitat's proof and a pair's integration check (`SeatedWork`),
 gets its rank from `choose_work_rank`, as `ContainerMemory.hold` and `CheckSeat.hold` each require a rank of their caller. A
 `behind` or `last` container already running is never stopped when one ranked before it starts waiting; it only
-gives way to those waiting when its memory is next free. Each holds the same `memory_mb`, so the
-ranks need no setting of their own. `find_passing` (in `orbit.agent.domain.memory`) decides who
+gives way to those waiting when its memory is next free. Each holds its own size, as above, and
+the ranks need no setting of their own. `find_passing` (in `orbit.agent.domain.memory`) decides who
 passes, taking the ranks in order with `count_passing` within each. Each limit given back, as a container is removed
 or a run ends however it does, cancellation included, lets the line try again. A limit above the whole capacity passes alone, once nothing else is held, rather
-than waiting forever. With `memory_mb = 0` nothing waits; while the capacity can't be read, as
+than waiting forever. A container a size of `0` leaves unlimited, as `memory_mb = 0` leaves
+every check's, never waits and holds nothing; while the capacity can't be read, as
 when the runner doesn't answer, nothing waits either, an `orbit.habitat.capacity_unread` event is
 recorded on the span current, and the next hold reads it again. A wait cancelled, as when its
 task is stopped, leaves the line holding nothing.
@@ -135,7 +139,9 @@ bytes, ordered and added, made from MB by `convert_megabytes` and read back in w
 down, by its `megabytes`, the one place a MB's bytes are defined. The capacity, the limits held
 and lent and what a wait shows are all `Memory`, so the gate's arithmetic
 can't mix MB with bytes; MB as plain numbers stay only at the edges: `[habitats] memory_mb`,
-`orbit runner --memory-mb`, the runner wire's `memory_mb` fields and Podman's `--memory <n>m`.
+`agent_memory_mb` and `reader_memory_mb`, `orbit runner --memory-mb`, the runner wire's
+`memory_mb` fields and Podman's `--memory <n>m` and `--memory-swap <2n>m`; the swap the latter
+allows, as much again as the limit, isn't counted as held.
 
 An agent's `run_check` and its `complete_task` verification run while its turn is still live,
 the turn's container holding its limit, so a container asked for by a task whose containers in

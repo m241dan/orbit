@@ -364,12 +364,29 @@ def test_check_pod_refuses_a_member_with_an_in_memory_tmp_off_a_check() -> None:
 def test_build_start_arguments_gives_an_in_memory_tmp_beside_the_memory_limit() -> None:
     spec = replace(_TMP_SPEC, tmp_size=convert_megabytes(512))
     without = build_start_arguments(ContainerStart(_TMP_SPEC, {}), StartPlace("local", 0))
-    memory_end = without.index("--memory") + 2
+    memory_end = without.index("--memory") + 4
 
     built = build_start_arguments(ContainerStart(spec, {}), StartPlace("local", 0))
 
     assert built == (*without[:memory_end], *_TMPFS_OF_512, *without[memory_end:])
-    assert built[memory_end - 2 : memory_end] == ("--memory", "4096m")
+    assert built[memory_end - 4 : memory_end] == ("--memory", "4096m", "--memory-swap", "8192m")
+
+
+def test_build_start_arguments_lets_a_container_swap_as_much_again_as_its_memory_limit() -> None:
+    spec = replace(SPEC, memory=convert_megabytes(1024))
+
+    built = build_start_arguments(ContainerStart(spec, {}), StartPlace("local", 0))
+    memory_at = built.index("--memory")
+
+    assert built[memory_at : memory_at + 4] == ("--memory", "1024m", "--memory-swap", "2048m")
+
+
+def test_build_start_arguments_gives_neither_memory_nor_swap_without_a_limit() -> None:
+    built = build_start_arguments(
+        ContainerStart(replace(SPEC, memory=None), {}), StartPlace("local", 0)
+    )
+
+    assert {"--memory", "--memory-swap"}.isdisjoint(built)
 
 
 def test_build_start_arguments_gives_no_tmpfs_without_an_in_memory_tmp() -> None:
@@ -419,6 +436,8 @@ def test_build_start_arguments_gives_every_part_of_the_spec() -> None:
         "none",
         "--memory",
         "512m",
+        "--memory-swap",
+        "1024m",
         "--entrypoint",
         "sleep",
         "debian:bookworm-slim",
@@ -1898,7 +1917,13 @@ def test_build_start_arguments_gives_a_pod_member_its_in_memory_tmp_beside_the_m
     built = build_start_arguments(PodMemberStart(spec, {}, "pod1"), StartPlace("local", 0))
     memory_at = built.index("--memory")
 
-    assert built[memory_at : memory_at + 4] == ("--memory", "4096m", *_TMPFS_OF_512)
+    assert built[memory_at : memory_at + 6] == (
+        "--memory",
+        "4096m",
+        "--memory-swap",
+        "8192m",
+        *_TMPFS_OF_512,
+    )
 
 
 def test_build_start_arguments_runs_a_mapped_pod_member_as_1000_with_no_maps_of_its_own() -> None:
@@ -1952,6 +1977,8 @@ _RUN_PARTS = (
                 "none",
                 "--memory",
                 "512m",
+                "--memory-swap",
+                "1024m",
                 "--entrypoint",
                 "sleep",
                 "debian",
@@ -1975,6 +2002,8 @@ _RUN_PARTS = (
                 *_RUN_PARTS,
                 "--memory",
                 "512m",
+                "--memory-swap",
+                "1024m",
                 "--entrypoint",
                 "sleep",
                 "debian",

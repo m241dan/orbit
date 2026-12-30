@@ -23,7 +23,7 @@ from orbit.agent.domain.appeals import (
     word_repair_waiting,
 )
 from orbit.agent.domain.checks import Setup
-from orbit.agent.domain.habitat_settings import find_memory_limit
+from orbit.agent.domain.habitat_settings import find_memory_sizes
 from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.proofs import Proof
@@ -708,7 +708,7 @@ async def test_a_landed_test_repaired_to_pass_on_the_coders_work_is_agreed() -> 
 
 
 async def find_one_container() -> Memory:
-    limit = find_memory_limit(LOCAL_HABITATS)
+    limit = find_memory_sizes(LOCAL_HABITATS).pod
     assert limit is not None
     return limit
 

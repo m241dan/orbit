@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat settings
-description: The [habitats] table of your config.toml, where agents' work always runs, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, the memory limit of each run container, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit-tui chat and orbit overview in-process) reads it as it starts and refuses to start when no runner answers there; a config still setting the removed enabled key is refused.
+description: The [habitats] table of your config.toml, where agents' work always runs, with the runner socket orbit serve reaches orbit runner at, the tools_image the agent slice copies from, the bootstrap_image the planner and the habitat builder run in before a habitat is proven, mcp_listen and mcp_upstream_host, how the runner's gateway reaches orbit serve, memory_mb, agent_memory_mb and reader_memory_mb, the memory limits of a check's container and of a turn's by its workspace level, and the network settings, network, public_registries, mirror_hosts, mirror_env, open_network and fetch_blocked; every command that starts a backend (orbit serve, and orbit-tui chat and orbit overview in-process) reads it as it starts and refuses to start when no runner answers there; a config still setting the removed enabled key is refused.
 covers:
   - src/orbit/agent/domain/habitat_settings.py
   - src/orbit/agent/domain/hosts.py
@@ -21,7 +21,9 @@ tools_image = "localhost/orbit-tools:latest"   # the image the agent slice copie
 bootstrap_image = "localhost/orbit-bootstrap:latest"   # the planner's before a proven habitat
 mcp_listen = "10.89.0.3"   # orbit's address on its network with the runner, for the gateway
 mcp_upstream_host = "orbit"   # the name or address the gateway reaches orbit serve by
-memory_mb = 4096   # the memory limit of each run container, in MB; 0 for none
+memory_mb = 4096   # a check's and a shell-level turn's memory limit, in MB; 0 for none
+agent_memory_mb = 1024   # a write-level turn's memory limit, in MB; 0 for none
+reader_memory_mb = 512   # a none- or read-level turn's memory limit, in MB; 0 for none
 network = "allow-list"   # what runs may reach: "allow-list", "open" or "mirrors-only"
 public_registries = ["pypi.org", "files.pythonhosted.org", "registry.npmjs.org", "crates.io",
   "static.crates.io", "proxy.golang.org", "deb.debian.org", "packages.wolfi.dev"]
@@ -71,13 +73,21 @@ requests without a token whatever it's set to. `0.0.0.0` or `::`, every interfac
 `deploy/config.example.toml` sets it; straight on a workstation it would offer the MCP server to
 the whole LAN. `mcp_upstream_host` is the name or address
 the gateway reaches orbit serve by, by default `orbit`, the compose service name (see [The
-gateway](gateway.md#reaching-orbit-serve)). `memory_mb` is the memory limit, in MB, of each
-container a run or check starts, by default 4096: every agent turn's, every verification and
-`run_check` step's, and every habitat proof step's container carries it, passed to Podman as
-`--memory <memory_mb>m` (see [The runner](runner.md#the-wire)), and the memory gate counts it:
-a turn or check run waits while the limits held leave less than it of what the runner can give
-(see [Taking turns](../tasks/taking-turns.md#containers-memory-limits)). `0` sets no limit, and
-nothing waits. Habitat builds aren't containers orbit sizes, so it doesn't apply to them. A
+gateway](gateway.md#reaching-orbit-serve)). Three settings size the containers orbit
+starts, each in MB. `memory_mb`, by default 4096, is a Forge pod's: a container that runs a
+repository's code, which the code still calls a check step's (`StepImages`), so every verification
+and `run_check` step's, every habitat proof step's, set run's, background round's and pair's
+container carries it. An agent's turn runs in the habitat, the image it lives in, and its
+container's size follows its role's workspace level, the task's `workspace_level`:
+`reader_memory_mb`, by default 512, for a turn at `none` or `read`, one that only reads;
+`agent_memory_mb`, by default 1024, for one at `write`, which changes files; and, for now,
+`memory_mb` for one at `shell`, whose checks and proofs still borrow it. Each is passed to Podman
+as `--memory <n>m`, with `--memory-swap <2n>m`, so the container may swap as much again as its
+limit, Podman's own default, which the memory gate doesn't count (see
+[The runner](runner.md#the-wire)); the gate counts each limit: a turn or check run waits while the
+limits held leave less than its own of what the runner can give (see
+[Taking turns](../tasks/taking-turns.md#containers-memory-limits)). `0` sets no limit for that
+size, and what it sizes never waits. Habitat builds aren't containers orbit sizes, so it doesn't apply to them. A
 project's in-memory `/tmp`, its `[habitat] check_tmp_mb` (see
 [The habitat](../configuration/project-config.md#the-habitat)), is memory too: its files count
 towards `memory_mb`, which it must be below, else the project's config is refused as it's read.
@@ -96,7 +106,8 @@ the gateway's proxy applies them, as every contained run, check, proof and build
 
 `orbit config show` lists them as `habitats.runner`,
 `habitats.tools_image`, `habitats.bootstrap_image`, `habitats.mcp_listen`,
-`habitats.mcp_upstream_host`, `habitats.memory_mb`, `habitats.network`,
+`habitats.mcp_upstream_host`, `habitats.memory_mb`, `habitats.agent_memory_mb`,
+`habitats.reader_memory_mb`, `habitats.network`,
 `habitats.public_registries`, `habitats.mirror_hosts`, `habitats.mirror_env`,
 `habitats.open_network` and `habitats.fetch_blocked`, each with the layer it came from, and
 the user reference config (see [Your own config.toml](../configuration/user-reference.md)) carries
@@ -110,7 +121,8 @@ are the `[images]` table's, beside this one (see [Image registries](images.md)).
 
 How much memory, CPU and disk orbit may use, and how many agents, checks or containers run at
 once, depends on the machine it runs on, so no such number is written into orbit's logic. Each is
-either a setting with a stated default, as `memory_mb` is, its default of 4096 held in one place,
+either a setting with a stated default, as `memory_mb`, `agent_memory_mb` and
+`reader_memory_mb` are, their defaults of 4096, 1024 and 512 held in one place,
 the settings model, or worked out from what the machine reports, as the runner's capacity is,
 which the memory gate reads (see
 [Taking turns](../tasks/taking-turns.md#containers-memory-limits)). A number that depends on
@@ -124,7 +136,7 @@ An unknown key in `[habitats]`, `enabled`, as above, a
 `runner` that isn't a `unix://` URL with an absolute path (such as `"http://x"` or
 `"unix://relative"`), a `tools_image` or `bootstrap_image` that's empty or starts with `-`, an
 `mcp_listen` that isn't an IP address, an `mcp_upstream_host` that's neither a host name nor
-an IP address, a `memory_mb` that's negative or not a whole number, a `network` other than
+an IP address, a `memory_mb`, `agent_memory_mb` or `reader_memory_mb` that's negative or not a whole number, a `network` other than
 `open`, `allow-list` or `mirrors-only` (such as `"closed"`), a `public_registries`,
 `mirror_hosts` or `fetch_blocked` entry that isn't a host name (such as `"https://x"`,
 `"mirror:8080"` or `"mirror-.lan"`), a `mirror_env` name that isn't an environment variable

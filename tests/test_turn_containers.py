@@ -37,7 +37,7 @@ from orbit.agent.domain.containers import (
     name_orbit,
 )
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.agent.domain.memory import NO_MEMORY, MemoryRank, convert_megabytes
+from orbit.agent.domain.memory import NO_MEMORY, MemoryRank, MemorySizes, convert_megabytes
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
@@ -73,6 +73,7 @@ from orbit.protocol import (
     TurnStarted,
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
+from orbit.protocol.models import WorkspaceLevel
 from orbit.tracing import AttributeKey, SpanEventName, use_span
 from tests.agent_fakes import (
     ROLES,
@@ -182,6 +183,19 @@ def queue(contained: Contained, role: str | None = None) -> tuple[Tasks, str]:
     return tasks, tasks.board.add(spec)
 
 
+def queue_at(contained: Contained, level: WorkspaceLevel) -> tuple[Tasks, str]:
+    tasks = Tasks(TaskBoard(), contained.desk.publish)
+    spec = TaskSpec(prompt="Add a flag.", settings=Settings(workspace_level=level))
+    return tasks, tasks.board.add(spec)
+
+
+SIZES = MemorySizes(
+    pod=convert_megabytes(3000), agent=convert_megabytes(1500), reader=convert_megabytes(700)
+)
+
+UNLIMITED_SIZES = MemorySizes(pod=None, agent=None, reader=None)
+
+
 async def test_a_coder_turn_runs_in_a_container_of_the_proven_slice() -> None:
     contained = make_contained(claims_done)
     tasks, task_id = queue(contained)
@@ -196,16 +210,53 @@ async def test_a_coder_turn_runs_in_a_container_of_the_proven_slice() -> None:
     assert contained.identities.conversations == []
 
 
-async def test_a_coder_turns_container_has_4096_mb_unless_its_run_site_says_otherwise() -> None:
-    contained = make_contained(claims_done, claims_done)
+@pytest.mark.parametrize(
+    ("level", "megabytes"), [("none", 700), ("read", 700), ("write", 1500), ("shell", 3000)]
+)
+async def test_a_turns_container_and_its_memory_hold_have_its_workspace_levels_size(
+    level: WorkspaceLevel, megabytes: int
+) -> None:
+    contained = make_contained(claims_done)
     run_site = contained.desk.run_site
     assert run_site is not None
-    tasks, task_id = queue(contained)
-    await run_in_role_workspace(task_id, tasks, contained.desk)
-    contained.desk.run_site = replace(run_site, memory=None)
+    contained.desk.run_site = replace(run_site, memory=SIZES)
+    memory = RankedMemory()
+    contained.desk.container_memory = lambda: memory
+    tasks, task_id = queue_at(contained, level)
+
     await run_in_role_workspace(task_id, tasks, contained.desk)
 
-    assert [spec.memory for spec in contained.specs] == [convert_megabytes(4096), None]
+    [spec] = contained.specs
+    [(_, _, held, _)] = memory.holds
+    assert spec.memory == held == convert_megabytes(megabytes)
+
+
+async def test_a_readers_turn_without_a_reader_size_has_no_limit_and_holds_nothing() -> None:
+    contained = make_contained(claims_done)
+    run_site = contained.desk.run_site
+    assert run_site is not None
+    contained.desk.run_site = replace(run_site, memory=replace(SIZES, reader=None))
+    memory = RankedMemory()
+    contained.desk.container_memory = lambda: memory
+    tasks, task_id = queue_at(contained, "read")
+
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+
+    [spec] = contained.specs
+    [(_, _, held, _)] = memory.holds
+    assert spec.memory is None and held is None
+
+
+async def test_a_turns_container_has_its_levels_default_size_on_a_default_run_site() -> None:
+    contained = make_contained(claims_done, claims_done)
+    for level in ("read", "shell"):
+        tasks, task_id = queue_at(contained, level)
+        await run_in_role_workspace(task_id, tasks, contained.desk)
+
+    assert [spec.memory for spec in contained.specs] == [
+        convert_megabytes(512),
+        convert_megabytes(4096),
+    ]
 
 
 async def test_a_coder_turn_reaches_orbit_through_the_gateway_from_its_container() -> None:
@@ -633,7 +684,12 @@ async def test_a_third_turn_waits_for_memory_until_the_first_container_is_remove
     contained = make_contained(held.play, held.play, held.play)
     memory = gated_memory(contained)
     tasks = Tasks(TaskBoard(), contained.desk.publish)
-    task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {number}.")) for number in range(3)]
+    task_ids = [
+        tasks.board.add(
+            TaskSpec(prompt=f"Task {number}.", settings=Settings(workspace_level="shell"))
+        )
+        for number in range(3)
+    ]
     runs = [
         asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
         for task_id in task_ids
@@ -659,10 +715,15 @@ async def test_a_turn_without_a_memory_limit_never_waits_for_memory() -> None:
     contained = make_contained(held.play, held.play, held.play)
     run_site = contained.desk.run_site
     assert run_site is not None
-    contained.desk.run_site = replace(run_site, memory=None)
+    contained.desk.run_site = replace(run_site, memory=UNLIMITED_SIZES)
     memory = gated_memory(contained, capacity=1024)
     tasks = Tasks(TaskBoard(), contained.desk.publish)
-    task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {number}.")) for number in range(3)]
+    task_ids = [
+        tasks.board.add(
+            TaskSpec(prompt=f"Task {number}.", settings=Settings(workspace_level="shell"))
+        )
+        for number in range(3)
+    ]
     runs = [
         asyncio.create_task(run_in_role_workspace(task_id, tasks, contained.desk))
         for task_id in task_ids

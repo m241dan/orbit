@@ -16,6 +16,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.memory import choose_turn_memory
 from orbit.agent.domain.mounts import (
     AGENT_IDENTITY,
     ConversationKeeping,
@@ -85,10 +86,11 @@ async def enter_turn_container(
         )
         home_files = site.launcher.build_home_files(launch)
         env = build_turn_env(route.env, turn.runtime)
-        parts = TurnSpecParts(image, binds, home_files, facts, run.memory, env)
+        memory = choose_turn_memory(launch.settings.workspace_level, run.memory)
+        parts = TurnSpecParts(image, binds, home_files, facts, memory, env)
         spec = build_turn_spec(parts)
         async with (
-            site.hold_memory(run.memory),
+            site.hold_memory(memory),
             enter_container(run, spec) as container_id,
         ):
             folders = find_handed_folders(turn.place.binds)

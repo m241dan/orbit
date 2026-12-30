@@ -176,7 +176,7 @@ from orbit.agent.domain.habitat_proofs import choose_test_access, choose_tmp_siz
 from orbit.agent.domain.habitat_settings import (
     HabitatConfig,
     HabitatSettings,
-    find_memory_limit,
+    find_memory_sizes,
 )
 from orbit.agent.domain.habitats import (
     BuildActivity,
@@ -290,7 +290,7 @@ HostCommand = (
 
 
 def _make_run_site(parts: HostParts) -> RunSite:
-    memory = find_memory_limit(parts.habitats)
+    memory = find_memory_sizes(parts.habitats)
     return RunSite(
         parts.habitat_runtime, HeldImages(), memory, parts.orbit_id, addresses=parts.run_addresses
     )
