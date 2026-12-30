@@ -48,9 +48,11 @@ The limit of five parameters per function is held by `tests/test_parameter_limit
 `uv run python tools/affected_tests.py` runs the Python tests a change can affect; the unit test
 step runs it, narrowed only in a coder's `run_check`, which passes `ORBIT_CHANGED_SINCE`. Without
 `ORBIT_CHANGED_SINCE`, or with it empty, it prints `Full suite: ORBIT_CHANGED_SINCE isn't set.`
-and runs exactly `pytest -m "not podman" --cov --cov-fail-under=100`, the full run verification
-makes. Full or narrowed, it leaves out the tests marked `podman`, which the "Container tests (real
-Podman)" step runs (see [Real-Podman tests](#real-podman-tests)). Given a
+and runs exactly `pytest -m "not podman" --durations=25 --durations-min=0.5 --cov
+--cov-fail-under=100`, the full run verification makes. Full or narrowed, it leaves out the tests
+marked `podman`, which the "Container tests (real Podman)" step runs (see [Real-Podman
+tests](#real-podman-tests)), and ends pytest's output with the 25 slowest tests taking half a
+second or more, so a run shows where unit test time goes. Given a
 tree id, it takes the changes since that tree (`git diff --name-only` plus the untracked files
 git doesn't ignore), so this runs what your uncommitted changes affect:
 

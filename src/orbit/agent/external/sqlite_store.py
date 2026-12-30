@@ -287,10 +287,10 @@ class SqliteStore:
             message, self.on_connection(sqlite_usage.read_usage_totals), today_start
         )
 
-    async def record_turn_memory(self, memory: TurnMemory) -> None:
+    async def record_turn_memory(self, memory: TurnMemory, kept: int) -> None:
         message = f"Couldn't record the memory a turn of the {memory.role} used in"
         function = self.on_connection(sqlite_turn_memory.record)
-        await self.run_or_raise(message, function, memory, write=True)
+        await self.run_or_raise(message, function, memory, kept, write=True)
 
     async def list_turn_memory(self, workspace_ids: Collection[str]) -> list[TurnMemory]:
         message = "Couldn't list the memory turns used in"
@@ -451,8 +451,8 @@ class WorkspaceStore:
     def background_findings(self) -> SqliteStore:
         return self._store
 
-    async def record_turn_memory(self, memory: TurnMemory) -> None:
-        await self._store.record_turn_memory(memory)
+    async def record_turn_memory(self, memory: TurnMemory, kept: int) -> None:
+        await self._store.record_turn_memory(memory, kept)
 
     async def list_turn_memory(self, workspace_ids: Collection[str]) -> list[TurnMemory]:
         return await self._store.list_turn_memory(workspace_ids)

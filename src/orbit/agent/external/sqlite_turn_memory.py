@@ -5,7 +5,7 @@ from typing import Any
 
 from orbit.agent.domain.cgroup_memory import MemoryPeaks
 from orbit.agent.domain.memory import Memory
-from orbit.agent.domain.turn_memory import TURN_MEMORY_KEPT, MemoryKill, TurnMemory
+from orbit.agent.domain.turn_memory import MemoryKill, TurnMemory
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.sqlite_usage import stored_time
 
@@ -16,7 +16,7 @@ _TRIM = """DELETE FROM turn_memory WHERE workspace_id = ?1 AND id NOT IN (
     SELECT id FROM turn_memory WHERE workspace_id = ?1 ORDER BY id DESC LIMIT ?2)"""
 
 
-def record(connection: sqlite3.Connection, memory: TurnMemory) -> None:
+def record(connection: sqlite3.Connection, memory: TurnMemory, kept: int) -> None:
     with transaction(connection):
         connection.execute(
             f"INSERT INTO turn_memory ({_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -32,7 +32,7 @@ def record(connection: sqlite3.Connection, memory: TurnMemory) -> None:
                 memory.killed,
             ),
         )
-        connection.execute(_TRIM, (memory.workspace_id, TURN_MEMORY_KEPT))
+        connection.execute(_TRIM, (memory.workspace_id, kept))
 
 
 def list_turns(connection: sqlite3.Connection, workspace_ids: Collection[str]) -> list[TurnMemory]:

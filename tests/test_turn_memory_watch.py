@@ -9,6 +9,7 @@ from orbit.agent.application.turn_memory import TurnMemoryLog, WatchedTurn, watc
 from orbit.agent.domain.cgroup_memory import MemoryPeaks
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.memory import convert_megabytes
+from orbit.agent.domain.turn_memory import TURN_MEMORY_KEPT
 from orbit.tracing import use_span
 from tests.agent_fakes import START, FakeStore
 from tests.background_fakes import FakeClock
@@ -70,6 +71,15 @@ async def test_an_unlimited_turn_leaves_its_size_off_the_span() -> None:
 
     assert "orbit.turn_memory.held_mb" not in span.attributes
     assert [memory.held for memory in watch.store.turn_memory] == [None]
+
+
+async def test_a_turn_is_recorded_keeping_orbits_number_of_turns() -> None:
+    watch = await watched()
+
+    async with watch_turn_memory(watch.turn, watch.log):
+        pass
+
+    assert watch.store.turn_memory_kept == TURN_MEMORY_KEPT
 
 
 async def test_a_kill_for_memory_is_raised_on_and_recorded_killed() -> None:

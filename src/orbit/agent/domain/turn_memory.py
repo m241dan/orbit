@@ -26,11 +26,13 @@ class TurnMemory:
     killed: MemoryKill
 
 
-def trim_turn_memory(turns: Sequence[TurnMemory], workspace_id: str) -> tuple[TurnMemory, ...]:
+def trim_turn_memory(
+    turns: Sequence[TurnMemory], workspace_id: str, kept: int
+) -> tuple[TurnMemory, ...]:
     """``turns``, oldest first, without those of the workspace ``workspace_id`` older than its
-    newest :data:`TURN_MEMORY_KEPT`."""
+    newest ``kept``."""
     own = [index for index, turn in enumerate(turns) if turn.workspace_id == workspace_id]
-    dropped = frozenset(own[: max(0, len(own) - TURN_MEMORY_KEPT)])
+    dropped = frozenset(own[: max(0, len(own) - kept)])
     return tuple(turn for index, turn in enumerate(turns) if index not in dropped)
 
 

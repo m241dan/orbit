@@ -46,6 +46,8 @@ FULL_RUN = [
     "pytest",
     "-m",
     "not podman",
+    "--durations=25",
+    "--durations-min=0.5",
     "--cov",
     "--cov-fail-under=100",
 ]
@@ -532,6 +534,8 @@ PICKED_RUN = [
     "pytest",
     "-m",
     "not podman",
+    "--durations=25",
+    "--durations-min=0.5",
     "tests/test_a.py",
     "tests/test_b.py",
     "--cov",
@@ -906,7 +910,7 @@ def test_a_module_with_annotated_reads_is_picked_when_a_path_it_reads_changes(
     run = FakeRun(0)
     assert main({CHANGED_SINCE: tree_id}, project, run) == 0
     assert "tests/test_doc.py: reads docs/x.md" in capsys.readouterr().out.splitlines()
-    assert run.commands[0][5] == "tests/test_doc.py"
+    assert run.commands[0][7] == "tests/test_doc.py"
 
 
 @pytest.mark.parametrize("pattern", ["*/orbit/__main__.py", "__main__.py"])
@@ -925,7 +929,7 @@ def test_a_change_to_only_a_source_coverage_omits_runs_its_tests_without_a_repor
     write_files(project, {"src/orbit/__main__.py": "VALUE = 1\n"})
     run = FakeRun(0, 1)
     assert main({CHANGED_SINCE: tree_id}, project, run) == 0
-    assert [command[5] for command in run.commands] == ["tests/test_main.py"]
+    assert [command[7] for command in run.commands] == ["tests/test_main.py"]
 
 
 @pytest.mark.parametrize(
@@ -970,6 +974,8 @@ def test_a_change_since_a_tree_runs_the_tests_it_affects_and_its_coverage(
     assert run.commands[0][3:] == [
         "-m",
         "not podman",
+        "--durations=25",
+        "--durations-min=0.5",
         "tests/test_rel.py",
         "--cov",
         "--cov-report=",

@@ -13,7 +13,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.domain.cgroup_memory import MemoryPeaks
 from orbit.agent.domain.memory import Memory
-from orbit.agent.domain.turn_memory import MemoryKill, TurnMemory
+from orbit.agent.domain.turn_memory import TURN_MEMORY_KEPT, MemoryKill, TurnMemory
 from orbit.execution.cancelling import waited_out
 from orbit.tracing import AttributeKey, AttributeValue, SpanEventName, current_span
 
@@ -67,7 +67,7 @@ async def _keep_turn_memory(
     )
     current_span().set_attributes(describe_turn_memory(memory))
     try:
-        await log.store.record_turn_memory(memory)
+        await log.store.record_turn_memory(memory, TURN_MEMORY_KEPT)
     except StoreFailed as error:
         current_span().event(
             SpanEventName.TURN_MEMORY_UNRECORDED, {AttributeKey.ERROR_MESSAGE: str(error)}

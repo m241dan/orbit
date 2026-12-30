@@ -69,9 +69,10 @@ The `turn_memory` table (migration 43, which changes no other table or row) keep
 as it ends (see [How a turn runs in a container](../habitats/runs.md#the-memory-a-turn-used)):
 its workspace, role, `started_at`, `seconds`, the size its container held in `held_bytes`
 (null for no limit), `highest_anon_bytes`, `highest_swap_bytes`, `times_at_limit` and `killed`
-(`killed` or `not_killed`); no prompt, command or output. `record_turn_memory` inserts a row
-and deletes its workspace's rows beyond the newest 1,000 (`TURN_MEMORY_KEPT`, in
-`orbit.agent.domain.turn_memory`) in the same transaction, leaving other workspaces' alone;
+(`killed` or `not_killed`); no prompt, command or output. `record_turn_memory(memory, kept)`
+inserts a row and deletes its workspace's rows beyond the newest `kept`, which
+`watch_turn_memory` passes as 1,000 (`TURN_MEMORY_KEPT`, in `orbit.agent.domain.turn_memory`), in
+the same transaction, leaving other workspaces' alone;
 `list_turn_memory(workspace_ids)` reads those workspaces' rows, oldest first, as `TurnMemory`
 values (both in `sqlite_turn_memory`, on `SqliteStore`, which a `WorkspaceStore` passes them to).
 Purging a workspace deletes its rows with every other table's that has a `workspace_id`.

@@ -26,6 +26,8 @@ TURN = TurnMemory(
     killed="not_killed",
 )
 
+KEPT = 3
+
 type MakeStore = Callable[[Path], Awaitable[TurnMemoryStore]]
 
 
@@ -57,15 +59,15 @@ def turn_numbered(number: int, workspace_id: str = "w1") -> TurnMemory:
 async def test_a_turn_recorded_is_listed_whole(make_store: MakeStore, state: Path) -> None:
     store = await make_store(state)
     unlimited = replace(TURN, role="reviewer", held=None, killed="killed")
-    await store.record_turn_memory(TURN)
-    await store.record_turn_memory(unlimited)
+    await store.record_turn_memory(TURN, TURN_MEMORY_KEPT)
+    await store.record_turn_memory(unlimited, TURN_MEMORY_KEPT)
     assert await store.list_turn_memory(["w1"]) == [TURN, unlimited]
 
 
 async def test_only_the_workspaces_asked_for_are_listed(make_store: MakeStore, state: Path) -> None:
     store = await make_store(state)
     for workspace_id in ("w1", "w2", "w3"):
-        await store.record_turn_memory(replace(TURN, workspace_id=workspace_id))
+        await store.record_turn_memory(replace(TURN, workspace_id=workspace_id), TURN_MEMORY_KEPT)
     listed = await store.list_turn_memory(["w3", "w1"])
     assert [turn.workspace_id for turn in listed] == ["w1", "w3"]
     assert await store.list_turn_memory([]) == []
@@ -75,11 +77,11 @@ async def test_a_workspace_keeps_only_its_newest_turns_leaving_another_alone(
     make_store: MakeStore, state: Path
 ) -> None:
     store = await make_store(state)
-    await store.record_turn_memory(turn_numbered(0, "w2"))
-    for number in range(TURN_MEMORY_KEPT + 1):
-        await store.record_turn_memory(turn_numbered(number))
+    await store.record_turn_memory(turn_numbered(0, "w2"), KEPT)
+    for number in range(KEPT + 1):
+        await store.record_turn_memory(turn_numbered(number), KEPT)
     kept = await store.list_turn_memory(["w1"])
-    assert kept == [turn_numbered(number) for number in range(1, TURN_MEMORY_KEPT + 1)]
+    assert kept == [turn_numbered(number) for number in range(1, KEPT + 1)]
     assert await store.list_turn_memory(["w2"]) == [turn_numbered(0, "w2")]
 
 
@@ -89,7 +91,7 @@ async def test_a_turn_recorded_through_a_workspace_view_is_listed_by_the_databas
     view = await open_view(state, tmp_path)
     try:
         turn = replace(TURN, workspace_id=view.workspace_id)
-        await view.record_turn_memory(turn)
+        await view.record_turn_memory(turn, TURN_MEMORY_KEPT)
         assert await view.store.list_turn_memory([view.workspace_id]) == [turn]
         assert await view.list_turn_memory([view.workspace_id]) == [turn]
     finally:
@@ -106,10 +108,14 @@ async def test_purging_a_workspace_deletes_its_turns_and_no_others(
             (await registry.find_or_register(str(tmp_path / name))).workspace_id
             for name in ("purged", "kept")
         ]
-        await store.record_turn_memory(replace(TURN, workspace_id=purged))
-        await store.record_turn_memory(replace(TURN, workspace_id=kept))
+        await store.record_turn_memory(replace(TURN, workspace_id=purged), TURN_MEMORY_KEPT)
+        await store.record_turn_memory(replace(TURN, workspace_id=kept), TURN_MEMORY_KEPT)
         await registry.purge(purged)
         assert await store.list_turn_memory([purged]) == []
         assert await store.list_turn_memory([kept]) == [replace(TURN, workspace_id=kept)]
     finally:
         await store.close()
+
+
+def test_orbit_keeps_each_workspaces_newest_thousand_turns() -> None:
+    assert TURN_MEMORY_KEPT == 1000

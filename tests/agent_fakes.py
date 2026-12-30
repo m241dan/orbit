@@ -944,6 +944,7 @@ class FakeStore:
         self.task_states_listed: list[str] = []
         self.turn_memory: tuple[TurnMemory, ...] = ()
         self.turn_memory_failure: str | None = None
+        self.turn_memory_kept: int | None = None
         self.turn_memory_read_failure: str | None = None
 
     @property
@@ -1276,11 +1277,12 @@ class FakeStore:
             )
         self.habitat_kept = record
 
-    async def record_turn_memory(self, memory: TurnMemory) -> None:
+    async def record_turn_memory(self, memory: TurnMemory, kept: int) -> None:
         await take_a_while()
         if self.turn_memory_failure is not None:
             raise StoreFailed(self.turn_memory_failure)
-        self.turn_memory = trim_turn_memory((*self.turn_memory, memory), memory.workspace_id)
+        self.turn_memory_kept = kept
+        self.turn_memory = trim_turn_memory((*self.turn_memory, memory), memory.workspace_id, kept)
 
     async def list_turn_memory(self, workspace_ids: Collection[str]) -> list[TurnMemory]:
         await take_a_while()

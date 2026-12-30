@@ -1348,10 +1348,11 @@ class EventLog(SeqMark, Protocol):
 class TurnMemoryStore(Protocol):
     """The memory each workspace's newest :data:`TURN_MEMORY_KEPT` turns used."""
 
-    async def record_turn_memory(self, memory: TurnMemory) -> None:
-        """Record ``memory``, dropping its workspace's turns older than the newest
-        :data:`TURN_MEMORY_KEPT` in the same write. Raises :class:`StoreFailed`, a
-        :class:`StorageFailed` when the database failed, when it can't, recording nothing."""
+    async def record_turn_memory(self, memory: TurnMemory, kept: int) -> None:
+        """Record ``memory``, dropping its workspace's turns older than the newest ``kept``,
+        :data:`TURN_MEMORY_KEPT` as orbit records them, in the same write. Raises
+        :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't,
+        recording nothing."""
         ...
 
     async def list_turn_memory(self, workspace_ids: Collection[str]) -> list[TurnMemory]:

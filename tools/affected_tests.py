@@ -39,6 +39,7 @@ PLUGINS_REFUSAL = f"{PLUGINS} isn't a list of strings"
 PROJECT_CONFIG = "pyproject.toml"
 OMIT = "omit"
 LEAVE_OUT_PODMAN = ("-m", "not podman")
+SHOW_SLOWEST = ("--durations=25", "--durations-min=0.5")
 PASSING_EXIT_CODES = (pytest.ExitCode.OK, pytest.ExitCode.NO_TESTS_COLLECTED)
 
 
@@ -734,7 +735,15 @@ def run_selection(selection: Selection, run: Run) -> int:
             return run_picked(selection, run)
         case RunAll():
             return run(
-                [sys.executable, "-m", "pytest", *LEAVE_OUT_PODMAN, "--cov", "--cov-fail-under=100"]
+                [
+                    sys.executable,
+                    "-m",
+                    "pytest",
+                    *LEAVE_OUT_PODMAN,
+                    *SHOW_SLOWEST,
+                    "--cov",
+                    "--cov-fail-under=100",
+                ]
             )
         case RunNone():
             return 0
@@ -749,6 +758,7 @@ def run_picked(selection: RunPicked, run: Run) -> int:
             "-m",
             "pytest",
             *LEAVE_OUT_PODMAN,
+            *SHOW_SLOWEST,
             *(test.path for test in selection.picked),
             "--cov",
             "--cov-report=",
