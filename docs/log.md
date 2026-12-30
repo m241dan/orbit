@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- The [`orbit config show`](configuration/config-show.md) concept names `verification.sets.<name>.background` beside `holds_merges` and `hidden`, as the command prints every field of a verification set. Behaviour is unchanged.
 - The [Batches](web/batches.md#the-code) concept no longer names `findBatchedWorkspaces` or `listUnbatched`, which `web/src` doesn't have, and says `listPickerRows` lists every workspace, the clones, the batches, `start` and `add`; the [Tabs](web/tabs.md) concept lists **lessons** among the shipped trigger tabs. Behaviour is unchanged.
 - `ConfirmHabitat`'s description, in `orbit.protocol.commands` and the generated schema, no longer promises a `not_configured` refusal: with habitats off it's refused as `invalid`, nothing awaiting, as the host has always answered. Behaviour is unchanged ([Habitats](protocol/habitats.md#confirmhabitat)).
 - The [Wire format](protocol/wire-format.md) concept lists every field `encode` leaves out and what its absence means: `FindingState`'s `kind` and `proof` (`null`) and `TaskState`'s `brief` (`false`) beside `attachments` (an empty list), and covers `orbit.protocol`'s `models.py`, `commands.py` and `events.py`. Behaviour is unchanged.
