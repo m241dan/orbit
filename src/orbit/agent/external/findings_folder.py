@@ -11,8 +11,8 @@ from orbit.agent.domain.background_findings import (
     FindingsRead,
     choose_finding_names,
     collect_findings,
-    parse_finding,
     parse_finding_key,
+    parse_named_finding,
 )
 from orbit.wording import word_os_error
 
@@ -58,11 +58,10 @@ def _list_entries(folder: int) -> dict[str, bool]:
 
 
 def _read_entry(folder: int, name: str, is_file: bool) -> FindingFile | None:
-    key = parse_finding_key(name)
-    if key is None or not is_file:
+    if parse_finding_key(name) is None or not is_file:
         return None
     data = _read_regular_file(folder, name)
-    return None if data is None else parse_finding(key, data)
+    return None if data is None else parse_named_finding(name, data)
 
 
 def _read_regular_file(folder: int, name: str) -> bytes | None:

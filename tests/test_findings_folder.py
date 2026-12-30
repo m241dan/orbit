@@ -11,8 +11,8 @@ from orbit.agent.domain.background_findings import (
     FindingFile,
     FindingsRead,
     is_temporary_name,
-    parse_finding,
     parse_finding_key,
+    parse_named_finding,
 )
 from orbit.agent.external import findings_folder
 from orbit.agent.external.findings_folder import read_findings_folder
@@ -37,9 +37,9 @@ def finding(name: str) -> FindingFile:
 
 def find_valid_keys(contents: dict[str, bytes]) -> set[str]:
     return {
-        key
+        finding.key
         for name, data in contents.items()
-        if (key := parse_finding_key(name)) is not None and parse_finding(key, data) is not None
+        if (finding := parse_named_finding(name, data)) is not None
     }
 
 

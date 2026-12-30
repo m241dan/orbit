@@ -298,7 +298,8 @@ Code an agent wrote fills that folder, so Orbit reads it as untrusted
 - at most 200 candidates (`MAX_FINDING_FILES`), the first by name; with more, the read is `cut`,
   and a key beyond the cut isn't gone;
 - at most 8 KB each (`MAX_FINDING_BYTES`), UTF-8, its first line, stripped, the title
-  (`parse_finding`).
+  (`parse_finding`); a name gives a finding only when it gives a key and its bytes parse under
+  that key (`parse_named_finding`), and a name without a key isn't read at all.
 
 Names starting with `.` are a tool's write in progress and are ignored without a word. Anything
 else left out is named in the read's `skipped`: a symlink, a directory, a FIFO, another name, a

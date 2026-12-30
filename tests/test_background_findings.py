@@ -17,6 +17,7 @@ from orbit.agent.domain.background_findings import (
     is_temporary_name,
     parse_finding,
     parse_finding_key,
+    parse_named_finding,
     word_findings_report,
     word_findings_skipped,
 )
@@ -108,13 +109,32 @@ def test_any_bytes_are_read_as_a_finding_exactly_when_titled_utf8_within_the_lim
     assert finding is None or (finding.text.encode() == data and finding.title != "")
 
 
-def parse_named(name: str, data: bytes) -> FindingFile | None:
-    key = parse_finding_key(name)
-    return None if key is None else parse_finding(key, data)
+@pytest.mark.parametrize(
+    ("name", "data", "expected"),
+    [
+        ("a.md", b"Title\nbody", FindingFile("a", "Title", "Title\nbody")),
+        ("a.txt", b"Title\nbody", None),
+        ("A.md", b"Title\nbody", None),
+        ("a", b"Title\nbody", None),
+        ("a.md", b"  \nbody", None),
+        ("a.md", b"T" * (MAX_FINDING_BYTES + 1), None),
+    ],
+)
+def test_a_named_finding_is_its_bytes_parsed_under_the_key_its_name_gives(
+    name: str, data: bytes, expected: FindingFile | None
+) -> None:
+    assert parse_named_finding(name, data) == expected
+
+
+@given(_NAMES, _FINDING_BYTES)
+def test_a_name_without_a_key_gives_no_finding_whatever_the_bytes(name: str, data: bytes) -> None:
+    finding = parse_named_finding(name, data)
+
+    assert finding is None or parse_finding_key(name) == finding.key
 
 
 def find_finding_names(contents: dict[str, bytes]) -> set[str]:
-    return {name for name, data in contents.items() if parse_named(name, data) is not None}
+    return {name for name, data in contents.items() if parse_named_finding(name, data) is not None}
 
 
 def find_skipped(contents: dict[str, bytes], found: set[str]) -> set[str]:
@@ -128,7 +148,7 @@ def test_any_named_bytes_collect_as_the_findings_by_key_and_the_other_untemporar
     chosen = choose_finding_names(contents)
 
     read = collect_findings(
-        ((name, parse_named(name, contents[name])) for name in chosen.names), chosen.extent
+        ((name, parse_named_finding(name, contents[name])) for name in chosen.names), chosen.extent
     )
 
     found = find_finding_names(contents)

@@ -74,6 +74,11 @@ def parse_finding(key: str, data: bytes) -> FindingFile | None:
     return FindingFile(key, title, text) if title else None
 
 
+def parse_named_finding(name: str, data: bytes) -> FindingFile | None:
+    key = parse_finding_key(name)
+    return None if key is None else parse_finding(key, data)
+
+
 def choose_finding_names(names: Iterable[str]) -> FindingNames:
     candidates = sorted(name for name in names if not is_temporary_name(name))
     extent: FindingsExtent = "cut" if len(candidates) > MAX_FINDING_FILES else "whole"
