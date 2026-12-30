@@ -3,7 +3,7 @@ from functools import reduce
 
 import pytest
 
-from orbit.agent.domain.proofs import ALREADY_FIXED
+from orbit.agent.domain.proofs import ALREADY_FIXED, has_landed_work
 from orbit.agent.domain.scenario_runs import (
     MAX_ASKED_VERSIONS,
     MAX_HELD_FIRES,
@@ -34,7 +34,6 @@ from orbit.agent.domain.scenario_runs import (
     drop_asked_versions,
     find_ready_scenarios,
     find_step_version,
-    has_landed_work,
     hold_confirmations,
     is_confirmed_failure,
     is_confirming,
@@ -127,10 +126,16 @@ def test_ready_scenarios_keep_their_order() -> None:
 
 
 def task(
-    task_id: str, status: TaskStatus, commit: str | None = None, reason: str = ""
+    task_id: str,
+    status: TaskStatus,
+    commit: str | None = None,
+    reason: str = "",
+    landed_fix: str | None = None,
 ) -> TaskState:
     spec = TaskSpec(prompt="Do it.")
-    return TaskState(id=task_id, task=spec, status=status, commit=commit, reason=reason)
+    return TaskState(
+        id=task_id, task=spec, status=status, commit=commit, reason=reason, landed_fix=landed_fix
+    )
 
 
 @pytest.mark.parametrize(
@@ -138,6 +143,8 @@ def task(
     [
         (task("1", "completed", "abc123"), True),
         (task("1", "completed", reason=ALREADY_FIXED), True),
+        (task("1", "completed", landed_fix="2"), True),
+        (task("1", "unverified", landed_fix="2"), False),
         (task("1", "completed", reason="Nothing to change."), False),
         (task("1", "completed"), False),
         (task("1", "error", reason=ALREADY_FIXED), False),
@@ -148,7 +155,7 @@ def task(
         (task("1", "running"), False),
     ],
 )
-def test_a_task_has_landed_work_once_completed_with_a_commit_or_already_fixed(
+def test_a_task_has_landed_work_once_completed_with_a_commit_already_fixed_or_by_a_landed_fix(
     state: TaskState, landed: bool
 ) -> None:
     assert has_landed_work(state) is landed

@@ -1431,10 +1431,12 @@ export interface TasksChanged {
  * ``reviewed`` holds the ids of the tasks a review task reviews: empty for other tasks and for
  * super and set reviews, while a merge pass carries its review's. ``findings`` are those the
  * lens review task reported (see :class:`FindingState`). ``commit`` is the commit the task
- * landed as, none before it did. ``started_at`` and ``ended_at`` say when the task started and
- * ended, and ``verify_started_at`` and ``verify_ended_at`` when its verification did; a
- * review's times are its review tasks' own. Each is none until known, as for a task from
- * before they were kept. ``brief`` says its prompt is the title alone, for a frontend that
+ * landed as, none before it did; it names only the task's own merge. ``landed_fix`` is the id
+ * of the fix whose landed work completed this task, none for a task that didn't complete so;
+ * it stays when that fix leaves the board. ``started_at`` and ``ended_at`` say when the task
+ * started and ended, and ``verify_started_at`` and ``verify_ended_at`` when its verification
+ * did; a review's times are its review tasks' own. Each is none until known, as for a task
+ * from before they were kept. ``brief`` says its prompt is the title alone, for a frontend that
  * asked for ``brief_tasks``.
  */
 export interface TaskState {
@@ -1447,6 +1449,7 @@ export interface TaskState {
   findings?: FindingState[];
   fixes?: string | null;
   id: string;
+  landed_fix?: string | null;
   max_attempts?: number;
   merge?: ("merged" | "rebased" | "conflict" | "blocked" | "detached") | null;
   origin?: string;

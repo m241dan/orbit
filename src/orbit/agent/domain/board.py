@@ -10,6 +10,7 @@ from orbit.agent.domain.paging import (
     word_page_footer,
     word_page_past_end,
 )
+from orbit.agent.domain.proofs import has_landed_work
 from orbit.agent.domain.records import renumbered
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.suggestions import SuggestionPlacement, SuggestionPosition
@@ -308,10 +309,12 @@ class TaskBoard:
             self.mark_fixed(task_id)
 
     def mark_fixed(self, task_id: str) -> None:
-        fixed = self.find(self.get(task_id).fixes)
+        fix = self.get(task_id)
+        landed = {"landed_fix": task_id} if has_landed_work(fix) else {}
+        fixed = self.find(fix.fixes)
         while fixed is not None:
-            if fixed.status == "unverified":
-                self._update(fixed.id, {"status": "completed"} | _CLEARED_REASON)
+            if update := _complete_fixed(fixed, landed):
+                self._update(fixed.id, update)
             fixed = self.find(fixed.fixes)
 
     def list_fixed(self, state: TaskState) -> tuple[str, ...]:
@@ -557,3 +560,9 @@ def _list_page_tasks(
 def _word_footer(page: int, pages: int) -> str:
     next_call = f"{LIST_TASKS}(page={page + 1})"
     return word_page_footer(FINISHED_HEADING, page, pages, FINISHED_PER_PAGE, next_call)
+
+
+def _complete_fixed(fixed: TaskState, landed: dict[str, str]) -> dict[str, str]:
+    if fixed.status == "unverified":
+        return {"status": "completed"} | _CLEARED_REASON | landed
+    return landed if fixed.status == "completed" and not has_landed_work(fixed) else {}

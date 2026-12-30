@@ -175,3 +175,6 @@ The Catalog's background test state came within version 7: each `WorkspaceEntry`
 its `BackgroundSettings`, defaulting to none, with `BackgroundSetState` an open set; an older
 frontend ignores the fields, and a newer frontend joined to an older backend shows no background
 sets (see [The handshake](handshake.md#welcome-and-the-catalog)).
+
+`TaskState`'s `landed_fix`, the fix whose landed work completed the task, defaulting to `null`,
+came within version 7; an older frontend ignores the field (see [Tasks](tasks.md)).

@@ -120,7 +120,11 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   `REOPENED_OUTCOME`); a newer peer may send others, which
   decode as they are. Its `commit` is the commit the task landed as, set with each `TaskMerged`
   that carries one (`merged` or `rebased`), so a task that lands again, through a fix or a retry,
-  names its latest, and a task that never lands has `null`; and `started_at`, `ended_at`,
+  names its latest, and a task that never lands has `null`; its `landed_fix` is the id of the
+  fix whose landed work completed it, an unverified task a fix landing completed, or a completed
+  one up that fix's chain with no landed work of its own, and stays when that fix is removed, a
+  task completed otherwise having `null` (added to version 7; a task without it reads as
+  `null`); and `started_at`, `ended_at`,
   `verify_started_at` and `verify_ended_at` say when the task and its verification started and
   ended, in UTC, a review's times being its review tasks' own: `started_at` as it starts running,
   `verify_started_at` as it starts verifying, `verify_ended_at` as it leaves verifying and

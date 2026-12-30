@@ -95,8 +95,11 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 56 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves with each piece of work waiting or parked the
+Each record carries a format version, 57 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with each task the fix whose landed work completed
+it (`landed_fix`, see [Hidden scenarios](../verification/scenarios.md)); version 56 kept none,
+and its tasks open completed by no fix, every other field as saved. Since version 56 it saves
+with each piece of work waiting or parked the
 interface-change lines its task's summary gave (`interface_changes`, see [When a task changes a
 declared interface](../verification/scenarios.md#when-a-task-changes-a-declared-interface));
 version 55 kept none, and its work opens with no lines, every other field as saved. Since version

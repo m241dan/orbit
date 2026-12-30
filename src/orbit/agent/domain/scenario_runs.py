@@ -2,7 +2,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Final, Literal, assert_never
 
-from orbit.agent.domain.proofs import ALREADY_FIXED, find_carrying_tasks
+from orbit.agent.domain.proofs import find_carrying_tasks, has_landed_work
 from orbit.agent.domain.scenarios import (
     SETTLED_STATUSES,
     WRITTEN_SCENARIO,
@@ -230,12 +230,6 @@ def _is_runnable(scenario: Scenario) -> bool:
 def _has_landed(scenario: Scenario, landed: Collection[str], removed: Collection[str]) -> bool:
     kept = tuple(need for need in scenario.needs if need not in removed)
     return bool(kept) and all(need in landed for need in kept)
-
-
-def has_landed_work(state: TaskState) -> bool:
-    return state.status == "completed" and (
-        state.commit is not None or state.reason == ALREADY_FIXED
-    )
 
 
 def list_landed_tasks(tasks: Sequence[TaskState]) -> frozenset[str]:

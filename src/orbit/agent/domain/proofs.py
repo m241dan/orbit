@@ -135,6 +135,12 @@ def is_filed_proof(proof: Proof, filing: ProofFiling) -> bool:
     )
 
 
+def has_landed_work(state: TaskState) -> bool:
+    return state.status == "completed" and (
+        state.commit is not None or state.reason == ALREADY_FIXED or state.landed_fix is not None
+    )
+
+
 def find_carrying_tasks(task_id: str, find: Callable[[str], TaskState | None]) -> tuple[str, ...]:
     return _follow_fixes(task_id, find, ())
 
