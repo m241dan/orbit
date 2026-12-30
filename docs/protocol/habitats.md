@@ -26,7 +26,8 @@ to frontends:
   `repository` (the repository's root) or `builder` (the habitat builder).
 - `dockerfile_path` and `target`: the Dockerfile, if one was found, and its build stage, none for
   the last.
-- `digest`: the digest of the habitat's slice, the image runs use, once it's built.
+- `digest`: the digest of the habitat's slice, the image runs at the `shell` level use, once it's
+  built.
 - `proven_at`: when it was last proven, and `failure`: why it last failed, if it did.
 - `awaiting`: the habitat builder's proposal awaiting the owner's confirmation, if one does (see
   [Confirmation](../habitats/builder.md#confirmation)), a `HabitatAwaiting`: its

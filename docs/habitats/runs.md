@@ -22,12 +22,13 @@ one turn, from its agent's launch until its process exits; a conversation has on
 `enter_turn_container` (in `orbit.agent.application.turn_containers`) does the work, in order:
 
 1. **The image.** `choose_run_start` (in `orbit.agent.domain.run_images`) picks what the turn's
-   role starts from with the habitat's record as it stands: the slice its habitat was last
-   proven on, or, for the habitat builder always and for the planner before a habitat is proven,
-   the bootstrap slice, which `BootstrapSlices` builds the first time it's asked for (see
-   [The bootstrap image](bootstrap.md)). Any other role before a proven habitat is refused, and
-   the turn fails with `habitat_not_ready`'s wording, "This repository has no proven habitat yet;
-   build one first.", starting nothing.
+   role starts from with its launch's workspace level and the habitat's record as it stands: for
+   a role at the `shell` level, the slice its habitat was last proven on; for the habitat
+   builder always, for every role at the `none`, `read` or `write` level, and for the planner
+   before a habitat is proven, the bootstrap slice, which `BootstrapSlices` builds the first
+   time it's asked for (see [The bootstrap image](bootstrap.md)). Any other role before a proven
+   habitat is refused, whatever its level, and the turn fails with `habitat_not_ready`'s
+   wording, "This repository has no proven habitat yet; build one first.", starting nothing.
 2. **Mounts and state.** The turn's place, made from its role's workspace as
    [A run's mounts](mounts.md) says, gives its checkout's bind, the mirror read-only beside it,
    and, for the planner, the uploads read-only at `/work/.orbit-uploads`. A reviewer of commits

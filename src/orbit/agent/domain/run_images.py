@@ -1,13 +1,13 @@
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from enum import Enum, auto
-from typing import Literal
+from typing import Literal, assert_never
 
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.roles import Role, check_enabled
 from orbit.agent.domain.triggers import Trigger, is_review_trigger
-from orbit.protocol import HABITAT_BUILDER, PLANNER
+from orbit.protocol import HABITAT_BUILDER, PLANNER, WorkspaceLevel
 from orbit.protocol.habitats import (
     HABITAT_NOT_READY,
     NOT_A_REPOSITORY,
@@ -69,14 +69,26 @@ class RefusedRun:
     reason: WorkRefusal
 
 
-def choose_run_start(role: str, record: HabitatRecord | None) -> str | BootstrapRun | RefusedRun:
+def choose_run_start(
+    role: str, level: WorkspaceLevel, record: HabitatRecord | None
+) -> str | BootstrapRun | RefusedRun:
+    reason = check_habitat_ready(role, record)
+    if reason is not None:
+        return RefusedRun(reason)
     if role == HABITAT_BUILDER:
         return BootstrapRun()
+    match level:
+        case "none" | "read" | "write":
+            return BootstrapRun()
+        case "shell":
+            return _choose_shell_start(record)
+        case _:
+            assert_never(level)
+
+
+def _choose_shell_start(record: HabitatRecord | None) -> str | BootstrapRun:
     proven_slice = find_proven_slice(record)
-    if proven_slice is not None:
-        return proven_slice
-    reason = check_habitat_ready(role, record)
-    return BootstrapRun() if reason is None else RefusedRun(reason)
+    return BootstrapRun() if proven_slice is None else proven_slice
 
 
 def choose_kept_images(

@@ -26,6 +26,7 @@ from orbit.protocol import (
     PLANNER,
     REVIEWER,
     SUPER_REVIEW,
+    WorkspaceLevel,
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, NOT_A_REPOSITORY, WorkRefusal
 from tests.agent_fakes import ROLES, refuse_nothing
@@ -167,29 +168,43 @@ def test_a_trigger_is_exempt_only_queuing_the_exempt_roles_without_checks_or_a_r
 
 
 @pytest.mark.parametrize(
-    ("role", "record", "start"),
+    ("role", "level", "record", "start"),
     [
-        (HABITAT_BUILDER, NONE, BootstrapRun()),
-        (HABITAT_BUILDER, PROVEN, BootstrapRun()),
-        (HABITAT_BUILDER, None, BootstrapRun()),
-        (PLANNER, NONE, BootstrapRun()),
-        (PLANNER, None, BootstrapRun()),
-        (PLANNER, PROVEN, DIGEST),
-        (PLANNER, BROKEN, DIGEST),
-        (CODER, NONE, RefusedRun(HABITAT_NOT_READY)),
-        (CODER, None, RefusedRun(HABITAT_NOT_READY)),
-        (CODER, replace(NONE, state="building"), RefusedRun(HABITAT_NOT_READY)),
-        (CODER, PROVEN, DIGEST),
-        (CODER, STALE, DIGEST),
-        (CODER, BROKEN, DIGEST),
-        (CODER, replace(PROVEN, state="building"), DIGEST),
-        (REVIEWER, NONE, RefusedRun(HABITAT_NOT_READY)),
+        (HABITAT_BUILDER, "shell", NONE, BootstrapRun()),
+        (HABITAT_BUILDER, "shell", PROVEN, BootstrapRun()),
+        (HABITAT_BUILDER, "shell", None, BootstrapRun()),
+        (HABITAT_BUILDER, "read", PROVEN, BootstrapRun()),
+        (HABITAT_BUILDER, "none", None, BootstrapRun()),
+        (PLANNER, "read", NONE, BootstrapRun()),
+        (PLANNER, "read", None, BootstrapRun()),
+        (PLANNER, "read", PROVEN, BootstrapRun()),
+        (PLANNER, "read", BROKEN, BootstrapRun()),
+        (PLANNER, "shell", NONE, BootstrapRun()),
+        (PLANNER, "shell", PROVEN, DIGEST),
+        (CODER, "shell", NONE, RefusedRun(HABITAT_NOT_READY)),
+        (CODER, "shell", None, RefusedRun(HABITAT_NOT_READY)),
+        (CODER, "shell", replace(NONE, state="building"), RefusedRun(HABITAT_NOT_READY)),
+        (CODER, "shell", PROVEN, DIGEST),
+        (CODER, "shell", STALE, DIGEST),
+        (CODER, "shell", BROKEN, DIGEST),
+        (CODER, "shell", replace(PROVEN, state="building"), DIGEST),
+        (CODER, "write", PROVEN, BootstrapRun()),
+        (CODER, "write", NONE, RefusedRun(HABITAT_NOT_READY)),
+        (CODER, "none", PROVEN, BootstrapRun()),
+        (REVIEWER, "read", NONE, RefusedRun(HABITAT_NOT_READY)),
+        (REVIEWER, "read", None, RefusedRun(HABITAT_NOT_READY)),
+        (REVIEWER, "read", PROVEN, BootstrapRun()),
+        (REVIEWER, "read", STALE, BootstrapRun()),
+        (REVIEWER, "shell", PROVEN, DIGEST),
     ],
 )
-def test_each_role_starts_from_the_bootstrap_slice_or_the_slice_its_habitat_allows(
-    role: str, record: HabitatRecord | None, start: str | BootstrapRun | RefusedRun
+def test_only_shell_level_roles_start_from_the_slice_their_habitat_allows(
+    role: str,
+    level: WorkspaceLevel,
+    record: HabitatRecord | None,
+    start: str | BootstrapRun | RefusedRun,
 ) -> None:
-    assert choose_run_start(role, record) == start
+    assert choose_run_start(role, level, record) == start
 
 
 HABITAT = "sha256:habitat"
@@ -248,6 +263,6 @@ def test_image_removal_keeps_the_digests_runs_hold(
 def test_a_roles_work_is_refused_exactly_when_its_steps_are(
     record: HabitatRecord | None,
 ) -> None:
-    assert isinstance(choose_run_start(CODER, record), RefusedRun) == isinstance(
+    assert isinstance(choose_run_start(CODER, "shell", record), RefusedRun) == isinstance(
         choose_step_image(record), StepsRefused
     )

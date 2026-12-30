@@ -197,7 +197,11 @@ def rehouse(contained: Contained, identities: IdentityStates) -> AgentDesk:
 
 def queue(contained: Contained, role: str | None = None) -> tuple[Tasks, str]:
     tasks = Tasks(TaskBoard(), contained.desk.publish)
-    spec = TaskSpec(prompt="Add a flag.") if role is None else TaskSpec(prompt="Look.", role=role)
+    spec = (
+        TaskSpec(prompt="Add a flag.", settings=Settings(workspace_level="shell"))
+        if role is None
+        else TaskSpec(prompt="Look.", role=role)
+    )
     return tasks, tasks.board.add(spec)
 
 
@@ -516,6 +520,17 @@ async def test_a_reviewers_checkout_is_bound_read_only() -> None:
     assert spec.binds[:2] == (BindMount(snapshot, snapshot, "read-only"), MIRROR_BIND)
 
 
+async def test_in_a_proven_habitat_a_reviewer_starts_from_the_bootstrap_slice_a_coder_not() -> None:
+    contained = make_contained(claims_done)
+    contained.launcher.reviewers.append(claims_done)
+    tasks, review_id = queue(contained, REVIEWER)
+    await run_in_role_workspace(review_id, tasks, contained.desk)
+    coding, coder_id = queue(contained)
+    await run_in_role_workspace(coder_id, coding, contained.desk)
+    assert [spec.image for spec in contained.specs] == [SLICE_ID, DIGEST]
+    assert [asked.habitat_image for asked in contained.runtime.slices] == [BOOTSTRAP_IMAGE]
+
+
 async def test_a_reviewer_of_commits_reviews_a_read_only_checkout_of_the_last() -> None:
     contained = make_contained()
     async with enter_review_place(contained.desk, "snapshot", "c3") as place:
@@ -585,7 +600,7 @@ async def test_the_planner_of_an_unbuilt_habitat_runs_in_the_bootstrap_slice_wit
     assert contained.runtime.stopped == ["container-1"]
 
 
-async def test_a_planner_turns_start_names_its_container_while_it_runs() -> None:
+async def test_a_planner_turns_start_names_its_bootstrap_container_while_it_runs() -> None:
     contained = make_contained()
     chat = plan_with(contained, 1)
     seen: list[AgentContainer | None] = []
@@ -597,7 +612,7 @@ async def test_a_planner_turns_start_names_its_container_while_it_runs() -> None
     contained.launcher.planner_turns = [looks]
     assert await chat.answer("Plan it.", Settings()) == "completed"
     [started] = [event for event in contained.events if isinstance(event, TurnStarted)]
-    container = AgentContainer(container_id="container-1", digest=DIGEST)
+    container = AgentContainer(container_id="container-1", digest=SLICE_ID)
     assert started.container == container
     assert seen == [container]
     assert all(agent.container is None for agent in contained.desk.running)

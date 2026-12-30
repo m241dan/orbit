@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The bootstrap image and work before a proven habitat
-description: The bootstrap stage of deploy/Containerfile, Wolfi with git and CA certificates that the planner runs in before its repository's habitat is proven and the habitat builder always, its slice built once per image; choose_run_start, which picks what each role's run starts from; and the habitat_not_ready refusal of other roles' work, whose tasks orbit queues itself wait instead.
+description: The bootstrap stage of deploy/Containerfile, Wolfi with git and CA certificates that every role that can't run commands (none, read, write) runs in, whatever the repository, as the habitat builder always does and the planner does before its repository's habitat is proven, its slice built once per image; choose_run_start, which picks what each role's run starts from by its role, workspace level and habitat record; and the habitat_not_ready refusal of other roles' work, whose tasks orbit queues itself wait instead.
 covers:
   - deploy/Containerfile
   - src/orbit/agent/domain/run_images.py
@@ -14,8 +14,14 @@ covers:
 # The bootstrap image and work before a proven habitat
 
 Habitats are always on (see [Habitat settings](settings.md)), so every role's run starts from an
-image: the habitat's slice once the habitat is proven, and, before that, the bootstrap image, for
-the two roles that work without one.
+image. In the words of the [habitats update plan](../plans/00121-feature-habitats-update.md), the
+habitat is where agents live, one image for every repository, which the code still calls the
+bootstrap image and its slice (`[habitats] bootstrap_image`, `tools_image`); a forge image is one
+repository's toolchain, which the code still calls the repository's habitat (`[habitat]` in
+`.orbit/config.toml`, the habitat records and proofs, `orbit habitat`). Every role that can't run
+commands, at the `none`, `read` or `write` workspace level, lives in the habitat, whatever the
+repository; only roles at the `shell` level use the forge image, the repository's proven slice,
+and the planner the habitat until there is one.
 
 ## The bootstrap stage
 
@@ -35,16 +41,20 @@ podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy
 
 ## The run image
 
-`choose_run_start(role, record)`, in `orbit.agent.domain.run_images`, says what a run of `role`
-starts from, given the habitat's record:
+`choose_run_start(role, level, record)`, in `orbit.agent.domain.run_images`, says what a run of
+`role` at the workspace level `level` (its launch's `workspace_level`) starts from, given the
+habitat's record. It refuses first, as `check_habitat_ready` does, so which work is refused
+before a proven image doesn't depend on the level:
 
-| Role | Habitat | Start |
-| --- | --- | --- |
-| `habitat-builder` | any | `BootstrapRun`, the bootstrap slice |
-| `planner` | a proven slice | that slice |
-| `planner` | none proven | `BootstrapRun`, the bootstrap slice |
-| any other | a proven slice, even `stale`, `broken` or `building` with one proven before | that slice |
-| any other | none proven | `RefusedRun(HABITAT_NOT_READY)` |
+| Role | Level | Habitat | Start |
+| --- | --- | --- | --- |
+| `habitat-builder` | any | any | `BootstrapRun`, the bootstrap slice |
+| `planner` | `none`, `read` or `write` | any | `BootstrapRun`, the bootstrap slice |
+| `planner` | `shell` | a proven slice | that slice |
+| `planner` | `shell` | none proven | `BootstrapRun`, the bootstrap slice |
+| any other | any | none proven | `RefusedRun(HABITAT_NOT_READY)` |
+| any other | `none`, `read` or `write` | a proven slice | `BootstrapRun`, the bootstrap slice |
+| any other | `shell` | a proven slice, even `stale`, `broken` or `building` with one proven before | that slice |
 
 The bootstrap slice is the agent slice added onto `[habitats] bootstrap_image` from
 `tools_image`, with `HabitatRuntime.add_slice`. `BootstrapSlices`, in

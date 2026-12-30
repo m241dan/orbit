@@ -130,7 +130,9 @@ async def _prepare_conversations(
 
 
 async def _choose_image(turn: ContainedTurn, containers: TurnContainers) -> str:
-    start = choose_run_start(turn.launch.agent.role, turn.record)
+    start = choose_run_start(
+        turn.launch.agent.role, turn.launch.settings.workspace_level, turn.record
+    )
     if isinstance(start, RefusedRun):
         raise TurnRefused(word_work_refusal(start.reason))
     if isinstance(start, BootstrapRun):
