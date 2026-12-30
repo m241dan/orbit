@@ -87,6 +87,7 @@ What can only be checked once this Orbit is updated is left for a live session: 
     - Suggest a lesson when one cause appears in three or more tasks, quoting the exact text to write and the findings behind it.
     - When a mistake continues after its lesson (three or more tasks in the 20 commits after the lesson landed), suggest a check that replaces the lesson, with `tests/test_parameter_limit.py` as the model.
     - Suggest removing a lesson whose kind has had no findings for 30 commits.
+      Replaced by [plan 00116](00116-feature-keep-quiet-lessons.md): a lesson isn't removed for a quiet spell of findings.
     - Suggest a planner change instead when the prompts behind the findings left the case out.
     - Suggest nothing when nothing repeats.
     Lessons aren't shared between workspaces: each project learns from its own reviews.

@@ -41,12 +41,17 @@ finding id.
 - **A new lesson**, when one cause appears in findings of three or more different tasks: a
   question asked at the moment it applies, with the action that answers it. The skill holds at
   most eight lessons. With eight already, the new one replaces the weakest: the one whose kind
-  has had the fewest findings lately.
+  has had the fewest findings lately. Say in the suggestion that few findings may mean the lesson
+  is working, and give the counts of its kind's findings from before and after the lesson landed,
+  where they exist.
 - **A check in place of a lesson**, when a mistake continues after its lesson: findings of its
   kind in three or more tasks within the 20 commits after the lesson landed. Suggest a lint rule,
   a type change or a test that fails on the mistake, as `tests/test_parameter_limit.py` turns
   the parameter limit into a test, and removing the lesson once the check lands.
-- **Removing a lesson**, when its kind has had no findings for 30 commits.
+- **Removing a lesson**, only when the list is full and a new, more useful lesson needs its
+  place, when an automatic check now catches its mistake, or when it's no longer true of the
+  code. Never suggest removing a lesson because its kind has had no findings for a number of
+  commits: a lesson that works looks the same as one nobody needs.
 - **A planner change instead**, when the prompts behind the findings left the case out: when the
   filed tasks' prompts, or the commits the findings were on, show the planner never asked for
   what was missed. Then suggest a change to the planner's instructions, or to a project skill

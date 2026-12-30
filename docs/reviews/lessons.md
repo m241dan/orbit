@@ -31,8 +31,7 @@ there, and without the web. Its orbit tools are `get_task`, `complete_task`, `re
   counts by kind per planned commit, and each finding's lens, kind, outcome, reviewed commit and
   the prompt of the task filed for it.
 - On a first run, or when its task names no commit, only the findings on the latest 50 commits,
-  longer than the 30 commits the removal rule and the 20 the check rule look back: it lists them
-  by their full hashes with `git log -50 --format=%H`, calls `list_findings()`, and reads on page by
+  longer than the 20 commits the check rule looks back: it lists them by their full hashes with `git log -50 --format=%H`, calls `list_findings()`, and reads on page by
   page. An entry is in the window when its 7-character commit is a prefix of one of those hashes,
   since git's own short hashes grow past 7 characters as a repository grows. It skips the entries
   outside the window, and whole-codebase reviews (`—`), which name no commit. As pages are ordered
@@ -51,13 +50,17 @@ text to write and naming the findings behind it by session, task and finding id:
 
 - **A new lesson**, when one cause appears in findings of three or more different tasks. The skill
   holds at most eight lessons; with eight already, the new one replaces the one whose kind has had
-  the fewest findings lately. A first lesson also creates the skill and adds `lessons` to every
-  `[[skills]]` entry's `use`.
+  the fewest findings lately, and the suggestion says few findings may mean that lesson is working,
+  with the counts of its kind's findings from before and after it landed, where they exist. A
+  first lesson also creates the skill and adds `lessons` to every `[[skills]]` entry's `use`.
 - **A check in place of a lesson**, when findings of the lesson's kind come from three or more
   tasks within the 20 commits after it landed: a lint rule, a type change or a test that fails on
   the mistake, as `tests/test_parameter_limit.py` does for the parameter limit, removing the
   lesson once the check lands.
-- **Removing a lesson** whose kind has had no findings for 30 commits.
+- **Removing a lesson** only for one of three reasons: the list is full and a new, more useful
+  lesson needs its place; an automatic check now catches its mistake; or it's no longer true of
+  the code. It never suggests removing a lesson because its kind has had no findings for a number
+  of commits, since a lesson that works looks the same as one nobody needs.
 - **A planner change instead**, when the filed tasks' prompts or the commits the findings were on
   show the planner never asked for what was missed.
 
