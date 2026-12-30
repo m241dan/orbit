@@ -284,6 +284,7 @@ class Agents:
     checks: ConfiguredChecks = field(default_factory=ConfiguredChecks, kw_only=True)
     machine: Machine = field(default_factory=Machine, kw_only=True)
     planner_depths: Mapping[PlannerDepth, str] = field(default_factory=dict, kw_only=True)
+    run_command_advice: str = field(kw_only=True)
     runtime_names: Mapping[str, str] = field(default_factory=dict, kw_only=True)
     new_process_tag: IdMaker = field(default=make_id, kw_only=True)
     new_id: IdMaker = field(default=make_id, kw_only=True)
@@ -581,11 +582,15 @@ class AgentDesk:
         return agent_id in self._appealing
 
     def _instructions(self, agent: Agent, role: Role) -> str:
-        told = self._delivery.instructions(role, agent.id)
+        told = self._add_command_advice(self._delivery.instructions(role, agent.id), agent.id)
         if agent.role != PLANNER:
             return told
         depth = self.agents.planner_depths.get(self.planner_depth_in_effect())
         return told if depth is None else f"{told}\n\n{depth}"
+
+    def _add_command_advice(self, told: str, agent_id: str) -> str:
+        granted = RUN_COMMAND in self.grant_launch_tools(agent_id)
+        return f"{told}\n\n{self.agents.run_command_advice}" if granted else told
 
     @asynccontextmanager
     async def enter_container(

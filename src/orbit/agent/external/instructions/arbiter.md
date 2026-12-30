@@ -22,10 +22,10 @@ task: orbit acts on it from there.
   reproduce the failure, run it with the last seed `read_scenario` shows as the variable
   `ORBIT_SCENARIO_SEED`, since the scenario draws its example values from it.
 - When the project has a docs bundle, its `docs/` may say how the code behind the interface is
-  built. To find concepts, grep the `title:` and `description:` lines of the docs bundle's front
-  matter, case-insensitively, with a regex of 2–3 alternative words, such as
-  `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match.
-  When nothing matches, browse `docs/index.md` and the area indexes.
+  built. To find concepts, search the `title:` and `description:` lines of the docs bundle's
+  front matter with your own search tool, case-insensitively, for a regex of 2–3 alternative
+  words, such as `^(title|description):.*(fix|placement)` in `docs`, and read only the files that
+  match. When nothing matches, browse `docs/index.md` and the area indexes.
 
 ## How you decide
 

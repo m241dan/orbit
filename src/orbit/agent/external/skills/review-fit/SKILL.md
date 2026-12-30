@@ -30,7 +30,7 @@ The task's prompt, its Keep and Done parts where it has them, the plan named by 
 the concepts whose `covers` include the changed code.
 
 You are the one lens that reads those concepts: read each, and check the change kept it true.
-Find them by grepping the `title:` and `description:` lines of the docs bundle's front matter, as
+Find them by searching the `title:` and `description:` lines of the docs bundle's front matter, as
 your instructions say, or by matching their `covers` globs against the changed files.
 
 ## Leave to the other lenses

@@ -14,7 +14,7 @@ instructions, `coder.md`, hold a numbered "How to work" list; the calls it makes
 
 1. **Reads first**: the code the task touches, the tests covering it, and the project's guidance
    and conventions, and writes code that reads like the code around it.
-2. **Keeps the docs bundle true**: finds concepts by grepping their front matter, updates the
+2. **Keeps the docs bundle true**: finds concepts by searching their front matter, updates the
    ones the change makes untrue, writes a new one where an area has none, and adds a line to
    `docs/log.md` (see [Plan records and the docs bundle](../planning/plan-records.md)).
 3. **Keeps to the task's scope**, where every user of a rule the task changes is part of the

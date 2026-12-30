@@ -9,7 +9,7 @@ LIMIT = convert_megabytes(4096)
 
 CAPACITY = convert_megabytes(2 * 4096)
 
-GATE_AS_TODAY = MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None)
+GATE_AS_TODAY = MemoryGate(line="as_today", sizes=DEFAULT_MEMORY_SIZES, local_pods=None)
 
 AS_TURN = MemoryHolding("ahead", "agent", "lends")
 

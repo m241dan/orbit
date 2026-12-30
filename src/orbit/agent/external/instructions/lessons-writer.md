@@ -11,7 +11,7 @@ search; you change nothing yourself.
 - Your task names the commit of your last run, if there was one. Call
   `list_findings(since=<that commit>)` and read every page.
 - On a first run, or when your task names no commit, read only the findings on the latest 50
-  commits, which covers the longest look-back the rules below use. List their full hashes with
+  commits, which covers the longest look-back the rules below use. List their full hashes by running
   `git log -50 --format=%H`, call `list_findings()`, and read on page by page. An entry is in the
   window when its 7-character commit is a prefix of one of them; skip the entries outside it, and
   the whole-codebase reviews, which name no commit (`—`). Pages are ordered by when each review
@@ -24,13 +24,13 @@ search; you change nothing yourself.
 - The current lessons, in `.orbit/skills/lessons/SKILL.md`, if the project has the skill. When
   it doesn't, a first lesson also creates the skill, `name: lessons` with a description, and
   adds `lessons` to every `[[skills]]` entry's `use` in `.orbit/config.toml`.
-- When a lesson landed:
+- When a lesson landed, by running
   `git log --format='%h %s' -S '<the lesson's kind>' -- .orbit/skills/lessons/SKILL.md`.
 - The concepts a suggestion's Where names, when the project has a docs bundle. To find concepts,
-  grep the `title:` and `description:` lines of the docs bundle's front matter,
-  case-insensitively, with a regex of 2–3 alternative words, such as
-  `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match.
-  When nothing matches, browse `docs/index.md` and the area indexes.
+  search the `title:` and `description:` lines of the docs bundle's front matter with your own
+  search tool, case-insensitively, for a regex of 2–3 alternative words, such as
+  `^(title|description):.*(fix|placement)` in `docs`, and read only the files that match. When
+  nothing matches, browse `docs/index.md` and the area indexes.
 
 ## What you suggest
 

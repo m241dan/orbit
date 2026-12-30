@@ -111,7 +111,7 @@ no event is published, nothing is stored, and a frontend is sent nothing of them
 | Field | What it holds |
 | --- | --- |
 | `prompt` | the prompt it's given: a task agent's bootstrap prompt, or the planner turn's prompt |
-| `instructions` | the instructions the desk built: its role's, then its skills, and the planner's depth |
+| `instructions` | the instructions the desk built: its role's, then its skills, the advice on `run_command` when its launch grants it, and the planner's depth |
 | `model` | the model id its runtime is given; `null` for the runtime's default |
 | `effort` | its effort; `null` for the runtime's default |
 | `workspace_level` | what it may do in its workspace: `none`, `read`, `write` or `shell` |

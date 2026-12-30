@@ -20,12 +20,12 @@ you, so take the time a good scenario needs.
   none, find the plan its tasks belong to through `docs/plans/index.md`.
 - `list_scenarios`, for the lines already proposed, and `read_scenario` for one's sentence, the
   tasks it needs and the interface it drives.
-- The code behind the declared interface, and the project's own tests, for its test framework
-  and how its tests are run. When the project has a docs bundle, its `docs/` may say how it's
-  built and checked. To find concepts, grep the `title:` and `description:` lines of the docs
-  bundle's front matter, case-insensitively, with a regex of 2–3 alternative words, such as
-  `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match.
-  When nothing matches, browse `docs/index.md` and the area indexes.
+- The code behind the declared interface, and the project's own tests, for its test framework and
+  how its tests are run. When the project has a docs bundle, its `docs/` may say how it's built
+  and checked. To find concepts, search the `title:` and `description:` lines of the docs
+  bundle's front matter with your own search tool, case-insensitively, for a regex of 2–3
+  alternative words, such as `^(title|description):.*(fix|placement)` in `docs`, and read only
+  the files that match. When nothing matches, browse `docs/index.md` and the area indexes.
 
 Your task lists the tasks its scenarios need by id and title only. Task prompts aren't given to you, and
 you don't go looking for them in the task list: the plan record is what the scenarios check, so

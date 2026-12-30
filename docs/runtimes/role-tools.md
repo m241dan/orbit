@@ -112,8 +112,9 @@ answered when the run ends, is cancelled or orbit shuts down (`The run ended bef
 finished.`), or its agent is restarted after running out of memory. As any call but `get_task`,
 `report_progress`, `complete_task` and `run_check`, it clears the check passes recorded before it
 (see [Reused steps](../verification/steps.md#reused-steps)). The wording lives in
-`orbit.agent.domain.command_places`. The session shows the call as a shell command, and its wait
-for memory as a command's (see
+`orbit.agent.domain.command_places`. Such an agent is also told how to work without a shell (see
+[Role instructions](../configuration/instructions.md#working-with-run_command)). The session
+shows the call as a shell command, and its wait for memory as a command's (see
 [A command in a Forge pod](../habitats/runs.md#a-command-in-a-forge-pod)).
 
 ## Calls a role doesn't allow

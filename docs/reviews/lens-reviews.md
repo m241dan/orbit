@@ -51,10 +51,10 @@ skill (`review-fit`, `review-bugs`, `review-tests`, `review-logic`,
 [Orbit's skills](../skills/shipped.md)).
 
 Only the fit lens reads the concepts whose `covers` include the changed code, rather than the
-README, and checks the change kept them true; `review-fit` has it find them by grepping the
+README, and checks the change kept them true; `review-fit` has it find them by searching the
 concepts' `title:` and `description:` lines or by matching their `covers` globs against the
 changed files. Every other lens reads a concept only when a finding depends on what the code is
-meant to do, found with the same grep (see
+meant to do, found with the same search (see
 [Finding concepts](../planning/plan-records.md#finding-concepts)).
 
 ## Findings, not tasks

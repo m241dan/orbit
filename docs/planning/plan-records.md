@@ -58,9 +58,10 @@ describes), and add a dated line to `docs/log.md`.
 
 Every agent that reads the bundle, the planner, the coder, the experimenter, the lens and super
 lens reviewers, the overview writer, the merge pass, the knowledge reviewer, the habitat
-builder, the prover and the lessons writer, is told the same recipe, worded for any project: grep the `title:` and `description:` lines of the bundle's front matter,
-case-insensitively, with a regex of two or three alternative words, such as
-`rg -i '^(title|description):.*(fix|placement)' docs`, read only the files that match, and browse
+builder, the prover and the lessons writer, is told the same recipe, worded for any project:
+search the `title:` and `description:` lines of the bundle's front matter with the agent's own
+search tool, case-insensitively, for a regex of two or three alternative words, such as
+`^(title|description):.*(fix|placement)` in `docs`, read only the files that match, and browse
 `docs/index.md` and the area indexes only when nothing matches. No agent starts by browsing the
 indexes. Of the per-commit lens reviewers, only the fit lens reads the concepts covering the
 changed code (see [Lens reviews](../reviews/lens-reviews.md)).

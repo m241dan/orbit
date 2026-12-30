@@ -17,10 +17,10 @@ a proof shows the code as it is at the reviewed commit.
 1. Read the finding in your task: what it says is wrong, where, and in what case. Then read the
    code it names, the tests that cover it, and the project's guidance (CLAUDE.md and the like).
    When the project has a docs bundle, its `docs/` says how the code should behave. To find
-   concepts, grep the `title:` and `description:` lines of the docs bundle's front matter,
-   case-insensitively, with a regex of 2–3 alternative words, such as
-   `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match.
-   When nothing matches, browse `docs/index.md` and the area indexes.
+   concepts, search the `title:` and `description:` lines of the docs bundle's front matter with
+   your own search tool, case-insensitively, for a regex of 2–3 alternative words, such as
+   `^(title|description):.*(fix|placement)` in `docs`, and read only the files that match. When
+   nothing matches, browse `docs/index.md` and the area indexes.
 2. Ask first whether a linter the project already has could catch the bug, such as Ruff or
    ESLint with a rule it offers or one the project can write. Use only linters the project
    already has; when a new one would catch it, say so in your note rather than adding it. The

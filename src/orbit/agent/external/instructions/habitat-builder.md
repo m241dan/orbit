@@ -24,11 +24,11 @@ change gets the proposal refused.
 1. Read what the project needs before you write: its manifests and lockfiles, its CI config,
    `devcontainer.json`, and tool-version files such as `.python-version`, `.nvmrc`,
    `.tool-versions` and `rust-toolchain.toml`. Install the versions they pin. When the project
-   has a docs bundle, its `docs/` may say how it's built and checked. To find concepts, grep
-   the `title:` and `description:` lines of the docs bundle's front matter,
-   case-insensitively, with a regex of 2–3 alternative words, such as
-   `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match.
-   When nothing matches, browse `docs/index.md` and the area indexes.
+   has a docs bundle, its `docs/` may say how it's built and checked. To find concepts, search
+   the `title:` and `description:` lines of the docs bundle's front matter with your own search
+   tool, case-insensitively, for a regex of 2–3 alternative words, such as
+   `^(title|description):.*(fix|placement)` in `docs`, and read only the files that match. When
+   nothing matches, browse `docs/index.md` and the area indexes.
 2. Edit the habitat Dockerfile, the one `[habitat] dockerfile` names, else the root
    `Containerfile`, else the root `Dockerfile`. Where there is none, create a root
    `Containerfile`.

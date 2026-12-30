@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Role instructions
-description: What a role's agents are told about their job, shipped as Markdown beside roles.toml and replaced by a project with instructions.
+description: What a role's agents are told about their job, shipped as Markdown beside roles.toml and replaced by a project with instructions, and what an agent granted run_command is told after them.
 covers:
   - src/orbit/agent/external/built_in_roles.py
   - src/orbit/agent/external/role_instructions.py
@@ -27,6 +27,20 @@ and the role. `orbit init --roles` copies the built-in instructions there for yo
 
 A personal role's `instructions` naming a Markdown file are read from the config directory instead
 (see [Your personal roles](personal-roles.md)).
+
+## Working with `run_command`
+
+An agent whose launch grants `run_command`, as every `shell`-level task's does in a workspace
+`[habitats] pod_commands` lists (see
+[What a role's agents may use](../runtimes/role-tools.md#running-commands-in-a-forge-pod)), is
+told `run-command.md`, shipped beside `roles.toml`, after its role's instructions and skills,
+whatever its role, a project's own included: read, search and edit with its own tools, run
+everything else with `run_command`, start a server and use it in the same command, keep only the
+project folder and `/tmp` between commands, and search with its own search tool, since the forge
+image may have no `rg`. No other agent is told it (`AgentDesk._instructions`,
+`read_run_command_advice`). The shipped instructions and skills word each step that runs
+something so it holds with a shell of the agent's own or with `run_command`: every role finds
+concepts with its own search tool, not `rg`.
 
 A built-in role's instructions change only through the configuration, never by a file's name
 alone, so a stray file never silently changes an agent; the

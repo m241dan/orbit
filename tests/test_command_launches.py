@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -11,9 +12,27 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.command_places import NO_POD_COMMANDS
 from orbit.agent.domain.trees import NotTaken
+from orbit.agent.external.built_in_roles import read_built_in_roles
+from orbit.agent.external.skill_files import read_skill_library
 from orbit.execution import ignore_awaited
-from orbit.protocol import ARBITER, CODER, SCENARIO_WRITER, Settings, TaskSpec, TurnEndReason
-from tests.agent_fakes import RUN_PLACE, WORKSPACE, Call, build_desk
+from orbit.protocol import (
+    ARBITER,
+    CODER,
+    REVIEWER,
+    SCENARIO_WRITER,
+    Settings,
+    TaskSpec,
+    TurnEndReason,
+)
+from tests.agent_fakes import (
+    ROLES,
+    RUN_COMMAND_ADVICE,
+    RUN_PLACE,
+    WORKSPACE,
+    Call,
+    build_desk,
+    with_orbit_tools,
+)
 
 SHELL = Settings(workspace_level="shell")
 
@@ -24,9 +43,9 @@ class Unanswered:
 
 
 async def launch_as(
-    role: str, pod_commands: tuple[str, ...], settings: Settings = SHELL
+    role: str, pod_commands: tuple[str, ...], settings: Settings = SHELL, **options: Any
 ) -> tuple[AgentDesk, LaunchPlan]:
-    desk, _ = build_desk(ignore_awaited)
+    desk, _ = build_desk(ignore_awaited, **options)
     desk.pod_commands = pod_commands
     agent = desk.open(Unanswered(), role, "1")
     launch = await desk.launch(agent, "Go.", settings, ".")
@@ -54,6 +73,66 @@ async def test_a_shell_role_in_an_unlisted_workspace_is_launched_as_with_no_work
     assert unlisted.settings.workspace_level == "shell"
     assert "run_command" not in unlisted.tools
     assert replace(unlisted, process_tag="") == replace(unset, process_tag="")
+
+
+@pytest.mark.parametrize("role", [CODER, SCENARIO_WRITER, ARBITER])
+async def test_a_shell_role_in_a_listed_workspace_is_told_how_to_work_with_run_command(
+    role: str,
+) -> None:
+    _, launch = await launch_as(role, (WORKSPACE,))
+
+    assert launch.instructions.endswith(f"\n\n{RUN_COMMAND_ADVICE}")
+
+
+async def test_a_coder_in_an_unlisted_workspace_isnt_told_of_run_command() -> None:
+    _, unlisted = await launch_as(CODER, ("w-other",))
+
+    assert RUN_COMMAND_ADVICE not in unlisted.instructions
+    assert "run_command" not in unlisted.instructions
+
+
+async def test_a_reviewer_in_a_listed_workspace_isnt_told_of_run_command() -> None:
+    _, launch = await launch_as(REVIEWER, (WORKSPACE,), Settings())
+
+    assert RUN_COMMAND_ADVICE not in launch.instructions
+
+
+async def test_a_write_level_coder_in_a_listed_workspace_isnt_told_of_run_command() -> None:
+    _, launch = await launch_as(CODER, (WORKSPACE,), Settings(workspace_level="write"))
+
+    assert RUN_COMMAND_ADVICE not in launch.instructions
+
+
+async def test_a_custom_shell_role_in_a_listed_workspace_is_told_how_to_work_with_run_command() -> (
+    None
+):
+    auditor = with_orbit_tools(
+        ROLES[CODER], ("get_task", "complete_task"), instructions="You audit the code."
+    )
+    roles = {**ROLES, "auditor": auditor}
+
+    _, listed = await launch_as("auditor", (WORKSPACE,), roles=roles)
+    _, unlisted = await launch_as("auditor", ("w-other",), roles=roles)
+
+    assert listed.instructions.startswith("You audit the code.")
+    assert listed.instructions.endswith(f"\n\n{RUN_COMMAND_ADVICE}")
+    assert RUN_COMMAND_ADVICE not in unlisted.instructions
+
+
+async def test_a_listed_coder_is_given_no_advice_to_use_rg_or_a_shell_of_its_own(
+    tmp_path: Path,
+) -> None:
+    library = read_skill_library(str(tmp_path))
+
+    _, launch = await launch_as(
+        CODER, (WORKSPACE,), roles=read_built_in_roles(), skill_library=library
+    )
+
+    told = " ".join(launch.instructions.removesuffix(RUN_COMMAND_ADVICE).split())
+    assert "`rg " not in told
+    assert "grep" not in told
+    assert "your shell" not in told
+    assert "Bash" not in told
 
 
 async def test_a_write_level_task_in_a_listed_workspace_gets_no_run_command() -> None:

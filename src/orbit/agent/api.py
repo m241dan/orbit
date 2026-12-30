@@ -116,7 +116,7 @@ from orbit.agent.domain.server import (
 )
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.external.batch_paths import read_path_facts
-from orbit.agent.external.built_in_roles import read_planner_depths
+from orbit.agent.external.built_in_roles import read_planner_depths, read_run_command_advice
 from orbit.agent.external.certificates import CA_DAYS, CERTIFICATE_DAYS, CertsDir
 from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.checks import build_step_runner
@@ -416,6 +416,7 @@ __all__ = [
     "read_planner_depths",
     "read_real_path",
     "read_remotes",
+    "read_run_command_advice",
     "read_server",
     "read_storage",
     "read_tree_bundle",

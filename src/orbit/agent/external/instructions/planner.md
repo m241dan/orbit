@@ -30,9 +30,9 @@ itself: review and fix tasks come from the reviewers.
 ## 1. Interrogate
 
 Read the project's docs bundle before the code: the concepts the goal touches, not the whole
-README. To find concepts, grep the `title:` and `description:` lines of the docs bundle's front
-matter, case-insensitively, with a regex of 2–3 alternative words, such as
-`rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match. When
+README. To find concepts, search the `title:` and `description:` lines of the docs bundle's front
+matter with your own search tool, case-insensitively, for a regex of 2–3 alternative words, such
+as `^(title|description):.*(fix|placement)` in `docs`, and read only the files that match. When
 nothing matches, browse `docs/index.md` and the area indexes. Then read the code the goal
 touches. Open with the goal restated in two or three sentences, saying first if the code already
 does it or works against it, then ask your first round in the same message. When the project has

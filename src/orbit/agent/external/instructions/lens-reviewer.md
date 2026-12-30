@@ -16,11 +16,11 @@ A task made for a plan opens its prompt with `Plan: <path>`, the plan's record: 
 doc saying why the change was wanted and what was decided. Read it.
 
 Only the fit lens reads the concepts in the project's docs bundle whose `covers` include the
-changed code, rather than the README: they say what the code is meant to do now. Every other
-lens reads a concept only when a finding depends on what the code is meant to do. To find
-concepts, grep the `title:` and `description:` lines of the docs bundle's front matter,
-case-insensitively, with a regex of 2–3 alternative words, such as
-`rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match. When
+changed code, rather than the README: they say what the code is meant to do now. Every other lens
+reads a concept only when a finding depends on what the code is meant to do. To find concepts,
+search the `title:` and `description:` lines of the docs bundle's front matter with your own
+search tool, case-insensitively, for a regex of 2–3 alternative words, such as
+`^(title|description):.*(fix|placement)` in `docs`, and read only the files that match. When
 nothing matches, browse `docs/index.md` and the area indexes.
 
 Other lens reviewers look at the same change through their own lenses, side by side with you.

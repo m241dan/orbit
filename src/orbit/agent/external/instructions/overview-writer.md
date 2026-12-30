@@ -13,11 +13,11 @@ checkout, and a reviewer reads the commit.
 
 1. Read the `overview` skill first, all of it: what the page holds, its limits, the code
    reference and how to update it. Then read the code, and the docs bundle where there is one,
-   its `docs/` with one concept per file. To find concepts, grep the `title:` and
-   `description:` lines of the docs bundle's front matter, case-insensitively, with a regex of
-   2–3 alternative words, such as `rg -i '^(title|description):.*(fix|placement)' docs`, and
-   read only the files that match. When nothing matches, browse `docs/index.md` and the area
-   indexes.
+   its `docs/` with one concept per file. To find concepts, search the `title:` and
+   `description:` lines of the docs bundle's front matter with your own search tool,
+   case-insensitively, for a regex of 2–3 alternative words, such as
+   `^(title|description):.*(fix|placement)` in `docs`, and read only the files that match. When
+   nothing matches, browse `docs/index.md` and the area indexes.
 2. Work out from git where to start, as the skill says: from the commit in the page's
    `overview-built-from` meta tag, else from the last commit that touched `docs/overview.html`,
    updating what changed since; with neither, write the whole page. A tag whose commit isn't an

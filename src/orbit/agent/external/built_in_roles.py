@@ -18,6 +18,8 @@ DEPTH_FILES: Mapping[PlannerDepth, str] = {
     "autonomous": "planner-autonomous.md",
 }
 
+RUN_COMMAND_FILE = "run-command.md"
+
 
 def read_built_in_roles(directory: Traversable = ROLE_DIRECTORY) -> dict[str, Role]:
     """The built-in roles ``directory``'s ``roles.toml`` describes. Raises :class:`ConfigError`,
@@ -39,6 +41,12 @@ def read_planner_depths(directory: Traversable = ROLE_DIRECTORY) -> dict[Planner
     """The text the planner is told for each of its depths, by depth. Raises
     :class:`ConfigError`, naming the file, if one can't be read."""
     return {depth: _read_text(directory / file) for depth, file in DEPTH_FILES.items()}
+
+
+def read_run_command_advice(directory: Traversable = ROLE_DIRECTORY) -> str:
+    """The text an agent whose launch grants ``run_command`` is told in place of advice to use a
+    shell. Raises :class:`ConfigError`, naming the file, if it can't be read."""
+    return _read_text(directory / RUN_COMMAND_FILE)
 
 
 def _read_text(path: Traversable) -> str:

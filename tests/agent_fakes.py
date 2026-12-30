@@ -200,7 +200,7 @@ from orbit.agent.domain.verification import (
     StepPassed,
     VerificationStep,
 )
-from orbit.agent.external.built_in_roles import read_built_in_roles
+from orbit.agent.external.built_in_roles import read_built_in_roles, read_run_command_advice
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.claude_cli import orbit_tool_name
 from orbit.agent.external.file_uploads import FileUploads
@@ -291,6 +291,8 @@ Backend = WorkspaceHost | ControlPlane
 ROLES = built_in_roles(
     read_built_in_roles(), {name: f"You are orbit's {name}." for name in BUILT_IN_ROLE_NAMES}
 )
+
+RUN_COMMAND_ADVICE = read_run_command_advice()
 
 
 def with_orbit_tools(role: Role, tools: tuple[str, ...], **fields: object) -> Role:
@@ -1923,6 +1925,7 @@ def agents_for(
         "pages": PageFetching(refuse_pages, LOCAL_HABITATS),
         "spec_folder": None,
         "scenario_slots": 1,
+        "run_command_advice": RUN_COMMAND_ADVICE,
     }
     options = {**defaults, "pdfs": PypdfReader(), **options}
     options.setdefault("uploads", FileUploads(options["root"]))

@@ -25,7 +25,7 @@ firing and one rendering of its template, it queues a task for each of the roles
 
 Starting from the project's shape, its configuration, layout and guidance, each reads the
 commits since the last super review and a rotating sample of other code files (below), with the
-concepts covering them, found by grepping the concepts' `title:` and `description:` lines before
+concepts covering them, found by searching the concepts' `title:` and `description:` lines before
 any index (see [Finding concepts](../planning/plan-records.md#finding-concepts)), through its
 one lens skill, `review-style`, `review-drift` or `review-scaling`, each asking what has built up
 across commits (see [Orbit's skills](../skills/shipped.md)), and reports findings with `report_finding`,

@@ -96,6 +96,7 @@ from orbit.agent.api import (
     read_machine,
     read_origin_url,
     read_planner_depths,
+    read_run_command_advice,
     read_storage,
     read_tree_bundle,
     top_level,
@@ -162,6 +163,12 @@ class UserConfig:
     storage: StorageSettings
     habitats: HabitatSettings = _DEFAULT_HABITATS
     images: ImageSettings = _DEFAULT_IMAGES
+
+
+@dataclass(frozen=True)
+class ToldTexts:
+    planner_depths: Mapping[PlannerDepth, str]
+    run_command_advice: str
 
 
 @dataclass(frozen=True)
@@ -280,9 +287,9 @@ def build_maker(
     pick_session: bool,
     name: Callable[[ServedWorkspace], str] | None = None,
 ) -> HostMaker:
-    """The maker of each served workspace's host; exits with status 2 if a depth's file can't be
-    read."""
-    depths = read_configured(read_planner_depths)
+    """The maker of each served workspace's host; exits with status 2 if a depth's file, or the
+    advice on ``run_command``, can't be read."""
+    told = ToldTexts(read_configured(read_planner_depths), read_configured(read_run_command_advice))
 
     def make(
         workspace: ServedWorkspace, config: OrbitConfig
@@ -290,7 +297,7 @@ def build_maker(
         orbit_id = flags.orbit_id if name is None else name(workspace)
         backend = replace(flags, owner=workspace.owner, lock=workspace.lock, orbit_id=orbit_id)
         return _host_maker(
-            backend, workspace.root, config, user, runtime, depths, pick_session=pick_session
+            backend, workspace.root, config, user, runtime, told, pick_session=pick_session
         )
 
     return make
@@ -303,7 +310,7 @@ def _host_maker(
     config: OrbitConfig,
     user: UserConfig,
     runtime: HabitatRuntime,
-    depths: Mapping[PlannerDepth, str],
+    told: ToldTexts,
     *,
     pick_session: bool,
 ) -> Callable[[OpenedStore], WorkspaceHost]:
@@ -313,7 +320,8 @@ def _host_maker(
     verification = _verification(config, spawner)
     make_agents = functools.partial(
         _agents(config, root, backend, user, spawner, reports),
-        planner_depths=depths,
+        planner_depths=told.planner_depths,
+        run_command_advice=told.run_command_advice,
         container_scanner=make_container_scanner(runtime),
     )
     settings, pinned = _settings(backend.model, backend.tools, backend.web)

@@ -30,6 +30,7 @@ from orbit.agent.external.built_in_roles import (
     read_built_in_roles,
     read_instruction_files,
     read_planner_depths,
+    read_run_command_advice,
 )
 from orbit.agent.external.skill_files import SKILL_DIRECTORY, skill_names
 from orbit.protocol import (
@@ -387,7 +388,8 @@ def test_there_is_one_markdown_file_per_role_but_the_lenses_and_one_each_kind_of
             ARBITER,
         )
     }
-    assert names == roles | {LENS_FILE, SUPER_LENS_FILE} | set(DEPTH_FILES.values())
+    told = {LENS_FILE, SUPER_LENS_FILE, "run-command.md"}
+    assert names == roles | told | set(DEPTH_FILES.values())
 
 
 def test_each_built_in_role_is_told_its_file() -> None:
@@ -502,6 +504,32 @@ def test_the_planners_depths_are_read_from_the_directory_given(tmp_path: Path) -
     assert read_planner_depths(tmp_path)["product"] == "Ask at product depth."
 
 
+RUN_COMMAND_ADVICE = (
+    "Read, search and edit files with your own tools.",
+    "Run everything else with `run_command`",
+    "What a command starts ends with it, so start a server and use it in the same command.",
+    "Only the project folder and `/tmp` are kept between commands",
+    "Search with your own search tool, not `rg` or `grep` in a command: the forge image may have"
+    " no `rg`.",
+)
+
+
+@pytest.mark.parametrize("advice", RUN_COMMAND_ADVICE)
+def test_the_run_command_advice_says_how_to_work_without_a_shell(advice: str) -> None:
+    assert advice in " ".join(read_run_command_advice().split())
+
+
+def test_the_run_command_advice_is_read_from_the_directory_given(tmp_path: Path) -> None:
+    (tmp_path / "run-command.md").write_text("Run with run_command.\n", encoding="utf-8")
+    assert read_run_command_advice(tmp_path) == "Run with run_command."
+
+
+def test_missing_run_command_advice_raises_config_error_naming_its_file(tmp_path: Path) -> None:
+    missing = re.escape(str(tmp_path / "run-command.md"))
+    with pytest.raises(ConfigError, match=f"^{missing}: "):
+        read_run_command_advice(tmp_path)
+
+
 def test_a_missing_depth_file_raises_config_error_naming_it(tmp_path: Path) -> None:
     (tmp_path / "planner-technical.md").write_text("Technical.", encoding="utf-8")
     missing = re.escape(str(tmp_path / "planner-behaviour.md"))
@@ -554,7 +582,8 @@ def test_the_scenario_writer_starts_a_proofs_scenario_with_other_values_and_no_h
 LESSONS_WRITER_RULES = (
     "`list_findings(since=<that commit>)`",
     "read only the findings on the latest 50 commits",
-    "`git log -50 --format=%H`",
+    "List their full hashes by running `git log -50 --format=%H`",
+    "When a lesson landed, by running `git log --format='%h %s' -S '<the lesson's kind>'",
     "An entry is in the window when its 7-character commit is a prefix of one of them",
     "skip the entries outside it",
     "stop once a whole page has entries naming a commit and none of them is in the window",
@@ -1178,7 +1207,7 @@ def test_the_coder_updates_the_concepts_its_change_affects_and_the_log() -> None
 
 FIT_LENS_KEEPS_THE_BUNDLE_TRUE = (
     "You are the one lens that reads those concepts: read each, and check the change kept it true.",
-    "Find them by grepping the `title:` and `description:` lines of the docs bundle's front"
+    "Find them by searching the `title:` and `description:` lines of the docs bundle's front"
     " matter, as your instructions say, or by matching their `covers` globs against the changed"
     " files.",
     "A change that leaves the concepts it affects untrue, or a new behaviour in an area with no"
@@ -1216,10 +1245,10 @@ def test_the_bugs_lens_measures_behaviour_against_the_docs_bundle() -> None:
 
 
 FINDING_CONCEPTS = (
-    "To find concepts, grep the `title:` and `description:` lines of the docs bundle's front"
-    " matter, case-insensitively, with a regex of 2–3 alternative words, such as"
-    " `rg -i '^(title|description):.*(fix|placement)' docs`, and read only the files that match."
-    " When nothing matches, browse `docs/index.md` and the area indexes."
+    "To find concepts, search the `title:` and `description:` lines of the docs bundle's front"
+    " matter with your own search tool, case-insensitively, for a regex of 2–3 alternative words,"
+    " such as `^(title|description):.*(fix|placement)` in `docs`, and read only the files that"
+    " match. When nothing matches, browse `docs/index.md` and the area indexes."
 )
 RETIRED_INDEX_FIRST = "found from `docs/index.md` and its area indexes"
 
@@ -1244,6 +1273,21 @@ def shipped_texts() -> list[str]:
     skills = [SKILL_DIRECTORY / name / "SKILL.md" for name in skill_names()]
     paths = [*instructions, *skills, SKILL_DIRECTORY / "code-style" / "writing.md"]
     return [" ".join(path.read_text(encoding="utf-8").split()) for path in paths]
+
+
+SHELL_SEARCHES = ("`rg ", "grep the", "grepping")
+
+
+@pytest.mark.parametrize("phrase", SHELL_SEARCHES)
+def test_no_role_or_skill_advises_searching_with_a_shell(phrase: str) -> None:
+    advice = " ".join(read_run_command_advice().split())
+    assert not any(phrase in text for text in shipped_texts() if text != advice)
+
+
+def test_the_python_skill_runs_uv_with_run_command_if_the_agent_has_it() -> None:
+    assert "Run everything through uv, with `run_command` if you have it:" in skill_file_text(
+        "python", "SKILL.md"
+    )
 
 
 @pytest.mark.parametrize("phrase", README_RULES)

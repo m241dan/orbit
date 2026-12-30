@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.memory import MemorySizes, convert_megabytes
 from orbit.agent.domain.storage import StorageSettings
+from orbit.agent.external.built_in_roles import read_run_command_advice
 from orbit.agent.external.cloner import Cloner
 from orbit.agent.external.served_workspaces import Configuring, ServedWorkspaces
 from orbit.agent.external.spec_copy_files import SpecCopyFiles
@@ -99,3 +100,20 @@ async def test_the_configured_scenario_slots_reach_the_scenario_lane(
     scenario, habitat = host._lanes.runner("scenario"), host._lanes.runner("habitat")
     assert scenario is not None and habitat is not None
     assert (scenario._work.slots, habitat._work.slots) == (3, 1)
+
+
+async def test_the_shipped_run_command_advice_reaches_the_agents(
+    store: SqliteStore, repo: Path, tmp_path: Path
+) -> None:
+    habitats = HabitatSettings(runner=f"unix://{tmp_path}/runner.sock")
+    user = UserConfig(tmp_path / "config", StorageSettings(), habitats)
+    make = build_maker(FLAGS, user, build_habitat_runtime(habitats), pick_session=False)
+    configuring = Configuring(user.directory, worktree=True)
+    source = ServedWorkspaces(store, make, Cloner(tmp_path / "clones"), configuring=configuring)
+    with ExitStack() as stack:
+        stack.callback(source.let_go)
+        host = await source.open(str(repo))
+        await host.close()
+
+    assert host.agents is not None
+    assert host.agents.run_command_advice == read_run_command_advice()
