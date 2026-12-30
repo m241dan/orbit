@@ -193,6 +193,14 @@ def resume_wait(wait: HabitatWait, record: HabitatRecord) -> HabitatWait | None:
     return replace(wait, state="rerunning")
 
 
+def resume_for_recipe(wait: HabitatWait, task_id: str) -> HabitatWait | None:
+    """``wait`` rerunning its task, once a habitat proven for the recipe of the task ``task_id``
+    is kept for it, while the run is paused for that task."""
+    if wait.state != "paused" or wait.task_id != task_id:
+        return None
+    return replace(wait, state="rerunning")
+
+
 def _is_renewed(wait: HabitatWait, record: HabitatRecord) -> bool:
     new_slice = record.slice_digest is not None and record.slice_digest != wait.digest
     reproven = record.proven_at is not None and record.proven_at != wait.proven_at

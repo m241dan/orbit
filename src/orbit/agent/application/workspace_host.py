@@ -44,6 +44,7 @@ from orbit.agent.application.habitat_proposals import (
     BuilderQueue,
     HabitatProposals,
     ProposalParts,
+    RecipeKeeping,
 )
 from orbit.agent.application.habitat_rebuilds import HabitatRebuilds, RebuildParts
 from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
@@ -86,6 +87,7 @@ from orbit.agent.application.ports import (
     HabitatRuntime,
     IdentityStates,
     MountContract,
+    ReadFailed,
     ReadFindings,
     ReadFindingsFolder,
     RepositoryLock,
@@ -100,6 +102,7 @@ from orbit.agent.application.ports import (
     WriteContract,
 )
 from orbit.agent.application.proof_runs import ProofRuns, ProofSite
+from orbit.agent.application.recipe_images import RecipeImages, WorkRecipes
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.reports import ReportCommand, Reports
 from orbit.agent.application.review_count import ReviewCount
@@ -181,6 +184,7 @@ from orbit.agent.domain.habitat_settings import (
     HabitatSettings,
     find_memory_sizes,
 )
+from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.habitats import (
     BuildActivity,
     BuildBlocked,
@@ -198,6 +202,7 @@ from orbit.agent.domain.pair_proposals import (
 )
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.proofs import FindingKey, OfferedCommand, ProofsUnread, StoredProof
+from orbit.agent.domain.recipes import RecipeImage
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import (
@@ -301,11 +306,21 @@ def _make_run_site(parts: HostParts) -> RunSite:
     )
 
 
+def _make_work_recipes(
+    parts: HostParts, images: RecipeImages, tree: CoderTree | None
+) -> WorkRecipes | None:
+    made = parts.habitat_checkouts
+    if made is None or tree is None or parts.workspace_id not in parts.habitats.pod_commands:
+        return None
+    return WorkRecipes(images, tree, made.checkouts)
+
+
 def _choose_step_images(
     parts: HostParts,
     detection: HabitatDetection,
     run_site: RunSite,
     find_env: Callable[[], Awaitable[Mapping[str, str]]],
+    recipes: WorkRecipes | None,
 ) -> StepImages:
     made = parts.habitat_checkouts
     if made is None:
@@ -320,6 +335,7 @@ def _choose_step_images(
         choose_test_access(parts.habitat_config),
         choose_tmp_size(parts.habitat_config),
         made.spec_copies,
+        recipes,
     )
     return StepImages(site)
 
@@ -624,7 +640,11 @@ class WorkspaceHost:
         return made
 
     def _make_step_images(self, parts: HostParts) -> StepImages:
-        made = _choose_step_images(parts, self._habitat, self._run_site, self._find_run_env)
+        self._recipe_images = RecipeImages(parts.store)
+        self._work_recipes = _make_work_recipes(parts, self._recipe_images, self._desk.agents.tree)
+        made = _choose_step_images(
+            parts, self._habitat, self._run_site, self._find_run_env, self._work_recipes
+        )
         self._desk.command_site = CommandSite(
             made, parts.verification.run_step, self._events.put, parts.clock, parts.sleep
         )
@@ -646,6 +666,7 @@ class WorkspaceHost:
             parts.clock,
             parts.telemetry,
             bootstrap_slices=self._find_bootstrap_slices,
+            recipe_digests=self._recipe_images.list_digests,
         )
         return HabitatBuilder(builder)
 
@@ -678,6 +699,7 @@ class WorkspaceHost:
             self._events.put,
             parts.habitats,
             spec_folder=desk.agents.spec_folder,
+            keeping=RecipeKeeping(self._find_wait, self._recipe_images, self._see_recipe),
         )
         queue = BuilderQueue(
             self._tasks, lambda: desk.agents.roles, lambda role: self._lanes.kick_for(role)
@@ -695,6 +717,7 @@ class WorkspaceHost:
             self._events.put_nowait,
             self._wait_changed,
             self._ask_builder,
+            self._write_recipe,
         )
         waits = HabitatWaits(parts)
         detection.watch = partial(self._see_habitat, waits)
@@ -762,6 +785,19 @@ class WorkspaceHost:
     async def _see_habitat(self, waits: HabitatWaits, record: HabitatRecord) -> None:
         await waits.see(record)
         self._lanes.kick()
+
+    def _find_wait(self) -> tuple[str, HabitatWait | None]:
+        return self._keeper.id, self._waits.wait
+
+    async def _see_recipe(self, image: RecipeImage) -> None:
+        if image.session_id != self._keeper.id:
+            return
+        await self._waits.see_recipe(image.task_id)
+        self._lanes.kick()
+
+    async def _write_recipe(self, task_id: str, root: str) -> None:
+        if self._work_recipes is not None:
+            await self._work_recipes.write_task_recipe(self._keeper.id, task_id, root)
 
     def _is_habitat_ready(self, role: str | None) -> bool:
         return self._refuse_work(role) is None
@@ -2073,10 +2109,17 @@ class WorkspaceHost:
     async def _open_habitat(self, detection: HabitatDetection) -> None:
         proposals = self._proposals
         await (detection.detect() if proposals is None else proposals.open())
+        await self._open_recipe_images()
         attributes = {AttributeKey.WORKSPACE_ID: self._workspace_id}
         with self.telemetry.span(SpanName.HABITAT_GATEWAY, attributes):
             await self._tell_gateway()
         await self._switcher.between_switches(self._work.recheck_habitat)
+
+    async def _open_recipe_images(self) -> None:
+        try:
+            await self._recipe_images.open()
+        except ReadFailed as error:
+            current_span().error(str(error), error)
 
     def _run_check(self, checks: str, trigger: str) -> None:
         if checks == SCENARIO_SET:

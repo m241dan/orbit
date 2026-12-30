@@ -28,6 +28,7 @@ from orbit.agent.domain.proofs import (
     ProofRecordState,
     StoredProof,
 )
+from orbit.agent.domain.recipes import RecipeImage
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
@@ -50,6 +51,7 @@ from orbit.agent.external import (
     sqlite_log,
     sqlite_pairs,
     sqlite_proofs,
+    sqlite_recipe_images,
     sqlite_reports,
     sqlite_reviews,
     sqlite_scenarios,
@@ -340,6 +342,7 @@ class SqliteStore:
             sqlite_pairs.UndecodablePair,
             sqlite_proofs.UndecodableProof,
             sqlite_scenarios.UndecodableScenario,
+            sqlite_recipe_images.UndecodableRecipeImage,
         ) as error:
             raise ReadFailed(self._message(message, error)) from error
 
@@ -643,6 +646,15 @@ class WorkspaceStore:
         message = "Couldn't save a habitat proof to"
         function = self._bind(sqlite_habitats.save_proof)
         return await self._run(message, function, proof, write=True)
+
+    async def save_recipe_image(self, image: RecipeImage) -> None:
+        message = "Couldn't save a recipe's habitat to"
+        function = self._bind(sqlite_recipe_images.save)
+        await self._run(message, function, image, write=True)
+
+    async def list_recipe_images(self) -> list[RecipeImage]:
+        message = "Couldn't read the recipes' habitats from"
+        return await self._run(message, self._bind(sqlite_recipe_images.list_images))
 
     async def save_proof(self, proof: Proof) -> int:
         message = "Couldn't save a finding proof to"

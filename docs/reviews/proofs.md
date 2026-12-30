@@ -472,7 +472,8 @@ fix taking over another's work, never runs them first, nor does a role that isn'
 task carrying none starts as it always did. Domain's `choose_run_start` (in
 `orbit.agent.domain.proofs`) holds that rule, from the run's kind (`fresh` or `keeping`), whether
 its role is verified and its proofs, and `WorkLane` asks it once per run. The proofs run in the
-same image verification's checks use (`StepImages.choose_check_image`), so the two can't drift.
+same image verification's checks use (`StepImages.choose_work_check_image`, which reads the
+work's own recipe in a workspace whose commands run in Forge pods), so the two can't drift.
 
 If every proof passes (Domain's `classify_prerun`, in `orbit.agent.domain.proofs`), no agent runs:
 the task ends `completed` without a commit, with the reason `Already fixed: its proofs pass at the

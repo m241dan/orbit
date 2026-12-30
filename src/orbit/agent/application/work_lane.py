@@ -673,6 +673,7 @@ class WorkLane:
         if proven is not None:
             return proven
         await self._records.move(task_id, root)
+        await self._waits.prepare_rerun(task_id, root)
         task = self._board.get(task_id).task
         verifier = self._verifier
         before = await verifier.state_before(task, root)
@@ -704,7 +705,7 @@ class WorkLane:
         tree = self._desk.agents.tree
         if not isinstance(start, ProofsFirst) or tree is None or self._holds is None:
             return None
-        image = self._verifier.images.choose_check_image(place.binds)
+        image = await self._verifier.images.choose_work_check_image(place.root, place.binds)
         trying = self._verifier.try_proofs(task_id, start.proofs, place.root, image)
         prerun = classify_prerun(await self._agent.run_alone(trying))
         return await self._take_prerun(task_id, tree, start.proofs, prerun)

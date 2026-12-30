@@ -92,13 +92,19 @@ def _choose_shell_start(record: HabitatRecord | None) -> str | BootstrapRun:
 
 
 def choose_kept_images(
-    record: HabitatRecord | None, bootstrap_slices: Collection[str], held: Collection[str]
+    record: HabitatRecord | None,
+    bootstrap_slices: Collection[str],
+    held: Collection[str],
+    recipes: Collection[str],
 ) -> frozenset[str]:
+    """The images an image removal keeps: ``record``'s, the ``bootstrap_slices``, those runs
+    ``held`` and those proven for a task's own recipe, ``recipes``."""
     digests = () if record is None else (record.habitat_digest, record.slice_digest)
     return (
         frozenset(digest for digest in digests if digest is not None)
         | frozenset(bootstrap_slices)
         | frozenset(held)
+        | frozenset(recipes)
     )
 
 

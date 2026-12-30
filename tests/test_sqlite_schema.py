@@ -53,13 +53,13 @@ def racing(
     monkeypatch.setattr(sqlite_schema, "_schema_version", read_then_race)
 
 
-async def test_a_database_one_version_past_turn_memory_is_refused(
+async def test_a_database_one_version_past_recipe_images_is_refused(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     await (await open_store(workspace)).close()
     with database(state) as connection:
-        connection.execute("INSERT INTO schema_version (version) VALUES (44)")
-    with pytest.raises(StoreError, match=r"schema version 44, newer than .* 43;"):
+        connection.execute("INSERT INTO schema_version (version) VALUES (45)")
+    with pytest.raises(StoreError, match=r"schema version 45, newer than .* 44;"):
         await open_store(workspace)
 
 
@@ -356,6 +356,13 @@ UPGRADES = (
         (0, "coder", 1, 0.5),
         insert="INSERT INTO usage VALUES (?, 's', 'coder', NULL, 1, 2, 3, 4, 0.25, 'then', 0.5)",
     ),
+    Upgrade(
+        43,
+        "SELECT (SELECT count(*) FROM recipe_images), role, seconds, killed FROM turn_memory",
+        (0, "coder", 1.5, "killed"),
+        insert="INSERT INTO turn_memory VALUES"
+        " (1, ?, 'coder', 'then', 1.5, NULL, 2, 3, 4, 'killed')",
+    ),
 )
 
 
@@ -373,7 +380,7 @@ async def test_an_older_database_upgrades_to_the_newest_version_keeping_its_rows
 
 
 BEFORE_SCENARIOS = 34
-WITH_TURN_MEMORY = 43
+WITH_RECIPE_IMAGES = 44
 BEFORE_SCENARIOS_WRITING = 36
 
 
@@ -393,7 +400,7 @@ async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_sce
 
     with database(state) as connection:
         assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            WITH_TURN_MEMORY,
+            WITH_RECIPE_IMAGES,
         )
         assert connection.execute("SELECT id, name FROM sessions").fetchall() == [("s", "kept")]
         assert connection.execute("SELECT id, finding FROM finding_proofs").fetchall() == [

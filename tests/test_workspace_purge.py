@@ -118,11 +118,12 @@ KEYED = {
     "scenario_counters",
     "usage",
     "turn_memory",
+    "recipe_images",
 }
 
 FILLER: dict[str, str | int | float] = {"TEXT": "x", "INTEGER": 1, "REAL": 1.5}
 
-NUMBERED_BY_SQLITE = frozenset({"task_versions", "turn_memory"})
+NUMBERED_BY_SQLITE = frozenset({"task_versions", "turn_memory", "recipe_images"})
 
 CHECKED_FILLERS: dict[str, dict[str, str | int | float]] = {"turn_memory": {"killed": "killed"}}
 

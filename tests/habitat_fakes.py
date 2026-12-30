@@ -537,6 +537,15 @@ class FakeCheckouts:
         return self.left.get(name)
 
 
+class WrittenCheckouts(FakeCheckouts):
+    """:class:`FakeCheckouts` whose checkouts read the files written into them among their
+    changes from then on, beside those :attr:`copy_changes` holds."""
+
+    async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
+        await super().write_files(path, files)
+        self.copy_changes[path] = {**self.copy_changes.get(path, {}), **files}
+
+
 class FakeSpecCopies:
     """Orbit's copies of a spec folder that are only noted: each written in :attr:`written` and
     each folder seated in :attr:`seated` and unseated in :attr:`unseated`, each clearing in

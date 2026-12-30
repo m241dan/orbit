@@ -360,12 +360,12 @@ def merge_config(start: str | None, copy: str | None, base: str | None) -> str |
     old, new, _ = tables
     merged = tomlkit.parse(base or "")
     for path in _diff_tables(old, new, ()):
-        _carry_key(merged, path, new)
+        carry_key(merged, path, new)
     text = merged.as_string()
     return text if not text or text.endswith("\n") else f"{text}\n"
 
 
-def _carry_key(document: tomlkit.TOMLDocument, path: _KeyPath, source: Mapping[str, Any]) -> None:
+def carry_key(document: tomlkit.TOMLDocument, path: _KeyPath, source: Mapping[str, Any]) -> None:
     *tables, name = path
     container: Any = document
     found: Any = source
@@ -495,6 +495,14 @@ class ProposalLandedUnsaved:
 
 
 @dataclass(frozen=True)
+class ProposalKept:
+    """A proven proposal kept for the task ``task_id`` that asked for it, to land with its
+    change."""
+
+    task_id: str
+
+
+@dataclass(frozen=True)
 class ProposalFailed:
     failure: str
 
@@ -510,7 +518,12 @@ class ProposalEnded:
 
 
 type ProposalVerdict = (
-    ProposalLanded | ProposalLandedUnsaved | ProposalFailed | ProposalBroke | ProposalEnded
+    ProposalLanded
+    | ProposalLandedUnsaved
+    | ProposalKept
+    | ProposalFailed
+    | ProposalBroke
+    | ProposalEnded
 )
 
 

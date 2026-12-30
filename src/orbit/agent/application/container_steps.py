@@ -23,6 +23,7 @@ from orbit.agent.application.ports import (
     StepRunner,
     TreeFailed,
 )
+from orbit.agent.application.recipe_images import WorkRecipes
 from orbit.agent.application.run_mounts import NO_SPEC_COPY_FILES
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.checks import Setup, setup_step
@@ -107,6 +108,7 @@ class ContainerSite:
     test_access: TestAccess = "none"
     tmp_size: Memory | None = None
     spec_copies: SpecCopies = NO_SPEC_COPY_FILES
+    recipes: WorkRecipes | None = None
 
 
 class RunEnv:
@@ -204,6 +206,20 @@ class StepImages:
         """The image a run's checks use: the chosen one, with the contract and spec folders of
         the run's ``binds`` bound in."""
         return add_step_binds(self.choose_image(), find_check_binds(binds))
+
+    async def choose_work_image(self, root: str) -> StepImage:
+        """The image the work in the checkout at ``root`` runs on: the one proven for its own
+        recipe, where the site reads recipes, as in a workspace whose commands run in Forge
+        pods; else the chosen one."""
+        site = self._site
+        if site is None or site.recipes is None:
+            return self.choose_image()
+        return await site.recipes.choose(root, site.record())
+
+    async def choose_work_check_image(self, root: str, binds: Sequence[BindMount]) -> StepImage:
+        """The image the checks of the work at ``root`` use: :meth:`choose_work_image`'s, with
+        the contract and spec folders of the run's ``binds`` bound in."""
+        return add_step_binds(await self.choose_work_image(root), find_check_binds(binds))
 
     def make_command_images(self) -> StepImages:
         """The step images an agent's commands run from: the site's, without the test Podman or

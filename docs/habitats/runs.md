@@ -259,8 +259,9 @@ an `agent` lending nothing, scenario-writers and arbiters included.
 
 `PodCommands` (in `orbit.agent.application.pod_commands`) is made per run, from the run's place,
 the check image the run chose and the workspace's `StepImages`: `AgentDesk.enter_commands` makes
-one for each run whose agent's commands run in a pod, holding its check image while the run
-lasts, and closes it once the run's checks and commands have stopped. Its
+one for each run whose agent's commands run in a pod, from the image `AgentRun` chose at its start
+(for a run in the coder's tree, the one proven for the work's own recipe, see
+[Recipe images](records.md#recipe-images)), holding it while the run lasts, and closes it once the run's checks and commands have stopped. Its
 `run(command, timeout, on_start)` runs
 the command line with `sh -c` in a fresh container, through the same code as a check step
 (`StepImages.make_runner` and the run's step runner), as a `VerificationStep` whose `command` is

@@ -40,6 +40,7 @@ from orbit.agent.domain.proofs import (
 )
 from orbit.agent.domain.proving import ProofAttachment
 from orbit.agent.domain.purging import Purged, PurgeLosses
+from orbit.agent.domain.recipes import RecipeImage
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
@@ -1366,7 +1367,22 @@ class TurnMemoryStore(Protocol):
         ...
 
 
-class SessionStore(EventLog, TurnMemoryStore, Protocol):
+class RecipeImageStore(Protocol):
+    """The images proven for a task's own recipe in the workspace, one per recipe."""
+
+    async def save_recipe_image(self, image: RecipeImage) -> None:
+        """Keep ``image`` as the workspace's newest recipe image, in place of the one kept for
+        the same recipe; raises :class:`StoreFailed`, a :class:`StorageFailed` when the database
+        failed, when it can't be kept."""
+        ...
+
+    async def list_recipe_images(self) -> list[RecipeImage]:
+        """The workspace's recipe images, oldest kept first. Raises :class:`ReadFailed` when they
+        can't be read or one isn't valid."""
+        ...
+
+
+class SessionStore(EventLog, TurnMemoryStore, RecipeImageStore, Protocol):
     async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:
         """Save ``record`` in place of the one saved with its id; raises :class:`StoreFailed`, a
         :class:`StorageFailed` when the database failed, when it can't. Given ``changed``, its

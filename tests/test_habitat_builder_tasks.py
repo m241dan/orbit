@@ -126,6 +126,7 @@ def set_up(
         clock,
         ignore_awaited,
         spec_folder=None,
+        keeping=None,
     )
     kicked: list[str] = []
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: roles, kicked.append))

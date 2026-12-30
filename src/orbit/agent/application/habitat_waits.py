@@ -6,6 +6,7 @@ from orbit.agent.domain.habitat_waits import (
     HabitatWait,
     ask_habitat,
     find_failure,
+    resume_for_recipe,
     resume_wait,
     word_asked_again,
     word_broken_wait,
@@ -23,6 +24,7 @@ class WaitParts:
     post: Callable[[Event], None]
     changed: Callable[[], Awaitable[None]]
     ask_builder: Callable[[str], Awaitable[None]]
+    write_recipe: Callable[[str, str], Awaitable[None]]
 
 
 class HabitatWaits:
@@ -56,6 +58,23 @@ class HabitatWaits:
         if wait is None or wait.task_id != task_id:
             return None
         return word_rerun_prompt(prompt, wait.needs)
+
+    async def prepare_rerun(self, task_id: str, root: str) -> None:
+        """Write the recipe proven for task ``task_id``, if any, into its checkout at ``root``
+        before it runs again for the habitat. Raises :class:`TreeFailed` when it can't be
+        written, and :class:`ReadFailed` when the recipes kept can't be read."""
+        if self.has_wait(task_id):
+            await self._parts.write_recipe(task_id, root)
+
+    async def see_recipe(self, task_id: str) -> None:
+        """Rerun the task ``task_id`` the run pauses for, now a habitat is proven for its recipe."""
+        wait = self._wait
+        resumed = None if wait is None else resume_for_recipe(wait, task_id)
+        if resumed is None:
+            return
+        self._wait = resumed
+        await self._parts.changed()
+        await self.resume()
 
     async def ask(self, task_id: str, need: HabitatNeed) -> None:
         record = self._parts.record()

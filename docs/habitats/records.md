@@ -1,13 +1,16 @@
 ---
 type: concept
 title: Habitat records
-description: The record orbit keeps of each workspace's habitat, its fields, sources and states, its inputs and when they're stale, the steps that prove it, its transitions, how it's detected as the workspace opens, stored per workspace in the SQLite store with its proofs, and deleted when the workspace is purged.
+description: The record orbit keeps of each workspace's habitat, its fields, sources and states, its inputs and when they're stale, the steps that prove it, its transitions, how it's detected as the workspace opens, stored per workspace in the SQLite store with its proofs and the images proven for a task's own recipe, how work's image is chosen from its recipe, and deleted when the workspace is purged.
 covers:
   - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/domain/habitat_inputs.py
   - src/orbit/agent/domain/habitat_proofs.py
   - src/orbit/agent/application/habitat_detection.py
   - src/orbit/agent/external/sqlite_habitats.py
+  - src/orbit/agent/domain/recipes.py
+  - src/orbit/agent/application/recipe_images.py
+  - src/orbit/agent/external/sqlite_recipe_images.py
 ---
 
 # Habitat records
@@ -108,8 +111,41 @@ proof started and finished, its outcome (`passed` or `failed`) and its output, c
 `last_failure` is (`end_proof`). Only the newest 20 (`PROOFS_KEPT`) of a workspace's proofs are
 kept: storing one more deletes the oldest in the same transaction, and the numbers carry on from
 the highest given, never reused.
-Purging a workspace (see [Forgetting a workspace](../storage/forgetting.md)) deletes its record
-and its proofs with its other records.
+Purging a workspace (see [Forgetting a workspace](../storage/forgetting.md)) deletes its record,
+its proofs and its recipe images with its other records.
+
+## Recipe images
+
+In a workspace `[habitats] pod_commands` lists, a proposal the forge smith made for a coder's
+need isn't landed (see [Habitat needs](needs.md#a-recipe-proven-for-the-coder)): its image is
+kept as a `RecipeImage` (in `orbit.agent.domain.recipes`) under the recipe's own files, and the
+repository's record stays as it was. A recipe (`Recipe`, read by `read_recipe` from a tree's
+files at the paths `list_recipe_paths` names) is the Dockerfile detection finds there and its
+text, the root `.dockerignore`'s text, and `[habitat]`'s `dockerfile`, `target` and `inputs`
+(`RECIPE_KEYS`), the keys a proposal may set; `name_recipe` names it by a hash of those, the
+texts' ends stripped, so other files and other config keys never change it. A `RecipeImage`
+holds the recipe's name, the habitat and slice digests, the allowed hosts, the id of the proof
+that passed (`ProvenBuild.proof_id`, from `save_habitat_proof`), the session and task that asked,
+and the recipe's files as the proposal wrote them over the base, a path mapped to null deleted.
+
+The store keeps them in the `recipe_images` table (migration 44, which changes no other table or
+row): one row per workspace and recipe name, the hosts and files as JSON; `save_recipe_image`
+replaces a recipe's row as the newest and `list_recipe_images` reads a workspace's, oldest
+first, a row that can't be read failing the read. `RecipeImages` (in
+`orbit.agent.application.recipe_images`) owns them for the workspace: read as the workspace
+opens, after detection, or on the first ask before that (a failed read is recorded on the span
+and tried again on the next ask), and kept there as each is proven. Image removal keeps every
+recipe image's digests (`choose_kept_images`), and removes nothing while they can't be read.
+
+`choose_work_image` picks the slice of a piece of work from its recipe: the repository's proven
+slice while the work's recipe is the base's, else the newest image proven for that recipe; a
+recipe that differs and has none is refused, `Orbit has proven no habitat for the recipe this
+work carries: …; ask for what you need with needs_habitat …` (`UNPROVEN_RECIPE`). In a listed
+workspace `WorkRecipes` reads the work's recipe from its checkout, the files it changed since
+the commit it shares with the base (`Checkouts.read_files`) and the rest as that commit has
+them, and the base's at the base commit, and `StepImages.choose_work_image` and
+`choose_work_check_image` use it; a read that fails refuses the image saying why. Elsewhere they
+choose as `choose_image` does.
 
 ## Detection
 

@@ -149,6 +149,7 @@ class ProvenBuild:
     commit: str
     inputs: Mapping[str, str] = field(hash=False)
     verify: tuple[VerificationStep, ...]
+    proof_id: int | None = None
 
 
 MAX_LAST_FAILURE_CHARACTERS = 4_000

@@ -116,6 +116,7 @@ from orbit.agent.domain.run_proxy import word_host_failure
 from orbit.agent.domain.runtimes import ModelAliases, resolve_model
 from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.skills import SkillLibrary, SkillMapping
+from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.tools import (
     APPEAL_SPEC,
     CHECK_PEER,
@@ -555,15 +556,16 @@ class AgentDesk:
 
     @asynccontextmanager
     async def enter_commands(
-        self, agent: Agent, settings: Settings, place: RunPlace
+        self, agent: Agent, settings: Settings, place: RunPlace, chosen: StepImage | None
     ) -> AsyncIterator[RunCommands | None]:
-        """The commands of ``agent``'s run at ``place``, for a run at ``settings`` whose commands
-        run in Forge pods, closed however the block ends; none for any other run."""
+        """The commands of ``agent``'s run at ``place``, from the run's ``chosen`` image or else
+        the check image chosen now, for a run at ``settings`` whose commands run in Forge pods,
+        closed however the block ends; none for any other run."""
         site = self.command_site
         if site is None or self.find_command_place(settings) != "pod":
             yield None
             return
-        image = site.images.choose_check_image(place.binds)
+        image = site.images.choose_check_image(place.binds) if chosen is None else chosen
         hold = hold_command_memory(
             self.container_memory(), self._workspace_id, self.session(), agent.task_id
         )

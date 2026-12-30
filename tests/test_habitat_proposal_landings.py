@@ -123,6 +123,7 @@ async def open_rig(
         clock,
         ignore_awaited,
         spec_folder=spec_folder,
+        keeping=None,
     )
     proposals = HabitatProposals(parts, BuilderQueue(tasks, lambda: ROLES, ignore_change))
     return Rig(repo, tree, checkouts, detection, builder, proposals, runtime, steps, tasks, store)

@@ -1,13 +1,19 @@
 import asyncio
-from collections.abc import Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import replace
 from datetime import UTC, datetime
 
 from orbit.agent.application.check_slots import UNCAPPED
 from orbit.agent.application.egress_refusals import RunAddresses
-from orbit.agent.application.habitat_builder import BuilderParts, BuilderSite, HabitatBuilder
+from orbit.agent.application.habitat_builder import (
+    BuilderParts,
+    BuilderSite,
+    HabitatBuilder,
+    find_no_recipe_digests,
+)
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.habitat_detection import DetectionParts, HabitatDetection
+from orbit.agent.application.ports import ReadFailed
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.domain.habitats import HabitatRecord
@@ -38,6 +44,7 @@ async def builder_of(
     steps: PlacedSteps,
     telemetry: Telemetry | None = None,
     bootstrap_slices: Collection[str] = (),
+    recipe_digests: Callable[[], Awaitable[Collection[str]]] = find_no_recipe_digests,
 ) -> HabitatBuilder:
     tree = tree_tracking(*TRACKED)
     detection = HabitatDetection(DetectionParts("w1", None, tree, FakeStore(), ignore_awaited))
@@ -62,6 +69,7 @@ async def builder_of(
         lambda: datetime(2026, 12, 14, tzinfo=UTC),
         telemetry or NoTelemetry(),
         bootstrap_slices=lambda: bootstrap_slices,
+        recipe_digests=recipe_digests,
     )
     return HabitatBuilder(parts)
 
@@ -166,3 +174,52 @@ async def test_removing_superseded_images_while_a_build_runs_leaves_them_to_its_
     gate.set()
     await eventually(lambda: builder.activity == "idle", poll=0)
     assert set(runtime.images) == {REBUILT_HABITAT, REBUILT_SLICE}
+
+
+RECIPE_HABITAT = "sha256:recipe-habitat"
+RECIPE_SLICE = "sha256:recipe-slice"
+
+
+def with_recipe_images(runtime: FakeBuildRuntime) -> None:
+    labels = {RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: "w1"}
+    runtime.images[RECIPE_HABITAT] = FakeImage(labels)
+    runtime.images[RECIPE_SLICE] = FakeImage(labels, parent=RECIPE_HABITAT)
+
+
+async def test_a_build_keeps_the_images_proven_for_tasks_recipes() -> None:
+    runtime = FakeBuildRuntime()
+    with_recipe_images(runtime)
+
+    async def recipe_digests() -> frozenset[str]:
+        return frozenset({RECIPE_HABITAT, RECIPE_SLICE})
+
+    builder = await builder_of(runtime, PlacedSteps(), recipe_digests=recipe_digests)
+
+    await rebuilt(runtime, builder)
+
+    assert set(runtime.images) == {RECIPE_HABITAT, RECIPE_SLICE, REBUILT_HABITAT, REBUILT_SLICE}
+
+
+async def test_a_removal_while_the_recipes_images_cant_be_read_removes_nothing_and_is_traced() -> (
+    None
+):
+    traced = Traced()
+    runtime = FakeBuildRuntime()
+    with_recipe_images(runtime)
+
+    async def recipe_digests() -> frozenset[str]:
+        raise ReadFailed("database locked")
+
+    builder = await builder_of(
+        runtime, PlacedSteps(), traced.telemetry, recipe_digests=recipe_digests
+    )
+
+    await build_quietly(builder)
+
+    assert {RECIPE_HABITAT, RECIPE_SLICE, HABITAT_ID, SLICE_ID} <= set(runtime.images)
+    [span] = traced.spans(SpanName.HABITAT_BUILD)
+    assert [
+        (event.attributes or {}).get("error")
+        for event in span.events
+        if event.name == SpanEventName.HABITAT_CLEANUP_FAILED
+    ] == ["database locked"]

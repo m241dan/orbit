@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Final
@@ -18,6 +18,7 @@ from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
+    ReadFailed,
     RuntimeFailed,
     SessionStore,
     SpecCopies,
@@ -74,8 +75,10 @@ from orbit.tracing import (
     AttributeKey,
     NoTelemetry,
     Span,
+    SpanEventName,
     SpanName,
     Telemetry,
+    current_span,
     no_span,
 )
 
@@ -114,6 +117,10 @@ class BuilderSite:
     find_env: Callable[[], Awaitable[Mapping[str, str]]] = find_no_env
 
 
+async def find_no_recipe_digests() -> frozenset[str]:
+    return frozenset()
+
+
 @dataclass(frozen=True)
 class BuilderParts:
     workspace_id: str
@@ -127,6 +134,7 @@ class BuilderParts:
     telemetry: Telemetry = field(default_factory=NoTelemetry)
     sleep: Sleep = sleep_for
     bootstrap_slices: Callable[[], Collection[str]] = frozenset
+    recipe_digests: Callable[[], Awaitable[Collection[str]]] = find_no_recipe_digests
 
 
 @dataclass(frozen=True)
@@ -323,9 +331,16 @@ class HabitatBuilder:
 
     async def _remove_superseded(self) -> None:
         parts = self._parts
+        try:
+            recipes = await parts.recipe_digests()
+        except ReadFailed as error:
+            current_span().event(
+                SpanEventName.HABITAT_CLEANUP_FAILED, {AttributeKey.ERROR_MESSAGE: str(error)}
+            )
+            return
         record = parts.detection.record
         held = self._site.run.held.held
-        keep = choose_kept_images(record, parts.bootstrap_slices(), held)
+        keep = choose_kept_images(record, parts.bootstrap_slices(), held, recipes)
         await clean_up(self._remove_images(keep))
 
     async def _remove_images(self, keep: frozenset[str]) -> None:
@@ -407,8 +422,7 @@ class HabitatBuilder:
         except _PhaseFailed as failed:
             await self._store_proof(start, failed.failure)
             raise
-        await self._store_proof(start, None)
-        return build
+        return replace(build, proof_id=await self._store_proof(start, None))
 
     async def _prove(
         self, images: _Images, base: str, verify: tuple[VerificationStep, ...]
@@ -475,9 +489,9 @@ class HabitatBuilder:
         span.set(**{_PHASE_OUTCOMES[phase]: "passed"})
         return done
 
-    async def _store_proof(self, start: ProofStart, failure: str | None) -> None:
+    async def _store_proof(self, start: ProofStart, failure: str | None) -> int:
         proof = end_proof(start, self._parts.clock(), failure)
-        await self._parts.store.save_habitat_proof(proof)
+        return await self._parts.store.save_habitat_proof(proof)
 
     async def _end(self, record: HabitatRecord) -> HabitatRecord:
         await self._parts.detection.change(record)

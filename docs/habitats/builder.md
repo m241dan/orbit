@@ -193,6 +193,16 @@ mirror hosts can be allowed while the network is mirrors-only: pypi.org.` (see
    commit waits on `refs/orbit/habitat-proposal`. A proposal that changes nothing at all is
    proven at the base, with nothing to land.
 
+   In a workspace `[habitats] pod_commands` lists, a proposal made while a coder's run is
+   paused for the habitat, while the repository's own habitat is proven, is kept for that
+   coder instead of landing (see
+   [A recipe proven for the coder](needs.md#a-recipe-proven-for-the-coder)): its proven digests,
+   hosts and proof are stored as a recipe image under the recipe's files, the habitat's record
+   and images are left as they were, the recipe's files are written into the coder's work when it
+   reruns, and the builder's task completes, `Orbit proved your habitat and gave it to task 3,
+   which asked for it; it lands with that task's change. End your turn now.` (`ProposalKept`).
+   Every other proposal, and every proposal of an unlisted workspace, lands as above.
+
 The proposal's checkout is dropped however it ends, as a build's is (see
 [Building and proving habitats](building.md#building-and-the-slice)): a checkout that won't
 drop leaves the proposal's verdict as it was, and git's error is recorded on the span as an

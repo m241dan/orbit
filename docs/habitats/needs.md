@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat needs
-description: The coder's needs_habitat tool, a coder's check failing for want of a program, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew, second asks, a broken habitat, removing the waiting task or retiring its scenario, and the wait kept across a restart.
+description: The coder's needs_habitat tool, a coder's check failing for want of a program, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew or, in a workspace whose commands run in Forge pods, once a recipe is proven for the coder and written into its work, second asks, a broken habitat, removing the waiting task or retiring its scenario, and the wait kept across a restart.
 covers:
   - src/orbit/agent/domain/habitat_waits.py
   - src/orbit/agent/application/habitat_waits.py
@@ -88,7 +88,8 @@ acts.
 
 ## The rerun
 
-When the habitat is next proven, whether the builder's proposal landed or the owner rebuilt it, the
+When the habitat is next proven, whether the builder's proposal landed or the owner rebuilt it,
+or a recipe is proven for the task (see [below](#a-recipe-proven-for-the-coder)), the
 work lane starts again by itself, saying
 `Starting the run again: the habitat changed.`, unless the user held it. Proven while the session
 is halted, the run starts once the halt lifts; proven while the work lane's turn that asked still
@@ -101,6 +102,31 @@ again once the builder gave up: the wait keeps when the habitat was last proven 
 and a later proof is told from that one; the same record published again changes nothing. The wait is
 dropped once the rerun ends other than cut short (completed, unverified or given up); a rerun
 cancelled or ended in error keeps it, so it runs on its work again.
+
+## A recipe proven for the coder
+
+In a workspace `[habitats] pod_commands` lists, while the repository's own habitat is proven
+(not `none`, `broken` or `stale`, whose fix lands as before), the forge smith's recipe for a coder's need isn't landed (`choose_recipe_asker`: the task
+the session's paused wait names). Orbit builds and proves the proposal as any other, with the
+project's existing checks at the base, then keeps its image for the coder's task, under the
+recipe's own files (see [Recipe images](records.md#recipe-images)), in place of landing it: the
+repository's record and image stay as they were, so every other run goes on with the image it
+has. Keeping it reruns the waiting task at once (`HabitatWaits.see_recipe`), as a proof of the
+habitat would, for the session that asked only.
+
+Before the rerun's agent starts (`HabitatWaits.prepare_rerun`, from the work lane), the recipe's
+files are written into the coder's checkout (`WorkRecipes.write_task_recipe`), so its work
+carries them: the Dockerfile and `.dockerignore` as the proposal wrote them, and the config as
+the work has it with only `[habitat]`'s `dockerfile`, `target` and `inputs` set as the recipe
+has them (`carry_recipe_files`). Its prompt is the rerun's above. The coder's run then picks its
+image from its own files (`choose_work_image`): its check image, its `run_command` Forge pods,
+its claim's checks, fails-before and hidden tests, the proofs it carries and its tree's setup all
+use the recipe's image, and so do the rechecks at its landing, read from the work as it stands
+then, so held, stacked or rebased work, or work picked up after a restart, finds its image from
+its own files. A run of another role, a prover's or a reviewer's, keeps the image it started
+with, the repository's. The recipe doesn't land yet: a landing carrying it is still refused as a
+coder's change to the habitat's Dockerfile or keys (see
+[The habitat builder](builder.md#the-role)).
 
 ## A second ask
 

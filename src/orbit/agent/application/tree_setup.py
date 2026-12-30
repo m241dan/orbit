@@ -6,6 +6,7 @@ from orbit.agent.application.ports import Publish, RunStep, SetupRunners, StepRu
 from orbit.agent.application.verifier import convert_to_failure, first_failure, retry_kills
 from orbit.agent.domain.checks import Setup, setup_step
 from orbit.agent.domain.memory import choose_work_rank
+from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.verification import trim_output
 
 
@@ -23,16 +24,18 @@ def make_setup_runners(site: SetupSite) -> SetupRunners:
 
     async def run_for_tree(setup: Setup, path: str) -> str | None:
         async with site.seat.hold(choose_work_rank("tree_setup")):
-            return await _run_setup(site, setup, path, retried=True)
+            image = await site.images.choose_work_image(path)
+            return await _run_setup(site, setup, path, image, retried=True)
 
     async def run_for_copy(setup: Setup, path: str) -> str | None:
-        return await _run_setup(site, setup, path, retried=False)
+        return await _run_setup(site, setup, path, site.images.choose_image(), retried=False)
 
     return SetupRunners(run_for_tree, run_for_copy)
 
 
-async def _run_setup(site: SetupSite, setup: Setup, path: str, *, retried: bool) -> str | None:
-    image = site.images.choose_image()
+async def _run_setup(
+    site: SetupSite, setup: Setup, path: str, image: StepImage, *, retried: bool
+) -> str | None:
     with site.images.hold_image(image):
         once = site.images.make_runner(site.run_step, image, "writable")
         runner: RunStep = retry_kills(once, site.seat.alone, site.publish) if retried else once

@@ -2,7 +2,11 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, assert_never
 
-from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
+from orbit.agent.domain.habitat_proposals import (
+    ProposalKept,
+    ProposalLanded,
+    ProposalLandedUnsaved,
+)
 from orbit.agent.domain.memory import MEMORY_RESTARTS, AfterMemoryKill
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.proofs import Proof, word_carried_proofs
@@ -437,13 +441,18 @@ class AgentTask:
             f" (Attempt {self.proposals + 1} of {self.limits.max_proposals}.)"
         )
 
-    def land_proposal(self, landed: ProposalLanded | ProposalLandedUnsaved) -> str:
+    def land_proposal(self, landed: ProposalLanded | ProposalLandedUnsaved | ProposalKept) -> str:
         self.phase = "done"
         match landed:
             case ProposalLanded():
                 return f"Orbit proved your habitat and landed it. {STOP}"
             case ProposalLandedUnsaved(failure=failure):
                 return f"Orbit proved your habitat and landed it. {failure} {STOP}"
+            case ProposalKept(task_id=task_id):
+                return (
+                    f"Orbit proved your habitat and gave it to task {task_id}, which asked for"
+                    f" it; it lands with that task's change. {STOP}"
+                )
             case unexpected:
                 assert_never(unexpected)
 

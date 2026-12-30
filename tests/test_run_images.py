@@ -230,7 +230,7 @@ SUPERSEDED = "sha256:superseded"
 def test_image_removal_keeps_the_last_proven_images_and_the_bootstrap_slices(
     record: HabitatRecord | None, bootstrap_slices: tuple[str, ...], keep: set[str]
 ) -> None:
-    assert choose_kept_images(record, bootstrap_slices, ()) == keep
+    assert choose_kept_images(record, bootstrap_slices, (), ()) == keep
 
 
 @pytest.mark.parametrize(
@@ -245,7 +245,7 @@ def test_image_removal_keeps_the_last_proven_images_and_the_bootstrap_slices(
 def test_image_removal_keeps_the_digests_runs_hold(
     record: HabitatRecord | None, held: tuple[str, ...], keep: set[str]
 ) -> None:
-    assert choose_kept_images(record, (BOOTSTRAP,), held) == keep
+    assert choose_kept_images(record, (BOOTSTRAP,), held, ()) == keep
 
 
 @pytest.mark.parametrize(
@@ -266,3 +266,9 @@ def test_a_roles_work_is_refused_exactly_when_its_steps_are(
     assert isinstance(choose_run_start(CODER, "shell", record), RefusedRun) == isinstance(
         choose_step_image(record), StepsRefused
     )
+
+
+def test_image_removal_keeps_the_images_proven_for_tasks_recipes() -> None:
+    recipes = ("sha256:recipe-habitat", "sha256:recipe-slice")
+
+    assert choose_kept_images(BUILT, (), (), recipes) == {HABITAT, DIGEST, *recipes}

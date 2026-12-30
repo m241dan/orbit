@@ -1,6 +1,7 @@
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import partial
 
 from orbit.agent.application.habitat_builder import (
     BuildFailed,
@@ -17,6 +18,7 @@ from orbit.agent.application.ports import (
     StoreFailed,
     TreeFailed,
 )
+from orbit.agent.application.recipe_images import RecipeImages, read_recipe_files
 from orbit.agent.application.spec_change import ComparedWork, read_spec_change
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.checks import CONFIG_PATH
@@ -28,6 +30,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalEnded,
     ProposalFailed,
     ProposalFiles,
+    ProposalKept,
     ProposalLanded,
     ProposalLandedUnsaved,
     ProposalRefused,
@@ -49,6 +52,7 @@ from orbit.agent.domain.habitat_proposals import (
     word_unsaved,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
+from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.habitats import (
     HabitatRecord,
     ProvenBuild,
@@ -58,6 +62,13 @@ from orbit.agent.domain.habitats import (
     read_configured_dockerfile,
     refuse_confirmation,
     word_record_save_failure,
+)
+from orbit.agent.domain.recipes import (
+    RecipeAsker,
+    RecipeImage,
+    choose_recipe_asker,
+    name_recipe,
+    read_recipe,
 )
 from orbit.agent.domain.roles import Role, find_enabled_role, role_task
 from orbit.agent.domain.spec_folder import refuse_spec_change
@@ -76,6 +87,17 @@ NO_RECORD = "The habitat isn't detected, so orbit can't build your proposal yet.
 
 
 @dataclass(frozen=True)
+class RecipeKeeping:
+    """How a proven proposal a waiting task asked for is kept rather than landed: ``wait`` gives
+    the session's id and its wait for the habitat, ``images`` keeps the image proven, and
+    ``kept`` is told of it once it's kept."""
+
+    wait: Callable[[], tuple[str, HabitatWait | None]]
+    images: RecipeImages
+    kept: Callable[[RecipeImage], Awaitable[None]]
+
+
+@dataclass(frozen=True)
 class ProposalParts:
     workspace_id: str
     detection: HabitatDetection
@@ -88,6 +110,7 @@ class ProposalParts:
     publish: Publish
     habitats: HabitatSettings = field(default_factory=HabitatSettings)
     spec_folder: str | None = field(kw_only=True)
+    keeping: RecipeKeeping | None = field(kw_only=True)
 
 
 @dataclass(frozen=True)
@@ -345,8 +368,49 @@ class HabitatProposals:
             )
             if isinstance(built, BuildFailed):
                 return await self._fail(last, built.failure)
+            asker = self._find_asker()
+            if asker is not None:
+                return await self._keep(asker, held, candidate, built)
             commit = await checkouts.collect(checkout, word_landing(proposal))
             return await self._land(checkout, commit or base, candidate, built)
+
+    def _find_asker(self) -> tuple[RecipeKeeping, RecipeAsker] | None:
+        parts, keeping = self._parts, self._parts.keeping
+        if keeping is None:
+            return None
+        record = parts.detection.record
+        asker = choose_recipe_asker(
+            parts.workspace_id, parts.habitats.pod_commands, record, keeping.wait()
+        )
+        return None if asker is None else (keeping, asker)
+
+    async def _keep(
+        self,
+        asker: tuple[RecipeKeeping, RecipeAsker],
+        held: _Held,
+        candidate: HabitatRecord,
+        built: ProvenBuild,
+    ) -> ProposalVerdict:
+        keeping, asking = asker
+        files = await read_recipe_files(partial(self._read_over_base, held))
+        image = RecipeImage(
+            name_recipe(read_recipe(files)),
+            built.habitat_digest,
+            built.slice_digest,
+            candidate.allowed_hosts,
+            built.proof_id,
+            asking.session_id,
+            asking.task_id,
+            held.files.files,
+        )
+        await keeping.images.keep(image)
+        await keeping.kept(image)
+        return ProposalKept(asking.task_id)
+
+    async def _read_over_base(self, held: _Held, paths: Sequence[str]) -> dict[str, str | None]:
+        written = held.files.files
+        at_base = await self._read_tracked(held.base, paths)
+        return {path: written[path] if path in written else at_base[path] for path in paths}
 
     async def _land(
         self, checkout: str, commit: str, candidate: HabitatRecord, built: ProvenBuild

@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Literal, assert_never
 
 from orbit.agent.application.agent_trace import trace_command
+from orbit.agent.application.container_steps import StepImages
 from orbit.agent.application.desk import (
     AgentDesk,
     OpenAppeal,
@@ -105,6 +106,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalBroke,
     ProposalEnded,
     ProposalFailed,
+    ProposalKept,
     ProposalLanded,
     ProposalLandedUnsaved,
     ProposalRefused,
@@ -419,7 +421,7 @@ class AgentRun:
             return ended("error", error(message))
         self._root = root
         if self._verifier is not None:
-            self._image = self._verifier.images.choose_check_image(place.binds)
+            self._image = await self._choose_image(self._verifier.images, root, place)
         with self._hold_image():
             self._agent = self._desk.open(self, task.role, self._task_id, task.skills, self._tab)
             try:
@@ -434,10 +436,16 @@ class AgentRun:
                 await self._desk.remove_run_conversation(self.agent)
         return self._make_outcome()
 
+    async def _choose_image(self, images: StepImages, root: str, place: RunPlace) -> StepImage:
+        if self._role is not None and self._role.workspace == "worktree":
+            return await images.choose_work_check_image(root, place.binds)
+        return images.choose_check_image(place.binds)
+
     @asynccontextmanager
     async def _enter_commands(self, place: RunPlace) -> AsyncIterator[None]:
         settings = self._work.task.settings
-        async with self._desk.enter_commands(self.agent, settings, place) as commands:
+        image = None if self._verifier is None else self._image
+        async with self._desk.enter_commands(self.agent, settings, place, image) as commands:
             self._commands = commands
             try:
                 yield
@@ -1288,7 +1296,7 @@ class AgentRun:
 
     def _settle_proposal(self, verdict: ProposalVerdict) -> str:
         match verdict:
-            case ProposalLanded() | ProposalLandedUnsaved():
+            case ProposalLanded() | ProposalLandedUnsaved() | ProposalKept():
                 return self._work.land_proposal(verdict)
             case ProposalFailed(failure=failure):
                 return self._work.retry_proposal(failure)

@@ -1,0 +1,299 @@
+from dataclasses import replace
+
+import pytest
+
+from orbit.agent.domain.habitat_waits import HabitatWait
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.recipes import (
+    UNPROVEN_RECIPE,
+    Recipe,
+    RecipeAsker,
+    RecipeImage,
+    carry_recipe_files,
+    choose_recipe_asker,
+    choose_work_image,
+    find_task_image,
+    keep_recipe_image,
+    list_recipe_digests,
+    list_recipe_paths,
+    name_recipe,
+    read_recipe,
+)
+from orbit.agent.domain.step_images import StepsRefused
+
+CONFIG = ".orbit/config.toml"
+BASE_FILES: dict[str, str | None] = {
+    "Containerfile": "FROM wolfi-base\n",
+    ".dockerignore": ".venv\n",
+    CONFIG: '[habitat]\ninputs = ["uv.lock"]\n',
+}
+PROTOC = "FROM wolfi-base\nRUN apk add protoc\n"
+PROVEN = replace(
+    start_habitat("w1", HabitatOrigin("repository", "Containerfile", None), ()),
+    state="proven",
+    habitat_digest="sha256:habitat",
+    slice_digest="sha256:slice",
+)
+
+
+def image_for(files: dict[str, str | None], task_id: str = "1") -> RecipeImage:
+    return RecipeImage(
+        name_recipe(read_recipe(files)),
+        "sha256:habitat-2",
+        "sha256:slice-2",
+        (),
+        7,
+        "s1",
+        task_id,
+        files,
+    )
+
+
+def test_the_recipe_paths_are_the_config_dockerignore_and_every_dockerfile_detection_finds() -> (
+    None
+):
+    assert list_recipe_paths(None) == (".dockerignore", CONFIG, "Containerfile", "Dockerfile")
+    assert list_recipe_paths('[habitat]\ndockerfile = "docker/dev.Dockerfile"\n') == (
+        ".dockerignore",
+        CONFIG,
+        "Containerfile",
+        "Dockerfile",
+        "docker/dev.Dockerfile",
+    )
+
+
+def test_a_recipe_reads_the_dockerfile_detection_finds_its_ignores_and_habitat_keys() -> None:
+    files: dict[str, str | None] = {
+        **BASE_FILES,
+        "Dockerfile": "FROM debian\n",
+        CONFIG: '[habitat]\ntarget = "dev"\ntest_podman = true\n',
+    }
+
+    assert read_recipe(files) == Recipe(
+        "Containerfile", "FROM wolfi-base", ".venv", (("target", "'dev'"),)
+    )
+
+
+def test_a_configured_dockerfile_is_the_recipes_even_beside_a_root_one() -> None:
+    files: dict[str, str | None] = {
+        "Containerfile": "FROM wolfi-base\n",
+        "docker/dev": "FROM debian\n",
+        CONFIG: '[habitat]\ndockerfile = "docker/dev"\n',
+    }
+
+    recipe = read_recipe(files)
+
+    assert (recipe.dockerfile_path, recipe.dockerfile) == ("docker/dev", "FROM debian")
+
+
+@pytest.mark.parametrize(
+    "config",
+    ["[habitat", 'habitat = "x"'],
+    ids=["not toml", "not a table"],
+)
+def test_a_config_whose_habitat_cant_be_read_has_a_recipe_of_its_own(config: str) -> None:
+    unreadable = read_recipe({**BASE_FILES, CONFIG: config})
+
+    assert unreadable.keys == (("habitat", "unreadable"),)
+    assert unreadable != read_recipe(BASE_FILES)
+
+
+def test_a_missing_or_deleted_file_reads_as_none() -> None:
+    recipe = read_recipe({"Containerfile": None, ".dockerignore": None})
+
+    assert recipe == Recipe(None, None, None, ())
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"Containerfile": PROTOC},
+        {".dockerignore": ".venv\nnode_modules\n"},
+        {CONFIG: '[habitat]\ninputs = ["uv.lock", "package-lock.json"]\n'},
+        {"Containerfile": None, "Dockerfile": "FROM wolfi-base\n"},
+    ],
+    ids=["dockerfile", "dockerignore", "habitat key", "dockerfile moved"],
+)
+def test_a_recipe_file_changed_changes_the_recipes_name(changed: dict[str, str | None]) -> None:
+    assert name_recipe(read_recipe({**BASE_FILES, **changed})) != name_recipe(
+        read_recipe(BASE_FILES)
+    )
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"Containerfile": "FROM wolfi-base"},
+        {CONFIG: '[habitat]\ninputs = ["uv.lock"]\ncheck_tmp_mb = 512\n\n[spec]\nfolder = "s"\n'},
+        {"src/main.py": "print()\n"},
+    ],
+    ids=["trailing newline", "other config keys", "other files"],
+)
+def test_what_isnt_the_recipe_keeps_its_name(changed: dict[str, str | None]) -> None:
+    assert name_recipe(read_recipe({**BASE_FILES, **changed})) == name_recipe(
+        read_recipe(BASE_FILES)
+    )
+
+
+def test_a_habitat_keys_table_is_named_the_same_whatever_its_order() -> None:
+    first = read_recipe({**BASE_FILES, CONFIG: "[habitat]\ninputs = { a = 1, b = [2] }\n"})
+    second = read_recipe({**BASE_FILES, CONFIG: "[habitat]\ninputs = { b = [2], a = 1 }\n"})
+
+    assert name_recipe(first) == name_recipe(second)
+
+
+def test_the_same_recipe_is_named_the_same_on_every_read() -> None:
+    assert name_recipe(read_recipe(dict(BASE_FILES))) == name_recipe(read_recipe(BASE_FILES))
+    assert name_recipe(read_recipe(BASE_FILES)).startswith("recipe:")
+
+
+WITH_PROTOC: dict[str, str | None] = {**BASE_FILES, "Containerfile": PROTOC}
+
+
+@pytest.mark.parametrize(
+    ("work", "record", "images", "chosen"),
+    [
+        (BASE_FILES, PROVEN, (), "sha256:slice"),
+        (BASE_FILES, PROVEN, (image_for(WITH_PROTOC),), "sha256:slice"),
+        (WITH_PROTOC, PROVEN, (image_for(WITH_PROTOC),), "sha256:slice-2"),
+        (
+            WITH_PROTOC,
+            PROVEN,
+            (image_for(WITH_PROTOC), replace(image_for(WITH_PROTOC), slice_digest="sha256:new")),
+            "sha256:new",
+        ),
+        (WITH_PROTOC, PROVEN, (), StepsRefused(UNPROVEN_RECIPE)),
+        (WITH_PROTOC, PROVEN, (image_for(BASE_FILES),), StepsRefused(UNPROVEN_RECIPE)),
+        (
+            BASE_FILES,
+            None,
+            (),
+            StepsRefused("This repository has no proven habitat yet; build one first."),
+        ),
+    ],
+    ids=[
+        "the base's recipe",
+        "the base's recipe beside a proven one",
+        "a proven recipe",
+        "the newest proof of a recipe",
+        "an unproven recipe",
+        "another recipe proven",
+        "no proven habitat",
+    ],
+)
+def test_work_runs_on_the_image_proven_for_its_recipe(
+    work: dict[str, str | None],
+    record: HabitatRecord | None,
+    images: tuple[RecipeImage, ...],
+    chosen: str | StepsRefused,
+) -> None:
+    assert choose_work_image(read_recipe(work), read_recipe(BASE_FILES), record, images) == chosen
+
+
+def test_an_unproven_recipe_is_refused_naming_needs_habitat() -> None:
+    assert "needs_habitat" in UNPROVEN_RECIPE
+
+
+PAUSED = HabitatWait("3", ("protoc",), 1, "sha256:slice")
+LISTED = ("w1",)
+
+
+@pytest.mark.parametrize(
+    ("pod_commands", "record", "wait", "asker"),
+    [
+        (LISTED, PROVEN, PAUSED, RecipeAsker("s1", "3")),
+        ((), PROVEN, PAUSED, None),
+        (("w2",), PROVEN, PAUSED, None),
+        (LISTED, replace(PROVEN, slice_digest=None, state="none"), PAUSED, None),
+        (LISTED, replace(PROVEN, state="broken"), PAUSED, None),
+        (LISTED, replace(PROVEN, state="stale"), PAUSED, None),
+        (LISTED, None, PAUSED, None),
+        (LISTED, PROVEN, None, None),
+        (LISTED, PROVEN, replace(PAUSED, state="rerunning"), None),
+    ],
+    ids=[
+        "a listed workspace's paused coder",
+        "no listed workspace",
+        "another workspace listed",
+        "the repository's first recipe",
+        "the repository's habitat broken",
+        "the repository's habitat stale",
+        "no habitat",
+        "no task waiting",
+        "the waiting task rerunning",
+    ],
+)
+def test_a_proven_proposal_is_kept_only_for_a_coder_paused_in_a_listed_workspace(
+    pod_commands: tuple[str, ...],
+    record: HabitatRecord | None,
+    wait: HabitatWait | None,
+    asker: RecipeAsker | None,
+) -> None:
+    assert choose_recipe_asker("w1", pod_commands, record, ("s1", wait)) == asker
+
+
+def test_a_tasks_image_is_its_sessions_newest() -> None:
+    first = image_for(WITH_PROTOC, "3")
+    other_session = replace(image_for(BASE_FILES, "3"), session_id="s2")
+    newest = replace(image_for({**WITH_PROTOC, ".dockerignore": "x\n"}, "3"))
+
+    images = (first, other_session, newest)
+
+    assert find_task_image(images, "s1", "3") == newest
+    assert find_task_image(images, "s2", "3") == other_session
+    assert find_task_image(images, "s1", "4") is None
+
+
+def test_a_recipe_proven_again_replaces_its_image_newest() -> None:
+    first, other = image_for(WITH_PROTOC), image_for(BASE_FILES)
+    again = replace(first, slice_digest="sha256:again")
+
+    assert keep_recipe_image((first, other), again) == (other, again)
+
+
+def test_the_digests_kept_are_each_images_habitat_and_slice() -> None:
+    images = (image_for(WITH_PROTOC), replace(image_for(BASE_FILES), slice_digest="sha256:s3"))
+
+    assert list_recipe_digests(images) == {"sha256:habitat-2", "sha256:slice-2", "sha256:s3"}
+
+
+def test_recipe_files_without_the_config_are_written_as_they_are() -> None:
+    files: dict[str, str | None] = {"Containerfile": PROTOC, ".dockerignore": None}
+
+    assert carry_recipe_files(files, "[spec]\n") == files
+
+
+def test_the_recipes_config_keeps_the_works_own_keys_and_sets_the_recipes() -> None:
+    recipe = '[habitat]\ndockerfile = "docker/dev"\ntarget = "dev"\n'
+    work = '# mine\n[habitat]\ntarget = "prod"\ninputs = ["uv.lock"]\ncheck_tmp_mb = 64\n'
+
+    carried = carry_recipe_files({CONFIG: recipe}, work)
+
+    assert carried == {
+        CONFIG: '# mine\n[habitat]\ntarget = "dev"\ncheck_tmp_mb = 64\ndockerfile = "docker/dev"\n'
+    }
+
+
+def test_a_config_without_a_habitat_table_gains_none_from_a_recipe_setting_no_keys() -> None:
+    carried = carry_recipe_files({CONFIG: '[spec]\nfolder = "s"\n'}, "[checks]\n")
+
+    assert carried == {CONFIG: "[checks]\n"}
+
+
+@pytest.mark.parametrize(
+    ("recipe", "work"),
+    [("[habitat", "[spec]\n"), ('[habitat]\ntarget = "dev"\n', "[spec")],
+    ids=["recipe not toml", "work not toml"],
+)
+def test_a_config_that_isnt_toml_is_written_as_the_recipe_has_it(recipe: str, work: str) -> None:
+    assert carry_recipe_files({CONFIG: recipe}, work) == {CONFIG: recipe}
+
+
+def test_a_recipe_deleting_the_config_deletes_it() -> None:
+    assert carry_recipe_files({CONFIG: None}, "[spec]\n") == {CONFIG: None}
+
+
+def test_a_carried_config_ends_with_a_newline() -> None:
+    carried = carry_recipe_files({CONFIG: '[habitat]\ntarget = "dev"'}, '[habitat]\ntarget = "a"')
+
+    assert carried == {CONFIG: '[habitat]\ntarget = "dev"\n'}

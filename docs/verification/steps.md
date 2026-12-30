@@ -161,7 +161,9 @@ verification, below.
 
 Each agent run notes, as it starts, the
 slice digest its workspace's habitat was last proven on (`choose_step_image`, in
-`orbit.agent.domain.step_images`; a habitat being rebuilt keeps its last proven digest). Its
+`orbit.agent.domain.step_images`; a habitat being rebuilt keeps its last proven digest), or, for
+a run in the coder's tree in a workspace whose commands run in Forge pods, the one proven for the
+work's own recipe (see [Recipe images](../habitats/records.md#recipe-images)). Its
 task's verification and its agent's `run_check`s then run every step in a fresh container of its
 own from that digest, through `StepImages` and `run_step_in_container` (in
 `orbit.agent.application.container_steps`), the helper the habitat proof uses too: as the mapped

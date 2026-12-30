@@ -369,6 +369,21 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         )""",
         "CREATE INDEX turn_memory_workspace ON turn_memory (workspace_id, id)",
     ),
+    (
+        """CREATE TABLE recipe_images (
+            id INTEGER PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            name TEXT NOT NULL,
+            habitat_digest TEXT NOT NULL,
+            slice_digest TEXT NOT NULL,
+            allowed_hosts TEXT NOT NULL,
+            proof_id INTEGER,
+            session_id TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            files TEXT NOT NULL,
+            UNIQUE (workspace_id, name)
+        )""",
+    ),
 )
 
 

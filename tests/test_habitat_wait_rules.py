@@ -13,6 +13,7 @@ from orbit.agent.domain.habitat_waits import (
     ask_habitat,
     find_failure,
     read_habitat_need,
+    resume_for_recipe,
     resume_wait,
     word_asked_again,
     word_broken_wait,
@@ -187,3 +188,18 @@ def test_a_needs_wording() -> None:
         "\n\nDo it."
     )
     assert "remove the task that asked" in word_waiting_refusal(NEEDS)
+
+
+@pytest.mark.parametrize(
+    ("wait", "task_id", "resumed"),
+    [
+        (WAIT, "3", replace(WAIT, state="rerunning")),
+        (WAIT, "4", None),
+        (replace(WAIT, state="rerunning"), "3", None),
+    ],
+    ids=["its task's recipe", "another task's recipe", "already rerunning"],
+)
+def test_a_recipe_proven_for_the_waiting_task_reruns_it(
+    wait: HabitatWait, task_id: str, resumed: HabitatWait | None
+) -> None:
+    assert resume_for_recipe(wait, task_id) == resumed

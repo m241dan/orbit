@@ -6,7 +6,6 @@ from typing import Literal
 from orbit.agent.application.ports import CoderTree, Merge, SetAside, StoreFailed, TreeFailed
 from orbit.agent.application.spec_change import ComparedWork, read_spec_change
 from orbit.agent.application.verifier import (
-    NO_CONTEXT,
     Claim,
     StepContext,
     Verifier,
@@ -361,12 +360,8 @@ class Lander:
                 reason = word_recheck_unmade(str(exc), self._tree.branch)
                 current_span().error(reason, exc)
                 return RecheckUnmade(reason)
-            context = (
-                StepContext(image=add_step_binds(verifier.images.choose_image(), hold.binds))
-                if hold.binds
-                else NO_CONTEXT
-            )
-            claim = Claim(context, proofs=hold.proofs)
+            image = await verifier.images.choose_work_image(root)
+            claim = Claim(StepContext(image=add_step_binds(image, hold.binds)), proofs=hold.proofs)
             return convert_missing(await verifier.check(task_id, NotTaken(), root, claim))
 
 
