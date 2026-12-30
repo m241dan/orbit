@@ -218,7 +218,9 @@ the owner accepts after the line was approved, an unrelated approval or proposal
 or a restart leave a line that wasn't late unwritten by any late writer.
 `ScenarioWriting.queue_late_lines` queues one `scenario-writer` task for the late lines, with
 origin `scenarios`, titled `Write hidden scenarios S<id>, …`, its prompt worded by
-`word_writer_prompt` with those lines and their needs' tasks. It lists the lines
+`word_writer_prompt` with those lines and their needs' tasks. `scenario-writer.md` tells the
+writer that such a task means writing and saving exactly the lines it lists, and no other line
+`list_scenarios` shows, its tasks being those lines' needs. It lists the lines
 `find_late_lines` finds: marked `late`, still approved, live and `unwritten` with no writes
 tried, and listed by no writer's task on the board.
 The workspace host asks for it when a line is approved, when one is proposed, and when it opens
@@ -258,7 +260,7 @@ to the interface the plan declares, to bring the system up and down exactly as t
 says, through the helpers and signatures it names, checked against the code in its copy, and,
 when that part is missing or doesn't match the code, to write no scenario that depends on a
 guess and say what's missing or wrong, naming the plan's record, in its `complete_task` summary,
-or in `give_up`'s reason when no scenario of the phase can be written, a repair included; to propose what the plan requires that no line covers, to
+or in `give_up`'s reason when no scenario its task names can be written, a repair included; to propose what the plan requires that no line covers, to
 write plain tests under `.orbit-hidden/` whose docstrings are the scenarios' sentences, to need
 no network, and to keep every file, value and output out of its reports, notes and summary,
 which name scenarios by title only.

@@ -530,6 +530,17 @@ def test_the_overview_writer_reads_the_skill_first_and_passes_its_checker_before
     assert "any fallback or placeholder you used" in text
 
 
+def test_the_scenario_writer_writes_exactly_the_late_lines_its_task_lists() -> None:
+    text = " ".join(read_shipped_roles()[SCENARIO_WRITER].instructions.split())
+    assert "## Writing late scenario lines" in text
+    assert "`Write hidden scenarios S<id>, …`" in text
+    assert "Write and save exactly the lines it lists" in text
+    assert "the tasks it lists are those lines' needs" in text
+    assert "Call `give_up` only when no scenario your task names can be written" in text
+    assert "of the phase" not in text
+    assert "the phase your task names" not in text
+
+
 def test_the_scenario_writer_starts_a_proofs_scenario_with_other_values_and_no_hidden_variant() -> (
     None
 ):
@@ -1376,8 +1387,8 @@ SCENARIO_WRITER_BRING_UP_RULES = (
     " names. Check each against the code in your copy.",
     "When the interface leaves that out, or says what the code doesn't match, don't guess: write"
     " no scenario that depends on the guess, and say what's missing or wrong, naming the plan's"
-    " record, in your `complete_task` summary, or in `give_up`'s reason when no scenario of the"
-    " phase can be written, without any scenario's code or values.",
+    " record, in your `complete_task` summary, or in `give_up`'s reason when no scenario your"
+    " task names can be written, without any scenario's code or values.",
     "A repair brings the system up the same way: when that part of the plan's interface is"
     " missing or doesn't match the code, say so in your summary rather than guessing.",
 )
