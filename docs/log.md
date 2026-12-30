@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- `ConfirmHabitat`'s description, in `orbit.protocol.commands` and the generated schema, no longer promises a `not_configured` refusal: with habitats off it's refused as `invalid`, nothing awaiting, as the host has always answered. Behaviour is unchanged ([Habitats](protocol/habitats.md#confirmhabitat)).
 - The [Wire format](protocol/wire-format.md) concept lists every field `encode` leaves out and what its absence means: `FindingState`'s `kind` and `proof` (`null`) and `TaskState`'s `brief` (`false`) beside `attachments` (an empty list), and covers `orbit.protocol`'s `models.py`, `commands.py` and `events.py`. Behaviour is unchanged.
 - Orbit's own `[[skills]]` entry for `src`, `tests` and `skills` covers `tools` too, so agents working on the round scripts get `application`, `python`, `layers`, `orbit` and `lessons`, and `tools` counts as code for the `code-changed` guard and super reviews' samples; the `layers` skill gains a Tools row and says where a development script goes ([Code types](development/code-types.md); [Mapping paths to skills](skills/mapping.md)).
 - The findings folder's rule that an entry is a finding when its name gives a key and its bytes parse under it is one Domain function, `parse_named_finding` in `orbit.agent.domain.background_findings`; `read_findings_folder` still checks the key before reading, and the tests call the function instead of their copies. Behaviour is unchanged ([Background sets](verification/background-sets.md#reading-findings)).

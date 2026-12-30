@@ -1058,9 +1058,9 @@ export interface DeleteBatch {
  * checks, and the proposal's build started, told as ``BuildHabitat``'s is. A control-plane
  * command: its envelope's ``workspace`` is ``null``, and it may come before ``Attach``.
  *
- * Refused with ``unknown`` for a workspace not served; with ``not_configured`` when habitats
- * aren't enabled on the orbit; and with ``invalid`` when no proposal awaits, or what it names
- * differs from what awaits, each with the reason ``orbit.protocol.habitats`` words.
+ * Refused with ``unknown`` for a workspace not served; and with ``invalid`` when no proposal
+ * awaits, as when habitats aren't enabled on the orbit, or what it names differs from what
+ * awaits, each with the reason ``orbit.protocol.habitats`` words.
  */
 export interface ConfirmHabitat {
   allowed_hosts?: string[] | null;

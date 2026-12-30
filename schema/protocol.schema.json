@@ -1538,7 +1538,7 @@
       "type": "object"
     },
     "ConfirmHabitat": {
-      "description": "Confirm the habitat proposal that awaits the owner in the workspace ``workspace_id``,\nnaming exactly the ``verify`` steps and new ``allowed_hosts`` its ``HabitatChanged.awaiting``\nshows, none for none: accepted once they're the habitat's, its hosts joining the\nhabitat's and its steps becoming those that prove it while the repository configures no task\nchecks, and the proposal's build started, told as ``BuildHabitat``'s is. A control-plane\ncommand: its envelope's ``workspace`` is ``null``, and it may come before ``Attach``.\n\nRefused with ``unknown`` for a workspace not served; with ``not_configured`` when habitats\naren't enabled on the orbit; and with ``invalid`` when no proposal awaits, or what it names\ndiffers from what awaits, each with the reason ``orbit.protocol.habitats`` words.",
+      "description": "Confirm the habitat proposal that awaits the owner in the workspace ``workspace_id``,\nnaming exactly the ``verify`` steps and new ``allowed_hosts`` its ``HabitatChanged.awaiting``\nshows, none for none: accepted once they're the habitat's, its hosts joining the\nhabitat's and its steps becoming those that prove it while the repository configures no task\nchecks, and the proposal's build started, told as ``BuildHabitat``'s is. A control-plane\ncommand: its envelope's ``workspace`` is ``null``, and it may come before ``Attach``.\n\nRefused with ``unknown`` for a workspace not served; and with ``invalid`` when no proposal\nawaits, as when habitats aren't enabled on the orbit, or what it names differs from what\nawaits, each with the reason ``orbit.protocol.habitats`` words.",
       "properties": {
         "allowed_hosts": {
           "anyOf": [
