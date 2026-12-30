@@ -6,7 +6,7 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
 from pathlib import Path
 
-from orbit.agent.application.ports import ContainerPlace, SpawnOptions
+from orbit.agent.application.ports import ContainerPlace, RunningProcess, SpawnOptions
 from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
@@ -19,16 +19,16 @@ from orbit.agent.external.container_spawner import ContainerSpawner
 from tests.agent_fakes import python_step
 from tests.process_checks import DETACHED, wait_until_gone
 from tests.runtime_fakes import FakeHabitatRuntime
-from tests.spawner_fakes import RecordingSpawner, spawn_here
+from tests.spawner_fakes import RecordingSpawner, spawn_running_here
 from tests.waiting import eventually
 
 
 class HereSpawner:
     def spawn(
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
-    ) -> AbstractAsyncContextManager[asyncio.subprocess.Process]:
+    ) -> AbstractAsyncContextManager[RunningProcess]:
         env = {**(options.env or {}), "PATH": os.environ.get("PATH", os.defpath)}
-        return spawn_here(command, replace(options, env=env))
+        return spawn_running_here(command, replace(options, env=env))
 
 
 run_here = build_step_runner(HereSpawner())

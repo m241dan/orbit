@@ -13,6 +13,7 @@ from orbit.agent.application.ports import (
     StartedContainer,
     StartedPod,
 )
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.containers import (
     BuildSpec,
     ContainerSpec,
@@ -298,6 +299,7 @@ class RunnerProcess:
         self.stdout, self._stdout_flow = _make_stream(limit)
         self.stderr, self._stderr_flow = _make_stream(limit)
         self.returncode: int | None = None
+        self.ending: ProcessEnding = "exited"
         self._writer = writer
         self._following = asyncio.create_task(self._follow(reader, socket_path))
 
@@ -328,17 +330,17 @@ class RunnerProcess:
     async def _follow(self, reader: asyncio.StreamReader, socket_path: Path) -> int:
         try:
             while (
-                status := self._take(await _read_frame(reader, socket_path), socket_path)
+                exited := self._take(await _read_frame(reader, socket_path), socket_path)
             ) is None:
                 await self._stdout_flow.wait_for_room()
                 await self._stderr_flow.wait_for_room()
-            self.returncode = status
-            return status
+            self.returncode, self.ending = exited.status, exited.ending
+            return exited.status
         finally:
             self.stdout.feed_eof()
             self.stderr.feed_eof()
 
-    def _take(self, frame: RunnerFrame | None, socket_path: Path) -> int | None:
+    def _take(self, frame: RunnerFrame | None, socket_path: Path) -> ExitedFrame | None:
         match frame:
             case StdoutFrame(data=data):
                 self.stdout.feed_data(data)
@@ -346,8 +348,8 @@ class RunnerProcess:
             case StderrFrame(data=data):
                 self.stderr.feed_data(data)
                 return None
-            case ExitedFrame(status=status):
-                return status
+            case ExitedFrame():
+                return frame
             case _:
                 raise _fail(frame, socket_path, "before the command exited")
 

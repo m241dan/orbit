@@ -1,9 +1,16 @@
 import asyncio
-from collections.abc import Sequence
+import contextlib
+from collections.abc import AsyncIterator, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 
-from orbit.agent.application.ports import ContainerPlace, RunningProcess, SpawnOptions
+from orbit.agent.application.ports import (
+    ContainerPlace,
+    ProcessInput,
+    RunningProcess,
+    SpawnOptions,
+)
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.external.processes import Reach, spawned
 
 
@@ -25,6 +32,48 @@ def spawn_here(
     )
 
 
+class HereProcess:
+    """A ``process`` started here, as a runner's would be, which ended as ``ending`` says."""
+
+    def __init__(self, process: asyncio.subprocess.Process, ending: ProcessEnding) -> None:
+        self.process = process
+        self.ending: ProcessEnding = ending
+
+    @property
+    def stdin(self) -> ProcessInput | None:
+        return self.process.stdin
+
+    @property
+    def stdout(self) -> asyncio.StreamReader | None:
+        return self.process.stdout
+
+    @property
+    def stderr(self) -> asyncio.StreamReader | None:
+        return self.process.stderr
+
+    @property
+    def returncode(self) -> int | None:
+        return self.process.returncode
+
+    async def wait(self) -> int:
+        return await self.process.wait()
+
+    async def communicate(self) -> tuple[bytes, bytes]:
+        return await self.process.communicate()
+
+    def send_signal(self, signal: int) -> None:
+        self.process.send_signal(signal)
+
+
+@contextlib.asynccontextmanager
+async def spawn_running_here(
+    command: Sequence[str], options: SpawnOptions, ending: ProcessEnding = "exited"
+) -> AsyncIterator[HereProcess]:
+    """:func:`spawn_here`'s process, ending as ``ending`` says."""
+    async with spawn_here(command, options) as process:
+        yield HereProcess(process, ending)
+
+
 @dataclass(frozen=True)
 class Spawn:
     command: tuple[str, ...]
@@ -41,7 +90,7 @@ class RecordingSpawner:
 
     def spawn(
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
-    ) -> AbstractAsyncContextManager[asyncio.subprocess.Process]:
+    ) -> AbstractAsyncContextManager[RunningProcess]:
         self.spawns.append(Spawn(tuple(command), place, options))
         raise OSError("the recording spawner starts nothing")
 
@@ -55,13 +104,13 @@ class PassingSpawner:
 
     def spawn(
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
-    ) -> AbstractAsyncContextManager[asyncio.subprocess.Process]:
+    ) -> AbstractAsyncContextManager[RunningProcess]:
         self.spawns.append(Spawn(tuple(command), place, options))
-        return spawn_here(("true",), replace(options, cwd="."))
+        return spawn_running_here(("true",), replace(options, cwd="."))
 
 
 class HereSpawner:
     def spawn(
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
     ) -> AbstractAsyncContextManager[RunningProcess]:
-        return spawn_here(command, options)
+        return spawn_running_here(command, options)

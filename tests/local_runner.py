@@ -9,15 +9,17 @@ from collections.abc import AsyncIterator, Mapping, Sequence
 from pathlib import Path
 
 from orbit.agent.application.ports import ContainerInfo, StartedContainer, StartedPod
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.runner_checks import Removal
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
-from orbit.agent.external.podman_runner import OutputSink, PodmanRunner
+from orbit.agent.external.podman_runner import OutputSink, PodmanRunner, WatchedProcess
 from orbit.agent.external.runner_server import RemoteRegistries, serve_runner
 from orbit.execution import ignore_change
 from tests.local_runtime import LOCAL_CAPACITY, LocalRuntime
+from tests.spawner_fakes import HereProcess
 
 LISTENING = "Stand-in runner listening on"
 """What the stand-in prints, before its socket's path, once it answers."""
@@ -46,8 +48,15 @@ class LocalPodmanRunner(PodmanRunner):
         self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
     ) -> AsyncIterator[asyncio.subprocess.Process]:
         async with self._runtime.spawn(container_id, command, cwd, env) as process:
-            assert isinstance(process, asyncio.subprocess.Process)
-            yield process
+            assert isinstance(process, HereProcess)
+            yield process.process
+
+    @contextlib.asynccontextmanager
+    async def watch_exec(
+        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+    ) -> AsyncIterator[WatchedProcess]:
+        async with self.exec(container_id, command, cwd, env) as process:
+            yield WatchedProcess(process, read_exited)
 
     async def stop(self, container_id: str) -> None:
         await self._runtime.stop(container_id)
@@ -82,6 +91,10 @@ class LocalPodmanRunner(PodmanRunner):
     async def remove_network(self, workspace_id: str) -> Removal:
         await self._runtime.remove_network(workspace_id)
         return Removal.REMOVED
+
+
+async def read_exited() -> ProcessEnding:
+    return "exited"
 
 
 def find_local_capacity() -> Memory:

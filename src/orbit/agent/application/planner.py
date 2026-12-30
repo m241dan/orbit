@@ -6,7 +6,7 @@ from typing import Any
 from orbit.agent.application.agent_trace import AgentProcess
 from orbit.agent.application.desk import AgentDesk, dispatch, refuse_arguments, report_progress
 from orbit.agent.application.planner_trace import turn_ended
-from orbit.agent.application.ports import Reply, ResumeFailed, Tool
+from orbit.agent.application.ports import KilledForMemory, Reply, ResumeFailed, Tool
 from orbit.agent.application.role_workspace import RunTask, place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.scenario_tools import ScenarioProposals
@@ -268,8 +268,13 @@ class PlannerChat:
             ending = timeout_ending(deadline.expired(), minutes, f"The {self._role}", exc)
             return await self._fail(turn_id, finished, exc, ending)
         except Exception as exc:
-            return await self._fail(turn_id, finished, exc, TurnFailure(AGENT_FAILED, str(exc)))
+            return await self._fail(turn_id, finished, exc, self._word_failure(exc))
         return finished or "completed"
+
+    def _word_failure(self, failure: Exception) -> TurnFailure:
+        if isinstance(failure, KilledForMemory):
+            return TurnFailure(AGENT_FAILED, self._desk.word_memory_kill(self.agent_id))
+        return TurnFailure(AGENT_FAILED, str(failure))
 
     async def _publish(self, event: Event, finished: TurnEndReason | None) -> TurnEndReason | None:
         heard = self._heard(event) if isinstance(event, ErrorOccurred) else event

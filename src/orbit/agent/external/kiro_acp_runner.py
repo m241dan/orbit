@@ -261,7 +261,8 @@ class _Turn:
                     yield event
             except AcpClosed:
                 status = await process.wait()
-                raise crashed(DESCRIPTION.executable, status, connection.read_stderr()) from None
+                stderr = connection.read_stderr()
+                raise crashed(DESCRIPTION.executable, status, stderr, process.ending) from None
 
     async def _start(self, stack: contextlib.AsyncExitStack) -> RunningProcess:
         """The running ``kiro-cli acp``, stopped when ``stack`` closes."""

@@ -71,6 +71,17 @@ def name_memory_setting(level: WorkspaceLevel) -> str:
             assert_never(level)
 
 
+def word_memory_kill(level: WorkspaceLevel, sizes: MemorySizes) -> str:
+    limit = choose_turn_memory(level, sizes)
+    if limit is None:
+        return "The machine ran out of memory, and the agent was stopped."
+    return (
+        f"The agent ran out of its {limit.megabytes} MB of memory and was stopped."
+        f" Raise {name_memory_setting(level)} under [habitats] in Orbit's config.toml"
+        " to give it more."
+    )
+
+
 @dataclass(frozen=True)
 class MemoryWait:
     task_id: str | None

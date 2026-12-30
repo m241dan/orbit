@@ -18,6 +18,7 @@ from orbit.agent.application.ports import (
     RuntimeFailed,
     StartedPod,
 )
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
     BindMount,
@@ -67,6 +68,7 @@ from orbit.agent.external.runner_wire import (
 from orbit.execution.cancelling import stop
 from tests.podman_calls import fake_podman_command, read_builds, read_calls, write_scenario
 from tests.runner_sockets import WAIT, find_no_capacity, served
+from tests.spawner_fakes import HereProcess
 from tests.waiting import eventually, never_awaited
 
 RUNNER_ID = "testrunner"
@@ -417,6 +419,30 @@ async def test_spawn_relays_stdin_to_stdout_and_waits_for_the_status(tmp_path: P
         status = await asyncio.wait_for(process.wait(), WAIT)
 
     assert (line, status, process.returncode) == (b"hi\n", 0, 0)
+
+
+@pytest.mark.parametrize(("after", "ending"), [(1, "killed_for_memory"), (0, "exited")])
+async def test_a_spawned_process_ends_as_its_exited_frame_says(
+    tmp_path: Path, after: int, ending: ProcessEnding
+) -> None:
+    exec_answers = [
+        {"stdout": "oom_kill 0\n"},
+        {"exit": 137},
+        {"stdout": f"oom_kill {after}\n"},
+    ]
+    runner, _ = make_runner(tmp_path, {"exec": exec_answers})
+    socket_path = tmp_path / "r.sock"
+
+    async with (
+        served(socket_path, runner),
+        RunnerClient(socket_path).spawn("own", ["cat"], "/", {}) as process,
+    ):
+        running = process.ending
+        assert process.stdin is not None
+        process.stdin.close()
+        status = await asyncio.wait_for(process.wait(), WAIT)
+
+    assert (running, status, process.ending) == ("exited", 137, ending)
 
 
 async def test_spawn_runs_the_command_in_its_cwd_with_its_env(tmp_path: Path) -> None:
@@ -909,7 +935,7 @@ async def test_reading_frames_pauses_once_twice_the_limit_waits_unread(
 
 
 def test_both_kinds_of_process_are_running_processes() -> None:
-    kinds: list[type[RunningProcess]] = [asyncio.subprocess.Process, RunnerProcess]
+    kinds: list[type[RunningProcess]] = [HereProcess, RunnerProcess]
 
     assert len(kinds) == 2
 

@@ -6,6 +6,7 @@ from orbit.agent.domain.memory import (
     choose_turn_memory,
     convert_megabytes,
     name_memory_setting,
+    word_memory_kill,
 )
 from orbit.protocol.models import WorkspaceLevel
 
@@ -49,3 +50,29 @@ def test_each_workspace_level_names_the_setting_its_turns_size_comes_from(
     level: WorkspaceLevel, key: str
 ) -> None:
     assert name_memory_setting(level) == key
+
+
+@pytest.mark.parametrize(
+    ("level", "words"),
+    [
+        ("read", "its 700 MB of memory and was stopped. Raise reader_memory_mb under"),
+        ("write", "its 1500 MB of memory and was stopped. Raise agent_memory_mb under"),
+        ("shell", "its 3000 MB of memory and was stopped. Raise memory_mb under"),
+    ],
+)
+def test_a_memory_kill_names_the_turns_size_and_the_setting_it_came_from(
+    level: WorkspaceLevel, words: str
+) -> None:
+    worded = word_memory_kill(level, SIZES)
+
+    assert worded.startswith("The agent ran out of ")
+    assert words in worded
+    assert worded.endswith(" [habitats] in Orbit's config.toml to give it more.")
+
+
+def test_a_memory_kill_without_a_limit_blames_the_machine_and_names_no_setting() -> None:
+    sizes = MemorySizes(pod=None, agent=SIZES.agent, reader=SIZES.reader)
+
+    worded = word_memory_kill("shell", sizes)
+
+    assert worded == "The machine ran out of memory, and the agent was stopped."

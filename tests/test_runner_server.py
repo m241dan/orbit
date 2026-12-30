@@ -347,6 +347,25 @@ async def test_exec_relays_stdin_to_stdout_frames_and_ends_with_the_status(
     assert frames[-1] == {"frame": "exited", "status": 3}
 
 
+def memory_events(oom_kill: int) -> dict[str, Any]:
+    return {"stdout": f"max 0\noom_kill {oom_kill}\n"}
+
+
+async def test_an_exec_killed_for_memory_says_so_on_its_exited_frame(tmp_path: Path) -> None:
+    exec_answers = [memory_events(0), {"exit": 137}, memory_events(1)]
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": exec_answers})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        reader, writer = await asyncio.open_unix_connection(str(socket_path))
+        writer.write(encode(EXEC))
+        writer.write(encode({"frame": "close_stdin"}))
+        frames = await read_frames(reader)
+        writer.close()
+
+    assert frames[-1] == {"frame": "exited", "status": 137, "ending": "killed_for_memory"}
+
+
 async def test_exec_relays_stderr_as_its_own_frames(tmp_path: Path) -> None:
     local = {"local": True}
     runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": local})

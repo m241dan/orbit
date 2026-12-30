@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.containers import WORKSPACE_LABEL, BuildSpec, ContainerSpec
+from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.runner_rules import IMAGE_ID_PREFIX
 from orbit.agent.external.podman_runner import PodmanRunner
 from orbit.agent.external.runner_client import RunnerClient
@@ -97,6 +99,38 @@ async def test_the_runner_client_runs_commands_signals_them_and_stops_the_contai
     assert (line, status) == (b"got hi\n", 4)
     assert signalled == 128 + signal.SIGTERM
     assert listed == []
+
+
+ALLOCATES_PAST_ITS_LIMIT = ["dd", "if=/dev/zero", "of=/dev/null", "bs=512M", "count=1"]
+
+KILLS_ITSELF = ["sh", "-c", "kill -KILL $$"]
+
+
+async def test_a_process_past_its_containers_memory_limit_ends_killed_for_memory(
+    test_podman: PodmanRun, scratch_dir: Path, tmp_path: Path
+) -> None:
+    podman_runner = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)])
+    socket_path = tmp_path / "r.sock"
+    client = RunnerClient(socket_path)
+    labels = {TEST_LABEL: test_podman.run_id}
+    spec = ContainerSpec(IMAGE, "root", (), {}, "none", convert_megabytes(64), labels)
+    ended: dict[str, tuple[int, ProcessEnding]] = {}
+
+    try:
+        async with served(socket_path, podman_runner):
+            container_id = (await client.start(spec)).container_id
+            for name, command in (("allocates", ALLOCATES_PAST_ITS_LIMIT), ("kills", KILLS_ITSELF)):
+                async with client.spawn(container_id, command, "/", {}) as process:
+                    await asyncio.wait_for(process.communicate(), WAIT)
+                    ended[name] = (await process.wait(), process.ending)
+            await client.stop(container_id)
+    finally:
+        await podman_runner.remove_leftovers()
+
+    assert ended == {
+        "allocates": (128 + signal.SIGKILL, "killed_for_memory"),
+        "kills": (128 + signal.SIGKILL, "exited"),
+    }
 
 
 TOOL = "#!/bin/sh\necho hello from the tools\n"

@@ -82,7 +82,7 @@ from orbit.agent.domain.finding_verdicts import Verdict
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
-from orbit.agent.domain.memory import choose_turn_rank
+from orbit.agent.domain.memory import choose_turn_rank, word_memory_kill
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.mounts import find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
@@ -554,6 +554,13 @@ class AgentDesk:
 
     def launched(self, agent_id: str | None) -> LaunchPlan | None:
         return None if agent_id is None else self._launches.get(agent_id)
+
+    def word_memory_kill(self, agent_id: str | None) -> str:
+        """Why agent ``agent_id``'s turn, killed for memory, stopped; it must have entered its
+        container."""
+        launch, run_site = self.launched(agent_id), self.run_site
+        assert launch is not None and run_site is not None
+        return word_memory_kill(launch.settings.workspace_level, run_site.memory)
 
     def grant_tools(self, role: Role, agent_id: str | None = None) -> tuple[str, ...]:
         withheld = self._list_withheld(agent_id or "")

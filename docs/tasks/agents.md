@@ -99,7 +99,9 @@ changed.` (see
 - An agent whose process ends in an error, its turn ending in error or its CLI failing, fails its
   task with that error (❌, the error under it) rather than being taken to have finished; its work
   isn't verified, and what it changed stays in the coder's tree, put aside as the next task starts.
-  The run goes on to the next task. An error that says the agent hit its runtime's
+  The run goes on to the next task. An agent its container's memory killed fails the same way,
+  its error naming the turn's memory size and the setting that gave it (see
+  [How a turn runs in a container](../habitats/runs.md#a-turn-killed-for-memory)). An error that says the agent hit its runtime's
   [usage limit](usage-limits.md), or that its [API isn't answering](api-outages.md), stops the run
   instead, and the task runs again first when it starts again. A crash after its work passed
   verification leaves the task completed.

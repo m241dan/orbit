@@ -9,9 +9,10 @@ from orbit.agent.application.ports import (
     RuntimeFailed,
     SpawnOptions,
 )
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.stray_processes import ProcessIdentity, ProcessScan, is_scanned
 from tests.habitat_fakes import FakeBuildRuntime, Spawned
-from tests.spawner_fakes import spawn_here
+from tests.spawner_fakes import spawn_running_here
 
 
 class FailingProcess:
@@ -39,6 +40,10 @@ class FailingProcess:
     def returncode(self) -> int | None:
         return self.process.returncode
 
+    @property
+    def ending(self) -> ProcessEnding:
+        return self.process.ending
+
     async def wait(self) -> int:
         raise RuntimeFailed(self.failure)
 
@@ -53,16 +58,19 @@ class FakeHabitatRuntime(FakeBuildRuntime):
     """A :class:`FakeBuildRuntime` that notes each command it's asked to start in
     :attr:`spawned`, then starts it here, or, given a ``failure``, raises :class:`RuntimeFailed`;
     given a ``running_failure``, the process it yields is a :class:`FailingProcess`, noted in
-    :attr:`processes`. Each container's processes are listed as the next of its ``scans`` says,
-    raising for :data:`UNSCANNED` and for a container it has no scans for."""
+    :attr:`processes`; each process it yields ends as ``ending`` says. Each container's processes
+    are listed as the next of its ``scans`` says, raising for :data:`UNSCANNED` and for a
+    container it has no scans for."""
 
     def __init__(
         self,
         failure: str | None = None,
         running_failure: str | None = None,
         scans: Mapping[str, Sequence[ProcessScan]] | None = None,
+        ending: ProcessEnding = "exited",
     ) -> None:
         super().__init__()
+        self.ending: ProcessEnding = ending
         self.failure = failure
         self.running_failure = running_failure
         self.processes: list[RunningProcess] = []
@@ -82,7 +90,7 @@ class FakeHabitatRuntime(FakeBuildRuntime):
         if self.failure is not None:
             raise RuntimeFailed(self.failure)
         options = SpawnOptions(cwd=".", env=env, stdin=-1, stdout=-1, stderr=-1, limit=limit)
-        async with spawn_here(command, options) as process:
+        async with spawn_running_here(command, options, self.ending) as process:
             yielded = (
                 process
                 if self.running_failure is None

@@ -28,6 +28,7 @@ from orbit.agent.external.podman_runner import (
     OutputStream,
     PodmanFailed,
     PodmanRunner,
+    WatchedProcess,
 )
 from orbit.agent.external.runner_wire import (
     CHUNK,
@@ -459,34 +460,37 @@ def _build_spec(request: WireSpec) -> ContainerSpec:
 async def _run_exec(
     request: ExecRequest, connection: _Connection, podman_runner: PodmanRunner
 ) -> Outcome | None:
-    async with podman_runner.exec(
+    async with podman_runner.watch_exec(
         request.container_id, request.command, request.cwd, request.env
-    ) as process:
-        return await _carry_session(process, connection)
+    ) as watched:
+        return await _carry_session(watched, connection)
 
 
 async def _carry_session(
-    process: asyncio.subprocess.Process, connection: _Connection
+    watched: WatchedProcess, connection: _Connection
 ) -> ExitedFrame | RefusedFrame | None:
-    finished = asyncio.create_task(_finish(process, connection))
+    process = watched.process
+    finished = asyncio.create_task(_finish(watched, connection))
     incoming = asyncio.create_task(_take_frames(process, connection))
     try:
         await asyncio.wait({finished, incoming}, return_when=asyncio.FIRST_COMPLETED)
         if finished.done():
-            return ExitedFrame(status=finished.result())
+            return finished.result()
         return incoming.result()
     finally:
         await stop_all({finished, incoming})
 
 
-async def _finish(process: asyncio.subprocess.Process, connection: _Connection) -> int:
+async def _finish(watched: WatchedProcess, connection: _Connection) -> ExitedFrame:
+    process = watched.process
     assert process.stdout is not None
     assert process.stderr is not None
     await asyncio.gather(
         _pump(process.stdout, connection, StdoutFrame),
         _pump(process.stderr, connection, StderrFrame),
     )
-    return await process.wait()
+    status = await process.wait()
+    return ExitedFrame(status=status, ending=await watched.read_ending())
 
 
 async def _pump(

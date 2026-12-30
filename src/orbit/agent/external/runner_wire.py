@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from orbit.agent.application.ports import ContainerInfo
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.containers import (
     BindMount,
     ContainerKind,
@@ -58,6 +59,10 @@ Chunk = Annotated[
 ]
 
 
+def _drop_field(dumped: dict[str, Any], field: str) -> dict[str, Any]:
+    return {name: value for name, value in dumped.items() if name != field}
+
+
 class _Closed(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True, allow_inf_nan=False)
 
@@ -82,11 +87,7 @@ class WireSpec(_Closed):
     @model_serializer(mode="wrap")
     def _drop_unset_tmp(self, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
         dumped: dict[str, Any] = dump(self)
-        return (
-            dumped
-            if self.tmp_mb is not None
-            else {name: value for name, value in dumped.items() if name != "tmp_mb"}
-        )
+        return dumped if self.tmp_mb is not None else _drop_field(dumped, "tmp_mb")
 
 
 class StartRequest(WireSpec):
@@ -280,8 +281,17 @@ class StderrFrame(_Closed):
 
 
 class ExitedFrame(_Closed):
+    """``ending`` is left out when it's ``"exited"``, so a peer a version older reads the frame,
+    and a frame without it reads as ``"exited"``."""
+
     frame: Literal["exited"] = "exited"
     status: int
+    ending: ProcessEnding = "exited"
+
+    @model_serializer(mode="wrap")
+    def _drop_plain_ending(self, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        dumped: dict[str, Any] = dump(self)
+        return dumped if self.ending != "exited" else _drop_field(dumped, "ending")
 
 
 class RefusedFrame(_Closed):

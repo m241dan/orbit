@@ -22,6 +22,7 @@ from orbit.agent.application.ports import (
     StepRunner,
     TreeFailed,
 )
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
     WORKSPACE_LABEL,
@@ -111,6 +112,10 @@ class AnsweredProcess:
     @property
     def returncode(self) -> int | None:
         return self.answer.status
+
+    @property
+    def ending(self) -> ProcessEnding:
+        return "exited"
 
     async def wait(self) -> int:
         assert self.answer.status is not None, "a running process was waited on"

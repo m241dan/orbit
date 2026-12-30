@@ -55,7 +55,9 @@ the stand-in runtime's are only records, an `mcp` proxying no server and `pages`
 every page. They build with:
 
 - the habitats settings `LOCAL_HABITATS` in `tests/habitat_path.py`, the runtime `LocalRuntime`
-  and checkouts that are only names (`FakeCheckouts`), unless the test gives its own;
+  and checkouts that are only names (`FakeCheckouts`), unless the test gives its own; a
+  `session_for` test that wants other habitat settings on the same path, such as another
+  `memory_mb`, names them `path_habitats`;
 - a store, the test's or a fresh `FakeStore`, keeping the workspace's habitat seeded `proven` on
   the slice `local`, detected from the tree as it stands, so nothing builds as a host opens; a
   fake tree tracks a root `Dockerfile` at its base, as a repository whose habitat is proven

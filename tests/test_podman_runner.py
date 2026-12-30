@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.ports import ContainerInfo, StartedContainer, StartedPod
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
     WORKSPACE_LABEL,
@@ -41,6 +42,7 @@ from orbit.agent.domain.runner_rules import (
     build_home_file_arguments,
     build_image_list_arguments,
     build_image_remove_arguments,
+    build_memory_events_arguments,
     build_own_arguments,
     build_owner_arguments,
     build_processes_arguments,
@@ -59,7 +61,9 @@ from orbit.agent.external.podman_runner import (
     PodmanRunner,
     RunnerSettings,
 )
+from orbit.tracing import AttributeKey, SpanEventName, use_span
 from tests.fake_podman import is_group_live
+from tests.habitat_fakes import EventSpan
 from tests.podman_calls import fake_podman_command, read_records, write_scenario
 from tests.process_checks import wait_until_gone
 from tests.waiting import eventually
@@ -461,6 +465,82 @@ async def test_a_failed_kill_on_leaving_exec_is_let_be(tmp_path: Path) -> None:
         await eventually(lambda: len(read_records(scenario_path)) == 2)
 
     assert process.returncode is not None
+
+
+def memory_events(oom_kill: int) -> dict[str, Any]:
+    return {"stdout": f"low 0\nhigh 0\nmax 4\noom 1\noom_kill {oom_kill}\n"}
+
+
+async def watch_ending(runner: PodmanRunner) -> tuple[int | None, ProcessEnding]:
+    async with runner.watch_exec("own", ["true"], "/", {}) as watched:
+        await asyncio.wait_for(watched.process.communicate(), 10)
+        return watched.process.returncode, await watched.read_ending()
+
+
+async def test_a_watched_exec_whose_oom_kill_count_rose_was_killed_for_memory(
+    tmp_path: Path,
+) -> None:
+    exec_answers = [memory_events(0), {"exit": 137}, memory_events(1)]
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN), "exec": exec_answers})
+
+    ended = await watch_ending(runner)
+
+    assert ended == (137, "killed_for_memory")
+    calls = [call["argv"] for call in read_records(scenario)]
+    reads = list(build_memory_events_arguments("own"))
+    assert (calls[1], calls[3]) == (reads, reads)
+    assert calls[2][:2] == ["exec", "--interactive"]
+
+
+async def test_a_watched_exec_whose_oom_kill_count_held_exited(tmp_path: Path) -> None:
+    exec_answers = [memory_events(2), {"exit": 137}, memory_events(2)]
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": exec_answers})
+
+    assert await watch_ending(runner) == (137, "exited")
+
+
+async def test_an_unread_memory_events_file_counts_as_exited_and_is_recorded(
+    tmp_path: Path,
+) -> None:
+    unread = {"stderr": "no such file", "exit": 1}
+    exec_answers = [memory_events(0), {"exit": 137}, unread]
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": exec_answers})
+
+    with use_span(EventSpan("runner")) as span:
+        ended = await watch_ending(runner)
+
+    assert ended == (137, "exited")
+    [(name, attributes)] = span.events
+    assert name == SpanEventName.MEMORY_EVENTS_UNREAD
+    assert "no such file" in str(attributes[AttributeKey.ERROR_MESSAGE])
+
+
+async def test_a_memory_events_file_unread_at_the_start_isnt_read_at_the_end(
+    tmp_path: Path,
+) -> None:
+    exec_answers = [{"stderr": "no such file", "exit": 1}, {"exit": 137}, memory_events(1)]
+    runner, scenario = make_runner(tmp_path, {"ps": listing(OWN), "exec": exec_answers})
+
+    with use_span(EventSpan("runner")) as span:
+        ended = await watch_ending(runner)
+
+    assert ended == (137, "exited")
+    assert [name for name, _ in span.events] == [SpanEventName.MEMORY_EVENTS_UNREAD]
+    reads = list(build_memory_events_arguments("own"))
+    assert [call["argv"] for call in read_records(scenario)].count(reads) == 1
+
+
+async def test_a_watched_exec_refuses_a_container_without_the_runners_label(
+    tmp_path: Path,
+) -> None:
+    other = {**OWN, "Id": "other", "Labels": {RUNNER_LABEL: "another"}}
+    runner, scenario = make_runner(tmp_path, {"ps": listing(other)})
+
+    with pytest.raises(ContainerRefused, match="isn't one of runner 'testrunner''s containers"):
+        async with runner.watch_exec("other", ["true"], "/", {}):
+            pass  # pragma: no cover
+
+    assert [call["argv"][0] for call in read_records(scenario)] == ["ps"]
 
 
 async def test_exec_and_stop_refuse_a_container_without_the_runners_label(tmp_path: Path) -> None:

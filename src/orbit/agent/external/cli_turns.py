@@ -3,8 +3,16 @@ import contextlib
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import assert_never
 
-from orbit.agent.application.ports import ContainerPlace, RunningProcess, Spawner, SpawnOptions
+from orbit.agent.application.ports import (
+    ContainerPlace,
+    KilledForMemory,
+    RunningProcess,
+    Spawner,
+    SpawnOptions,
+)
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.external.processes import start_failure
 from orbit.execution.cancelling import stop
 from orbit.protocol import Event, TurnFinished
@@ -105,11 +113,11 @@ async def started(
 async def followed(
     process: RunningProcess,
     events: Callable[[asyncio.StreamReader], AsyncIterator[Event]],
-    crash: Callable[[int, str], Exception],
+    crash: Callable[[int, str, ProcessEnding], Exception],
 ) -> AsyncIterator[Event]:
     """The events ``events`` reads from the CLI ``process``'s stdout until it exits, its stderr
-    drained meanwhile and no longer however this ends. Raises ``crash`` of its exit status and its
-    stderr's tail if it exits without an event finishing the turn."""
+    drained meanwhile and no longer however this ends. Raises ``crash`` of its exit status, its
+    stderr's tail and how it ended if it exits without an event finishing the turn."""
     stdout, stderr_pipe = _pipes(process)
     tail = StderrTail()
     stderr = asyncio.create_task(tail.drain(stderr_pipe))
@@ -121,7 +129,7 @@ async def followed(
         status = await process.wait()
         if not finished:
             await stderr
-            raise crash(status, tail.read())
+            raise crash(status, tail.read(), process.ending)
     finally:
         await stop(stderr)
 
@@ -137,5 +145,13 @@ class Crashed(RuntimeError):
     """Raised when the CLI ran but exited without finishing the turn."""
 
 
-def crashed(program: str, status: int, stderr: str) -> Crashed:
-    return Crashed(stderr or f"{program} exited with status {status}")
+def crashed(
+    program: str, status: int, stderr: str, ending: ProcessEnding
+) -> Crashed | KilledForMemory:
+    match ending:
+        case "killed_for_memory":
+            return KilledForMemory(stderr or f"{program} was killed for memory")
+        case "exited":
+            return Crashed(stderr or f"{program} exited with status {status}")
+        case _:
+            assert_never(ending)

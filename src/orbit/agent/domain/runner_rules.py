@@ -9,6 +9,7 @@ from datetime import timedelta
 from enum import Enum
 from typing import assert_never
 
+from orbit.agent.domain.cgroup_memory import MEMORY_EVENTS
 from orbit.agent.domain.containers import (
     ENV_NAME,
     RUNNER_LABEL,
@@ -827,6 +828,8 @@ LIST_PROCESSES = (
 
 LISTING_SHELL = "/bin/sh"
 
+READ_MEMORY_EVENTS = f'while IFS= read -r line; do printf "%s\\n" "$line"; done < {MEMORY_EVENTS}'
+
 RECORD_LINES = 3
 
 STAT_START_TIME_FIELD_NUMBER = 22
@@ -846,6 +849,10 @@ MAX_START_TICKS = 2**63 - 1
 
 def build_processes_arguments(container_id: str) -> tuple[str, ...]:
     return ("exec", container_id, LISTING_SHELL, "-c", LIST_PROCESSES)
+
+
+def build_memory_events_arguments(container_id: str) -> tuple[str, ...]:
+    return ("exec", container_id, LISTING_SHELL, "-c", READ_MEMORY_EVENTS)
 
 
 @dataclass(frozen=True)

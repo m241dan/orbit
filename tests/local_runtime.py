@@ -22,6 +22,7 @@ from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external import processes
 from orbit.agent.external.processes import Reach, find_tagged, kill_tagged, spawned
+from tests.spawner_fakes import HereProcess
 
 LOCAL_HABITAT_ID = "local-habitat"
 
@@ -117,7 +118,7 @@ class LocalRuntime:
                 process = await stack.enter_async_context(started)
             except OSError as error:
                 raise RuntimeFailed(str(error)) from None
-            yield process
+            yield HereProcess(process, "exited")
 
     async def stop(self, container_id: str) -> None:
         container = self._find(container_id)

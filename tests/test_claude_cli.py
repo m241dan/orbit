@@ -12,10 +12,12 @@ import pytest
 from orbit.agent.application.ports import (
     AgentLaunch,
     ContainerPlace,
+    KilledForMemory,
     ResumeFailed,
 )
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.claude_usage import KnownTotal
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runtimes import Failure
@@ -31,6 +33,7 @@ from orbit.agent.external.claude_cli import (
     translate,
 )
 from orbit.agent.external.cli_turns import Crashed
+from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.protocol import (
     AGENT_FAILED,
     PLAN_TASK,
@@ -49,6 +52,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.attachments import AttachmentKind
 from tests.process_checks import wait_until_gone
+from tests.runtime_fakes import FakeHabitatRuntime
 from tests.spawner_fakes import HereSpawner, RecordingSpawner
 from tests.waiting import eventually
 
@@ -567,6 +571,39 @@ async def test_runner_reports_crash_without_stderr(tmp_path: Path) -> None:
     runner, _ = make_runner(tmp_path, exit=3)
     with pytest.raises(RuntimeError, match="claude exited with status 3"):
         await run(runner, "hi")
+
+
+def contained_runner(tmp_path: Path, ending: ProcessEnding, **scenario: Any) -> ClaudeCliRunner:
+    scenario_path = tmp_path / "scenario.json"
+    scenario_path.write_text(json.dumps(scenario))
+    command = (sys.executable, str(FAKE_CLAUDE), str(scenario_path))
+    spawner = ContainerSpawner(FakeHabitatRuntime(ending=ending))
+    return ClaudeCliRunner(command=command, spawner=spawner)
+
+
+@pytest.mark.parametrize(
+    ("ending", "raised"), [("killed_for_memory", KilledForMemory), ("exited", Crashed)]
+)
+async def test_an_agent_killed_for_memory_raises_killed_for_memory_and_a_plain_137_crashes(
+    tmp_path: Path, ending: ProcessEnding, raised: type[Exception]
+) -> None:
+    runner = contained_runner(tmp_path, ending, stdout=lines(INIT), exit=137)
+
+    with pytest.raises(raised):
+        await run_agent(runner)
+
+
+@pytest.mark.parametrize(
+    ("ending", "raised"), [("killed_for_memory", KilledForMemory), ("exited", ResumeFailed)]
+)
+async def test_a_resumed_turn_killed_for_memory_is_no_failure_to_resume(
+    tmp_path: Path, ending: ProcessEnding, raised: type[Exception]
+) -> None:
+    runner = contained_runner(tmp_path, ending, exit=137)
+    runner.set_conversation("agent-3", "saved-7")
+
+    with pytest.raises(raised, match=r"^claude (was killed for memory|exited with status 137)$"):
+        await converse(runner, "Carry on.")
 
 
 INVALID_UTF8 = "\udcff\udcfe"

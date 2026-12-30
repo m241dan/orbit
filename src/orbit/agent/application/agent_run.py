@@ -15,6 +15,7 @@ from orbit.agent.application.ports import (
     AgentLaunch,
     AttachProof,
     JudgeScenario,
+    KilledForMemory,
     ProposalTaken,
     Reply,
     Tool,
@@ -449,6 +450,11 @@ class AgentRun:
         except asyncio.CancelledError:
             reason = "killed"
             raise
+        except KilledForMemory:
+            message = self._desk.word_memory_kill(self.agent.id)
+            await self._publish(
+                ErrorOccurred(agent_id=self.agent.id, code=AGENT_FAILED, message=message)
+            )
         except Exception as exc:
             await self._publish(
                 ErrorOccurred(agent_id=self.agent.id, code=AGENT_FAILED, message=str(exc))

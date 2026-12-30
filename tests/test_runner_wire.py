@@ -44,6 +44,29 @@ def test_a_runner_frame_survives_the_wire() -> None:
     assert [parse_runner_frame(encode_frame(frame)) for frame in frames] == frames
 
 
+def test_an_exited_frame_without_an_ending_reads_as_exited() -> None:
+    assert parse_runner_frame(b'{"frame": "exited", "status": 137}') == ExitedFrame(
+        status=137, ending="exited"
+    )
+
+
+def test_an_exited_frame_killed_for_memory_survives_the_wire_with_its_ending() -> None:
+    frame = ExitedFrame(status=137, ending="killed_for_memory")
+    line = encode_frame(frame)
+
+    assert line == b'{"frame":"exited","status":137,"ending":"killed_for_memory"}\n'
+    assert parse_runner_frame(line) == frame
+
+
+def test_a_plain_exited_frame_leaves_its_ending_off_the_wire() -> None:
+    assert encode_frame(ExitedFrame(status=0)) == b'{"frame":"exited","status":0}\n'
+
+
+def test_an_exited_frame_with_an_unknown_ending_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        parse_runner_frame(b'{"frame": "exited", "status": 9, "ending": "vanished"}')
+
+
 def test_bytes_go_on_the_wire_as_base64() -> None:
     assert encode_frame(StdoutFrame(data=b"hi")) == b'{"frame":"stdout","data":"aGk="}\n'
 

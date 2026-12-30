@@ -52,6 +52,7 @@ class SpanEventName:
     MCP_REFUSED: Final = "orbit.mcp.refused"
     HABITAT_CLEANUP_FAILED: Final = "orbit.habitat.cleanup_failed"
     HABITAT_CAPACITY_UNREAD: Final = "orbit.habitat.capacity_unread"
+    MEMORY_EVENTS_UNREAD: Final = "orbit.habitat.memory_events_unread"
     PROOFS_UNREAD: Final = "orbit.proofs.unread"
     PROOF_UNRUN: Final = "orbit.proofs.unrun"
     FAILS_BEFORE_UNRUN: Final = "orbit.fails_before.unrun"

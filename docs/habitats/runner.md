@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the in-memory /tmp a check may ask for (tmp_mb), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through, and ContainerSpawner, which starts every command in a container through it.
+description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the in-memory /tmp a check may ask for (tmp_mb), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), the exited frame's ending, telling a kill for memory by the container's memory.events, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through, and ContainerSpawner, which starts every command in a container through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/external/runner_client.py
   - src/orbit/agent/external/container_spawner.py
   - src/orbit/agent/domain/runner_rules.py
+  - src/orbit/agent/domain/cgroup_memory.py
   - src/orbit/agent/domain/runner_auth.py
   - src/orbit/agent/external/real_paths.py
   - src/orbit/agent/external/podman_runner.py
@@ -190,7 +191,12 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   taken: 1 (HUP), 2 (INT), 3 (QUIT), 10 (USR1), 12 (USR2) and 15 (TERM), `runner_rules`'
   `FORWARDED_SIGNALS`. Any other, such as 19 (STOP) or 9 (KILL), would act on the runner's relay
   rather than the command, so it's refused like any bad frame, which ends the session and kills
-  the command. Closing the connection kills the command.
+  the command. Closing the connection kills the command. The `exited` frame says how the
+  command ended in `ending`: `"killed_for_memory"` when the container's memory ran out and
+  killed it, else `"exited"`, which is left off the frame, so a runner or client a version older
+  reads it, and a frame without it reads as `"exited"`; `status` keeps its meaning either way,
+  137 for a command killed for memory as for one killed with SIGKILL. See
+  [A kill for memory](#a-kill-for-memory).
 - `stop`: `container_id`. Answered `{"frame": "done"}`.
 - `start_pod`: `specs`, each a `start`'s fields but `request`, and `labels`. See [Pods](#pods).
   Answered `{"frame": "started_pod", "pod_id": …, "container_ids": [...]}`, the containers in
@@ -350,6 +356,22 @@ time to finish: 2 seconds after the first failed attempt and 4 after the second
 (`find_build_retry_wait`, `BUILD_RETRY_WAIT` times the attempts that failed), through the `Sleep`
 `PodmanRunner` is given. Each attempt writes its image id to a file of its own, so the id
 answered is the one the attempt that succeeded wrote.
+
+## A kill for memory
+
+The runner tells a kill for memory from any other exit by the container's cgroup
+`memory.events` `oom_kill` count rising while the command ran (`PodmanRunner.watch_exec`). Once
+the container is found to be its own, it reads the file before it starts the command and again
+once the command has exited, each time with `podman exec <id> /bin/sh -c …`, which prints
+`/sys/fs/cgroup/memory.events` as the container sees it (`build_memory_events_arguments`, in
+`runner_rules`): a container has a cgroup namespace of its own, so that is its own cgroup's file,
+and the read works the same for a remote Podman, whose host's `/sys/fs/cgroup` the runner can't
+see. `parse_memory_events` (in `orbit.agent.domain.cgroup_memory`) reads the counts, a missing
+or malformed line counting 0, and `tell_ending` decides the ending from the two readings: a
+rising `oom_kill` is `"killed_for_memory"`, an equal one `"exited"`. A read that fails, as in an
+image without `/bin/sh` or a container already gone, counts as `"exited"` and adds an
+`orbit.habitat.memory_events_unread` event to the span current, its `error` Podman's; it never
+fails the exit, and a first read that failed skips the second.
 
 ## Pods
 
@@ -563,7 +585,11 @@ connection at the path (it's missing, or a stale socket), `The runner isn't answ
 started on the host: its `stdout` and `stderr` are streams fed from the runner's frames, writing
 to its `stdin` sends `stdin` frames of at most 64 KiB and closing it sends `close_stdin`,
 `send_signal` sends a `signal` frame (one of the six the runner forwards), and `wait()` returns
-the `exited` status, or raises `RuntimeFailed` when the runner refused or failed the command.
+the `exited` status, or raises `RuntimeFailed` when the runner refused or failed the command;
+its `ending` is then the frame's `ending`, `"exited"` until it arrives. The launchers raise
+`KilledForMemory` (a port exception beside `ResumeFailed`) in place of `Crashed` for a process
+that ended `"killed_for_memory"` without finishing its turn (see
+[How a turn runs in a container](runs.md#a-turn-killed-for-memory)).
 The streams read lines of up to `limit` bytes, a `spawn` argument defaulting to
 `MAX_STREAM_BUFFER_BYTES` (64 KiB) as `SpawnOptions.limit` does on the host; `ContainerSpawner`
 passes `SpawnOptions.limit` on, so an agent's CLI, whose turn asks for `MAX_TURN_LINE_BYTES` (64 MiB), reads the same long lines in a

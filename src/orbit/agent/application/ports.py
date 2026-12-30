@@ -10,6 +10,7 @@ from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.background_findings import FindingsRead
 from orbit.agent.domain.background_tests import RoundEnding
 from orbit.agent.domain.certificate_list import ListedCertificate
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
@@ -439,8 +440,7 @@ class ProcessInput(Protocol):
 
 
 class RunningProcess(Protocol):
-    """A started process, its streams ``None`` unless piped; ``asyncio.subprocess.Process`` is
-    one."""
+    """A started process, its streams ``None`` unless piped."""
 
     @property
     def stdin(self) -> ProcessInput | None: ...
@@ -453,6 +453,12 @@ class RunningProcess(Protocol):
 
     @property
     def returncode(self) -> int | None: ...
+
+    @property
+    def ending(self) -> ProcessEnding:
+        """How the process ended once ``wait`` has returned: ``"killed_for_memory"`` when its
+        container's memory ran out and killed it, else, and until then, ``"exited"``."""
+        ...
 
     async def wait(self) -> int: ...
 
@@ -640,6 +646,10 @@ ContainerScanner = Callable[[str], ContainerScan]
 class ResumeFailed(RuntimeError):
     """Raised when the launcher can't carry a conversation on from its handle, as when the
     conversation the handle names is gone."""
+
+
+class KilledForMemory(RuntimeError):
+    """Raised when the agent's process was killed because its container ran out of memory."""
 
 
 class AgentLauncher(Protocol):

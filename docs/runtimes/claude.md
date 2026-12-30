@@ -63,7 +63,9 @@ before the turn began, with its stderr as the reason (`No conversation found wit
 a resuming one goes to a fresh conversation instead (see [The planner](../planning/planner.md)).
 Claude Code's stderr is drained while a turn runs, keeping only its last 64 KiB, so a CLI that
 writes megabytes of it never grows orbit's memory; a crash reports that tail, decoded and stripped,
-or the CLI's exit status when it wrote none.
+or the CLI's exit status when it wrote none. A CLI its container's memory killed raises
+`KilledForMemory` instead, never a failure to resume (see
+[How a turn runs in a container](../habitats/runs.md#a-turn-killed-for-memory)).
 
 Each assistant message's content blocks become events in their order: text that isn't empty an
 `AssistantMessage`, a tool use a `ToolCallStarted`, and thinking whose text isn't blank a

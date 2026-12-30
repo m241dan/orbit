@@ -22,7 +22,7 @@ from orbit.agent.external.acp_client import (
 from orbit.agent.external.cli_turns import CliCommand, started
 from orbit.execution.cancelling import waited_out
 from tests.fake_acp import read_calls
-from tests.spawner_fakes import HereSpawner
+from tests.spawner_fakes import HereProcess, HereSpawner
 from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
@@ -385,7 +385,7 @@ async def test_a_mebibyte_on_stderr_doesnt_stop_the_agent_answering(tmp_path: Pa
         answered({"jsonrpc": "2.0", "id": 1, "result": {"is": "up"}}),
     ]
     process = await plain_process(tmp_path, ("-c", LOUD_FIRST), asyncio.subprocess.PIPE, messages)
-    async with AcpConnection.open(process) as acp:
+    async with AcpConnection.open(HereProcess(process, "exited")) as acp:
         async with asyncio.timeout(10):
             result = await acp.request("initialize", {})
     process.kill()
@@ -410,7 +410,7 @@ async def test_the_stderr_tail_holds_the_end_of_what_the_agent_wrote_within_the_
 
 async def test_an_agent_without_piped_stderr_has_an_empty_tail(tmp_path: Path) -> None:
     process = await plain_process(tmp_path, (), None, [])
-    async with AcpConnection.open(process) as acp:
+    async with AcpConnection.open(HereProcess(process, "exited")) as acp:
         process.kill()
         await collected(acp)
         tail = acp.read_stderr()

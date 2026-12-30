@@ -114,6 +114,7 @@ paths = [
     "src/orbit/agent/application/ports.py",
     "src/orbit/agent/application/run_site.py",
     "src/orbit/agent/domain/background_tests.py",
+    "src/orbit/agent/domain/cgroup_memory.py",
     "src/orbit/agent/domain/checks.py",
     "src/orbit/agent/domain/inherited_env.py",
     "src/orbit/agent/domain/memory.py",

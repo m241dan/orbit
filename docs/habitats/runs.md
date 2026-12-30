@@ -1,7 +1,7 @@
 ---
 type: concept
 title: How a turn runs in a container
-description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
+description: Every agent turn runs in a fresh container of its own, from the image its role's run starts from, as the mapped user, with its checkout, the mirror, its runtime's state and its home files, on the workspace's run network, reaching orbit through the gateway with an allow-listed environment, its memory limit held at the gate on containers' limits, a kill for memory named in its outcome with its size and setting, labelled orbit.started-by with its orbit's id as every run container is, and removed once the turn ends, a restarted orbit serve, or a chat holding its workspace lock, removing those its own previous run left and no other orbit's, a read-only chat's id its own; the agents pane shows the container.
 covers:
   - src/orbit/agent/application/turn_containers.py
   - src/orbit/agent/domain/turn_specs.py
@@ -122,6 +122,26 @@ or a serve's containers carry other ids and run on. The gateway is kept, and run
 through it.
 A prune the runner fails or doesn't answer is recorded on an `orbit.habitat.prune` span and
 start-up goes on; runs then fail as the runner does.
+
+## A turn killed for memory
+
+A turn killed for memory says so in its outcome, naming its size and the setting that gave it
+(`reader_memory_mb`, `agent_memory_mb` or `memory_mb` under `[habitats]` in Orbit's
+`config.toml`). The runner tells a kill for memory from any other exit by the container's cgroup
+`memory.events` `oom_kill` count rising while the process ran, and says so in its `exited` frame's
+`ending` (see [The runner](runner.md#a-kill-for-memory)); the runner's process then has the
+ending `"killed_for_memory"`, and Claude Code's and Kiro's launchers, in `run_agent` and
+`converse` alike, raise `KilledForMemory` in place of `Crashed` when it exits without finishing
+its turn. A resumed Claude Code turn killed for memory is no failure to resume.
+
+A task's run (`AgentRun`) and a conversational role's turn (`PlannerChat`) catch it and publish an
+`ErrorOccurred` with the code `agent_failed`, worded by `word_memory_kill` (in
+`orbit.agent.domain.memory`) from the turn's workspace level and its `RunSite`'s `MemorySizes`,
+through the desk's `word_memory_kill`: `The agent ran out of its 1024 MB of memory and was stopped.
+Raise agent_memory_mb under [habitats] in Orbit's config.toml to give it more.` A turn with no
+limit says `The machine ran out of memory, and the agent was stopped.`, naming no setting. The
+run's outcome carries the message as it does a crash's, and the run ends as a failure; every
+other crash still reads as before.
 
 ## The environment
 

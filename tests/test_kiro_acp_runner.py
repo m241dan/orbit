@@ -16,10 +16,12 @@ import pytest
 from orbit.agent.application.ports import (
     AgentLaunch,
     ContainerPlace,
+    KilledForMemory,
     ResumeFailed,
 )
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.external import kiro_acp_runner
@@ -330,12 +332,36 @@ async def test_a_launch_in_a_container_hands_the_spawner_that_place(tmp_path: Pa
     assert [spawn.place for spawn in spawner.spawns] == [place]
 
 
-def contained_runner(tmp_path: Path) -> tuple[KiroAcpRunner, Path]:
-    _, scenario = make_runner(tmp_path, transcript="plain.jsonl")
-    command = (sys.executable, str(FAKE_ACP), str(scenario))
-    spawner = ContainerSpawner(FakeHabitatRuntime())
+def contained_runner(
+    tmp_path: Path, ending: ProcessEnding = "exited", **scenario: Any
+) -> tuple[KiroAcpRunner, Path]:
+    _, scenario_path = make_runner(tmp_path, transcript="plain.jsonl", **scenario)
+    command = (sys.executable, str(FAKE_ACP), str(scenario_path))
+    spawner = ContainerSpawner(FakeHabitatRuntime(ending=ending))
     files = KiroAgentFiles(tmp_path / "agents")
-    return KiroAcpRunner(command=command, files=files, spawner=spawner), scenario
+    return KiroAcpRunner(command=command, files=files, spawner=spawner), scenario_path
+
+
+@pytest.mark.parametrize(
+    ("ending", "raised", "message"),
+    [
+        ("killed_for_memory", KilledForMemory, "kiro-cli was killed for memory"),
+        ("exited", Crashed, "kiro-cli exited with status 137"),
+    ],
+)
+async def test_kiro_killed_for_memory_raises_killed_for_memory_and_a_plain_137_crashes(
+    tmp_path: Path, ending: ProcessEnding, raised: type[Exception], message: str
+) -> None:
+    exit_at = index_of(recorded("plain.jsonl"), "session/prompt") + 1
+    runner, _ = contained_runner(tmp_path, ending, exit_at=exit_at, exit=137)
+    launch = replace(launch_of(CODER), place=ContainerPlace("c1", "/work/repo"))
+
+    with pytest.raises(raised) as agent_raised:
+        await run_agent(runner, launch)
+    with pytest.raises(raised) as turn_raised:
+        await converse(runner, launch)
+
+    assert (str(agent_raised.value), str(turn_raised.value)) == (message, message)
 
 
 async def test_kiro_in_a_container_runs_as_the_config_its_home_files_hold(tmp_path: Path) -> None:

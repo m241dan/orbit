@@ -2,13 +2,20 @@ import asyncio
 import contextlib
 import os
 import sys
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Sequence
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import ContainerPlace, RunningProcess
+from orbit.agent.application.ports import (
+    ContainerPlace,
+    KilledForMemory,
+    RunningProcess,
+    SpawnOptions,
+)
 from orbit.agent.application.tasks import make_id
+from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.external.cli_turns import (
     STDERR_TAIL,
     CliCommand,
@@ -21,7 +28,7 @@ from orbit.agent.external.cli_turns import (
 )
 from orbit.protocol import AssistantMessage, Event, TurnFinished
 from tests.process_checks import DETACHED, wait_until_gone
-from tests.spawner_fakes import HereSpawner
+from tests.spawner_fakes import HereSpawner, spawn_running_here
 
 HINT = "Is the CLI installed?"
 END = "end"
@@ -54,8 +61,8 @@ async def said(stdout: asyncio.StreamReader) -> AsyncIterator[Event]:
             yield AssistantMessage(turn_id="t", text=text)
 
 
-def crash(status: int, stderr: str) -> Crashed:
-    return crashed("cli", status, stderr)
+def crash(status: int, stderr: str, ending: ProcessEnding) -> Exception:
+    return crashed("cli", status, stderr, ending)
 
 
 async def turn(command: CliCommand) -> list[Event]:
@@ -98,16 +105,61 @@ async def test_a_crash_whose_stderr_is_not_utf8_reports_it_with_replacements(
 
 
 async def test_a_crash_is_what_the_runner_makes_of_its_status_and_stderr(tmp_path: Path) -> None:
-    def unreachable(status: int, stderr: str) -> RuntimeError:
-        return RuntimeError(f"status {status}, stderr {stderr!r}")
+    def unreachable(status: int, stderr: str, ending: ProcessEnding) -> RuntimeError:
+        return RuntimeError(f"status {status}, stderr {stderr!r}, {ending}")
 
     code = "import sys; sys.stderr.write('  gone  \\n'); sys.exit(4)"
     async with contextlib.AsyncExitStack() as stack:
         process = await started(
-            stack, HereSpawner(), python(tmp_path, code), asyncio.subprocess.DEVNULL
+            stack,
+            EndingSpawner("killed_for_memory"),
+            python(tmp_path, code),
+            asyncio.subprocess.DEVNULL,
         )
-        with pytest.raises(RuntimeError, match=r"^status 4, stderr 'gone'$"):
+        with pytest.raises(RuntimeError, match=r"^status 4, stderr 'gone', killed_for_memory$"):
             [event async for event in followed(process, said, unreachable)]
+
+
+class EndingSpawner:
+    def __init__(self, ending: ProcessEnding) -> None:
+        self.ending: ProcessEnding = ending
+
+    def spawn(
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
+    ) -> AbstractAsyncContextManager[RunningProcess]:
+        return spawn_running_here(command, options, self.ending)
+
+
+async def test_a_cli_killed_for_memory_without_finishing_raises_killed_for_memory(
+    tmp_path: Path,
+) -> None:
+    code = "import sys; sys.stderr.write('out of memory'); sys.exit(137)"
+    async with contextlib.AsyncExitStack() as stack:
+        process = await started(
+            stack,
+            EndingSpawner("killed_for_memory"),
+            python(tmp_path, code),
+            asyncio.subprocess.DEVNULL,
+        )
+        with pytest.raises(KilledForMemory, match=r"^out of memory$"):
+            [event async for event in followed(process, said, crash)]
+
+
+@pytest.mark.parametrize(
+    ("ending", "stderr", "raised", "message"),
+    [
+        ("exited", "", Crashed, "cli exited with status 137"),
+        ("exited", "boom", Crashed, "boom"),
+        ("killed_for_memory", "", KilledForMemory, "cli was killed for memory"),
+        ("killed_for_memory", "boom", KilledForMemory, "boom"),
+    ],
+)
+def test_a_crash_is_killed_for_memory_only_when_the_process_ended_so(
+    ending: ProcessEnding, stderr: str, raised: type[Exception], message: str
+) -> None:
+    error = crashed("cli", 137, stderr, ending)
+
+    assert (type(error), str(error)) == (raised, message)
 
 
 async def test_a_crash_carries_only_the_tail_of_a_stderr_longer_than_the_bound(

@@ -7,6 +7,7 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from ipaddress import IPv4Network
 from pathlib import Path
 from typing import Literal, Protocol, assert_never
@@ -14,6 +15,12 @@ from typing import Literal, Protocol, assert_never
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.application.ports import ContainerInfo, StartedContainer, StartedPod
+from orbit.agent.domain.cgroup_memory import (
+    MemoryEvents,
+    ProcessEnding,
+    parse_memory_events,
+    tell_ending,
+)
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec, Network, RunNetwork
 from orbit.agent.domain.egress import GatewayAllowances, NetworkEgress
 from orbit.agent.domain.inherited_env import (
@@ -81,6 +88,7 @@ from orbit.agent.domain.runner_rules import (
     build_image_list_arguments,
     build_image_remove_arguments,
     build_list_arguments,
+    build_memory_events_arguments,
     build_own_arguments,
     build_owner_arguments,
     build_pod_start,
@@ -115,6 +123,8 @@ from orbit.agent.external.gateway_wire import encode_allowances
 from orbit.agent.external.processes import GroupStop, spawned, start_failure
 from orbit.agent.external.runner_wire import CHUNK
 from orbit.execution.sleeping import Sleep, sleep_for
+from orbit.tracing import current_span
+from orbit.tracing.names import AttributeKey, SpanEventName
 
 PID_DIRECTORY = "/tmp"
 
@@ -159,6 +169,14 @@ class ContainerRefused(Exception):
 
 class PodmanFailed(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class WatchedProcess:
+    """A ``process`` the runner relays, and how to ``read_ending`` once it has exited."""
+
+    process: asyncio.subprocess.Process
+    read_ending: Callable[[], Awaitable[ProcessEnding]]
 
 
 @dataclass(frozen=True)
@@ -382,8 +400,32 @@ class PodmanRunner:
         or the container isn't one of the runner's, and ``PodmanFailed`` when Podman fails to list
         them.
         """
+        await self._check_exec(container_id, command, cwd, env)
+        async with self._start_relay(container_id, command, cwd, env) as process:
+            yield process
+
+    @contextlib.asynccontextmanager
+    async def watch_exec(
+        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+    ) -> AsyncIterator[WatchedProcess]:
+        """Yield :meth:`exec`'s process with how it ended, told by the container's cgroup
+        ``memory.events`` read before it starts and once it has exited; a read that fails counts
+        as ``"exited"``, recorded on the current span. Raises as :meth:`exec` does."""
+        await self._check_exec(container_id, command, cwd, env)
+        before = await self._read_memory_events(container_id)
+        async with self._start_relay(container_id, command, cwd, env) as process:
+            yield WatchedProcess(process, partial(self._tell_ending, container_id, before))
+
+    async def _check_exec(
+        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+    ) -> None:
         _accept(check_exec(command, cwd, env))
         await self._check_own(_OWN_CONTAINERS, container_id)
+
+    @contextlib.asynccontextmanager
+    async def _start_relay(
+        self, container_id: str, command: Sequence[str], cwd: str, env: Mapping[str, str]
+    ) -> AsyncIterator[asyncio.subprocess.Process]:
         pid_file = f"{PID_DIRECTORY}/orbit-exec-{uuid.uuid4().hex}.pid"
         arguments = build_exec_arguments(
             container_id, build_wrapped_command(pid_file, command), cwd, env
@@ -413,6 +455,21 @@ class PodmanRunner:
                 yield process
         finally:
             await self._kill_recorded(container_id, pid_file)
+
+    async def _tell_ending(self, container_id: str, before: MemoryEvents | None) -> ProcessEnding:
+        if before is None:
+            return "exited"
+        return tell_ending(before, await self._read_memory_events(container_id))
+
+    async def _read_memory_events(self, container_id: str) -> MemoryEvents | None:
+        try:
+            text = await self._run(build_memory_events_arguments(container_id))
+        except PodmanFailed as failed:
+            current_span().event(
+                SpanEventName.MEMORY_EVENTS_UNREAD, {AttributeKey.ERROR_MESSAGE: str(failed)}
+            )
+            return None
+        return parse_memory_events(text)
 
     async def stop(self, container_id: str) -> None:
         """Raises ``ContainerRefused`` when the container isn't one of the runner's, and

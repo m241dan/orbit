@@ -111,6 +111,7 @@ from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.finding_list import Landing, collect_landings
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
+from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitats import ROOT_DOCKERFILES, HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold, Beneath
 from orbit.agent.domain.ownership import WorkspaceOwner
@@ -2233,10 +2234,12 @@ def session_for(
     agents playing ``reviewers``, one per launch, saved as ``session-1`` on a :class:`Ticks` clock
     unless ``options`` say otherwise. ``options`` naming a field of :class:`HostParts` build the
     host and the others go to :func:`agents_for`; its agents work in a new :class:`FakeTree` on the
-    habitat path unless they name a ``tree``, :data:`NO_TREE` making it a plain directory's host,
-    whose work orbit refuses."""
+    habitat path, with the habitat settings ``path_habitats`` names or :data:`LOCAL_HABITATS`,
+    unless they name a ``tree``, :data:`NO_TREE` making it a plain directory's host, whose work
+    orbit refuses."""
+    path_habitats: HabitatSettings = options.pop("path_habitats", LOCAL_HABITATS)
     in_tree = {**options, **plant_tree(options)}
-    on_path = {**in_tree, **place_on_habitat_path(in_tree)}
+    on_path = {**in_tree, **place_on_habitat_path(in_tree, path_habitats)}
     given = {name: value for name, value in on_path.items() if name in HOST_OPTIONS}
     agent_options = {name: value for name, value in on_path.items() if name not in HOST_OPTIONS}
     checks, host_options = split_checking(given)
@@ -2301,7 +2304,9 @@ def plant_tree(options: Mapping[str, Any]) -> dict[str, Any]:
     return {"tree": FakeTree() if given is None else given}
 
 
-def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
+def place_on_habitat_path(
+    options: Mapping[str, Any], habitats: HabitatSettings = LOCAL_HABITATS
+) -> dict[str, Any]:
     kept = keep_records(options)
     given_runtime = options.get("habitat_runtime")
     runtime: HabitatRuntime = LocalRuntime() if given_runtime is None else given_runtime
@@ -2318,7 +2323,7 @@ def place_on_habitat_path(options: Mapping[str, Any]) -> dict[str, Any]:
     )
     host = {
         **kept,
-        "habitats": LOCAL_HABITATS,
+        "habitats": habitats,
         "habitat_runtime": runtime,
         "habitat_checkouts": checkouts,
         "store": keep_proven(workspace_id, {**options, **kept}),

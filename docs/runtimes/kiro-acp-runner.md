@@ -60,7 +60,8 @@ same Kiro session on.
 ## Failures
 
 - `kiro-cli` exiting before it answers a request is a crash, raising `Crashed` with its stderr, or
-  its exit status when it printed none.
+  its exit status when it printed none; one its container's memory killed raises `KilledForMemory`
+  instead (see [How a turn runs in a container](../habitats/runs.md#a-turn-killed-for-memory)).
 - A permission Kiro asks for, which the client refuses, is recorded on the current span as
   `orbit.agent.permission_rejected` with the tool's title, and the turn carries on.
 - `failure(message)` tells Kiro's errors as [Kiro's limits and errors](kiro-errors.md) says, and
