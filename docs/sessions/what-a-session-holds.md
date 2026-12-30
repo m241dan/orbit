@@ -4,6 +4,7 @@ title: What a session holds
 description: The work in progress a session keeps, its saved record and that record's format versions.
 covers:
   - src/orbit/agent/domain/sessions.py
+  - src/orbit/agent/domain/landed_fixes.py
   - src/orbit/agent/application/keeper.py
   - src/orbit/agent/external/sqlite_store.py
 ---
@@ -98,7 +99,9 @@ from `.orbit/config.toml`, which is read at startup as before.
 Each record carries a format version, 57 as orbit writes it now (`FORMAT_VERSION` in
 `orbit.agent.domain.sessions`), which saves with each task the fix whose landed work completed
 it (`landed_fix`, see [Hidden scenarios](../verification/scenarios.md)); version 56 kept none,
-and its tasks open completed by no fix, every other field as saved. Since version 56 it saves
+and its tasks open with one filled in from their chains of fixes (`fill_landed_fixes`): each
+completed task with no landed work of its own names the first task in run order with landed
+work that fixes it, directly or down the chain, every other field as saved. Since version 56 it saves
 with each piece of work waiting or parked the
 interface-change lines its task's summary gave (`interface_changes`, see [When a task changes a
 declared interface](../verification/scenarios.md#when-a-task-changes-a-declared-interface));

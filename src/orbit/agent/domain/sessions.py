@@ -20,6 +20,7 @@ from orbit.agent.domain.autopilot import AutoState, CarriedTurns, Goal, reopen_a
 from orbit.agent.domain.consultations import RESTARTED
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes, PlannerNotes
 from orbit.agent.domain.habitat_waits import HabitatWait
+from orbit.agent.domain.landed_fixes import fill_landed_fixes
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.reviews import LaneSnapshot
 from orbit.protocol import (
@@ -40,6 +41,8 @@ FORMAT_VERSION = 57
 OLDEST_READABLE_VERSION = 44
 
 _JOB_KINDS_VERSION = 45
+
+_LANDED_FIX_VERSION = 57
 
 _OLD_JOB_FIELDS = frozenset({"batch", "missing", "whole", "reviewed", "check_set"})
 
@@ -237,10 +240,19 @@ def parse_record(text: str, tasks: Sequence[str] = ()) -> SessionRecord | Unread
     upgraded = _upgraded(data, rows)
     if isinstance(upgraded, Unreadable):
         return upgraded
+    return _validate_record(upgraded, data["version"])
+
+
+def _validate_record(upgraded: dict[str, Any], version: int) -> SessionRecord | Unreadable:
     try:
-        return SessionRecord.model_validate(upgraded)
+        record = SessionRecord.model_validate(upgraded)
     except ValidationError as error:
         return Unreadable(_first_problem(error))
+    return record if version >= _LANDED_FIX_VERSION else _fill_old_landed_fixes(record)
+
+
+def _fill_old_landed_fixes(record: SessionRecord) -> SessionRecord:
+    return record.model_copy(update={"tasks": fill_landed_fixes(record.tasks)})
 
 
 def parse_tasks(tasks: Sequence[str]) -> tuple[TaskState, ...] | Unreadable:

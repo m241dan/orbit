@@ -2,7 +2,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Final, Literal, assert_never
 
-from orbit.agent.domain.proofs import find_carrying_tasks, has_landed_work
+from orbit.agent.domain.proofs import has_landed_work
 from orbit.agent.domain.scenarios import (
     SETTLED_STATUSES,
     WRITTEN_SCENARIO,
@@ -233,14 +233,7 @@ def _has_landed(scenario: Scenario, landed: Collection[str], removed: Collection
 
 
 def list_landed_tasks(tasks: Sequence[TaskState]) -> frozenset[str]:
-    by_id = {state.id: state for state in tasks}
-    return frozenset(
-        fixed
-        for state in tasks
-        if has_landed_work(state)
-        for fixed in find_carrying_tasks(state.id, by_id.get)
-        if by_id[fixed].status == "completed"
-    )
+    return frozenset(state.id for state in tasks if has_landed_work(state))
 
 
 def list_removed_needs(

@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Any, Literal, assert_never
 
 from orbit.agent.domain.endings import INTERRUPTED, gave_up
+from orbit.agent.domain.fix_chains import list_fixed_chain
 from orbit.agent.domain.paging import (
     count_pages,
     cut_page,
@@ -311,18 +312,14 @@ class TaskBoard:
             self.mark_fixed(task_id)
 
     def mark_fixed(self, task_id: str) -> None:
-        fix = self.get(task_id)
-        landed = {"landed_fix": task_id} if has_landed_work(fix) else {}
-        fixed = self.find(fix.fixes)
-        while fixed is not None:
-            if update := _complete_fixed(fixed, landed):
-                self._update(fixed.id, update)
-            fixed = self.find(fixed.fixes)
+        landed = {"landed_fix": task_id} if has_landed_work(self.get(task_id)) else {}
+        for fixed in self.list_fixed(self.get(task_id))[1:]:
+            if update := _complete_fixed(self.get(fixed), landed):
+                self._update(fixed, update)
 
     def list_fixed(self, state: TaskState) -> tuple[str, ...]:
         """The ids of ``state`` and of the tasks it fixes, up the chain of fixes."""
-        fixed = self.find(state.fixes)
-        return (state.id,) if fixed is None else (state.id, *self.list_fixed(fixed))
+        return list_fixed_chain(state.id, self.find)
 
     def list_fixes(self, task_id: str) -> tuple[TaskState, ...]:
         """Task ``task_id``, if it's on the board, and every task fixing it, down the chain of

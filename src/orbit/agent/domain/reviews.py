@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal, assert_never, get_args
 
 from pydantic import BaseModel, ConfigDict, NonNegativeInt, with_config
 
+from orbit.agent.domain.fix_chains import list_fixed_chain
 from orbit.agent.domain.knowledge import Concept, sample_concepts
 from orbit.agent.domain.proofs import ProofKind
 from orbit.agent.domain.refusals import ArgumentsRefused
@@ -510,15 +511,12 @@ def add_own(group: ReviewGroup, task_id: str, fixed: Sequence[FixedFinding]) -> 
 
 
 def _batch_tasks(job: ReviewJob, tasks: Sequence[TaskState]) -> frozenset[str]:
-    fixes = {state.id: state.fixes for state in tasks}
+    by_id = {state.id: state for state in tasks}
     return frozenset(
-        task for ended in (*job.reviewed, *job.missing) for task in _with_fixed(ended, fixes)
+        task
+        for ended in (*job.reviewed, *job.missing)
+        for task in list_fixed_chain(ended, by_id.get) or (ended,)
     )
-
-
-def _with_fixed(task_id: str, fixes: Mapping[str, str | None]) -> tuple[str, ...]:
-    fixed = fixes.get(task_id)
-    return (task_id,) if fixed is None else (task_id, *_with_fixed(fixed, fixes))
 
 
 def kept_groups(

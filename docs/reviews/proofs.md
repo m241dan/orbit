@@ -124,7 +124,8 @@ scenarios](../verification/scenarios.md#from-a-proof)). A rule proof starts noth
 the re-gives on resuming or restoring.
 
 A task carries its own proofs and those of every task it fixes, up its `fixes` chain
-(`find_carrying_tasks`, which stops at a task it has seen or can't find), so a fallback fix task
+(`find_carrying_tasks`, the chain `list_fixed_chain` walks, which stops at a task it has seen or
+can't find), so a fallback fix task
 carries the same proofs as the task it took over. `read_carried_proofs`, the one reader the desk
 and the appeals are given (`CarriedProofs`), waits for any open carry naming those tasks, then
 reads them with `list_task_proofs` through `read_session_proofs`: when they can't be read, it

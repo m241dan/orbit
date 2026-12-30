@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/verification.py
   - src/orbit/agent/domain/agent_task.py
   - src/orbit/agent/domain/board.py
+  - src/orbit/agent/domain/fix_chains.py
   - src/orbit/agent/domain/endings.py
   - src/orbit/agent/domain/coder_tree.py
   - src/orbit/agent/domain/commits.py
@@ -45,6 +46,11 @@ its chain, as the task it fixes did (see
 A task's chain of fallbacks gets up to `fallback_fixes` per step (default 3, also set in
 `.orbit/config.toml`); once a step has used them, orbit reports the failure and moves on to the
 next task. Once a fix passes, the task it fixed turns ✅, along with any earlier fixes in the chain.
+Every walk up a chain of fixes is one, `list_fixed_chain` (`orbit.agent.domain.fix_chains`): the
+task first, then each task it fixes toward the root, stopping before a task no longer on the board
+or one already passed, so a cycle of fixes ends. The board's `list_fixed` and `mark_fixed`, a
+batch review's tasks, a merge hold's fix root (`find_fix_root`, the chain's last task) and the
+proofs a task carries (`find_carrying_tasks`) all read it.
 The same setting caps the fixes a [merge hold](merge-holds.md) queues for its failing set, and
 the fix tasks a failing hidden scenario gets before the owner is told it still fails (see
 [The arbiter](scenarios.md#the-arbiter)).

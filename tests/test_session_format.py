@@ -31,6 +31,7 @@ from orbit.agent.domain.reviews import (
     SuperReview,
 )
 from orbit.agent.domain.runtimes import CLAUDE
+from orbit.agent.domain.scenario_runs import list_landed_tasks
 from orbit.agent.domain.sessions import (
     SavedAutopilot,
     SavedConsultation,
@@ -533,6 +534,27 @@ def test_a_version_56_session_file_reads_as_its_record_its_tasks_completed_by_no
     record, rows = golden_rows(SESSION_V56)
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
     assert read == unlanded(golden())
+
+
+def need_and_landed_fix(version: int) -> SessionRecord | Unreadable:
+    record, rows = golden_rows(SESSION_V56)
+    need = rows[2] | {"id": "7", "status": "completed", "reason": "", "reason_detail": ""}
+    fix = need | {"id": "8", "fixes": "7", "commit": "abc"}
+    texts = [json.dumps(row) for row in (*rows, need, fix)]
+    return parse_record(json.dumps(record | {"version": version}), texts)
+
+
+def test_a_version_56_session_keeps_a_need_completed_through_its_landed_fix_landed() -> None:
+    read = need_and_landed_fix(56)
+    assert isinstance(read, SessionRecord)
+    assert [each.landed_fix for each in read.tasks[-2:]] == ["8", None]
+    assert {"7", "8"} <= list_landed_tasks(read.tasks)
+
+
+def test_a_version_57_session_is_read_with_the_landed_fixes_it_recorded_alone() -> None:
+    read = need_and_landed_fix(57)
+    assert isinstance(read, SessionRecord)
+    assert [each.landed_fix for each in read.tasks[-2:]] == [None, None]
 
 
 def test_a_version_55_session_file_reads_as_its_record_its_work_with_no_interface_lines() -> None:

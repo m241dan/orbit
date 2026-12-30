@@ -1341,7 +1341,12 @@ def test_a_batch_task_that_landed_nothing_still_counts_its_findings() -> None:
 
 
 def test_a_fix_in_the_batch_takes_the_findings_of_the_task_it_fixes_up_the_chain() -> None:
-    tasks = [fixing("7", "6"), fixing("8", "7")]
+    tasks = [state("6", batch="batch-1"), fixing("7", "6"), fixing("8", "7")]
+    assert raised_roles(batch_job(("8",)), [RAISED], tasks) == {"tests-reviewer"}
+
+
+def test_a_fix_in_a_cycle_of_fixes_takes_the_findings_of_each_task_in_it_once() -> None:
+    tasks = [fixing("6", "8"), fixing("7", "6"), fixing("8", "7")]
     assert raised_roles(batch_job(("8",)), [RAISED], tasks) == {"tests-reviewer"}
 
 

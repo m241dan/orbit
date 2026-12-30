@@ -1170,7 +1170,6 @@ nouns = [
     "orbit.agent.domain.reviews:_since_commits",
     "orbit.agent.domain.reviews:_trimmed",
     "orbit.agent.domain.reviews:_with",
-    "orbit.agent.domain.reviews:_with_fixed",
     "orbit.agent.domain.reviews:blocking_roles",
     "orbit.agent.domain.reviews:finding_refusal",
     "orbit.agent.domain.reviews:finished_fields",

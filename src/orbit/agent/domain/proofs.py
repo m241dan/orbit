@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, assert_never
 
+from orbit.agent.domain.fix_chains import list_fixed_chain
 from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
@@ -142,18 +143,7 @@ def has_landed_work(state: TaskState) -> bool:
 
 
 def find_carrying_tasks(task_id: str, find: Callable[[str], TaskState | None]) -> tuple[str, ...]:
-    return _follow_fixes(task_id, find, ())
-
-
-def _follow_fixes(
-    task_id: str | None, find: Callable[[str], TaskState | None], carrying: tuple[str, ...]
-) -> tuple[str, ...]:
-    if task_id is None or task_id in carrying:
-        return carrying
-    state = find(task_id)
-    if state is None:
-        return carrying
-    return _follow_fixes(state.fixes, find, (*carrying, task_id))
+    return list_fixed_chain(task_id, find)
 
 
 def word_carried_proofs(proofs: Sequence[Proof]) -> str:

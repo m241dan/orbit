@@ -6,6 +6,7 @@ from typing import Literal, assert_never
 from pydantic import NonNegativeInt
 
 from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.fix_chains import list_fixed_chain
 from orbit.agent.domain.roles import SuggestionMode
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -427,8 +428,9 @@ def find_fixed_set(prompt: str) -> str | None:
 
 
 def find_fix_root(state: TaskState, find: Callable[[str], TaskState | None]) -> TaskState:
-    found = None if state.fixes is None else find(state.fixes)
-    return state if found is None else find_fix_root(found, find)
+    chain = list_fixed_chain(state.id, find)
+    root = find(chain[-1]) if chain else None
+    return state if root is None else root
 
 
 Beneath = Literal["kept", "set_aside"]

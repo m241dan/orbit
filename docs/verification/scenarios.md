@@ -372,18 +372,19 @@ never wait on it.
 are ready (`find_ready_scenarios`): not disputed or retired, written, and with at
 least one need left once the tasks removed from the board are set aside, every one of which has
 landed, completed with a commit or with the reason `Already fixed: its proofs pass at the base.`
-(`ALREADY_FIXED`), its fix already in the code (`has_landed_work`, `list_landed_tasks`,
-`list_removed_needs`). A need that ended unverified and was completed by a fix counts as landed
-once a task fixing it, directly or down the chain of fixes, has landed so: the need keeps no
-commit of its own, since its `commit` names only its own merge. When a fix with landed work
-completes, `mark_fixed` records it as `landed_fix` on each task up its chain it completes, and on
-each completed one there with no landed work of its own, and so does `note_merge` when a
-completed fix's commit arrives after it completed, as a fix held for a pair or held back does,
-landing later through `TaskMerged`; `has_landed_work` counts a completed
-task with a `landed_fix` too, so the need stays landed once that fix, or any fix between, is
-removed from the board. A task completed otherwise with no commit, and no landed fix down its
-chain or recorded, hasn't landed, and removing a fix that never landed, such as one that gave
-up, leaves its need unlanded. So a scenario first
+(`ALREADY_FIXED`), its fix already in the code, or through a landed fix it records
+(`has_landed_work`; `list_landed_tasks` is the tasks it counts, read from each task alone, with
+`list_removed_needs`). A need that ended unverified and was completed by a fix keeps no commit
+of its own, since its `commit` names only its own merge: its `landed_fix` is the one record that
+it landed through a fix. When a fix with landed work completes, `mark_fixed` records it as
+`landed_fix` on each task up its chain it completes, and on each completed one there with no
+landed work of its own, and so does `note_merge` when a completed fix's commit arrives after it
+completed, as a fix held for a pair or held back does, landing later through `TaskMerged`; so the
+need stays landed once that fix, or any fix between, is removed from the board. A session saved
+before tasks recorded it gets its `landed_fix`es filled in from the chains of fixes as it opens
+(`fill_landed_fixes`). A task completed otherwise with no commit and no landed fix recorded
+hasn't landed, and removing a fix that never landed, such as one that gave up, leaves its need
+unlanded. So a scenario first
 runs once it's written and the tasks it covers have landed, whichever comes last, against the
 latest code, and an unapproved one runs too. With none ready, `fire` runs nothing and returns
 false. Otherwise it returns true and, in the background, reads the ready scenarios' states and
