@@ -43,7 +43,11 @@ benchmarks failed` (several sets joined with `, `, and `· held` after it while 
 a waiting task's row ends its details line with ` · waiting to merge`.
 
 The fix lands despite the hold, together with the work stacked beneath it, the tasks that finished
-before it started; work that finishes after it keeps waiting. Once the fix lands, the set runs again
+before it started; work that finishes after it keeps waiting. A fix stacked on waiting work checks that its own new
+tests fail before it from the tip of that work, where its own work starts, not from the branch's
+merge base, which predates the waiting work: the test files the waiting work added aren't counted
+as the fix's, and its tests run with the waiting work in place (see
+[Finding proofs](../reviews/proofs.md#new-tests-fail-before-the-fix)). Once the fix lands, the set runs again
 on the new commit: passing lifts its hold (`Merges resumed: benchmarks passed.`), and once no hold is
 left the waiting work lands, in order, a conflict handled as any merge's (see
 [How work lands](../tasks/landing.md)). Waiting work that doesn't land stays in the tree, and each

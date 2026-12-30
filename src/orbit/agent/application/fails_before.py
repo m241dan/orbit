@@ -40,12 +40,14 @@ ADDED_UNLISTED = "git couldn't list the files the work added, to run its new tes
 
 @dataclass(frozen=True)
 class FailsBeforeSite:
-    """The new tests run through ``runs``, at the commit the work in ``tree`` sits on, with the
-    files ``test_paths`` names now, outside the spec folder ``spec_folder`` as configured; the
-    work is read through ``changed_paths`` and ``open_tree_files``, and a skip is noted at
-    ``publish``."""
+    """The new tests run through ``runs``, at the commit a task's own work starts on, which
+    ``work_start`` gives by the task's id, recorded as its run started, on top of any work waiting
+    to merge, or else the commit the work in ``tree`` sits on; with the files ``test_paths`` names
+    now, outside the spec folder ``spec_folder`` as configured. The work is read through
+    ``changed_paths`` and ``open_tree_files``, and a skip is noted at ``publish``."""
 
     tree: CoderTree
+    work_start: Callable[[str], str | None]
     runs: ProofRuns
     changed_paths: ChangedPaths
     open_tree_files: OpenTreeFiles
@@ -59,9 +61,10 @@ def name_fails_before_checkout(task_id: str) -> str:
 
 
 class FailsBefore:
-    """A fix's own new tests, alone, run in a fresh checkout at the commit its work sits on, the
-    code before the fix, where each must fail on an assertion. Without ``test_paths`` the check is
-    skipped, noted once per task; when the runs can't start, it's skipped, noted each time."""
+    """A fix's own new tests, alone, run in a fresh checkout at the commit its own work starts on,
+    the code before the fix, work waiting to merge beneath it included, where each must fail on
+    an assertion. Without ``test_paths`` the check is skipped, noted once per task; when the runs
+    can't start, it's skipped, noted each time."""
 
     def __init__(self, site: FailsBeforeSite) -> None:
         self._site = site
@@ -80,7 +83,7 @@ class FailsBefore:
         if not entries:
             await self._note_skip(task_id)
             return None
-        commit = await self._site.tree.find_work_base()
+        commit = await self._find_start(task_id)
         files = self._site.open_tree_files(root)
         runs = await self._list_runs(files, root, ComparedTrees(commit, after), entries)
         if not runs:
@@ -89,6 +92,10 @@ class FailsBefore:
         tests = await _read_tests(files, after, runs)
         checkout = Checkout(name_fails_before_checkout(task_id), commit)
         return await self._run(image, checkout, tests, runs)
+
+    async def _find_start(self, task_id: str) -> str:
+        start = self._site.work_start(task_id)
+        return await self._site.tree.find_work_base() if start is None else start
 
     async def _note_skip(self, task_id: str) -> None:
         noting = take_skip(self._noted, task_id)

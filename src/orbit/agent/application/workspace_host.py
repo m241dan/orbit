@@ -1833,6 +1833,7 @@ class WorkspaceHost:
             return self._verifier.fails_before
         site = FailsBeforeSite(
             tree,
+            lambda task_id: self._work.find_work_start(task_id),
             runs,
             changed_paths,
             open_tree_files,

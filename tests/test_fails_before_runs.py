@@ -41,15 +41,19 @@ from orbit.agent.external.workspace import (
     open_workspace_files,
     write_workspace_tree,
 )
-from orbit.protocol import Event, Notice, TaskSpec
+from orbit.protocol import Event, Notice, TaskSpec, TurnEndReason
 from orbit.tracing import SpanEventName, use_span
 from tests.agent_fakes import (
+    Call,
     FakeStore,
     FakeTree,
+    board_of,
     claims_done,
     host_verifier_of,
     local_step_images,
     session_for,
+    start,
+    work_lane_of,
 )
 from tests.git_repo import commit_file, git, repo
 from tests.habitat_fakes import CHECKOUTS, EventSpan, FakeCheckouts
@@ -115,7 +119,8 @@ class Log:
 
 class Fixing:
     """A fix of task ``1`` in the git repository at ``root``, its work sitting on the repository's
-    ``HEAD``; the verifier and the runs before the fix share one check slot."""
+    ``HEAD``, or starting on the commit :attr:`starts` records for its task; the verifier and the
+    runs before the fix share one check slot."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -125,6 +130,7 @@ class Fixing:
         self.entries: tuple[TestPathEntry, ...] = (ENTRY,)
         self.tree = FakeTree()
         self.tree.caught_up = git(root, "rev-parse", "HEAD")
+        self.starts: dict[str, str] = {}
         self.checkouts = FakeCheckouts()
         self.slots = CheckSlots(1)
         self.runtime = LocalRuntime()
@@ -161,6 +167,7 @@ class Fixing:
         assert verification.changed_paths is not None
         return FailsBeforeSite(
             self.tree,
+            self.starts.get,
             ProofRuns(proofs),
             verification.changed_paths,
             open_workspace_files,
@@ -221,6 +228,66 @@ async def test_a_new_test_failing_before_the_fix_verifies_on(fixing: Fixing) -> 
     assert fixing.checkouts.written == [(fixing.fresh, {NEW_TEST: NEW_TEXT})]
     assert fixing.log.commands[1] == (*PYTEST, NEW_TEST)
     assert fixing.checkouts.dropped == [fixing.fresh]
+
+
+WAITING_TEST = "tests/test_fuzz_round.py"
+
+
+def stack_on_waiting_work(fixing: Fixing) -> str:
+    """Commit work waiting to merge, a tool and its test, on top of the base the fix's tree
+    sits on, and record its tip as the commit the fix's own work starts on."""
+    (fixing.root / "tools").mkdir()
+    commit_file(fixing.root, "tools/fuzz_round.py", "ROUNDS = 3\n", "fuzz round tool")
+    commit_file(fixing.root, WAITING_TEST, "from tools.fuzz_round import ROUNDS\n", "fuzz test")
+    waiting = git(fixing.root, "rev-parse", "HEAD")
+    fixing.starts[fixing.task_id] = waiting
+    return waiting
+
+
+async def test_a_fix_stacked_on_waiting_work_runs_only_its_own_new_tests_at_the_works_tip(
+    fixing: Fixing,
+) -> None:
+    waiting = stack_on_waiting_work(fixing)
+    fixing.add(NEW_TEST)
+
+    assert await fixing.claim(TEST_PROOF) is None
+    assert fixing.log.commands[1] == (*PYTEST, NEW_TEST)
+    assert fixing.checkouts.made == [(fixing.fresh, waiting)]
+    assert fixing.checkouts.written == [(fixing.fresh, {NEW_TEST: NEW_TEXT})]
+
+
+async def test_a_fix_stacked_on_waiting_work_without_a_test_of_its_own_asks_for_one(
+    fixing: Fixing,
+) -> None:
+    stack_on_waiting_work(fixing)
+    fixing.work()
+
+    assert await fixing.claim(TEST_PROOF) == StepFailure(FAILS_BEFORE_STEP, NO_NEW_TEST)
+    assert fixing.checkouts.made == []
+
+
+async def test_a_stacked_fixs_own_new_test_passing_before_it_goes_back(fixing: Fixing) -> None:
+    stack_on_waiting_work(fixing)
+    fixing.log.outcomes[RAN_BEFORE] = StepPassed("1 passed")
+    fixing.add(NEW_TEST)
+
+    found = await fixing.claim(TEST_PROOF)
+
+    assert found is not None and not isinstance(found, Killed | MissingTool)
+    assert found.step == FAILS_BEFORE_STEP
+    assert fixing.log.commands[1] == (*PYTEST, NEW_TEST)
+
+
+async def test_the_recorded_start_is_used_when_the_base_moves_after_it_was_recorded(
+    fixing: Fixing,
+) -> None:
+    waiting = stack_on_waiting_work(fixing)
+    moved = git(fixing.root, "commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "landed")
+    fixing.tree.caught_up = moved
+    fixing.add(NEW_TEST)
+
+    assert await fixing.claim(TEST_PROOF) is None
+    assert fixing.checkouts.made == [(fixing.fresh, waiting)]
 
 
 async def test_a_new_test_passing_before_the_fix_goes_back_naming_it(fixing: Fixing) -> None:
@@ -510,3 +577,61 @@ async def test_the_host_runs_the_check_with_the_test_paths_in_use(repo: Path) ->
     assert unmatched == StepFailure(FAILS_BEFORE_STEP, NO_NEW_TEST)
     assert matched is None
     await session.close()
+
+
+class RepoTree(FakeTree):
+    """A coder tree whose ``HEAD`` is the git repository at ``root``'s."""
+
+    def __init__(self, root: Path) -> None:
+        super().__init__()
+        self.root = root
+
+    async def head(self) -> str:
+        await super().head()
+        return git(self.root, "rev-parse", "HEAD")
+
+
+async def test_the_host_checks_a_running_tasks_new_tests_from_where_its_run_started(
+    repo: Path,
+) -> None:
+    (repo / "tests").mkdir()
+    commit_file(repo, "src.py", "x = 1\n", "source")
+    started = git(repo, "rev-parse", "HEAD")
+    tree = RepoTree(repo)
+    tree.failures["find_work_base"] = TreeFailed("the base moved")
+    found: list[StepFailure | None] = []
+    starts: list[str | None] = []
+
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        lane = work_lane_of(session)
+        assert lane is not None
+        starts.append(lane.find_work_start("1"))
+        (repo / NEW_TEST).write_text(NEW_TEXT)
+        after = await write_workspace_tree(repo)
+        assert isinstance(after, str)
+        image = verifier.images.choose_image()
+        found.append(await verifier.fails_before("1", str(repo), after, (TEST_PROOF,), image))
+        await call("complete_task", summary="done")
+        return "completed"
+
+    log = Log()
+    log.outcomes[RAN_BEFORE] = ASSERTED
+    verification = Verification(
+        log,
+        write_workspace_tree,
+        changed_paths=list_changed_paths,
+        open_tree_files=open_workspace_files,
+    )
+    session, _, _ = session_for(script, tree=tree, verification=verification)
+    verifier = host_verifier_of(session)
+    session._desk.use_checks(ConfiguredChecks(test_paths=(ENTRY,)))
+    await start(session, "Fix parsing.")
+    await eventually(lambda: board_of(session).get("1").status == "completed")
+    lane = work_lane_of(session)
+    await session.close()
+
+    assert starts == [started]
+    assert found == [None]
+    assert "find_work_base" in tree.failures
+    assert lane is not None and lane.find_work_start("1") is None

@@ -28,8 +28,13 @@ Seen: an approved scenario in status `waiting` failed about 80 times in one sess
 6. A scenario waits for its needs to land; a need that completed with the reason `Already fixed: its proofs pass at the base.` (`ALREADY_FIXED`), with no commit, counts as landed, as a completed task with a commit does; over leaving it waiting: its scenario would never run.
 7. Other completed tasks with no commit still don't count; over counting every completed task: one completed without landing anything hasn't delivered its behaviour.
 
+## A fix stacked on waiting work
+
+8. The check that a fix's new tests fail before it compares from, and runs at, the commit the fix's own work starts on, so test files that finished work waiting to merge added aren't counted as the fix's own; over the branch's merge base: while merges are held, that base predates the waiting work, and a hold's fix could never pass.
+
 ## How it will be built
 
 1. Write this record.
 2. Reproduce and fix the confirmation: a failing test first, then the fix in `orbit.agent.domain.scenario_runs` and `orbit.agent.application.scenario_runs`, with the at-most-once rule and the unrecordable case.
 3. Count an already-fixed need as landed in `list_landed_tasks`, and set this record's status to done.
+4. Check a stacked fix's new tests against the work it sits on, and set this record's status to done.

@@ -338,10 +338,18 @@ writes only the proof's own files into the folder.
 Once its proofs pass, and before the spec steps and the task checks, a task that carries proofs
 has its own new tests run on the code before its change (`FailsBefore`, in
 `orbit.agent.application.fails_before`, which the verifier calls as `fails_before`). The files
-its work added since the commit it sits on (`CoderTree.find_work_base`), tracked in its tree and
-not in that commit's (`list_added_paths`), not those it changed or deleted, that match an entry of [`[[verification.test_paths]]`](../verification/steps.md#test-files) and
+its work added since the commit its own work starts on, tracked in its tree and not in that
+commit's (`list_added_paths`), not those it changed or deleted, that match an entry of [`[[verification.test_paths]]`](../verification/steps.md#test-files) and
 lie outside the spec folder, are grouped by the first entry they match (`list_new_tests`, in
-`orbit.agent.domain.fails_before`). They alone are written over that commit in a fresh checkout
+`orbit.agent.domain.fails_before`). That commit is the coder tree's `HEAD` as the task's run in the tree
+started (`WorkLane.find_work_start`), recorded once per run, so every claim of the run, its
+in-session fixes included, uses it, however the base branch moves meanwhile; parked work a pair's
+fix restores goes on top of it, and counts as the fix's own. While merges are held, a task's
+tree starts on top of the work waiting to merge (see
+[Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)): the test files
+that work added aren't the fix's own, and the code before the fix includes it. A task with no run
+recorded in the tree uses the base commit its work sits on (`CoderTree.find_work_base`), which is
+the same commit when no work waits beneath it. They alone are written over that commit in a fresh checkout
 (`fails-before-<task>`, dropped however the runs end), and after the project's setup each entry's
 command runs once with its files appended, as a step named
 `New tests before the fix: <command>` (`ProofRuns.run_held`), within the check slot the

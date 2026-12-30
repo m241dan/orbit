@@ -1157,6 +1157,12 @@ class WorkLane:
             return True
         return await tree.replay_aside(parked.start, parked.tip) == "replayed"
 
+    def find_work_start(self, task_id: str) -> str | None:
+        """The commit task ``task_id``'s own work starts on: the coder tree's ``HEAD`` as its run
+        in the tree started, on top of any work waiting to merge; none while it isn't running
+        there."""
+        return self._head_at_start.get(task_id)
+
     def is_parked(self, task_id: str) -> bool:
         return task_id in self._parked_by_side
 
