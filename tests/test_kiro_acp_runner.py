@@ -368,6 +368,23 @@ async def test_kiro_killed_for_memory_raises_killed_for_memory_and_a_plain_137_c
     assert (str(agent_raised.value), str(turn_raised.value)) == (message, message)
 
 
+async def test_kiro_killed_for_memory_is_resumed_from_the_session_it_opened(
+    tmp_path: Path,
+) -> None:
+    exit_at = index_of(recorded("plain.jsonl"), "session/prompt") + 1
+    runner, scenario = contained_runner(tmp_path, "killed_for_memory", exit_at=exit_at, exit=137)
+    launch = replace(launch_of(CODER), place=ContainerPlace("c1", "/work/repo"))
+    with pytest.raises(KilledForMemory):
+        await run_agent(runner, launch)
+
+    with pytest.raises(KilledForMemory):
+        [event async for event in runner.resume_agent(replace(launch, agent=RESUMED))]
+
+    _, resumed = read_calls(scenario)
+    [load] = [m["params"] for m in resumed["received"] if m.get("method") == "session/load"]
+    assert load["sessionId"] == SESSION_ID
+
+
 async def test_kiro_in_a_container_runs_as_the_config_its_home_files_hold(tmp_path: Path) -> None:
     runner, scenario = contained_runner(tmp_path)
     launch = replace(launch_of(CODER), place=ContainerPlace("c1", "/work/repo"))

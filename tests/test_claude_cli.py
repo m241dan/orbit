@@ -594,6 +594,21 @@ async def test_an_agent_killed_for_memory_raises_killed_for_memory_and_a_plain_1
         await run_agent(runner)
 
 
+async def test_an_agent_killed_for_memory_is_resumed_from_the_session_it_reported(
+    tmp_path: Path,
+) -> None:
+    runner = contained_runner(tmp_path, "killed_for_memory", stdout=lines(INIT), exit=137)
+    with pytest.raises(KilledForMemory):
+        await run_agent(runner)
+
+    with pytest.raises(KilledForMemory):
+        await resume_agent(runner, "You were restarted.")
+
+    first, resumed = calls(tmp_path / "scenario.json")
+    assert "--resume" not in first["argv"]
+    assert own_args(resumed)[-2:] == ["--resume", SESSION_ID]
+
+
 @pytest.mark.parametrize(
     ("ending", "raised"), [("killed_for_memory", KilledForMemory), ("exited", ResumeFailed)]
 )
