@@ -7,6 +7,7 @@ import pytest
 from tests.mutation_fakes import (
     ADULT_DIFF,
     ADULT_MUTANT,
+    PYPROJECT,
     RULES,
     RULES_PATH,
     RULES_TREE,
@@ -36,6 +37,8 @@ READ_FILES = {
     "src/orbit/agent/domain/wiring.py": "WIRED = 1\n",
     "tests/conftest.py": "",
 }
+CHANGE = "# changed\n"
+CHANGES = {"pyproject.toml": PYPROJECT + CHANGE}
 
 
 def run_reading_round(project: Path, mutmut: FakeMutmut, kept: Path) -> int:
@@ -60,7 +63,7 @@ def test_a_commit_changing_what_the_tests_read_or_run_with_mutates_the_file_agai
     project = make_project(tmp_path / "project", {RULES_PATH: RULES, **READ_FILES})
     mutmut = FakeMutmut(RULES_PATH, {ADULT_MUTANT: PlannedMutant(2, ADULT_DIFF, (1,))})
     run_reading_round(project, mutmut, tmp_path / "kept")
-    write_files(project, {path: "# changed\n"})
+    write_files(project, {path: CHANGES.get(path, CHANGE)})
     commit_all(project, "change")
     assert run_reading_round(project, mutmut, tmp_path / "kept") == 0
     assert mutmut.run_count == (2 if mutated else 1)

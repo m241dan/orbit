@@ -30,7 +30,7 @@ description: Orbit's map of code types — which packages hold Domain, Applicati
   `drive_progress`) do no
   I/O; each new
   headless rules module joins that contract's `source_modules` in `pyproject.toml`, the
-  one list of them, which `tools/mutation_round.py`'s `DOMAIN_MODULES` reads, and is named in
+  one list of them, which `tools/mutation_round.py`'s `list_domain_modules` reads, and is named in
   the Domain row above.
 - The backend is layered external > application > domain, and uses no UI library (textual,
   rich, typer).

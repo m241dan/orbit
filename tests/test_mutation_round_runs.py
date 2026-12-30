@@ -20,6 +20,7 @@ from tests.mutation_fakes import (
     commit_all,
     make_project,
     make_tree,
+    word_pyproject,
     write_files,
 )
 from tests.waiting import eventually_sync
@@ -207,6 +208,31 @@ def test_files_without_tests_or_functions_are_done_without_running_mutmut(
         "src/orbit/agent/domain/__init__.py",
         "src/orbit/agent/domain/constants.py",
         RULES_PATH,
+    )
+
+
+def test_the_round_mutates_the_headless_rules_its_checkout_s_contract_names(
+    tmp_path: Path,
+) -> None:
+    project = make_project(
+        tmp_path / "project",
+        {
+            "pyproject.toml": word_pyproject(("orbit.headless.new_rules",)),
+            "src/orbit/headless/new_rules.py": RULES,
+            "src/orbit/headless/status.py": RULES,
+        },
+    )
+    mutmut = plan(0)
+    ports = Ports(
+        run=mutmut,
+        clock=mutmut.clock,
+        read_tree=lambda root: replace(RULES_TREE, test_modules=frozenset()),
+        mutmut="mm",
+    )
+    assert main([str(tmp_path / "kept")], ENVIRON, project, ports) == 0
+    assert tuple(load_progress(tmp_path / "kept" / "mutation").done) == (
+        "src/orbit/agent/domain/__init__.py",
+        "src/orbit/headless/new_rules.py",
     )
 
 

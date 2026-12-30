@@ -224,25 +224,22 @@ def list_domain_modules(pyproject: str) -> tuple[str, ...]:
     return OTHER_DOMAIN_MODULES + list_headless_rules(pyproject)
 
 
-DOMAIN_MODULES = list_domain_modules((ROOT / "pyproject.toml").read_text())
-
-
 def is_domain_module(module: str, domain_modules: Sequence[str]) -> bool:
     return any(module == domain or module.startswith(f"{domain}.") for domain in domain_modules)
 
 
-def is_domain_path(path: str) -> bool:
+def is_domain_path(path: str, domain_modules: Sequence[str]) -> bool:
     module = module_for_path(path)
     return (
         module is not None
         and path.startswith("src/")
         and all(part.isidentifier() for part in module.split("."))
-        and is_domain_module(module, DOMAIN_MODULES)
+        and is_domain_module(module, domain_modules)
     )
 
 
-def list_domain_paths(paths: Iterable[str]) -> tuple[str, ...]:
-    return tuple(sorted(path for path in paths if is_domain_path(path)))
+def list_domain_paths(paths: Iterable[str], domain_modules: Sequence[str]) -> tuple[str, ...]:
+    return tuple(sorted(path for path in paths if is_domain_path(path, domain_modules)))
 
 
 def parse_last_changes(log: str) -> dict[str, int]:
@@ -923,7 +920,8 @@ def mutate_files(round_: Round, paths: Sequence[str]) -> RoundOutcome:
 
 def run_round(root: Path, kept: Path, ports: Ports, deadline: timedelta) -> RoundOutcome:
     commit = read_git(root, "rev-parse", "HEAD").strip()
-    domain = list_domain_paths(list_source_paths(root))
+    domain_modules = list_domain_modules((root / "pyproject.toml").read_text())
+    domain = list_domain_paths(list_source_paths(root), domain_modules)
     paths = order_by_change(domain, read_last_changes(root, domain))
     graph = build_graph(ports.read_tree(root))
     blobs = read_blobs(root, commit)

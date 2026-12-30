@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tests.mutation_fakes import (
+    PYPROJECT,
     Killed,
     StopAtRun,
     commit_all,
@@ -53,7 +54,7 @@ def sample(tmp_path: Path) -> Path:
         {
             PLANTED_PATH: PLANTED,
             "tests/test_planted.py": PLANTED_TESTS,
-            "pyproject.toml": '[project]\nname = "sample"\nversion = "0"\n',
+            "pyproject.toml": '[project]\nname = "sample"\nversion = "0"\n\n' + PYPROJECT,
         },
     )
 

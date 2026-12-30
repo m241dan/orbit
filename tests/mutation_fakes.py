@@ -11,6 +11,7 @@ from tools.background_round import (
     Finished,
 )
 from tools.mutation_round import (
+    HEADLESS_RULES_CONTRACT,
     MUTANTS_FOLDER,
     MUTMUT_RESULTS_SUFFIX,
     MUTMUT_RUN,
@@ -32,6 +33,17 @@ PACKAGE_INITS = (
     "src/orbit/agent/domain/__init__.py",
     "tests/__init__.py",
 )
+
+
+def word_pyproject(headless_rules: Sequence[str]) -> str:
+    modules = ", ".join(f'"{module}"' for module in headless_rules)
+    return (
+        f'[[tool.importlinter.contracts]]\nname = "{HEADLESS_RULES_CONTRACT}"\n'
+        f"source_modules = [{modules}]\n"
+    )
+
+
+PYPROJECT = word_pyproject(())
 
 
 class FakeClock:
@@ -147,6 +159,6 @@ def commit_all(root: Path, message: str) -> None:
 
 def make_project(root: Path, files: dict[str, str]) -> Path:
     init_repo(root)
-    write_files(root, {**dict.fromkeys(PACKAGE_INITS, ""), **files})
+    write_files(root, {**dict.fromkeys(PACKAGE_INITS, ""), "pyproject.toml": PYPROJECT, **files})
     commit_all(root, "start")
     return root

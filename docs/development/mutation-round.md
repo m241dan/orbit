@@ -31,9 +31,10 @@ under a `.` temporary name before renaming it, lives in `tools/background_round.
 
 It mutates Orbit's Domain code, the `Domain` row of the layers skill: `orbit.agent.domain`,
 `orbit.protocol`, the headless rules modules, `orbit.tracing.redaction`, `orbit.web.rules` and
-`orbit.web.closes` (`DOMAIN_MODULES`: `OTHER_DOMAIN_MODULES` and the `source_modules` of the
-"Headless rules do no I/O" import contract, which it reads from `pyproject.toml`, so a new headless
-rules module is added there alone). It takes one file at a time, the most recently changed first, by git's last
+`orbit.web.closes` (`list_domain_modules`: `OTHER_DOMAIN_MODULES` and the `source_modules` of the
+"Headless rules do no I/O" import contract, which `run_round` reads from the `pyproject.toml` of
+the checkout it mutates, so a new headless rules module is added there alone; `is_domain_path` and
+`list_domain_paths` take the modules as a parameter, and importing the tool reads no file). It takes one file at a time, the most recently changed first, by git's last
 commit touching it, and skips a file with no function or no test reaching it. For each file it runs
 only the test modules that import it, directly or through others, from
 `tools/affected_tests.py`'s import graph (`read_tree`, `build_dependencies`, `turn_edges`,

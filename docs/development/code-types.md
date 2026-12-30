@@ -41,7 +41,7 @@ get it, with where new ports, adapters, messages and tests go.
   `orbit.cli`, through `orbit.protocol`, which imports none of them. `orbit.headless` uses
   neither `orbit.client` nor a UI library, and its rules (`overview_progress`,
   `overview_policy`, `bundle_progress`, `task_landing`, `batch_status`, `batch_progress`,
-  `habitat_progress`, `exchange_progress`, `status_progress`, `status_report`, `drive_progress`) do no I/O; each new headless rules module joins that contract's `source_modules` in `pyproject.toml`, the one list of them, which the mutation round's `DOMAIN_MODULES` reads, and is named in the Domain row above.
+  `habitat_progress`, `exchange_progress`, `status_progress`, `status_report`, `drive_progress`) do no I/O; each new headless rules module joins that contract's `source_modules` in `pyproject.toml`, the one list of them, which the mutation round's `list_domain_modules` reads from the checkout it mutates, and is named in the Domain row above.
 - The backend is layered external > application > domain, and uses no UI library (textual,
   rich, typer). The domain does no I/O.
 - `orbit.agent.domain.habitats` doesn't import `orbit.agent.domain.spec_folder`: the habitat's
