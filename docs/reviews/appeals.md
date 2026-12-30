@@ -157,7 +157,8 @@ open appeal still holds its task waiting and is still answerable, and a repairin
 on its repair task, which runs again as the session opens, whether it was pending or interrupted
 running, without waiting to be asked; the planner's message isn't sent again. Removing the task
 waiting on its appeal starts the run again, with the notice `Starting the run again: the task
-waiting on its appeal was removed.`; the appeal stays in the session, and the planner's answer to
+waiting on its appeal was removed.`, and so does retiring the hidden scenario whose fix or
+arbiter it is, which cancels it; the appeal stays in the session, and the planner's answer to
 it, or a prover's repair of it, is refused (see [Answering](#answering)).
 
 ## Counted on spans

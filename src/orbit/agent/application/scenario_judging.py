@@ -131,17 +131,19 @@ class ScenarioJudging:
             case unexpected:
                 assert_never(unexpected)
 
-    async def hear_retired(self, scenario_id: int) -> None:
+    async def hear_retired(self, scenario_id: int) -> tuple[TaskState, ...]:
         """Cancel the arbiters' and fixes' tasks still waiting to start for the scenario
-        ``scenario_id``, now retired, in one change of the list."""
+        ``scenario_id``, now retired, in one change of the list, returning them cancelled."""
         tasks = self._parts.tasks
         reason = word_retired_work(scenario_id)
 
-        def cancel(board: TaskBoard) -> None:
-            for task_id in list_retired_work(scenario_id, board.tasks):
+        def cancel(board: TaskBoard) -> tuple[TaskState, ...]:
+            retired = list_retired_work(scenario_id, board.tasks)
+            for task_id in retired:
                 board.finish(task_id, "cancelled", tasks.now(), reason)
+            return tuple(board.get(task_id) for task_id in retired)
 
-        await tasks.change(cancel)
+        return await tasks.change(cancel)
 
     async def hear_landed(self, state: TaskState) -> None:
         """Leave the scenario whose fix task ``state`` is waiting, if it's failing; a save that

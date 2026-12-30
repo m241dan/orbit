@@ -1,5 +1,5 @@
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -32,6 +32,8 @@ from orbit.agent.domain.reviews import (
     ReviewJob,
 )
 from orbit.agent.domain.roles import Role
+from orbit.agent.domain.scenario_judging import word_scenario_fix
+from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.tools import ANSWER_APPEAL, APPEAL_SPEC
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import (
@@ -40,12 +42,14 @@ from orbit.protocol import (
     INVALID,
     OTHER_KIND,
     PLANNER,
+    SCENARIO_FIX_ORIGIN,
     ActivateSession,
     AddTask,
     CommandAccepted,
     CommandRefused,
     EditTask,
     RemoveTask,
+    RetireScenarios,
     RunTasks,
     TaskSpec,
     TaskState,
@@ -55,6 +59,7 @@ from tests.agent_fakes import (
     LINT,
     ROLES,
     Call,
+    FakeStore,
     FakeTree,
     Script,
     ScriptedLauncher,
@@ -71,6 +76,7 @@ from tests.agent_fakes import (
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
 from tests.habitat_path import LOCAL_MIRROR
 from tests.merge_hold_helpers import Seen
+from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.session_builders import opened, saved, store_with
 from tests.waiting import eventually
 
@@ -219,11 +225,14 @@ class Rig:
         await self.session.close()
 
 
-async def appealed_rig(*coders: Script, heard: Heard, **options: Any) -> Rig:
-    """A session whose task 5 carries :data:`PROOF`, failing at first so its coder runs, whose
-    coders play ``coders``; returned once its first coder's appeal waits on the planner, who
-    hears it in a turn held until :meth:`Rig.answer`."""
-    store = store_with(saved(SESSION, *TASKS, reviews=LANE))
+async def appealed_rig(
+    *coders: Script, heard: Heard, store: FakeStore | None = None, **options: Any
+) -> Rig:
+    """A session over ``store``, by default holding :data:`TASKS`, whose task 5 carries
+    :data:`PROOF`, failing at first so its coder runs, whose coders play ``coders``; returned
+    once its first coder's appeal waits on the planner, who hears it in a turn held until
+    :meth:`Rig.answer`."""
+    store = store or store_with(saved(SESSION, *TASKS, reviews=LANE))
     await store.save_proof(PROOF)
     tree = FakeTree()
     tree.since["c1"] = ["Add feature 1"]
@@ -625,6 +634,36 @@ async def test_removing_the_task_waiting_on_its_appeal_starts_the_run_again() ->
     await send(rig.session, RemoveTask(task_id="5"))
 
     await eventually(lambda: board_of(rig.session).get("6").status == "completed")
+    assert APPEAL_DROPPED_NOTE in rig.seen.notices()
+    assert heard.tasks[1].startswith("Add a flag.")
+    await rig.close()
+
+
+def store_fixing_a_scenario() -> FakeStore:
+    """A store whose session's task 5 is the fix of its failing scenario S1."""
+    failing = replace(LATE_LOGIN, session_id=SESSION, approval="approved", status="failing")
+    prompt = word_scenario_fix(StoredScenario(1, failing), "It never logs in.", ())
+    fix = TASKS[-1].model_copy(
+        update={"task": TaskSpec(prompt=prompt), "origin": SCENARIO_FIX_ORIGIN}
+    )
+    store = store_with(saved(SESSION, *TASKS[:-1], fix, reviews=LANE))
+    store.scenarios[1] = failing
+    store.last_scenario_id = 1
+    return store
+
+
+async def test_retiring_the_scenario_whose_fix_waits_on_its_appeal_starts_the_run_again() -> None:
+    heard = Heard()
+    rig = await waiting_rig(completes(heard), heard=heard, store=store_fixing_a_scenario())
+    await send(rig.session, AddTask(task=TaskSpec(prompt="Add a flag.")))
+
+    assert "batch-2" in lane_of(rig.session).planner.open_batches
+
+    await send(rig.session, RetireScenarios(scenario_ids=(1,)))
+
+    await eventually(lambda: board_of(rig.session).get("6").status == "completed")
+    assert rig.task().status == "cancelled"
+    assert "batch-2" not in lane_of(rig.session).planner.open_batches
     assert APPEAL_DROPPED_NOTE in rig.seen.notices()
     assert heard.tasks[1].startswith("Add a flag.")
     await rig.close()

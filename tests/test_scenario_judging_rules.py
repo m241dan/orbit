@@ -26,6 +26,7 @@ from orbit.agent.domain.scenario_judging import (
     find_scenario_plans,
     find_stale,
     is_failure_over,
+    is_retired_work,
     list_retired_work,
     read_judged_scenario,
     read_judgement,
@@ -517,6 +518,28 @@ def test_retiring_a_scenario_cancels_only_its_arbiters_and_fixes_still_pending()
         task(FIX_HEAD, "manual", task_id="7"),
     )
     assert list_retired_work(1, tasks) == ("1", "2")
+
+
+def cancelled(origin: str, reason: str, status: TaskStatus = "cancelled") -> TaskState:
+    return task(FIX_HEAD, origin, status=status).model_copy(update={"reason": reason})
+
+
+@pytest.mark.parametrize(
+    ("state", "retired"),
+    [
+        (cancelled(SCENARIO_FIX_ORIGIN, "Cancelled: S4 was retired"), True),
+        (cancelled(SCENARIO_ORIGIN, "Cancelled: S12 was retired"), True),
+        (cancelled(SCENARIO_FIX_ORIGIN, "Cancelled: S4 was retired", "error"), False),
+        (cancelled("manual", "Cancelled: S4 was retired"), False),
+        (cancelled(SCENARIO_FIX_ORIGIN, "Interrupted"), False),
+        (cancelled(SCENARIO_FIX_ORIGIN, "Cancelled: Sx was retired"), False),
+        (cancelled(SCENARIO_FIX_ORIGIN, "Cancelled: S4 was retired."), False),
+    ],
+)
+def test_only_scenario_work_cancelled_by_a_retirement_is_retired_work(
+    state: TaskState, retired: bool
+) -> None:
+    assert is_retired_work(state) is retired
 
 
 def test_work_cancelled_by_a_retirement_says_which_scenario() -> None:

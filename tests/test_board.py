@@ -12,6 +12,7 @@ from orbit.agent.domain.board import (
 )
 from orbit.agent.domain.endings import INTERRUPTED, gave_up
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.scenario_judging import word_retired_work
 from orbit.agent.domain.suggestions import SuggestionPlacement
 from orbit.protocol import (
     ACTIVE_STATUSES,
@@ -20,6 +21,7 @@ from orbit.protocol import (
     INVALID,
     PLANNER_ORIGIN,
     REVIEW_ORIGIN,
+    SCENARIO_FIX_ORIGIN,
     SUPER_REVIEW,
     UNKNOWN,
     UNSETTLED_STATUSES,
@@ -263,6 +265,20 @@ def test_next_runnable_takes_first_before_board_order_while_it_is_runnable() -> 
     board.set_status(ids[2], "completed", NOW)
     assert board.next_runnable(first=ids[2]) == ids[0]
     assert board.next_runnable(first="gone") == ids[0]
+
+
+def test_next_runnable_skips_work_a_retirement_cancelled_but_not_other_cancelled_work() -> None:
+    board = TaskBoard()
+    retired = board.add_triggered(
+        TaskSpec(prompt="Make S1's behaviour hold: x"), SCENARIO_FIX_ORIGIN
+    )
+    interrupted = board.add_triggered(
+        TaskSpec(prompt="Make S2's behaviour hold: y"), SCENARIO_FIX_ORIGIN
+    )
+    board.finish(retired, "cancelled", NOW, word_retired_work(1))
+    board.finish(interrupted, "cancelled", NOW, INTERRUPTED)
+    assert board.next_runnable() == interrupted
+    assert board.next_runnable(first=retired) == interrupted
 
 
 def fix_after_an_error(fix_status: TaskStatus) -> tuple[TaskBoard, str, str]:

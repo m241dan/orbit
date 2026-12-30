@@ -48,6 +48,7 @@ from orbit.protocol import (
     TaskChanged,
     TaskListChanged,
     TaskSpec,
+    TaskState,
     ToolCallDecided,
     UpdateSettings,
 )
@@ -161,6 +162,10 @@ class FakeBackground:
         return agent_id in self.held
 
 
+async def cancel_nothing(_: int) -> tuple[TaskState, ...]:
+    return ()
+
+
 def parts_for(
     recorded: Recorded,
     outcomes: list[BaseException | None] | None = None,
@@ -200,7 +205,7 @@ def parts_for(
         NO_WORKSPACE_PAIRS,
         Scenarios(FakeStore(), recorded.put),
         ignore_awaited,
-        ignore_awaited,
+        cancel_nothing,
         ignore_awaited,
         ignore_change,
         hold_no_background,

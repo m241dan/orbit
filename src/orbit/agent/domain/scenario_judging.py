@@ -48,6 +48,9 @@ HIDDEN_FIX = (
 FIX_DONE = "- The behaviour holds as the sentence says, pinned by your tests."
 NOT_ARBITER = "This task judges no hidden scenario."
 ARBITER_HEAD_PREFIX: Final = "Judge hidden scenario "
+_RETIRED_HEAD: Final = "Cancelled: "
+_RETIRED_TAIL: Final = " was retired"
+_JUDGING_ORIGINS: Final = frozenset({SCENARIO_ORIGIN, SCENARIO_FIX_ORIGIN})
 
 
 @dataclass(frozen=True)
@@ -246,7 +249,17 @@ def list_retired_work(scenario_id: int, tasks: Sequence[TaskState]) -> tuple[str
 
 
 def word_retired_work(scenario_id: int) -> str:
-    return f"Cancelled: {name_scenario(scenario_id)} was retired"
+    return f"{_RETIRED_HEAD}{name_scenario(scenario_id)}{_RETIRED_TAIL}"
+
+
+def is_retired_work(state: TaskState) -> bool:
+    """Whether ``state`` is an arbiter's or a fix's task cancelled as its scenario was retired,
+    which never runs again."""
+    if state.status != "cancelled" or state.origin not in _JUDGING_ORIGINS:
+        return False
+    named = state.reason.removeprefix(_RETIRED_HEAD).removesuffix(_RETIRED_TAIL)
+    scenario_id = parse_scenario_name(named)
+    return scenario_id is not None and state.reason == word_retired_work(scenario_id)
 
 
 def _is_titled(state: TaskState, head: str) -> bool:

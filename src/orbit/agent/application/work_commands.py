@@ -143,7 +143,7 @@ class CommandParts:
     pairs: WorkspacePairs
     scenarios: Scenarios
     scenario_approved: Callable[[StoredScenario], Awaitable[None]]
-    scenario_retired: Callable[[int], Awaitable[None]]
+    scenario_retired: Callable[[int], Awaitable[tuple[TaskState, ...]]]
     answer_scenario: Callable[[int, str, Role], Awaitable[ScenarioRefused | None]]
     message_heard: Callable[[datetime], None]
     cancel_background_test: Callable[[str], bool]
@@ -415,7 +415,8 @@ class WorkCommands:
         _refuse_scenario(check_retirement(scenarios.stored, scenario_ids))
         for scenario_id in scenario_ids:
             _refuse_scenario(await scenarios.change(scenario_id, retire_scenario))
-            await self._parts.scenario_retired(scenario_id)
+            for state in await self._parts.scenario_retired(scenario_id):
+                await self._end_cancelled(state)
 
     async def _answer_scenario(self, scenario_id: int, answer: str) -> None:
         check_role_work(self._roles(), ARBITER, self._parts.refuse_work)
@@ -456,11 +457,19 @@ class WorkCommands:
         state = self._parts.tasks.board.find(task_id)
         await self._parts.tasks.change(lambda board: board.remove(task_id))
         assert state is not None
-        if self._parts.lane is not None:
-            await self._parts.lane.removed(task_id, state)
-        await self._parts.turns.drop_task(task_id)
+        await self._end_pending(task_id, lambda lane: lane.removed(task_id, state))
         if state.status == "draft":
             await self._parts.pairs.note_removed(task_id)
+
+    async def _end_cancelled(self, state: TaskState) -> None:
+        await self._end_pending(state.id, lambda lane: lane.ended(state))
+
+    async def _end_pending(
+        self, task_id: str, tell_lane: Callable[[ReviewLane], Awaitable[None]]
+    ) -> None:
+        if self._parts.lane is not None:
+            await tell_lane(self._parts.lane)
+        await self._parts.turns.drop_task(task_id)
 
     async def _cancel_turn(self, lane: str) -> None:
         lanes = self._parts.lanes

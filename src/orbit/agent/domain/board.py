@@ -14,6 +14,7 @@ from orbit.agent.domain.paging import (
 from orbit.agent.domain.proofs import has_landed_work
 from orbit.agent.domain.records import renumbered
 from orbit.agent.domain.refusals import Refused
+from orbit.agent.domain.scenario_judging import is_retired_work
 from orbit.agent.domain.suggestions import SuggestionPlacement, SuggestionPosition
 from orbit.agent.domain.task_rows import TaskRow, TaskRows
 from orbit.agent.domain.task_times import requeue_times, retime
@@ -361,6 +362,7 @@ class TaskBoard:
             state
             for state in self._tasks
             if state.status not in LEFT_BY_RUN_STATUSES
+            and not is_retired_work(state)
             and state.id not in skip
             and _in_roles(state.task.role, roles, exclude)
         ]
