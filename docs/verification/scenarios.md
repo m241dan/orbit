@@ -377,7 +377,9 @@ landed, completed with a commit or with the reason `Already fixed: its proofs pa
 once a task fixing it, directly or down the chain of fixes, has landed so: the need keeps no
 commit of its own, since its `commit` names only its own merge. When a fix with landed work
 completes, `mark_fixed` records it as `landed_fix` on each task up its chain it completes, and on
-each completed one there with no landed work of its own, and `has_landed_work` counts a completed
+each completed one there with no landed work of its own, and so does `note_merge` when a
+completed fix's commit arrives after it completed, as a fix held for a pair or held back does,
+landing later through `TaskMerged`; `has_landed_work` counts a completed
 task with a `landed_fix` too, so the need stays landed once that fix, or any fix between, is
 removed from the board. A task completed otherwise with no commit, and no landed fix down its
 chain or recorded, hasn't landed, and removing a fix that never landed, such as one that gave

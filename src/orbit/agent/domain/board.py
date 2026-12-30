@@ -286,6 +286,8 @@ class TaskBoard:
     def note_merge(self, task_id: str, merge: MergeResult, commit: str | None = None) -> None:
         landed = {} if commit is None else {"commit": commit}
         self._update(task_id, {"merge": merge, **landed})
+        if commit is not None and self.get(task_id).status == "completed":
+            self.mark_fixed(task_id)
 
     def set_reviewed(self, task_id: str, reviewed: tuple[str, ...]) -> None:
         self._update(task_id, {"reviewed": reviewed})

@@ -111,3 +111,49 @@ def test_a_task_that_landed_its_own_work_records_no_fix_when_a_fix_of_it_lands()
     land_fix(board, need)
 
     assert board.get(need).landed_fix is None
+
+
+def complete_fix(board: TaskBoard, fixes: str) -> str:
+    fix = board.add(TaskSpec(prompt="Fix it."), fixes=fixes)
+    board.finish(fix, "completed", NOW)
+    return fix
+
+
+def test_a_need_stays_landed_once_a_fix_whose_commit_landed_after_it_completed_is_removed() -> None:
+    board, need = board_with_need()
+    fix = complete_fix(board, need)
+    board.note_merge(fix, "merged", "abc")
+    board.remove(fix)
+
+    assert (board.get(need).landed_fix, list_landed_tasks(board.tasks)) == (fix, frozenset({need}))
+
+
+def test_a_chain_stays_landed_once_a_fix_whose_commit_landed_after_it_completed_is_removed() -> (
+    None
+):
+    board, need = board_with_need()
+    middle = board.add(TaskSpec(prompt="Fix it."), fixes=need)
+    board.finish(middle, "unverified", NOW)
+    last = complete_fix(board, middle)
+    board.note_merge(last, "merged", "abc")
+    board.remove(last)
+
+    assert (
+        board.get(need).landed_fix,
+        board.get(middle).landed_fix,
+        list_landed_tasks(board.tasks),
+    ) == (last, last, frozenset({need, middle}))
+
+
+def test_a_merge_with_no_commit_records_no_landed_fix_up_the_chain() -> None:
+    board, need = board_with_need()
+    board.note_merge(complete_fix(board, need), "merged")
+
+    assert board.get(need).landed_fix is None
+
+
+def test_a_merge_of_a_fix_that_is_not_completed_records_no_landed_fix() -> None:
+    board, need = board_with_need()
+    board.note_merge(board.add(TaskSpec(prompt="Fix it."), fixes=need), "merged", "abc")
+
+    assert (board.get(need).status, board.get(need).landed_fix) == ("unverified", None)
