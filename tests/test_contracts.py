@@ -424,6 +424,70 @@ def test_fixed_sleeps_are_found_however_they_are_written() -> None:
     assert _unexplained_fixed_sleeps(source) == [3, 4, 5, 10, 11, 12]
 
 
+PROFILE_SETTINGS = frozenset({"max_examples", "database"})
+SETTINGS_MARK = re.compile(r"\bsettings\b")
+PROFILE_MODULE = "conftest.py"
+
+
+def _is_settings_call(call: ast.Call) -> bool:
+    match call.func:
+        case ast.Name(id="settings") | ast.Attribute(attr="settings"):
+            return True
+    return False
+
+
+def _overrides_profile(call: ast.Call) -> bool:
+    return _is_settings_call(call) and any(
+        keyword.arg in PROFILE_SETTINGS for keyword in call.keywords
+    )
+
+
+def _profile_overrides(source: str) -> list[int]:
+    tree = _parse_marked(source, SETTINGS_MARK)
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
+    return sorted(call.lineno for call in calls if _overrides_profile(call))
+
+
+def _profile_override_modules(tests: Path) -> list[Path]:
+    return [path for path in sorted(tests.glob("*.py")) if path.name != PROFILE_MODULE]
+
+
+def test_no_test_module_sets_hypothesis_examples_or_database_of_its_own() -> None:
+    overriding = [
+        f"{path.name}:{line}"
+        for path in _profile_override_modules(TESTS)
+        for line in _profile_overrides(path.read_text())
+    ]
+    assert not overriding, (
+        f"{', '.join(overriding)} pass max_examples or database to Hypothesis' settings; leave "
+        "both to the profile tests/conftest.py registers, so the fuzz round's profile can raise "
+        "them"
+    )
+
+
+def test_hypothesis_example_and_database_overrides_are_found_however_they_are_written() -> None:
+    source = (
+        "import hypothesis\n"
+        "@settings(max_examples=50)\n"
+        "@settings(database=None, deadline=None)\n"
+        "@hypothesis.settings(max_examples=5)\n"
+        "def test_x() -> None:\n"
+        "    find(names, bool, settings=settings(max_examples=5))\n"
+        "@settings(deadline=None)\n"
+        "def test_y() -> None:\n"
+        "    assert settings().max_examples == 25\n"
+        "    print('@settings(max_examples=5)')\n"
+        "    settings.register_profile('p', parent=settings(), database=None)\n"
+    )
+    assert _profile_overrides(source) == [2, 3, 4, 6]
+
+
+def test_the_conftest_that_registers_the_profile_is_exempt(tmp_path: Path) -> None:
+    for name in ("conftest.py", "test_x.py"):
+        (tmp_path / name).write_text("")
+    assert _profile_override_modules(tmp_path) == [tmp_path / "test_x.py"]
+
+
 SPAN_ATTRIBUTE_CALLS = frozenset({"event", "set_attribute", "set_attributes"})
 
 

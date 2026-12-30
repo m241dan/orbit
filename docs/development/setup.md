@@ -184,6 +184,10 @@ replays examples an earlier one saved and each property stays a quick check amon
 The tests set neither: no `@settings(max_examples=...)` and no database of their own, so the
 profile governs the ordinary run and the fuzz round's plugin can load its own, with a database and
 `FUZZ_EXAMPLES` (100) examples, for the round's normal runs; the fuzz round is what runs them long.
+A contract in `tests/test_contracts.py` holds that rule: it fails, naming file and line, on any
+call to Hypothesis' `settings(...)` in `tests/*.py` but `tests/conftest.py` that passes
+`max_examples=` or `database=`, as a decorator or as `find`'s `settings=`; source held in a string,
+such as a pytester project's, isn't code and isn't read.
 `tests/test_fuzz_round_runs.py` checks that an ordinary run has no database and the ordinary count,
 and that the plugin's profile wins over a conftest's on both. The tests over the untrusted text
 orbit reads keep each example cheap, with bounded sizes and depth and the trusted package data

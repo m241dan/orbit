@@ -1,7 +1,7 @@
 import tomllib
 
 import pytest
-from hypothesis import find, given, settings
+from hypothesis import find, given
 from hypothesis import strategies as st
 
 from orbit.agent.domain.config_errors import ConfigError
@@ -134,7 +134,7 @@ _NAMES = st.builds(lambda host, port, path: f"{host}{port or ''}{path}", _HOSTS,
 
 @pytest.mark.parametrize("part", [":", "/"])
 def test_the_generated_registry_names_reach_ports_and_paths(part: str) -> None:
-    name = find(_NAMES, lambda name: part in name, settings=settings(database=None))
+    name = find(_NAMES, lambda name: part in name)
 
     assert is_registry_name(name)
 
