@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- A scenario whose need ended unverified and was then fixed now runs: `list_landed_tasks` counts a completed task as landed when it or a task fixing it, down the chain of fixes (`find_carrying_tasks`), completed with a commit or as `ALREADY_FIXED`, so a need `mark_fixed` completed with no commit no longer keeps its scenario waiting for ever ([Hidden scenarios](verification/scenarios.md)).
 - The mutation round reads its Domain modules from the checkout it mutates: `run_round` calls `list_domain_modules` on `root`'s `pyproject.toml` and passes them to `list_domain_paths` and `is_domain_path`, which now take them as a parameter, and the import-time `DOMAIN_MODULES` global is gone, so importing `tools/mutation_round.py` reads no file. Orbit's own round mutates the same files as before ([Orbit's mutation and fuzz rounds](development/mutation-round.md#what-it-mutates)).
 - The fuzz round's plugin `tools/fuzz_profile.py` records each case of a parametrized property test under its own key in `fuzz/current-keys.txt`: `list_database_keys` sets each item's node id and takes its digest at once (`set_database_key`), where it set every case's node id on the shared function first and so recorded only the last case's digest, and compaction past `MAX_EXAMPLES_BYTES` dropped the other cases' failing inputs and corpus. Plain tests still get no key ([Orbit's mutation and fuzz rounds](development/mutation-round.md#keeping-the-saved-inputs-bounded)).
 

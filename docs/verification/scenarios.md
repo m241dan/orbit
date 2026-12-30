@@ -373,7 +373,10 @@ are ready (`find_ready_scenarios`): not disputed or retired, written, and with a
 least one need left once the tasks removed from the board are set aside, every one of which has
 landed, completed with a commit or with the reason `Already fixed: its proofs pass at the base.`
 (`ALREADY_FIXED`), its fix already in the code (`has_landed_work`, `list_landed_tasks`,
-`list_removed_needs`); a task completed otherwise with no commit hasn't landed. So a scenario first
+`list_removed_needs`). A need that ended unverified and was completed by a fix counts as landed
+once a task fixing it, directly or down the chain of fixes, has landed so: the need keeps no
+commit of its own, since its `commit` names only its own merge. A task completed otherwise with
+no commit, and no landed fix down its chain, hasn't landed. So a scenario first
 runs once it's written and the tasks it covers have landed, whichever comes last, against the
 latest code, and an unapproved one runs too. With none ready, `fire` runs nothing and returns
 false. Otherwise it returns true and, in the background, reads the ready scenarios' states and

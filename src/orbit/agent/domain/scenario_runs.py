@@ -2,7 +2,7 @@ from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Final, Literal, assert_never
 
-from orbit.agent.domain.proofs import ALREADY_FIXED
+from orbit.agent.domain.proofs import ALREADY_FIXED, find_carrying_tasks
 from orbit.agent.domain.scenarios import (
     SETTLED_STATUSES,
     WRITTEN_SCENARIO,
@@ -233,15 +233,20 @@ def _has_landed(scenario: Scenario, landed: Collection[str], removed: Collection
 
 
 def has_landed_work(state: TaskState) -> bool:
-    """Whether ``state`` delivered its work: completed with a commit, or completed as
-    :data:`ALREADY_FIXED`, its fix already in the code."""
     return state.status == "completed" and (
         state.commit is not None or state.reason == ALREADY_FIXED
     )
 
 
 def list_landed_tasks(tasks: Sequence[TaskState]) -> frozenset[str]:
-    return frozenset(state.id for state in tasks if has_landed_work(state))
+    by_id = {state.id: state for state in tasks}
+    return frozenset(
+        fixed
+        for state in tasks
+        if has_landed_work(state)
+        for fixed in find_carrying_tasks(state.id, by_id.get)
+        if by_id[fixed].status == "completed"
+    )
 
 
 def list_removed_needs(
