@@ -68,6 +68,8 @@ such as `agent-3`), every directory mode 700 and every file 600. Agent ids start
           session-index/
       experimenter/
         ...
+  run-holds/
+    <orbit-id>
   runs/
     <orbit-id>/
       <workspace-id>/
@@ -175,12 +177,17 @@ runtime's state or the old shared folders. A `workspace_id` or `role` that isn't
 nothing, as is a folder that can't be made, its message naming paths only. Directories a racing
 call made first are kept, so two turns of one workspace's planner both get the folder.
 
-`IdentityHomes.prepare_run_conversation(identity, runtime, run)` makes a run's folder the same
+`IdentityHomes.prepare_run_conversation(identity, runtime, run)` holds the run's orbit's runs,
+with an exclusive `flock` on `run-holds/<orbit-id>` beside `runs/` (`find_run_hold`) that it keeps
+until that orbit's last run's folder this process made is deleted or the process ends, and then
+makes the run's folder the same
 way, refusing a `RunKey` whose orbit, workspace or run id isn't one path segment
 (`is_run_key_valid`) with `IdentityStateFailed`. `remove_run_conversation(identity, run)` deletes
 the run's folder, `runs/<orbit-id>/<workspace-id>/<run-id>/` with every runtime's in it, and
 `remove_run_conversations(identity, orbit_id)` that orbit's whole `runs/<orbit-id>/` folder,
-leaving every other orbit's and refusing an orbit id that isn't one path segment, each moving it
+leaving every other orbit's and refusing an orbit id that isn't one path segment, and
+`remove_dead_run_conversations(identity)` every chat's `runs/<orbit-id>/` that no process holds,
+with its hold file, each moving it
 aside first as
 purging does, so one that stops partway is finished by the next; a folder that isn't there is no
 error, and one that can't be deleted raises `IdentityStateFailed` naming it. All of them run off
@@ -197,8 +204,8 @@ A run's folder is deleted when the run ends: `AgentRun.run` calls
 completed, failed or was cancelled, and a deletion that fails is an
 `orbit.habitat.cleanup_failed` event on the span current, the run's outcome as it was. As agent
 ids start again at `agent-1` in each process and no run outlives a restart, the control plane's
-`start` deletes every run's folder, through each served workspace's `IdentityStates`, before it
-opens any session; one that fails marks its `orbit.habitat.run_conversations` span failed and
+`start`, where it prunes, deletes its own orbit's runs' folders and every dead chat's, through
+each served workspace's `IdentityStates`, before it opens any session; one that fails marks its `orbit.habitat.run_conversations` span failed and
 start-up goes on. None of this touches a conversational role's folder.
 
 Purging a workspace deletes its folder, `conversations/<workspace-id>/`, with every role's and

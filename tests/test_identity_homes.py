@@ -732,3 +732,169 @@ async def test_a_run_conversation_that_cant_be_removed_fails_naming_it(
         await homes.remove_run_conversation("orbit-agent", RUN)
     with pytest.raises(IdentityStateFailed, match=r"run conversations in .*runs/serve-1"):
         await homes.remove_run_conversations("orbit-agent", "serve-1")
+
+
+CHAT_RUN = replace(RUN, orbit_id="chat-1")
+
+
+def put_dead_chats_runs(state: Path, orbit_id: str) -> Path:
+    turn = state / "homes" / "orbit-agent" / "runs" / orbit_id / "ws1" / "agent-1" / "claude"
+    turn.mkdir(parents=True)
+    (turn / "turn").write_text("said")
+    return turn.parents[2]
+
+
+def is_held(path: Path) -> bool:
+    descriptor = os.open(path, os.O_RDWR)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(descriptor)
+    return False
+
+
+async def test_removing_dead_runs_removes_a_killed_chats_and_keeps_held_serves_and_planners(
+    state: Path, own_home: Path
+) -> None:
+    dead = put_dead_chats_runs(state, "chat-killed")
+    holds = state / "homes" / "orbit-agent" / "run-holds"
+    live = IdentityHomes(state, own_home)
+    run, _, elsewhere, planner = await put_runs_and_planner(live)
+
+    await IdentityHomes(state, own_home).remove_dead_run_conversations("orbit-agent")
+
+    assert not dead.exists()
+    assert sorted(path.name for path in holds.iterdir()) == ["chat-1", "serve-1"]
+    for folder in (run, elsewhere, planner):
+        assert (folder / "projects" / "turn").read_text() == "said"
+
+
+async def test_a_chats_runs_are_held_until_its_last_run_is_removed(
+    state: Path, own_home: Path
+) -> None:
+    homes = IdentityHomes(state, own_home)
+    hold = state / "homes" / "orbit-agent" / "run-holds" / "chat-1"
+    other = replace(CHAT_RUN, run_id="agent-2")
+    await homes.prepare_run_conversation("orbit-agent", "claude", CHAT_RUN)
+    await homes.prepare_run_conversation("orbit-agent", "kiro", CHAT_RUN)
+    await homes.prepare_run_conversation("orbit-agent", "claude", other)
+
+    await homes.remove_run_conversation("orbit-agent", CHAT_RUN)
+    held_with_one_left = is_held(hold)
+    await homes.remove_run_conversation("orbit-agent", other)
+
+    assert held_with_one_left
+    assert not is_held(hold)
+    await homes.remove_dead_run_conversations("orbit-agent")
+    assert not (state / "homes" / "orbit-agent" / "runs" / "chat-1").exists()
+    assert not hold.exists()
+
+
+async def test_a_dead_chats_hold_file_without_runs_is_removed(state: Path, own_home: Path) -> None:
+    holds = state / "homes" / "orbit-agent" / "run-holds"
+    holds.mkdir(parents=True)
+    (holds / "chat-gone").touch()
+
+    await IdentityHomes(state, own_home).remove_dead_run_conversations("orbit-agent")
+
+    assert list(holds.iterdir()) == []
+
+
+async def test_removing_dead_runs_where_there_are_none_is_no_error_and_makes_nothing(
+    state: Path, own_home: Path
+) -> None:
+    await IdentityHomes(state, own_home).remove_dead_run_conversations("orbit-agent")
+
+    assert list(state.iterdir()) == []
+
+
+async def test_dead_runs_that_cant_be_removed_fail_naming_where(
+    state: Path, own_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(directory: Path) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    dead = put_dead_chats_runs(state, "chat-killed")
+    monkeypatch.setattr(identity_homes, "remove_moved_aside", refuse)
+
+    with pytest.raises(IdentityStateFailed, match=r"dead run conversations in .*orbit-agent"):
+        await IdentityHomes(state, own_home).remove_dead_run_conversations("orbit-agent")
+
+    assert dead.is_dir()
+    assert not is_held(state / "homes" / "orbit-agent" / "run-holds" / "chat-killed")
+
+
+async def test_a_hold_that_cant_be_locked_fails_and_lets_go_of_the_holds_taken(
+    state: Path, own_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    put_dead_chats_runs(state, "chat-a")
+    put_dead_chats_runs(state, "chat-b")
+    locking = fcntl.flock
+    calls: list[int] = []
+
+    def fail_second(descriptor: int, operation: int) -> None:
+        calls.append(descriptor)
+        if len(calls) == 2:
+            raise OSError(5, "Input/output error")
+        locking(descriptor, operation)
+
+    monkeypatch.setattr(fcntl, "flock", fail_second)
+
+    with pytest.raises(IdentityStateFailed, match="Input/output error"):
+        await IdentityHomes(state, own_home).remove_dead_run_conversations("orbit-agent")
+
+    monkeypatch.setattr(fcntl, "flock", locking)
+    holds = state / "homes" / "orbit-agent" / "run-holds"
+    assert not any(is_held(holds / name) for name in ("chat-a", "chat-b"))
+
+
+async def test_a_hold_file_removed_while_waiting_for_it_is_made_again_and_held(
+    state: Path, own_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hold = state / "homes" / "orbit-agent" / "run-holds" / "chat-1"
+    locking = fcntl.flock
+    unlinked: list[Path] = []
+
+    def remove_first(descriptor: int, operation: int) -> None:
+        if not unlinked:
+            hold.unlink()
+            unlinked.append(hold)
+        locking(descriptor, operation)
+
+    monkeypatch.setattr(fcntl, "flock", remove_first)
+
+    await IdentityHomes(state, own_home).prepare_run_conversation("orbit-agent", "claude", CHAT_RUN)
+
+    monkeypatch.setattr(fcntl, "flock", locking)
+    assert unlinked == [hold]
+    assert is_held(hold)
+
+
+async def test_a_hold_that_cant_be_made_fails_naming_it(state: Path, own_home: Path) -> None:
+    holds = state / "homes" / "orbit-agent" / "run-holds"
+    holds.parent.mkdir(parents=True)
+    holds.write_text("not a directory")
+
+    with pytest.raises(IdentityStateFailed, match=r"hold orbit-agent's run conversations by"):
+        await IdentityHomes(state, own_home).prepare_run_conversation(
+            "orbit-agent", "claude", CHAT_RUN
+        )
+
+
+async def test_two_identity_homes_of_one_process_share_an_orbits_hold(
+    state: Path, own_home: Path
+) -> None:
+    first, second = IdentityHomes(state, own_home), IdentityHomes(state, own_home)
+    hold = state / "homes" / "orbit-agent" / "run-holds" / "chat-1"
+    other = replace(CHAT_RUN, workspace_id="ws2")
+    await first.prepare_run_conversation("orbit-agent", "claude", CHAT_RUN)
+
+    await asyncio.wait_for(second.prepare_run_conversation("orbit-agent", "claude", other), 5)
+    await first.remove_run_conversation("orbit-agent", CHAT_RUN)
+    held_with_one_left = is_held(hold)
+    await second.remove_run_conversation("orbit-agent", other)
+
+    assert held_with_one_left
+    assert not is_held(hold)

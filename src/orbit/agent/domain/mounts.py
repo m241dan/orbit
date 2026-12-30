@@ -3,7 +3,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from orbit.agent.domain.containers import BindMount, MountMode
+from orbit.agent.domain.containers import BindMount, MountMode, is_orbit_of
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.domain.roles import Role, Workspace
@@ -349,6 +349,10 @@ CONVERSATIONS_DIRECTORY = "conversations"
 
 RUNS_DIRECTORY = "runs"
 
+RUN_HOLDS_DIRECTORY = "run-holds"
+
+RunHolding = Literal["held", "free"]
+
 ConversationKeeping = Literal["kept", "run"]
 
 
@@ -379,8 +383,34 @@ def is_run_key_valid(run: RunKey) -> bool:
     return all(is_path_segment(each) for each in (run.orbit_id, run.workspace_id, run.run_id))
 
 
+def find_runs(identity_root: str) -> str:
+    return posixpath.join(identity_root, RUNS_DIRECTORY)
+
+
 def find_run_conversations(identity_root: str, orbit_id: str) -> str:
-    return posixpath.join(identity_root, RUNS_DIRECTORY, orbit_id)
+    return posixpath.join(find_runs(identity_root), orbit_id)
+
+
+def find_run_holds(identity_root: str) -> str:
+    return posixpath.join(identity_root, RUN_HOLDS_DIRECTORY)
+
+
+def find_run_hold(identity_root: str, orbit_id: str) -> str:
+    return posixpath.join(find_run_holds(identity_root), orbit_id)
+
+
+def is_reclaimable_orbit(orbit_id: str) -> bool:
+    return is_path_segment(orbit_id) and is_orbit_of("chat", orbit_id)
+
+
+def choose_dead_orbits(holdings: Mapping[str, RunHolding]) -> tuple[str, ...]:
+    return tuple(
+        sorted(
+            orbit_id
+            for orbit_id, holding in holdings.items()
+            if holding == "free" and is_reclaimable_orbit(orbit_id)
+        )
+    )
 
 
 def find_run_folder(identity_root: str, run: RunKey) -> str:

@@ -39,6 +39,10 @@ def name_orbit(kind: OrbitKind, state_dir: str, scope: str | None = None) -> str
     return f"{kind}-{digest[:16]}"
 
 
+def is_orbit_of(kind: OrbitKind, orbit_id: str) -> bool:
+    return orbit_id.startswith(f"{kind}-")
+
+
 def label_run(orbit_id: str) -> dict[str, str]:
     return {STARTED_BY_LABEL: orbit_id}
 

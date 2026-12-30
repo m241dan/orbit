@@ -80,3 +80,22 @@ async def test_a_run_folder_can_be_made_again_after_it_and_every_other_of_its_or
 
     assert remade == folder
     assert await states.prepare_run_conversation(AGENT_IDENTITY, "kiro", RUN) == folder
+
+
+async def test_removing_dead_runs_keeps_a_held_chats_run_folder_and_finds_none_once_it_is_gone(
+    states: IdentityStates,
+) -> None:
+    run = replace(RUN, orbit_id="chat-1")
+    folder = await states.prepare_run_conversation(AGENT_IDENTITY, "claude", run)
+
+    await states.remove_dead_run_conversations(AGENT_IDENTITY)
+    kept = await states.prepare_run_conversation(AGENT_IDENTITY, "claude", run)
+    await states.remove_run_conversation(AGENT_IDENTITY, run)
+    await states.remove_dead_run_conversations(AGENT_IDENTITY)
+
+    assert kept == folder
+    assert await states.prepare_run_conversation(AGENT_IDENTITY, "claude", run) == folder
+
+
+async def test_removing_dead_runs_where_there_are_none_is_no_error(states: IdentityStates) -> None:
+    await states.remove_dead_run_conversations(AGENT_IDENTITY)

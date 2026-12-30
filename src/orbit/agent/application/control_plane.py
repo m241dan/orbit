@@ -242,6 +242,7 @@ async def _record_start_up(
 async def _remove_run_conversations(identities: Iterable[IdentityStates], orbit_id: str) -> None:
     for each in identities:
         await each.remove_run_conversations(AGENT_IDENTITY, orbit_id)
+        await each.remove_dead_run_conversations(AGENT_IDENTITY)
 
 
 class ControlPlane:

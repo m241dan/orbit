@@ -791,6 +791,12 @@ class IdentityStates(Protocol):
         isn't one path segment, or they can't be removed."""
         ...
 
+    async def remove_dead_run_conversations(self, identity: str) -> None:
+        """Remove the folders of every chat's runs that no live process holds, as a killed
+        read-only chat leaves them, keeping every folder a live orbit's run holds, this process's
+        included. Raises :class:`IdentityStateFailed` when they can't be read or removed."""
+        ...
+
 
 WriteContract = Callable[[Contract], Awaitable[str]]
 """The directory holding the files of a version of a pair's contract, written once, never over

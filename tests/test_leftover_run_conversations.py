@@ -9,7 +9,7 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.habitat_parts import HabitatParts
-from orbit.agent.application.ports import IdentityStates
+from orbit.agent.application.ports import IdentityStateFailed, IdentityStates
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.mounts import AGENT_IDENTITY
@@ -99,6 +99,39 @@ async def test_a_read_only_plane_removes_no_run_conversations(tmp_path: Path) ->
     await plane.close()
 
 
+async def test_a_read_only_plane_removes_no_dead_chats_run_conversations() -> None:
+    identities = FakeIdentityStates()
+    plane = ControlPlane(
+        [build_host(identities)], parts=PlaneParts(habitat=ROOMY_HABITAT, orbit_id=SERVE)
+    )
+
+    await plane.start()
+
+    assert identities.removed_dead == []
+    await plane.close()
+
+
+async def test_a_dead_runs_removal_that_fails_is_on_the_run_conversations_span() -> None:
+    identities, traced = FakeIdentityStates(), Traced()
+    host = build_host(identities)
+    plane = ControlPlane([host], parts=replace(build_parts(SERVE), telemetry=traced.telemetry))
+    removing = identities.remove_dead_run_conversations
+
+    async def fail(identity: str) -> None:
+        await removing(identity)
+        raise IdentityStateFailed(REMOVAL_FAILURE)
+
+    identities.remove_dead_run_conversations = fail  # type: ignore[method-assign]
+
+    await asyncio.wait_for(plane.start(), 5)
+
+    assert plane.hosts == (host,)
+    assert identities.removed_dead == [AGENT_IDENTITY]
+    [span] = traced.spans(SpanName.HABITAT_RUN_CONVERSATIONS)
+    assert (span.status.status_code, span.status.description) == (StatusCode.ERROR, REMOVAL_FAILURE)
+    await plane.close()
+
+
 async def test_a_start_removes_through_each_hosts_identity_states_once_skipping_hosts_without() -> (
     None
 ):
@@ -116,6 +149,7 @@ async def test_a_start_removes_through_each_hosts_identity_states_once_skipping_
 
     assert first.removed_all == [(AGENT_IDENTITY, SERVE)]
     assert second.removed_all == [(AGENT_IDENTITY, SERVE)]
+    assert first.removed_dead == second.removed_dead == [AGENT_IDENTITY]
     await plane.close()
 
 

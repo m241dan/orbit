@@ -15,11 +15,13 @@ from orbit.agent.domain.mounts import (
     Mount,
     MountPaths,
     MountPlace,
+    RunHolding,
     RunKey,
     SpecCopy,
     SpecMount,
     UploadsMount,
     choose_conversation_binds,
+    choose_dead_orbits,
     choose_mounts,
     choose_review_checkout,
     choose_state_binds,
@@ -34,8 +36,10 @@ from orbit.agent.domain.mounts import (
     find_run_conversation_root,
     find_run_conversations,
     find_run_folder,
+    find_run_hold,
     find_spec_binds,
     find_state_layout,
+    is_reclaimable_orbit,
     is_run_key_valid,
     name_checkout,
     place_mounts,
@@ -510,3 +514,40 @@ def test_the_leftovers_cleared_are_the_configured_folders() -> None:
 def test_a_run_without_the_coders_checkout_clears_nothing(kind: Workspace) -> None:
     mounts = choose_mounts(kind, "abc", "ws1", "other-run")
     assert find_leftover_excludes(mounts, None) == ()
+
+
+def test_an_orbits_run_hold_is_under_the_identitys_run_holds_by_orbit() -> None:
+    assert find_run_hold(ROOT, "chat-1") == f"{ROOT}/run-holds/chat-1"
+
+
+@pytest.mark.parametrize(
+    ("orbit_id", "reclaimable"),
+    [
+        ("chat-3f2a9c0b1d4e5f60", True),
+        ("chat-killedreader", True),
+        ("serve-3f2a9c0b1d4e5f60", False),
+        ("orbit", False),
+        ("chatty", False),
+        (".chat-1.purging", False),
+        ("chat-a/b", False),
+        ("..", False),
+    ],
+)
+def test_only_a_chats_runs_are_reclaimable(orbit_id: str, reclaimable: bool) -> None:
+    assert is_reclaimable_orbit(orbit_id) is reclaimable
+
+
+@pytest.mark.parametrize(
+    ("holdings", "dead"),
+    [
+        ({}, ()),
+        ({"chat-1": "free"}, ("chat-1",)),
+        ({"chat-1": "held"}, ()),
+        ({"serve-1": "free", "orbit": "free"}, ()),
+        ({"chat-2": "free", "chat-1": "free", "chat-3": "held"}, ("chat-1", "chat-2")),
+    ],
+)
+def test_a_chats_runs_are_dead_once_no_process_holds_them(
+    holdings: dict[str, RunHolding], dead: tuple[str, ...]
+) -> None:
+    assert choose_dead_orbits(holdings) == dead

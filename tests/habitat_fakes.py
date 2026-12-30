@@ -380,7 +380,8 @@ class FakeIdentityStates:
     """Identity states that are only paths under :data:`HOMES`, noting each prepared; a
     ``conversation_failure`` has preparing conversations raise :class:`IdentityStateFailed`, as
     :attr:`removal_failure` has removing runs' folders. :attr:`run_folders` holds the runs'
-    folders prepared and not yet removed."""
+    folders prepared and not yet removed, each held by this process, so removing dead runs'
+    folders removes none of them."""
 
     def __init__(self, conversation_failure: str | None = None) -> None:
         self.conversation_failure = conversation_failure
@@ -390,6 +391,7 @@ class FakeIdentityStates:
         self.run_folders: set[str] = set()
         self.removed: list[tuple[str, RunKey]] = []
         self.removed_all: list[tuple[str, str]] = []
+        self.removed_dead: list[str] = []
 
     async def prepare(self, identity: str, runtime: str) -> str:
         self.prepared.append((identity, runtime))
@@ -427,6 +429,11 @@ class FakeIdentityStates:
             raise IdentityStateFailed(self.removal_failure)
         runs = find_run_conversations(HOMES, orbit_id)
         self.run_folders = {each for each in self.run_folders if not each.startswith(f"{runs}/")}
+
+    async def remove_dead_run_conversations(self, identity: str) -> None:
+        self.removed_dead.append(identity)
+        if self.removal_failure is not None:
+            raise IdentityStateFailed(self.removal_failure)
 
 
 def check_run_segments(run: RunKey) -> None:

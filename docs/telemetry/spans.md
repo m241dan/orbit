@@ -136,7 +136,8 @@ span: it goes to log records tied to spans by trace and span id (see
   doesn't answer marks it failed, with the runtime's error, and start-up goes on (see
   [How a turn runs in a container](../habitats/runs.md#a-previous-orbits-containers)).
 - Then, deleting its own orbit's run conversation folders, those a run killed with its previous
-  process left, other orbits' kept, is one
+  process left, other orbits' kept, and the runs' folders of every chat that no live process
+  holds, as a killed read-only chat leaves them, is one
   span, `orbit.habitat.run_conversations`, starting its own trace; a deletion that fails marks it
   failed, with the error naming the folder, and start-up goes on (see
   [An identity's runtime state](../habitats/identity.md#conversation-folders)). A run's own folder

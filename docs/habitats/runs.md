@@ -139,6 +139,19 @@ prune, an orbit that doesn't prune, such as a chat that opens its workspace read
 none, and a plane left with the default id, `orbit` (`UNNAMED_ORBIT`), as tests build, deletes
 `runs/orbit/`, just as its prune removes the containers labelled `orbit`.
 
+A read-only chat's id is new each time it starts, so no later start has the id of one that was
+killed (SIGKILL, a crash, a reboot) mid-run, and its runs' folders would stay for good. Every
+orbit's process holds its runs' folders while any of its runs lives, by an exclusive `flock` on
+`<state>/homes/orbit-agent/run-holds/<orbit-id>`, taken before the first run's folder is made and
+let go when the last run's folder is deleted, or when the process ends, however it ends. So, in
+the same span, after deleting its own runs, an orbit that prunes, `orbit serve` or a chat
+holding its lock, also deletes every chat's `runs/<orbit-id>/` and hold file that no live process
+holds (`remove_dead_run_conversations(identity)`), whichever workspace or chat it was, holding
+each hold while it deletes it; `choose_dead_orbits` decides from what was read. A live read-only
+chat's runs are held, so they're kept; a serve's are only ever deleted by its own next start,
+its id being the same each time, and a chat's, once none of its runs live, by any pruning
+start. A read-only chat itself, pruning nothing, deletes none.
+
 ## A turn killed for memory
 
 A turn killed for memory says so in its outcome, naming its size and the setting that gave it

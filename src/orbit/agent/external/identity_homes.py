@@ -3,24 +3,32 @@ import fcntl
 import os
 import shutil
 import sqlite3
-from collections.abc import Iterator
+import threading
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import closing, contextmanager
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import assert_never
 
 from orbit.agent.application.ports import IdentityStateFailed
 from orbit.agent.domain.mounts import (
     AGENT_IDENTITY,
+    RunHolding,
     RunKey,
     StateLayout,
     StateSeed,
+    choose_dead_orbits,
     find_conversation_root,
     find_identity_root,
     find_run_conversation_root,
     find_run_conversations,
     find_run_folder,
+    find_run_hold,
+    find_run_holds,
+    find_runs,
     find_state_layout,
     find_workspace_conversations,
+    is_reclaimable_orbit,
     is_run_key_valid,
 )
 from orbit.agent.domain.path_segments import is_path_segment
@@ -33,6 +41,54 @@ from orbit.wording import word_error
 SEEDED = ".seeded"
 
 SEEDING = ".seeding"
+
+
+@dataclass(frozen=True)
+class _RunHold:
+    descriptor: int
+    runs: frozenset[RunKey]
+
+
+class _RunHolds:
+    """Each orbit's runs' folders held by this process, by a lock on the orbit's file under
+    ``run-holds/``, from the first of its runs prepared until the last is removed or the process
+    ends, however it ends; one for the whole process, as a lock is held by the process, whichever
+    :class:`IdentityHomes` takes it."""
+
+    def __init__(self) -> None:
+        self._holds: dict[Path, _RunHold] = {}
+        self._holding = threading.Lock()
+
+    def hold(self, identity: str, path: Path, base: Path, run: RunKey) -> None:
+        with self._holding:
+            hold = self._holds.get(path) or _RunHold(_take_hold(identity, path, base), frozenset())
+            self._holds[path] = replace(hold, runs=hold.runs | {run})
+
+    def release(self, path: Path, run: RunKey) -> None:
+        with self._holding:
+            hold = self._holds.pop(path, None)
+            if hold is None:
+                return
+            runs = hold.runs - {run}
+            if runs:
+                self._holds[path] = replace(hold, runs=runs)
+            else:
+                os.close(hold.descriptor)
+
+
+_RUN_HOLDS = _RunHolds()
+
+
+def _take_hold(identity: str, path: Path, base: Path) -> int:
+    try:
+        _make_private_directories(base, path.parent)
+        descriptor = _lock_hold(path, fcntl.LOCK_EX)
+    except OSError as error:
+        raise IdentityStateFailed(
+            f"Couldn't hold {identity}'s run conversations by {path}: {word_error(error)}"
+        ) from None
+    assert descriptor is not None
+    return descriptor
 
 
 class IdentityHomes:
@@ -92,6 +148,8 @@ class IdentityHomes:
         _check_run(run)
         identity_root = find_identity_root(str(self._state_dir), identity)
         root = find_run_conversation_root(identity_root, run, runtime)
+        hold = Path(find_run_hold(identity_root, run.orbit_id))
+        _RUN_HOLDS.hold(identity, hold, self._state_dir, run)
         return self._make_conversation_folder(identity, runtime, Path(root))
 
     def _make_conversation_folder(self, identity: str, runtime: str, root: Path) -> str:
@@ -111,9 +169,12 @@ class IdentityHomes:
         :class:`IdentityStateFailed` when ``run``'s orbit, workspace or run id isn't one path
         segment, or the folder can't be removed."""
         _check_run(run)
+        await asyncio.to_thread(self._remove_run_conversation, identity, run)
+
+    def _remove_run_conversation(self, identity: str, run: RunKey) -> None:
         identity_root = find_identity_root(str(self._state_dir), identity)
-        folder = Path(find_run_folder(identity_root, run))
-        await asyncio.to_thread(_remove_folder, identity, folder)
+        _remove_folder(identity, Path(find_run_folder(identity_root, run)))
+        _RUN_HOLDS.release(Path(find_run_hold(identity_root, run.orbit_id)), run)
 
     async def remove_run_conversations(self, identity: str, orbit_id: str) -> None:
         """Remove the folder of every run of orbit ``orbit_id`` as :func:`remove_moved_aside`
@@ -127,6 +188,88 @@ class IdentityHomes:
         identity_root = find_identity_root(str(self._state_dir), identity)
         runs = Path(find_run_conversations(identity_root, orbit_id))
         await asyncio.to_thread(_remove_folder, identity, runs)
+
+    async def remove_dead_run_conversations(self, identity: str) -> None:
+        """Remove every chat's runs' folders that no process holds, as :func:`remove_moved_aside`
+        does, with their hold files, holding each while it's removed. Raises
+        :class:`IdentityStateFailed` when they can't be read or removed."""
+        await asyncio.to_thread(self._remove_dead_run_conversations, identity)
+
+    def _remove_dead_run_conversations(self, identity: str) -> None:
+        identity_root = find_identity_root(str(self._state_dir), identity)
+        holds = Path(find_run_holds(identity_root))
+        try:
+            orbit_ids = _list_reclaimable(Path(find_runs(identity_root)), holds)
+            if orbit_ids:
+                _make_private_directories(self._state_dir, holds)
+            with _try_holds(holds, orbit_ids) as holdings:
+                for orbit_id in choose_dead_orbits(holdings):
+                    remove_moved_aside(Path(find_run_conversations(identity_root, orbit_id)))
+                    (holds / orbit_id).unlink(missing_ok=True)
+        except OSError as error:
+            raise IdentityStateFailed(
+                f"Couldn't remove {identity}'s dead run conversations in {identity_root}:"
+                f" {word_error(error)}"
+            ) from None
+
+
+def _list_reclaimable(*directories: Path) -> frozenset[str]:
+    return frozenset(
+        name
+        for directory in directories
+        if directory.is_dir()
+        for name in os.listdir(directory)
+        if is_reclaimable_orbit(name)
+    )
+
+
+@contextmanager
+def _try_holds(holds: Path, orbit_ids: Iterable[str]) -> Iterator[Mapping[str, RunHolding]]:
+    descriptors: dict[str, int | None] = {}
+    try:
+        for orbit_id in orbit_ids:
+            descriptors[orbit_id] = _lock_hold(holds / orbit_id, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield _read_holdings(descriptors)
+    finally:
+        _close_holds(descriptors.values())
+
+
+def _read_holdings(descriptors: Mapping[str, int | None]) -> Mapping[str, RunHolding]:
+    return {
+        orbit_id: "held" if descriptor is None else "free"
+        for orbit_id, descriptor in descriptors.items()
+    }
+
+
+def _close_holds(descriptors: Iterable[int | None]) -> None:
+    for descriptor in descriptors:
+        if descriptor is not None:
+            os.close(descriptor)
+
+
+def _lock_hold(path: Path, operation: int) -> int | None:
+    descriptor = os.open(path, os.O_RDWR | os.O_CREAT, PRIVATE_FILE)
+    try:
+        fcntl.flock(descriptor, operation)
+    except BlockingIOError:
+        os.close(descriptor)
+        return None
+    except OSError:
+        os.close(descriptor)
+        raise
+    if _is_same_file(descriptor, path):
+        return descriptor
+    os.close(descriptor)
+    return _lock_hold(path, operation)
+
+
+def _is_same_file(descriptor: int, path: Path) -> bool:
+    try:
+        named = path.stat()
+    except FileNotFoundError:
+        return False
+    held = os.fstat(descriptor)
+    return (named.st_dev, named.st_ino) == (held.st_dev, held.st_ino)
 
 
 def _check_run(run: RunKey) -> None:
