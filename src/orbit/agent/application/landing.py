@@ -32,7 +32,12 @@ from orbit.agent.domain.habitats import (
     list_dockerfile_candidates,
     read_configured_dockerfile,
 )
-from orbit.agent.domain.merge_holds import Beneath, find_own_start, stacked_commits
+from orbit.agent.domain.merge_holds import (
+    Beneath,
+    HeldPiece,
+    find_own_start,
+    find_stacked_commits,
+)
 from orbit.agent.domain.proofs import StoredProof
 from orbit.agent.domain.spec_folder import SpecChange
 from orbit.agent.domain.step_images import add_step_binds
@@ -128,8 +133,9 @@ class RecheckUnmade:
 @dataclass(frozen=True)
 class Landing:
     """Only a ``merged`` commit is on the base. ``stacked`` holds, for each piece of work stacked
-    beneath it, in order, the last commit it landed with: none if a rebase dropped its commits or it
-    was set aside as refused, and the landing's last commit if its subjects aren't known."""
+    beneath it, in order, the last commit it landed with: none if the stack's commits, as many as
+    its pieces counted, aren't found in order, as when a rebase dropped some, or it was set aside
+    as refused, and the landing's last commit if its subjects aren't known."""
 
     commit: str | None = None
     result: MergeResult | None = None
@@ -142,15 +148,14 @@ class Landing:
         return self.commit if self.result == "merged" else None
 
 
-Stacked = tuple[str, tuple[str, ...]]
-"""A piece of work waiting in the tree: its task's id and its commits' subjects, oldest first, or
-none if they aren't known."""
+Stacked = tuple[str, HeldPiece]
+"""A piece of work waiting in the tree: its task's id and its commits' count and subjects."""
 
 
 @dataclass(frozen=True)
 class _Stack:
     base: str
-    pieces: tuple[tuple[str, ...], ...]
+    pieces: tuple[HeldPiece, ...]
 
 
 class Lander:
@@ -235,7 +240,7 @@ class Lander:
     async def land_stacked(self, root: str, stacked: Sequence[Stacked]) -> Landing:
         """Nothing is committed, and nothing merges if its changes are refused, which sets all of it
         aside."""
-        stack = _Stack(await self._tree.base_commit(), tuple(subjects for _, subjects in stacked))
+        stack = _Stack(await self._tree.base_commit(), tuple(piece for _, piece in stacked))
         refusal = await self._refuse_landing(stack.base)
         if refusal is not None:
             await self._tree.set_aside(stack.base, await self._tree.head())
@@ -282,7 +287,8 @@ class Lander:
     async def _stack(self, own: Sequence[Commit], beneath: Sequence[Stacked]) -> _Stack | None:
         if not beneath:
             return None
-        pieces = (*(subjects for _, subjects in beneath), tuple(c.subject for c in own))
+        own_piece = HeldPiece(len(own), tuple(commit.subject for commit in own))
+        pieces = (*(piece for _, piece in beneath), own_piece)
         return _Stack(await self._tree.base_commit(), pieces)
 
     async def _report(
@@ -331,7 +337,7 @@ class Lander:
     async def _stacked(self, merge: Merge, head: str, stack: _Stack) -> tuple[str | None, ...]:
         if merge.result != "merged":
             return ()
-        return stacked_commits(await self._tree.list_commits(stack.base, head), stack.pieces)
+        return find_stacked_commits(await self._tree.list_commits(stack.base, head), stack.pieces)
 
     async def _integrate(
         self, task_id: str, root: str, beneath: Beneath, own: int | None

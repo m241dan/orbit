@@ -33,6 +33,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.checks import ConfiguredChecks, Setup, TestPathEntry
 from orbit.agent.domain.fails_before import FAILS_BEFORE_STEP, NO_NEW_TEST, NO_TEST_PATHS
 from orbit.agent.domain.habitat_waits import MissingTool
+from orbit.agent.domain.merge_holds import HeldPiece
 from orbit.agent.domain.proofs import Proof, StoredProof
 from orbit.agent.domain.step_images import DigestSteps, StepImage, StepsRefused
 from orbit.agent.domain.trees import GitFailed, ListedPaths, NotTaken
@@ -844,7 +845,7 @@ async def stack_waiting_work(landed: Landed) -> Stacked:
     (landed.path / "tools" / "fuzz_round.py").write_text("ROUNDS = 3\n")
     (landed.path / WAITING_TEST).write_text("from tools.fuzz_round import ROUNDS\n")
     await landed.tree.commit("Add the fuzz round")
-    return landed.task_id + "-waiting", ("Add the fuzz round",)
+    return landed.task_id + "-waiting", HeldPiece(1, ("Add the fuzz round",))
 
 
 async def test_a_rebased_fix_checks_only_its_own_new_test_from_the_base_it_was_rebased_onto(

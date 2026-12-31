@@ -12,6 +12,7 @@ from orbit.agent.application.landing import (
     RefuseChanges,
 )
 from orbit.agent.domain.checks import CONFIG_PATH
+from orbit.agent.domain.merge_holds import HeldPiece
 from orbit.agent.domain.proofs import SPEC_MARKER
 from orbit.agent.domain.spec_folder import (
     SPEC_SETTING_REFUSAL,
@@ -77,7 +78,9 @@ async def test_stacked_work_adding_a_name_with_a_line_break_under_spec_is_refuse
     (path / "spec" / "a\nb").write_text("broken\n")
     await tree.commit("Add a broken name")
 
-    landed = await spec_lander(tree).land_stacked(str(path), [("1", ("Add a broken name",))])
+    landed = await spec_lander(tree).land_stacked(
+        str(path), [("1", HeldPiece(1, ("Add a broken name",)))]
+    )
 
     assert landed.failure == Refusal(word_spec_refusal("spec/a\nb"))
     assert await tree.head() == start

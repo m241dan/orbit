@@ -1,6 +1,5 @@
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
-from functools import partial, reduce
 from typing import Literal, assert_never
 
 from pydantic import NonNegativeInt
@@ -462,19 +461,6 @@ def choose_rechecked[T](landed: Sequence[T], beneath: Beneath) -> tuple[T, ...]:
     return tuple(landed) if beneath == "kept" else tuple(landed[-1:])
 
 
-def stacked_commits(
-    commits: Sequence[Commit], pieces: Sequence[Sequence[str]]
-) -> tuple[str | None, ...]:
-    """The last commit of each of the ``pieces`` stacked among ``commits``, both oldest first,
-    each piece given by its commits' subjects: none for a piece none of whose subjects is found,
-    and the last of ``commits`` for one whose subjects aren't known."""
-    no_runs: tuple[range, ...] = ()
-    runs = reduce(partial(_run_beneath, commits), reversed(pieces), no_runs)
-    return tuple(
-        _last_of(commits, subjects, run) for subjects, run in zip(pieces, runs, strict=True)
-    )
-
-
 def find_piece_span(
     commits: Sequence[Commit], base: str, pieces: Sequence[HeldPiece], index: int
 ) -> tuple[str, str] | None:
@@ -483,40 +469,42 @@ def find_piece_span(
     :func:`find_held_tip` finds of those whose subjects are known: none for a piece whose
     subjects aren't known, or when no run matches; commits above that run are left out whatever
     their subjects."""
-    piece = pieces[index]
-    run = _find_held_run(commits, _list_known(pieces))
-    if run is None or not piece.subjects:
+    end = _find_piece_end(_find_held_run(commits, _list_known(pieces)), pieces, index)
+    if end is None:
         return None
-    first = run.start + sum(each.count for each in _list_known(pieces[:index]))
+    first = end + 1 - pieces[index].count
     start = commits[first - 1].id if first else base
-    return start, commits[first + piece.count - 1].id
+    return start, commits[end].id
+
+
+def find_stacked_commits(
+    commits: Sequence[Commit], pieces: Sequence[HeldPiece]
+) -> tuple[str | None, ...]:
+    """The last commit of each of the ``pieces`` stacked among ``commits``, both oldest first,
+    taken by the pieces' counts within the run :func:`find_held_tip` finds of those whose
+    subjects are known: none for a piece when no run matches, and the last of ``commits`` for one
+    whose subjects aren't known; commits above that run are left out whatever their subjects."""
+    run = _find_held_run(commits, _list_known(pieces))
+    return tuple(_find_stacked_last(commits, run, pieces, index) for index in range(len(pieces)))
+
+
+def _find_stacked_last(
+    commits: Sequence[Commit], run: range | None, pieces: Sequence[HeldPiece], index: int
+) -> str | None:
+    if not pieces[index].subjects:
+        return commits[-1].id if commits else None
+    end = _find_piece_end(run, pieces, index)
+    return None if end is None else commits[end].id
+
+
+def _find_piece_end(run: range | None, pieces: Sequence[HeldPiece], index: int) -> int | None:
+    if run is None or not pieces[index].subjects:
+        return None
+    return run.start + sum(each.count for each in _list_known(pieces[: index + 1])) - 1
 
 
 def _list_known(pieces: Sequence[HeldPiece]) -> tuple[HeldPiece, ...]:
     return tuple(piece for piece in pieces if piece.subjects)
-
-
-def _run_beneath(
-    commits: Sequence[Commit], found: tuple[range, ...], subjects: Sequence[str]
-) -> tuple[range, ...]:
-    end = found[0].start if found else len(commits)
-    last = next((i for i in reversed(range(end)) if commits[i].subject in subjects), None)
-    run = range(end, end) if last is None else range(_run_start(commits, subjects, last), last + 1)
-    return (run, *found)
-
-
-def _run_start(commits: Sequence[Commit], subjects: Sequence[str], index: int) -> int:
-    subject = commits[index].subject
-    before = subjects[: len(subjects) - 1 - subjects[::-1].index(subject)]
-    if index == 0 or commits[index - 1].subject not in before:
-        return index
-    return _run_start(commits, before, index - 1)
-
-
-def _last_of(commits: Sequence[Commit], subjects: Sequence[str], run: range) -> str | None:
-    if not subjects:
-        return commits[-1].id if commits else None
-    return commits[run[-1]].id if run else None
 
 
 def find_own_start(commits: Sequence[Commit], base: str, own: int) -> str:

@@ -18,6 +18,7 @@ from orbit.agent.domain.merge_holds import (
     find_hold,
     find_own_start,
     find_piece_span,
+    find_stacked_commits,
     fold_holds,
     held_step,
     holding_sets,
@@ -25,7 +26,6 @@ from orbit.agent.domain.merge_holds import (
     lift_hold,
     merge_holds,
     set_fix_prompt,
-    stacked_commits,
     title_fix,
     view_hold,
     word_finding_held,
@@ -222,33 +222,46 @@ def history(*subjects: str) -> tuple[Commit, ...]:
     return tuple(Commit(subject.lower(), subject) for subject in subjects)
 
 
+def piece(*subjects: str) -> HeldPiece:
+    return HeldPiece(len(subjects), subjects)
+
+
 STACKED_CASES = [
-    (history("A1", "A2", "B1", "F1"), (("A1", "A2"), ("B1",), ("F1",)), ("a2", "b1", "f1")),
-    (history("U1", "A1", "B1", "F1"), (("A1",), ("B1",), ("F1",)), ("a1", "b1", "f1")),
-    (history("A1", "X1", "B1", "G1"), (("A1",), ("B1",), ("G1",)), ("a1", "b1", "g1")),
-    (history("A1", "X1", "X2", "B1"), (("A1",), ("B1",)), ("a1", "b1")),
-    (history("A1", "B1"), (("A1", "A2"), ("B1",)), ("a1", "b1")),
-    (history("A2", "B1"), (("A1", "A2"), ("B1",)), ("a2", "b1")),
-    (history("A1", "A2"), (("A1", "A2"), ("B1",)), ("a2", None)),
-    (history("A1", "C1"), (("A1",), ("B1",), ("C1",)), ("a1", None, "c1")),
-    (history("B1", "F1"), (("A1", "A2"), ("B1",), ("F1",)), (None, "b1", "f1")),
-    (history("A1", "B1"), ((), ("B1",)), ("b1", "b1")),
-    ((), (("A1",), ()), (None, None)),
+    (
+        history("A1", "A2", "B1", "F1"),
+        (piece("A1", "A2"), piece("B1"), piece("F1")),
+        ("a2", "b1", "f1"),
+    ),
+    (history("U1", "A1", "B1", "F1"), (piece("A1"), piece("B1"), piece("F1")), ("a1", "b1", "f1")),
+    ((*history("W1"), Commit("a1", "W1")), (piece("W1"),), ("w1",)),
+    ((*history("A1", "B1"), Commit("a1", "A1")), (piece("A1"), piece("B1")), ("a1", "b1")),
+    ((*history("A1", "A2"), Commit("a1", "A2")), (piece("A1", "A2"),), ("a2",)),
+    (history("A1", "X1", "B1", "G1"), (piece("A1"), piece("B1"), piece("G1")), (None, None, None)),
+    (history("A1", "B1"), (HeldPiece(2, ("A1", "A2")), piece("B1")), (None, None)),
+    (history("A1", "A2"), (piece("A1", "A2"), piece("B1")), (None, None)),
+    (history("B1", "F1"), (piece("A1", "A2"), piece("B1"), piece("F1")), (None, None, None)),
+    (history("A1", "B1"), (HeldPiece(1, ()), piece("B1")), ("b1", "b1")),
+    (history("A1", "F1"), (piece("A1"), HeldPiece(0, ())), ("a1", "f1")),
+    ((), (piece("A1"), HeldPiece(0, ())), (None, None)),
 ]
 
 
 @pytest.mark.parametrize(("commits", "pieces", "found"), STACKED_CASES)
-def test_stacked_work_finds_each_piece_by_its_subjects_from_the_end(
-    commits: tuple[Commit, ...],
-    pieces: tuple[tuple[str, ...], ...],
-    found: tuple[str | None, ...],
+def test_stacked_work_finds_each_piece_by_its_count_within_the_run_its_subjects_match(
+    commits: tuple[Commit, ...], pieces: tuple[HeldPiece, ...], found: tuple[str | None, ...]
 ) -> None:
-    assert stacked_commits(commits, pieces) == found
+    assert find_stacked_commits(commits, pieces) == found
 
 
 def test_stacked_work_whose_subjects_repeat_takes_as_many_commits_as_each_piece_made() -> None:
     commits = (Commit("a", "Tidy"), Commit("b", "Tidy"), Commit("c", "Tidy"))
-    assert stacked_commits(commits, (("Tidy",), ("Tidy", "Tidy"))) == ("a", "c")
+    assert find_stacked_commits(commits, (piece("Tidy"), piece("Tidy", "Tidy"))) == ("a", "c")
+
+
+def test_the_landings_own_piece_on_top_gets_its_last_commit() -> None:
+    commits = (*history("W1", "F1"), Commit("f2", "W1"))
+    found = find_stacked_commits(commits, (piece("W1"), piece("F1", "W1")))
+    assert found == ("w1", "f2")
 
 
 OWN_START_CASES = [

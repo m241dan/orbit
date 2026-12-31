@@ -60,6 +60,11 @@ left the waiting work lands, in order, a conflict handled as any merge's (see
 [How work lands](../tasks/landing.md)), unless a piece carries the recipe Orbit proved for its task
 over a base recipe that has moved since: then that task asks the forge smith again and nothing
 lands until its rerun does (see [Landing the recipe](../habitats/needs.md#landing-the-recipe)).
+Each piece that lands, beneath a fix or on its own, is told of with a `TaskMerged` naming its own
+last commit, taken by the commit counts Orbit recorded for the pieces within the earliest run of
+that many commits whose subjects match theirs in order, so a commit above that run reusing a
+piece's subject is never named as the piece's; when no such run is found, as when a rebase dropped
+some of the commits, no piece is told of as merged.
 Waiting work that doesn't land stays in the tree, and each
 piece is told of with a `TaskMerged` before the session's state stops listing it in
 `waiting_to_merge`; if the work, rebased onto your commits, fails its recheck, each piece's

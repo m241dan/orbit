@@ -19,7 +19,7 @@ from orbit.agent.domain.habitats import (
     HABITAT_DOCKERFILE_REFUSAL,
     HabitatOrigin,
 )
-from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
+from orbit.agent.domain.merge_holds import BlockingTask, FindingFix, HeldPiece
 from orbit.agent.domain.verification import StepFailure
 from orbit.execution import ignore_change
 from orbit.protocol import BUGS_REVIEWER, TaskMerged, TaskSpec
@@ -403,7 +403,9 @@ async def land_alone_over_refused_work(
         seen,
         REFUSE_THE_DOCKERFILE,
     )
-    return seen, await lander.land(fix, "Fix the crash", ROOT, "c0", [("waiting", ())])
+    return seen, await lander.land(
+        fix, "Fix the crash", ROOT, "c0", [("waiting", HeldPiece(1, ()))]
+    )
 
 
 async def test_a_fix_replayed_without_refused_work_beneath_is_rechecked_before_merging() -> None:

@@ -55,6 +55,17 @@ class SquashingTree(LandingTree):
         return commits[-1:] if start == "base" else commits
 
 
+class SubjectReusingLandingTree(LandingTree):
+    """A :class:`LandingTree` whose second commit reuses its first's subject, as an agent's commit
+    left above held work, copying its subject from ``git log``, would."""
+
+    async def list_commits(self, start: str, end: str) -> list[Commit]:
+        listed = await super().list_commits(start, end)
+        return [
+            Commit(commit.id, "Subject of c1") if commit.id == "c2" else commit for commit in listed
+        ]
+
+
 def restored(
     scripts: tuple[Script, ...] = (claims_done,), **options: Any
 ) -> tuple[WorkspaceHost, SetSteps, Seen]:
@@ -169,6 +180,19 @@ async def test_a_task_that_committed_nothing_leaves_nothing_waiting() -> None:
     seen.close()
     await session.close()
     assert shown.waiting_to_merge == () and seen.merged() == []
+
+
+async def test_released_work_names_its_own_commit_though_the_one_above_reuses_its_subject() -> None:
+    tree = SubjectReusingLandingTree()
+    session, _, seen = restored(tree=tree)
+    await waiting_in(session)
+    tree.agent_commits += 1
+    sets, holds = parts_of(session)
+    sets.run("stress", "nightly")
+    await eventually(lambda: list_waiting_to_merge(session) == () and not holds.held)
+    seen.close()
+    await session.close()
+    assert seen.merged() == [("1", "c1")]
 
 
 async def test_released_work_that_conflicts_is_told_of_with_the_detail_and_landed_nothing() -> None:

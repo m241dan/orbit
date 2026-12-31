@@ -1595,7 +1595,8 @@ def _collect_interface_changes(pieces: Sequence[_Landable]) -> dict[str, tuple[s
 
 
 def _describe_stacked(work: _Landable) -> Stacked:
-    return work.state.id, work.subjects
+    count = work.count if isinstance(work, SavedWaiting) else len(work.subjects)
+    return work.state.id, HeldPiece(count, work.subjects)
 
 
 def _unmerged(landing: Landing) -> tuple[MergeResult, str]:
