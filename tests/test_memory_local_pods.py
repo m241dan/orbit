@@ -38,6 +38,10 @@ ROOM = PodRoom(convert_megabytes(65536), convert_megabytes(4096), convert_megaby
 
 TIGHT = TodaysLine(convert_megabytes(4096))
 
+SNUG = TodaysLine(convert_megabytes(8192))
+
+SNUG_ROOM = PodRoom(convert_megabytes(12288), convert_megabytes(4096), convert_megabytes(1024))
+
 
 def test_local_pods_are_unset_by_default() -> None:
     assert load_habitats({}).local_pods is None
@@ -147,6 +151,10 @@ TIGHT_FULL = HeldMemory(agents=convert_megabytes(4096))
 
 ONE_POD_RUNNING = HeldMemory(pods=convert_megabytes(4096), pod_count=1)
 
+BEHIND_AGENT: Waiting = ("agent", "behind", 1024, "takes")
+
+SNUG_ROOM_AGENTS = HeldMemory(agents=convert_megabytes(4096))
+
 ROOM_FULL = HeldMemory(
     agents=convert_megabytes(65536 - 4096), pods=convert_megabytes(4096), pod_count=1
 )
@@ -211,6 +219,9 @@ def test_a_borrowing_pod_arriving_waits_behind_an_earlier_pod_that_fits_for_the_
         (GateRules(TIGHT, 1), TIGHT_FULL, [POD, AGENT, BORROWER], (2,)),
         (GateRules(ROOM, 2), ROOM_FULL, [POD, BORROWER], (1,)),
         (GateRules(ROOM, 2), ONE_POD_RUNNING, [POD, BORROWER], (0,)),
+        (GateRules(SNUG, 1), HeldMemory(), [POD, POD, AGENT], (0, 2)),
+        (GateRules(SNUG, 1), HeldMemory(), [POD, POD, ROUND], (0, 2)),
+        (GateRules(SNUG_ROOM, 1), SNUG_ROOM_AGENTS, [POD, POD, BEHIND_AGENT], (0, 2)),
     ],
 )
 def test_a_free_place_goes_only_to_a_pod_that_can_pass_on_memory(
