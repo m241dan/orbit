@@ -29,6 +29,7 @@ from tests.held_calls import LengthSleep
 from tests.held_needs import (
     PROTOC_NEED,
     Coder,
+    HeldCommands,
     UnwritableWork,
     proposes_once,
     runs_protoc,
@@ -36,6 +37,7 @@ from tests.held_needs import (
     until_builders_ended,
     until_ended,
 )
+from tests.loop_quiet import quiet_within
 from tests.recipe_hosts import (
     BASE_FILES,
     CODEC,
@@ -50,6 +52,7 @@ from tests.recipe_hosts import (
 )
 from tests.waiting import eventually
 
+QUIET = 0.15
 ALLOW_LIST = LISTED.model_copy(update={"network": "allow-list", "public_registries": ()})
 
 
@@ -64,9 +67,61 @@ async def test_a_proven_need_answers_with_what_was_added_and_the_next_command_us
     assert (FakeTree.path, {"Dockerfile": PROTOC}) in rig.checkouts.written
     assert command.text.startswith("Exit status 0.")
     assert rig.images_of("command") == [(FakeTree.path, NEW_SLICE)]
+    assert [image for root, image in rig.images_of("Tests") if root == FakeTree.path] == [NEW_SLICE]
     assert rig.session._board.get("1").status == "completed"
     assert len(coder.prompts) == 1
     await rig.session.close()
+
+
+async def test_a_proven_needs_image_is_held_by_the_run_until_it_ends() -> None:
+    made: list[Rig] = []
+    held: list[bool] = []
+
+    async def sees_held(call: Call, coder: Coder) -> None:
+        held.append(NEW_SLICE in made[0].session._images.held)
+
+    coder = Coder(sees_held)
+    rig = await start_asking(coder, proposes_once(made), made=made)
+    await until_ended(rig)
+
+    assert held == [True]
+    await eventually(lambda: NEW_SLICE not in rig.session._images.held)
+    await rig.session.close()
+
+
+async def test_a_command_in_flight_as_a_need_is_proven_ends_on_the_old_image_before_the_write() -> (
+    None
+):
+    made: list[Rig] = []
+    gate = asyncio.Event()
+    steps = HeldCommands()
+    written_while_held: list[bool] = []
+    commanded: list[Reply] = []
+
+    async def runs_meanwhile(call: Call, coder: Coder) -> None:
+        command = asyncio.ensure_future(call("run_command", command="protoc --version"))
+        await asyncio.wait_for(steps.holding.wait(), 10)
+        gate.set()
+        await eventually(lambda: made[0].builder_replies != [])
+        await quiet_within(QUIET)
+        written_while_held.append(is_written(made[0]))
+        steps.opened.set()
+        commanded.append(await command)
+
+    coder = Coder(meanwhile=runs_meanwhile)
+    rig = await start_asking(coder, proposes_once(made, gate), made=made, steps=steps)
+    await until_ended(rig)
+
+    assert written_while_held == [False]
+    assert [reply.text[:14] for reply in commanded] == ["Exit status 0."]
+    assert coder.replies == [Reply(word_need_proven(("protoc",), ("Dockerfile",)))]
+    assert is_written(rig)
+    assert rig.images_of("command") == [(FakeTree.path, SLICE_ID)]
+    await rig.session.close()
+
+
+def is_written(rig: Rig) -> bool:
+    return (FakeTree.path, {"Dockerfile": PROTOC}) in rig.checkouts.written
 
 
 async def test_a_forge_smith_giving_up_answers_with_its_reason_and_keeps_the_image() -> None:

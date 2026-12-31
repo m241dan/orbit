@@ -3,10 +3,11 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from orbit.agent.application.ports import Reply, TreeFailed
+from orbit.agent.application.ports import ContainerPlace, Reply, TreeFailed
+from orbit.agent.domain.verification import StepOutcome, VerificationStep
 from orbit.protocol import UNSETTLED_STATUSES, AddTask, RunTasks, TurnEndReason
 from tests.agent_fakes import Call, FakeTree, Script, send
-from tests.habitat_fakes import WrittenCheckouts
+from tests.habitat_fakes import PlacedSteps, WrittenCheckouts
 from tests.habitat_hosts import builder_tasks, built
 from tests.held_calls import LengthSleep
 from tests.recipe_hosts import CODEC, COPY, NEW_HABITAT, NEW_SLICE, PROTOC, Rig, make_rig
@@ -102,3 +103,21 @@ class UnwritableWork(WrittenCheckouts):
         if path == FakeTree.path:
             raise TreeFailed("disk full")
         await super().write_files(path, files)
+
+
+class HeldCommands(PlacedSteps):
+    """Placed steps holding each command run in the coder's checkout until :attr:`opened` is
+    set, with :attr:`holding` set once one is held."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.holding = asyncio.Event()
+        self.opened = asyncio.Event()
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        if (step.name, root) == ("command", FakeTree.path):
+            self.holding.set()
+            await self.opened.wait()
+        return await super().__call__(step, root, place)
