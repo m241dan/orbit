@@ -1,5 +1,7 @@
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.role_workspace import RunTask, place_for
+from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.merge_holds import HeldPiece
 from orbit.agent.domain.mounts import SpecMount
 from orbit.execution import ignore_awaited
 from orbit.protocol import CODER
@@ -48,6 +50,24 @@ async def test_a_coders_copy_reads_orbits_waiting_work_under_an_agents_commit_ab
     desk = desk_for(ignore_awaited, tree=tree)
     await tree.prepare(False)
     await tree.commit("Add A.")
-    desk.held_subjects = lambda: (("Subject of c1",),)
+    desk.held_pieces = lambda: (HeldPiece(1, ("Subject of c1",)),)
+
+    assert await mount_copy(desk) == HELD_TEXT
+
+
+class ForgingTree(SpecTree):
+    """A :class:`SpecTree` whose agent's commit reuses the subject of Orbit's commit beneath."""
+
+    async def list_commits(self, start: str, end: str) -> list[Commit]:
+        listed = await super().list_commits(start, end)
+        return [Commit(each.id, "Subject of c1") for each in listed]
+
+
+async def test_a_coders_copy_leaves_out_an_agents_commit_reusing_the_held_subject() -> None:
+    tree = ForgingTree({"c1": HELD_TEXT, "c2": WEAKENED_TEXT}, agent_commits=1)
+    desk = desk_for(ignore_awaited, tree=tree)
+    await tree.prepare(False)
+    await tree.commit("Add A.")
+    desk.held_pieces = lambda: (HeldPiece(1, ("Subject of c1",)),)
 
     assert await mount_copy(desk) == HELD_TEXT

@@ -9,6 +9,7 @@ from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.appeals import Appeal
+from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config import load_config
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.merge_holds import Hold, set_fix_prompt
@@ -668,6 +669,7 @@ class CommittingTree(LandingTree):
         super().__init__()
         self.spec: dict[str, str] = {MARKER: "[bug-regression]\n", TEST_FILE: OLD_TEXT}
         self.staged: dict[str, str | None] = {}
+        self.forged: dict[str, str] = {}
         self.tracked[self.base] = sorted(self.spec)
         self.files |= {(self.base, path): text for path, text in self.spec.items()}
 
@@ -682,12 +684,18 @@ class CommittingTree(LandingTree):
         await self._hold(await self.head())
         return committed
 
-    async def commit_as_agent(self, files: Mapping[str, str]) -> None:
+    async def commit_as_agent(self, files: Mapping[str, str], subject: str = "") -> None:
         """Commit ``files`` over the spec files ``HEAD`` holds, as an agent would itself, not
-        through Orbit."""
+        through Orbit, with ``subject`` if given."""
         self.agent_commits += 1
         self.spec |= files
-        await self._hold(await self.head())
+        head = await self.head()
+        self.forged |= {head: subject} if subject else {}
+        await self._hold(head)
+
+    async def list_commits(self, start: str, end: str) -> list[Commit]:
+        listed = await super().list_commits(start, end)
+        return [Commit(each.id, self.forged.get(each.id, each.subject)) for each in listed]
 
     async def _hold(self, commit: str) -> None:
         others = [path for path in self.tracked[self.base] if not path.startswith("spec/")]
@@ -834,6 +842,30 @@ async def test_a_task_stacked_on_held_work_starts_on_its_tip_not_on_an_agents_co
 
     assert starts == ["c1"]
     assert find_test_text(mount) == REPAIRED_TEXT
+
+
+async def test_an_agents_commit_reusing_the_held_subject_is_left_out_of_the_start() -> None:
+    starts: list[str | None] = []
+
+    async def notes_its_start(call: Call) -> TurnEndReason:
+        await call("get_task")
+        lane = work_lane_of(stacked.session)
+        assert lane is not None
+        starts.append(lane.find_work_start("2"))
+        await call("complete_task", summary="Fixed")
+        return "completed"
+
+    stacked = StackedOnRepair(claims_done, notes_its_start)
+    await stacked.hold_a()
+    forged = {TEST_FILE: WEAKENED_TEXT, MARKER: LINT_MARKER}
+    await stacked.tree.commit_as_agent(forged, subject="Subject of c1")
+
+    mount = await stacked.run_next("Add B.")
+    await stacked.session.close()
+
+    assert starts == ["c1"]
+    assert find_test_text(mount) == REPAIRED_TEXT
+    assert SPEC_LINT_COMMAND not in stacked.steps.commands
 
 
 async def test_a_marker_an_agent_committed_above_held_work_adds_no_spec_steps() -> None:

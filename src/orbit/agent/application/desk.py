@@ -109,6 +109,7 @@ from orbit.agent.domain.memory import (
     word_memory_kill,
     word_resume_failure,
 )
+from orbit.agent.domain.merge_holds import HeldPiece
 from orbit.agent.domain.merge_pass import Dismissal, ReviewSuggestion
 from orbit.agent.domain.mounts import AGENT_IDENTITY, RunKey, find_conversation_keeping
 from orbit.agent.domain.peer_mail import Pairing, add_mail_waiting, read_peer_text
@@ -433,7 +434,7 @@ class AgentDesk:
         self.find_coder_asking: Callable[[], CoderAsking] = _find_no_asking
         self.prepare_copy: Callable[[str, str], Awaitable[None]] = ignore_awaited
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
-        self.held_subjects: Callable[[], tuple[tuple[str, ...], ...]] = lambda: ()
+        self.held_pieces: Callable[[], tuple[HeldPiece, ...]] = lambda: ()
         self.run_site: RunSite | None = None
         self.command_site: CommandSite | None = None
         self.pod_commands: Collection[str] = ()

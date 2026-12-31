@@ -5,6 +5,7 @@ from orbit.agent.domain.merge_holds import (
     NONE_LIFTED,
     Beneath,
     FindingHold,
+    HeldPiece,
     Hold,
     HoldDecision,
     add_lift,
@@ -268,19 +269,25 @@ def test_a_tasks_own_commits_start_on_the_commit_just_beneath_them_or_the_base(
 
 
 HELD_TIP_CASES = [
-    (history("W1", "W2", "A1"), (("W1", "W2"),), "w2"),
-    (history("W1", "X1", "A1"), (("W1",), ("X1",)), "x1"),
-    (history("R1", "W1", "A1"), (("W1",),), "w1"),
+    (history("W1", "W2", "A1"), (HeldPiece(2, ("W1", "W2")),), "w2"),
+    (history("W1", "X1", "A1"), (HeldPiece(1, ("W1",)), HeldPiece(1, ("X1",))), "x1"),
+    ((*history("W1"), Commit("a1", "W1")), (HeldPiece(1, ("W1",)),), "w1"),
+    ((*history("W1", "W2"), Commit("a1", "W2")), (HeldPiece(2, ("W1", "W2")),), "w2"),
+    (history("W1"), (HeldPiece(1, ("W1",)),), "w1"),
+    (history("R1", "W1", "A1"), (HeldPiece(1, ("W1",)),), "w1"),
+    ((*history("R1", "W1"), Commit("a1", "W1")), (HeldPiece(1, ("W1",)),), "w1"),
+    (history("W2", "W1"), (HeldPiece(2, ("W1", "W2")),), "base"),
+    (history("X1", "W1"), (HeldPiece(1, ("W1",)), HeldPiece(1, ("X1",))), "base"),
+    (history("W1", "A1"), (HeldPiece(1, ("W1",)), HeldPiece(1, ())), "base"),
+    (history("W1"), (HeldPiece(2, ("W1", "W2")),), "base"),
     (history("A1"), (), "base"),
-    (history("A1"), (("W1",),), "base"),
-    (history("W1", "A1"), (("W1",), ()), "w1"),
-    ((), (("W1",),), "base"),
+    ((), (HeldPiece(1, ("W1",)),), "base"),
 ]
 
 
 @pytest.mark.parametrize(("commits", "pieces", "found"), HELD_TIP_CASES)
-def test_orbit_vouches_for_its_waiting_works_tip_and_leaves_an_agents_own_commits_out(
-    commits: tuple[Commit, ...], pieces: tuple[tuple[str, ...], ...], found: str
+def test_orbit_vouches_for_the_commits_its_waiting_work_counted_when_their_subjects_match(
+    commits: tuple[Commit, ...], pieces: tuple[HeldPiece, ...], found: str
 ) -> None:
     assert find_held_tip(commits, "base", pieces) == found
 

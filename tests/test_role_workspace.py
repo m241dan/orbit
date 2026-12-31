@@ -3,6 +3,7 @@ import pytest
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import SetAside, TreeFailed
 from orbit.agent.application.role_workspace import RunTask, enter_review_place, place_for
+from orbit.agent.domain.merge_holds import HeldPiece
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.spec_folder import TrackedFile
@@ -92,7 +93,7 @@ async def hold_work(tree: SettingAsideTree) -> AgentDesk:
     desk = desk_for(ignore_awaited, tree=tree)
     await tree.prepare(False)
     await tree.commit("Add A.")
-    desk.held_subjects = lambda: (("Subject of c1",),)
+    desk.held_pieces = lambda: (HeldPiece(1, ("Subject of c1",)),)
     return desk
 
 

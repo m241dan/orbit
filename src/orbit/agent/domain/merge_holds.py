@@ -519,11 +519,34 @@ def find_own_start(commits: Sequence[Commit], base: str, own: int) -> str:
     return beneath[-1].id if beneath else base
 
 
-def find_held_tip(commits: Sequence[Commit], base: str, pieces: Sequence[Sequence[str]]) -> str:
-    """The commit Orbit vouches for among ``commits``, oldest first from ``base``: the last of
-    the ``pieces`` of its own waiting work found among them, each given by its commits' subjects,
-    or ``base`` when none is; a piece whose subjects aren't known, and commits an agent made
-    itself on top, are left out."""
-    known = [subjects for subjects in pieces if subjects]
-    tips = [tip for tip in stacked_commits(commits, known) if tip is not None]
-    return tips[-1] if tips else base
+@dataclass(frozen=True)
+class HeldPiece:
+    """A piece of Orbit's own work waiting to merge: the ``count`` of commits Orbit made for it,
+    and their ``subjects``, oldest first, none if they aren't known."""
+
+    count: int
+    subjects: tuple[str, ...]
+
+
+def find_held_tip(commits: Sequence[Commit], base: str, pieces: Sequence[HeldPiece]) -> str:
+    """The commit Orbit vouches for among ``commits``, oldest first from ``base``: the last of the
+    earliest run of as many commits as its waiting ``pieces`` counted whose subjects are the
+    pieces', in order, else ``base``; commits above that run, an agent's own, are left out
+    whatever their subjects."""
+    held = _list_held_subjects(pieces)
+    size = sum(piece.count for piece in pieces)
+    ends = (
+        start + size
+        for start in range(len(commits) - size + 1)
+        if _list_subjects(commits[start : start + size]) == held
+    )
+    end = next(ends, 0)
+    return commits[end - 1].id if end else base
+
+
+def _list_subjects(commits: Sequence[Commit]) -> tuple[str, ...]:
+    return tuple(commit.subject for commit in commits)
+
+
+def _list_held_subjects(pieces: Sequence[HeldPiece]) -> tuple[str, ...]:
+    return tuple(subject for piece in pieces for subject in piece.subjects)

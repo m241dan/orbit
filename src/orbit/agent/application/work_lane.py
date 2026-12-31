@@ -89,6 +89,7 @@ from orbit.agent.domain.habitat_waits import (
 )
 from orbit.agent.domain.merge_holds import (
     Beneath,
+    HeldPiece,
     choose_rechecked,
     find_piece_span,
     holding_sets,
@@ -289,7 +290,7 @@ class WorkLane:
         self._current: str | None = None
         self._stopped_at: str | None = None
         self._runtime_stop: RuntimeStop | None = None
-        desk.held_subjects = lambda: self.held_subjects
+        desk.held_pieces = lambda: self.held_pieces
 
     def reset(
         self,
@@ -334,10 +335,11 @@ class WorkLane:
         return tuple(self._waiting_in_tree)
 
     @property
-    def held_subjects(self) -> tuple[tuple[str, ...], ...]:
-        """The subjects of the commits of each piece of work waiting to merge in the coder's
-        tree, oldest first."""
-        return tuple(waiting.subjects for waiting in self._waiting_in_tree)
+    def held_pieces(self) -> tuple[HeldPiece, ...]:
+        """Each piece of work waiting to merge in the coder's tree, oldest first."""
+        return tuple(
+            HeldPiece(waiting.count, waiting.subjects) for waiting in self._waiting_in_tree
+        )
 
     @property
     def parked(self) -> tuple[SavedParked, ...]:

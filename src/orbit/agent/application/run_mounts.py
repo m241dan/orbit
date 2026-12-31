@@ -16,7 +16,7 @@ from orbit.agent.application.ports import (
     WriteContract,
 )
 from orbit.agent.domain.containers import BindMount
-from orbit.agent.domain.merge_holds import find_held_tip
+from orbit.agent.domain.merge_holds import HeldPiece, find_held_tip
 from orbit.agent.domain.mounts import (
     CODER,
     WORKROOM,
@@ -92,19 +92,19 @@ class RunPlace:
 @dataclass(frozen=True)
 class MountSite:
     """Where a run's mounts are made: the coder's ``tree``, the ``publish`` of what goes wrong on
-    the way out, the configured ``spec_folder``, if any, and the subjects of the commits of each
-    piece of Orbit's own work waiting to merge in the tree, oldest first, ``held``."""
+    the way out, the configured ``spec_folder``, if any, and each piece of Orbit's own work
+    waiting to merge in the tree, oldest first, ``held``."""
 
     tree: CoderTree
     publish: Publish
     spec_folder: str | None
-    held: tuple[tuple[str, ...], ...]
+    held: tuple[HeldPiece, ...]
 
 
-async def find_vouched_start(tree: CoderTree, held: Sequence[Sequence[str]]) -> str:
+async def find_vouched_start(tree: CoderTree, held: Sequence[HeldPiece]) -> str:
     """The commit of the coder's ``tree`` Orbit vouches for: the tip of its own waiting work,
-    each piece given by its commits' subjects in ``held``, else the base's tip; commits an agent
-    made itself in a run that didn't land are left out. Raises :class:`TreeFailed` when git
+    the pieces in ``held``, as :func:`find_held_tip` finds it, else the base's tip; commits an
+    agent made itself in a run that didn't land are left out. Raises :class:`TreeFailed` when git
     can't list them."""
     base = await tree.base_commit()
     if not held:

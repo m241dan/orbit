@@ -55,11 +55,14 @@ the carried ones' commands alone when that read fails), and last the changes the
 appeals agreed. The commit is the one the run's own work starts on: for the coder's checkout,
 the one Orbit vouches for once `CoderTree.prepare` has caught it up, the tip of the [work
 waiting to merge](../verification/merge-holds.md#work-waits-while-merges-are-held) beneath the
-task, found among the commits since the base by each waiting piece's commit subjects, or else
-the base's tip (`find_vouched_start`, in `run_mounts`, and `find_held_tip`, in
-`orbit.agent.domain.merge_holds`, given the work lane's `held_subjects` through the desk), never
-its raw `HEAD`, so a commit an agent made itself in a run that didn't land, which `prepare`
-keeps, is left out of the copy; and for a checkout of its own, the commit it's made at.
+task: the last of the earliest run of commits since the base as long as the waiting pieces
+counted whose subjects are the pieces' own, in order, or else the base's tip
+(`find_vouched_start`, in `run_mounts`, and `find_held_tip`, in
+`orbit.agent.domain.merge_holds`, given the work lane's `held_pieces`, each piece's commit count
+and subjects, through the desk), never its raw `HEAD`,
+so a commit an agent made itself in a run that didn't land, which `prepare` keeps, is left out
+of the copy even when it reuses a waiting commit's subject; work whose commits a rebase
+reordered gets the base's tip; and for a checkout of its own, the commit it's made at.
 `RunMounts.materialize` asks for the copy once the checkouts are made, handing the
 `ReadSpecMounts` it's given that commit, and returns it as the place's `start`, which the work
 lane records as the task's work start (`find_work_start`), so the copy, the spec steps' marker,
