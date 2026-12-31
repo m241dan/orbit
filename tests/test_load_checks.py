@@ -1,5 +1,4 @@
 import os
-import sys
 from pathlib import Path
 
 import pytest
@@ -8,6 +7,8 @@ from orbit.agent.application.ports import ChecksUnreadable
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.config_file import load_checks, read_checks
+from tests.open_records import opened as _opened
+from tests.open_records import record_opens
 
 STEPS = """\
 [[verification.steps]]
@@ -28,16 +29,6 @@ prompt = "p.md"
 
 LINT = VerificationStep("Lint", ("ruff", "check"))
 
-_opened: list[str] = []
-
-
-def _record_open(event: str, args: tuple[object, ...]) -> None:
-    if event == "open" and isinstance(args[0], (str, os.PathLike)):
-        _opened.append(os.path.realpath(os.fspath(args[0])))
-
-
-sys.addaudithook(_record_open)
-
 
 def make_checkout(tmp_path: Path) -> Path:
     root = tmp_path / "checkout"
@@ -52,8 +43,8 @@ def write_outside(tmp_path: Path) -> Path:
 
 
 def list_opened_under(root: Path, text: str, config_dir: Path) -> list[str]:
-    _opened.clear()
-    load_checks(str(root), text, config_dir)
+    with record_opens():
+        load_checks(str(root), text, config_dir)
     return filter_under(root)
 
 
@@ -63,8 +54,7 @@ def filter_under(root: Path) -> list[str]:
 
 
 def load_refusal(root: Path, text: str, config_dir: Path) -> str:
-    _opened.clear()
-    with pytest.raises(ChecksUnreadable) as refusal:
+    with record_opens(), pytest.raises(ChecksUnreadable) as refusal:
         load_checks(str(root), text, config_dir)
     return str(refusal.value)
 
@@ -160,3 +150,38 @@ def test_an_invalid_work_config_is_unreadable(tmp_path: Path, config_dir: Path, 
 
     with pytest.raises(ChecksUnreadable, match=r"config\.toml"):
         load_checks(str(root), text, config_dir)
+
+
+def write_unrelated(tmp_path: Path) -> Path:
+    unrelated = tmp_path / "unrelated.txt"
+    unrelated.write_text("a file an unrelated test opens\n")
+    return unrelated
+
+
+def test_a_file_opened_inside_a_watched_block_is_recorded(tmp_path: Path) -> None:
+    unrelated = write_unrelated(tmp_path)
+
+    with record_opens():
+        unrelated.read_text()
+
+    assert _opened == [os.path.realpath(unrelated)]
+
+
+def test_a_file_opened_after_a_watched_block_is_not_recorded(tmp_path: Path) -> None:
+    unrelated = write_unrelated(tmp_path)
+    with record_opens():
+        pass
+
+    unrelated.read_text()
+
+    assert _opened == []
+
+
+def test_a_watched_block_ending_in_an_error_stops_recording(tmp_path: Path) -> None:
+    unrelated = write_unrelated(tmp_path)
+    with pytest.raises(ValueError), record_opens():
+        raise ValueError
+
+    unrelated.read_text()
+
+    assert _opened == []
