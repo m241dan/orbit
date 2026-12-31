@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from orbit.agent.domain.containers import (
     STARTED_BY_LABEL,
     WORKSPACE_LABEL,
@@ -12,6 +14,7 @@ from orbit.agent.domain.memory import convert_megabytes
 from orbit.agent.domain.step_images import (
     REFUSED_ENVIRONMENT,
     DigestSteps,
+    PodAccess,
     StepsRefused,
     add_step_binds,
     build_hidden_image,
@@ -21,6 +24,7 @@ from orbit.agent.domain.step_images import (
     choose_step_image,
     find_environment,
     find_variant_source,
+    strip_command_access,
 )
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 
@@ -190,3 +194,18 @@ def test_a_variants_source_is_the_folder_bound_over_the_checkouts_else_the_check
     assert find_variant_source(DigestSteps("sha256:a", (CONTRACT_BIND,)), "/c/coder", "spec") == (
         "/c/coder/spec"
     )
+
+
+@pytest.mark.parametrize(
+    "access",
+    [
+        PodAccess("test-podman", convert_megabytes(512)),
+        PodAccess("test-podman", None),
+        PodAccess("none", convert_megabytes(64)),
+        PodAccess("none", None),
+    ],
+)
+def test_a_command_gets_no_test_podman_and_no_tmp_size_whatever_its_pods_checks_get(
+    access: PodAccess,
+) -> None:
+    assert strip_command_access(access) == PodAccess("none", None)

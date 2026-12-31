@@ -224,4 +224,5 @@ with a check's binds and one more:
   run and dropped when the run ends.
 
 It binds no login, conversation folder or home, no uploads and no test Podman, and has no
-in-memory `/tmp` (`StepImages.make_command_images`).
+in-memory `/tmp` (`strip_command_access` in `orbit.agent.domain.step_images`, which
+`StepImages.make_command_images` applies to the site's).

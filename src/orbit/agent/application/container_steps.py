@@ -35,6 +35,7 @@ from orbit.agent.domain.mounts import KEPT_TARGET, find_check_binds
 from orbit.agent.domain.proofs import HiddenVariant, hide_variant_outcome, word_hidden_unprepared
 from orbit.agent.domain.step_images import (
     DigestSteps,
+    PodAccess,
     StepImage,
     StepsRefused,
     add_step_binds,
@@ -43,6 +44,7 @@ from orbit.agent.domain.step_images import (
     build_variant_image,
     choose_step_image,
     find_variant_source,
+    strip_command_access,
 )
 from orbit.agent.domain.verification import (
     CHANGED_SINCE_VARIABLE,
@@ -226,7 +228,10 @@ class StepImages:
         an in-memory /tmp."""
         if self._site is None:
             return self
-        return StepImages(replace(self._site, test_access="none", tmp_size=None))
+        access = strip_command_access(PodAccess(self._site.test_access, self._site.tmp_size))
+        return StepImages(
+            replace(self._site, test_access=access.test_access, tmp_size=access.tmp_size)
+        )
 
     @property
     def site(self) -> ContainerSite | None:

@@ -3,9 +3,10 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Literal, assert_never
 
-from orbit.agent.domain.containers import BindMount, ContainerSpec
+from orbit.agent.domain.containers import BindMount, ContainerSpec, TestAccess
 from orbit.agent.domain.habitat_proofs import ProofMounts, StepRun, build_proof_spec
 from orbit.agent.domain.habitats import HabitatRecord, find_proven_slice
+from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.mounts import HIDDEN_FOLDER
 from orbit.protocol import habitats
 
@@ -32,6 +33,21 @@ class StepsRefused:
 
 
 StepImage = DigestSteps | StepsRefused
+
+
+@dataclass(frozen=True)
+class PodAccess:
+    """What a step's container reaches beyond its checkout: the test Podman, as ``test_access``
+    says, and an in-memory /tmp of ``tmp_size``."""
+
+    test_access: TestAccess
+    tmp_size: Memory | None
+
+
+def strip_command_access(access: PodAccess) -> PodAccess:
+    """The access an agent's command gets in a pod whose checks get ``access``: no test Podman and
+    no in-memory /tmp."""
+    return replace(access, test_access="none", tmp_size=None)
 
 
 def choose_step_image(record: HabitatRecord | None) -> DigestSteps | StepsRefused:
