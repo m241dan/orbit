@@ -48,6 +48,7 @@ from orbit.agent.domain.merge_holds import (
 )
 from orbit.agent.domain.roles import Role, find_enabled_role, role_task
 from orbit.agent.domain.storage_halt import FailedWrite
+from orbit.agent.domain.unchecked_work import is_to_run_again
 from orbit.agent.domain.verification import (
     CheckSet,
     SetVisibility,
@@ -60,7 +61,6 @@ from orbit.execution import ignore_change
 from orbit.protocol import (
     CODER,
     INTERNAL,
-    STILL_TO_RUN_STATUSES,
     MergeHold,
     Notice,
     TaskState,
@@ -289,8 +289,7 @@ class MergeHolds:
 
     def _fixing(self, name: str) -> bool:
         return any(
-            state.status in STILL_TO_RUN_STATUSES and self._fixes(state) == name
-            for state in self._board.tasks
+            is_to_run_again(state) and self._fixes(state) == name for state in self._board.tasks
         )
 
     def _fixes(self, state: TaskState) -> str | None:

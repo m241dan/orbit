@@ -143,7 +143,12 @@ fetch the commit would, and the task ends in error rather than waiting again: it
 the work is put aside as unverified orbit work (see `git stash list`) when the next task starts
 and that editing the task runs it again, and the lane goes on to the next task. Unlike other
 tasks in error, later runs leave it alone (`is_left_unchecked`) until you edit it, which runs it
-afresh, so a failure that never clears runs each task at most twice.
+afresh, so a failure that never clears runs each task at most twice. A fix ending that way
+doesn't stop the run as a fix in error otherwise does (`is_ended_unchecked_again`): no `fix_failed`
+stop and no note to run it again, since only an edit runs it, and the lane goes on to the next
+task. As it won't run again, the merge hold waiting on it hears it unlanded
+(`is_fix_left_unlanded`) and no longer counts it as a fix still to run (`is_to_run_again`), so the
+hold queues a fresh fix or steps in, as for any fix that didn't land.
 The task leaves `unchecked` once that run ends any way but cancelled, or once it's removed; a
 rerun stopped by the owner keeps it there, to check again. A check that fails on the work itself,
 and git failing to read the coder's own work, fail as before.

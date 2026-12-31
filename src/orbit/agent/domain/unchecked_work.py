@@ -2,7 +2,7 @@ from typing import Literal
 
 from orbit.agent.domain.agent_task import STOP
 from orbit.agent.domain.endings import Ending, error
-from orbit.protocol import TaskState
+from orbit.protocol import CUT_SHORT_STATUSES, STILL_TO_RUN_STATUSES, TaskState, TaskStatus
 
 UncheckedEnd = Literal["kept", "failed"]
 
@@ -50,8 +50,22 @@ def word_unchecked_again(failure: str) -> Ending:
     )
 
 
+def is_ended_unchecked_again(status: TaskStatus, reason: str) -> bool:
+    head = error(UNCHECKED_AGAIN)[0]
+    return status == "error" and reason.startswith(f"{head}: ")
+
+
 def is_left_unchecked(state: TaskState) -> bool:
     """Whether ``state`` ended in error as its rerun's claim couldn't be checked either, so it
     runs again only once edited."""
-    head = error(UNCHECKED_AGAIN)[0]
-    return state.status == "error" and state.reason.startswith(f"{head}: ")
+    return is_ended_unchecked_again(state.status, state.reason)
+
+
+def is_fix_left_unlanded(status: TaskStatus, reason: str) -> bool:
+    """Whether a fix that ended with ``status`` and ``reason`` won't run again on its own, so the
+    holds waiting on it hear it unlanded."""
+    return status not in CUT_SHORT_STATUSES or is_ended_unchecked_again(status, reason)
+
+
+def is_to_run_again(state: TaskState) -> bool:
+    return state.status in STILL_TO_RUN_STATUSES and not is_left_unchecked(state)

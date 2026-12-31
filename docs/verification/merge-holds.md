@@ -96,7 +96,9 @@ without landing (it gives up, its merge conflicts, or it fails verification and 
 on from it run out), the set's last failure handed on; past that the hold stays, with `benchmarks
 still fails after 3 fixes; merges stay held. Release with ctrl+f or fix it yourself.` A fix that
 ends in error, or that you stop or a crash cuts short, is left to run again, so it queues no other
-fix, and none is queued for its set while it waits. A blocking finding's hold whose fix ends in
+fix, and none is queued for its set while it waits; but a fix in error because its rerun's claim
+couldn't be checked either runs again only once edited, so it counts as ending without landing
+(see [Work Orbit couldn't check](../tasks/landing.md#work-orbit-couldnt-check)). A blocking finding's hold whose fix ends in
 error is left unchecked instead, and is checked again once that fix runs again and lands (see
 [Blocking findings](../reviews/blocking-findings.md#a-fix-run-again)). A commit of yours that makes the set pass lifts
 its hold too, the next time its trigger runs it. Two sets holding at once each get their own fix,

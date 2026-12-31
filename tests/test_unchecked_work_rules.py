@@ -5,7 +5,9 @@ from orbit.agent.domain.unchecked_work import (
     UNCHECKED_WAIT,
     choose_unchecked_end,
     drop_unchecked,
+    is_fix_left_unlanded,
     is_left_unchecked,
+    is_to_run_again,
     keep_unchecked,
     word_unchecked_again,
     word_unchecked_reply,
@@ -90,6 +92,35 @@ def test_only_a_task_whose_rerun_couldnt_be_checked_either_is_left_unchecked(
     state: TaskState, left: bool
 ) -> None:
     assert is_left_unchecked(state) is left
+
+
+@pytest.mark.parametrize(
+    ("status", "reason", "unlanded"),
+    [
+        ("unverified", "Failed: 1 test failed", True),
+        ("error", word_unchecked_again(NO_COMMIT)[0], True),
+        ("error", error(NO_COMMIT)[0], False),
+        ("cancelled", word_unchecked_again(NO_COMMIT)[0], False),
+    ],
+)
+def test_a_fix_is_left_unlanded_unless_cut_short_to_run_again(
+    status: TaskStatus, reason: str, unlanded: bool
+) -> None:
+    assert is_fix_left_unlanded(status, reason) is unlanded
+
+
+@pytest.mark.parametrize(
+    ("state", "again"),
+    [
+        (ended("pending", UNCHECKED_WAIT), True),
+        (ended("error", error(NO_COMMIT)[0]), True),
+        (ended("cancelled", word_unchecked_again(NO_COMMIT)[0]), True),
+        (ended("error", word_unchecked_again(NO_COMMIT)[0]), False),
+        (ended("completed", ""), False),
+    ],
+)
+def test_a_task_left_unchecked_is_not_still_to_run(state: TaskState, again: bool) -> None:
+    assert is_to_run_again(state) is again
 
 
 def test_the_reply_names_orbits_failure_and_tells_the_agent_its_work_is_kept() -> None:

@@ -128,6 +128,8 @@ from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.unchecked_work import (
     choose_unchecked_end,
     drop_unchecked,
+    is_ended_unchecked_again,
+    is_fix_left_unlanded,
     keep_unchecked,
     word_unchecked_again,
     word_unchecked_rerun_prompt,
@@ -512,7 +514,7 @@ class WorkLane:
         stop = self._failure(started.task.role, error)
         if stop is not None:
             return self._stop_for(stop, error.detail)
-        if started.fixes is None:
+        if started.fixes is None or is_ended_unchecked_again(error.status, error.reason):
             return None
         await self._publish(Notice(message=FIX_ERROR_NOTE))
         return "fix_failed"
@@ -569,7 +571,7 @@ class WorkLane:
             return
         await self._report_end(ended, commit, self._failure(state.task.role, outcome))
         if not fix_landed:
-            await self._report_unlanded_fix(ended)
+            await self._report_unlanded_fix(ended, outcome)
 
     def _take_proven(self, task_id: str) -> bool:
         proven = task_id in self._proven
@@ -584,8 +586,8 @@ class WorkLane:
             await self._review.hear_proven(state)
         self._triggers.run(await self._triggers.finished(state))
 
-    async def _report_unlanded_fix(self, state: TaskState) -> None:
-        if self._holds is not None and state.status not in CUT_SHORT_STATUSES:
+    async def _report_unlanded_fix(self, state: TaskState, outcome: Outcome) -> None:
+        if self._holds is not None and is_fix_left_unlanded(outcome.status, outcome.reason):
             await self._holds.hear_unlanded_fix(state)
 
     async def _report_end(

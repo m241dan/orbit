@@ -29,7 +29,7 @@ or reopening orbit, starts with a fix that ended in error or was cancelled. A ta
 Orbit couldn't check, for want of a checkout of its own, stops the run too, waiting, with its work
 kept; the next run, after reopening orbit too, starts with it, keeping its work, and when that
 claim can't be checked either the task ends in error, which later runs leave alone until you
-edit the task, and the run goes on to the next task (see
+edit the task, and the run goes on to the next task, a fix's run too (see
 [How work lands](landing.md#work-orbit-couldnt-check)).
 
 ## Stopping, rerunning and editing

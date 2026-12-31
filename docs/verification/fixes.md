@@ -86,7 +86,9 @@ found. If the work is gone from the tree, as when it was put aside, the fix give
 agent starts (`Gave up: The work it fixes isn't in the coder's tree any more; look for it in git
 stash list.`) and the task it fixes stays ❗. A fix task is always verified when it claims done, even if
 it changed nothing, as its passing completes the task it fixes. A fix that ends in error stops the
-run, so the work it fixes stays in the tree (see [Running the task list](../tasks/runs.md)).
+run, so the work it fixes stays in the tree (see [Running the task list](../tasks/runs.md)), but
+for a fix in error because Orbit couldn't check its rerun's claim either, which runs again only
+once edited, so the run goes on (see [How work lands](../tasks/landing.md#work-orbit-couldnt-check)).
 
 ## Tool access
 
