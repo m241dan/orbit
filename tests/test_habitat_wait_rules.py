@@ -5,11 +5,15 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.habitat_waits import (
+    BUILDER_DONE_UNPROVEN,
     MAX_NEED_CHARACTERS,
     MAX_NEEDS,
     MAX_REASON_CHARACTERS,
     AskNoBuilder,
     BuilderAsk,
+    BuilderDone,
+    BuilderEnding,
+    BuilderFailed,
     CoderAsking,
     HabitatNeed,
     HabitatWait,
@@ -28,6 +32,7 @@ from orbit.agent.domain.habitat_waits import (
     choose_turn_start,
     find_failure,
     is_proven_anew,
+    read_builder_ending,
     read_habitat_need,
     resume_for_recipe,
     resume_wait,
@@ -199,23 +204,45 @@ def test_a_held_wait_is_proven_anew_only_by_a_habitat_proven_anew_for_it(
     assert is_proven_anew(WAIT, seen) is proven
 
 
+DONE = BuilderDone()
+FAILED = BuilderFailed("blocked")
+
+
 @pytest.mark.parametrize(
-    ("renewal", "seen", "ending"),
+    ("renewal", "seen", "ended", "ending"),
     [
-        ("renewed", None, NeedProven()),
-        ("renewed", record("proven", "sha256:slice-1"), NeedProven()),
-        ("unrenewed", record("proven", "sha256:slice-2"), NeedProven()),
-        ("unrenewed", record("proven", "sha256:slice-1", proven_at=REBUILT_AT), NeedProven()),
-        ("unrenewed", record("proven", "sha256:slice-1"), NeedRefused("blocked")),
-        ("unrenewed", record("broken", "sha256:slice-2"), NeedRefused("blocked")),
-        ("unrenewed", None, NeedRefused("blocked")),
+        ("renewed", record("proven", "sha256:slice-1"), DONE, NeedProven()),
+        ("unrenewed", record("proven", "sha256:slice-2"), DONE, NeedProven()),
+        ("unrenewed", record("proven", "sha256:slice-1", proven_at=REBUILT_AT), DONE, NeedProven()),
+        ("unrenewed", record("proven", "sha256:slice-1"), DONE, NeedRefused(BUILDER_DONE_UNPROVEN)),
+        ("unrenewed", record("broken", "sha256:slice-2"), DONE, NeedRefused(BUILDER_DONE_UNPROVEN)),
+        ("unrenewed", None, DONE, NeedRefused(BUILDER_DONE_UNPROVEN)),
+        ("renewed", record("broken", "sha256:slice-2"), DONE, NeedRefused(BUILDER_DONE_UNPROVEN)),
+        ("renewed", record("stale", "sha256:slice-2"), DONE, NeedRefused(BUILDER_DONE_UNPROVEN)),
+        ("renewed", None, DONE, NeedRefused(BUILDER_DONE_UNPROVEN)),
+        ("renewed", record("proven", "sha256:slice-2"), FAILED, NeedRefused("blocked")),
+        ("unrenewed", record("proven", "sha256:slice-2"), FAILED, NeedRefused("blocked")),
+        ("unrenewed", record("proven", "sha256:slice-1"), FAILED, NeedRefused("blocked")),
     ],
-    ids=["noted", "noted-then-same", "new-slice", "reproven", "same", "broken", "no-record"],
+    ids=[
+        "noted-then-same",
+        "new-slice",
+        "reproven",
+        "same",
+        "broken",
+        "no-record",
+        "noted-then-broken",
+        "noted-then-stale",
+        "noted-then-no-record",
+        "failed-noted",
+        "failed-new-slice",
+        "failed-same",
+    ],
 )
-def test_a_held_need_ends_proven_with_its_builder_only_once_proven_anew_since_the_hold(
-    renewal: Renewal, seen: HabitatRecord | None, ending: NeedEnding
+def test_a_held_need_ends_proven_only_by_its_builder_done_with_the_habitat_proven_anew(
+    renewal: Renewal, seen: HabitatRecord | None, ended: BuilderEnding, ending: NeedEnding
 ) -> None:
-    assert choose_builder_ending(WAIT, renewal, seen, "blocked") == ending
+    assert choose_builder_ending(WAIT, renewal, seen, ended) == ending
 
 
 def test_a_broken_habitat_tells_its_failure_to_a_paused_wait() -> None:
@@ -292,6 +319,28 @@ def test_a_held_needs_endings_wording() -> None:
         f"{word_need_proven(NEEDS, ('Dockerfile',))} But setting your checkout up again on it"
         " failed, so what the setup installs may be missing: no network"
     )
+
+
+@pytest.mark.parametrize(
+    ("state", "ended"),
+    [
+        (TaskState(id="2", task=TaskSpec(prompt="p"), status="completed"), BuilderDone()),
+        (None, BuilderFailed("The forge smith's task was removed.")),
+        (
+            TaskState(id="2", task=TaskSpec(prompt="p"), status="gave_up", reason="Gave up: x"),
+            BuilderFailed("Gave up: x"),
+        ),
+        (
+            TaskState(id="2", task=TaskSpec(prompt="p"), status="cancelled"),
+            BuilderFailed("The forge smith's task ended cancelled without proving a habitat."),
+        ),
+    ],
+    ids=["completed", "removed", "gave up", "cancelled"],
+)
+def test_a_forge_smiths_task_ends_done_only_once_completed(
+    state: TaskState | None, ended: BuilderEnding
+) -> None:
+    assert read_builder_ending(state) == ended
 
 
 @pytest.mark.parametrize(

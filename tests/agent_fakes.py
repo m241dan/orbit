@@ -117,6 +117,7 @@ from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.finding_list import Landing, collect_landings
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
 from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.habitat_waits import BuilderEnding, BuilderFailed
 from orbit.agent.domain.habitats import ROOT_DOCKERFILES, HabitatRecord
 from orbit.agent.domain.merge_holds import AnyHold, Beneath
 from orbit.agent.domain.ownership import WorkspaceOwner
@@ -2142,8 +2143,8 @@ async def write_no_recipe(task_id: str, root: str) -> tuple[str, ...]:
     return ()
 
 
-async def end_no_builder(task_id: str) -> str:
-    return ""
+async def end_no_builder(task_id: str) -> BuilderEnding:
+    return BuilderFailed("")
 
 
 def waits_for() -> HabitatWaits:

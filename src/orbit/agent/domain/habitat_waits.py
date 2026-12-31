@@ -107,6 +107,22 @@ class NeedPaused:
     pass
 
 
+@dataclass(frozen=True)
+class BuilderDone:
+    pass
+
+
+@dataclass(frozen=True)
+class BuilderFailed:
+    reason: str
+
+
+BuilderEnding = BuilderDone | BuilderFailed
+"""How the forge smith's task a held need waits for ended: done, or otherwise, removed included,
+with why."""
+
+BUILDER_DONE_UNPROVEN = "The forge smith's task ended without proving a habitat for your work."
+
 NeedEnding = NeedProven | NeedRefused | NeedPaused
 """How a need a running coder's call holds for ends: a habitat proven for its work, the forge
 smith ending without one, or the run left to pause for it, as the limit passed or the proposal
@@ -252,14 +268,22 @@ def is_proven_anew(wait: HabitatWait, record: HabitatRecord) -> bool:
 
 
 def choose_builder_ending(
-    wait: HabitatWait, renewal: Renewal, record: HabitatRecord | None, reason: str
+    wait: HabitatWait, renewal: Renewal, record: HabitatRecord | None, ended: BuilderEnding
 ) -> NeedProven | NeedRefused:
-    """How a held need for ``wait`` ends once the forge smith's task ends with ``reason``: proven
-    when the repository's habitat was proven anew for it since the hold, as ``renewal`` noted or
-    ``record`` now shows, else refused."""
-    if renewal == "renewed" or (record is not None and is_proven_anew(wait, record)):
+    """How a held need for ``wait`` ends once the forge smith's task ends as ``ended``: proven
+    when it ended done and ``record``, the repository's habitat as it stands then, is proven anew
+    since the hold, or proven with ``renewal`` noted; else refused, with the builder's reason
+    when it didn't end done."""
+    if isinstance(ended, BuilderFailed):
+        return NeedRefused(ended.reason)
+    if record is not None and _is_proven_since_hold(wait, renewal, record):
         return NeedProven()
-    return NeedRefused(reason)
+    return NeedRefused(BUILDER_DONE_UNPROVEN)
+
+
+def _is_proven_since_hold(wait: HabitatWait, renewal: Renewal, record: HabitatRecord) -> bool:
+    noted = renewal == "renewed" and record.state == "proven"
+    return noted or is_proven_anew(wait, record)
 
 
 def resume_for_recipe(wait: HabitatWait, task_id: str) -> HabitatWait | None:
@@ -319,6 +343,14 @@ def word_recipe_unwritten(error: str) -> str:
         "Orbit proved a habitat for your work but couldn't write its recipe into your checkout,"
         f" so your commands stay on the image they had: {error}"
     )
+
+
+def read_builder_ending(state: TaskState | None) -> BuilderEnding:
+    """How the forge smith's settled task ended, ``state`` being none once it was removed: done
+    only once completed."""
+    if state is not None and state.status == "completed":
+        return BuilderDone()
+    return BuilderFailed(word_builder_ending(state))
 
 
 def word_builder_ending(state: TaskState | None) -> str:

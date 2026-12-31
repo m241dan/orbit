@@ -191,7 +191,7 @@ from orbit.agent.domain.habitat_settings import (
     HabitatSettings,
     find_memory_sizes,
 )
-from orbit.agent.domain.habitat_waits import HabitatWait, word_builder_ending
+from orbit.agent.domain.habitat_waits import BuilderEnding, HabitatWait, read_builder_ending
 from orbit.agent.domain.habitats import (
     BuildActivity,
     BuildBlocked,
@@ -901,12 +901,12 @@ class WorkspaceHost:
         except ReadFailed as exc:
             raise TreeFailed(str(exc)) from exc
 
-    async def _wait_for_builder(self, task_id: str) -> str:
-        """Why the forge smith's task ``task_id`` ended, once it has; never while the host
+    async def _wait_for_builder(self, task_id: str) -> BuilderEnding:
+        """How the forge smith's task ``task_id`` ended, once it has; never while the host
         closes, whose stopping of the task is no answer to the coder waiting for it."""
         while self._closing or self._is_unsettled(task_id):
             await self._tasks.moved()
-        return word_builder_ending(self._board.find(task_id))
+        return read_builder_ending(self._board.find(task_id))
 
     def _is_unsettled(self, task_id: str) -> bool:
         state = self._board.find(task_id)

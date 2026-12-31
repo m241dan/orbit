@@ -4,6 +4,9 @@ from datetime import UTC, datetime
 
 from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
 from orbit.agent.domain.habitat_waits import (
+    BuilderDone,
+    BuilderEnding,
+    BuilderFailed,
     HabitatNeed,
     HabitatWait,
     NeedPaused,
@@ -33,11 +36,13 @@ PROVEN_ANEW = replace(
     last_failure=None,
 )
 
+BLOCKED = BuilderFailed("blocked")
+
 
 @dataclass
 class Builder:
     """The parts of a wait for the habitat, noting each builder asked and each change, the
-    builder's task ``builder`` ending once :attr:`ended` is set, with :attr:`reason`."""
+    builder's task ``builder`` ending once :attr:`ended` is set, as :attr:`ending`."""
 
     builder: str | None = "2"
     asked: list[str] = field(default_factory=list)
@@ -46,7 +51,7 @@ class Builder:
     written: list[tuple[str, str]] = field(default_factory=list)
     recipe: tuple[str, ...] = ("Dockerfile",)
     ended: asyncio.Event = field(default_factory=asyncio.Event)
-    reason: str = "blocked"
+    ending: BuilderEnding = BLOCKED
     habitat: HabitatRecord | None = None
     notices: list[Notice] = field(default_factory=list)
 
@@ -71,9 +76,9 @@ class Builder:
         self.written.append((task_id, root))
         return self.recipe
 
-    async def end(self, task_id: str) -> str:
+    async def end(self, task_id: str) -> BuilderEnding:
         await self.ended.wait()
-        return self.reason
+        return self.ending
 
     def waits(self) -> HabitatWaits:
         return HabitatWaits(
@@ -290,18 +295,19 @@ async def test_a_tree_readied_for_a_task_that_isnt_waiting_gets_no_recipe() -> N
 
 
 async def test_a_habitat_proven_anew_while_a_need_is_held_ends_it_proven() -> None:
-    builder = Builder(habitat=BROKEN)
+    builder = Builder(habitat=BROKEN, ending=BuilderDone())
     builder.ended.set()
     waits = builder.waits()
 
     async with waits.hold("1", NEED) as held:
+        builder.habitat = PROVEN_ANEW
         await waits.see(PROVEN_ANEW)
 
         assert await held.end() == NeedProven()
 
 
 async def test_a_recheck_finding_the_habitat_proven_anew_ends_a_held_need_proven() -> None:
-    builder = Builder(habitat=replace(BROKEN, state="stale"))
+    builder = Builder(habitat=replace(BROKEN, state="stale"), ending=BuilderDone())
     builder.ended.set()
     waits = builder.waits()
 

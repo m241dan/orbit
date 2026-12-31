@@ -63,9 +63,10 @@ ways:
   the run on the image it had, its reply an error saying why.
   The repository's own habitat proven anew while the call is held, with a slice other than the
   one the call asked at or again since (the same rule `resume_wait` reruns a paused wait by,
-  `is_proven_anew`), proves it too once the forge smith's task ends (`HabitatWaits.see`, and
-  `recheck`, note it; `choose_builder_ending` decides when the task ends, the record as it stands
-  then counting too): as when the habitat was `broken`, `stale` or `none` as the coder asked, or
+  `is_proven_anew`), proves it too once the forge smith's task ends done (`HabitatWaits.see`, and
+  `recheck`, note it; `choose_builder_ending` decides when the task ends, from how it ended,
+  `read_builder_ending`, and the record as it stands then, a renewal noted counting only while
+  that record is still proven): as when the habitat was `broken`, `stale` or `none` as the coder asked, or
   broke while it waited, and the forge smith's proposal landed as the repository's habitat. While
   the forge smith still works, a habitat proven anew by another task's landing or an ordinary
   rebuild doesn't end the call, so the proposal it's making can still be kept for the task. No
@@ -73,9 +74,12 @@ ways:
   again from the new record, so its next `run_command`, its checks and its claim run on it, and
   the reply is `Orbit proved a habitat with protoc for your work. Your next run_command runs on
   it.`
-- **Refused.** The forge smith's task ends without a habitat for the task, none kept for it and
-  the repository's not proven anew meanwhile: it gave up, its last proposal failed, it failed,
-  or it was cancelled or removed. The reply, an error, gives its
+- **Refused.** The forge smith's task ends without a habitat for the task, none kept for it: it
+  gave up, its last proposal failed, it failed, or it was cancelled or removed, even when the
+  repository's habitat was proven anew meanwhile by another task's landing or an ordinary
+  rebuild; or it ended done with the repository's habitat not proven anew, or proven anew then
+  broken or stale again, as it stands then (`The forge smith's task ended without proving a
+  habitat for your work.`). The reply, an error, gives its
   reason, `The forge smith couldn't add what you need: <reason>`, then `The habitat stays as it
   was: do without it, or give up with the reason.` A last proposal failing while a coder's call
   waits leaves the repository's habitat proven, rather than breaking it.

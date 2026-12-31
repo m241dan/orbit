@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import assert_never
 
 from orbit.agent.domain.habitat_waits import (
+    BuilderEnding,
     CoderAsking,
     HabitatNeed,
     HabitatWait,
@@ -35,7 +36,7 @@ from orbit.protocol import Event, Notice
 class WaitParts:
     """``ask_builder`` asks the forge smith for a paused run; ``ask_anew`` asks it for a running
     coder, returning the id of the task it'll work in, or none when no forge smith can be asked;
-    ``builder_end`` waits for that task to end, returning why it ended; ``write_recipe`` writes a
+    ``builder_end`` waits for that task to end, returning how it ended; ``write_recipe`` writes a
     task's proven recipe into a checkout, returning the paths written, and raises
     :class:`TreeFailed` when it can't be written or the recipes kept can't be read."""
 
@@ -45,7 +46,7 @@ class WaitParts:
     ask_builder: Callable[[str], Awaitable[None]]
     write_recipe: Callable[[str, str], Awaitable[tuple[str, ...]]]
     ask_anew: Callable[[str], Awaitable[str | None]]
-    builder_end: Callable[[str], Awaitable[str]]
+    builder_end: Callable[[str], Awaitable[BuilderEnding]]
 
 
 class _Held:
@@ -81,9 +82,9 @@ class _HeldNeed:
         return self._held.ending.result()
 
     async def _watch(self, builder: str) -> None:
-        reason = await self._parts.builder_end(builder)
+        ended = await self._parts.builder_end(builder)
         held = self._held
-        held.settle(choose_builder_ending(held.wait, held.renewal, self._parts.record(), reason))
+        held.settle(choose_builder_ending(held.wait, held.renewal, self._parts.record(), ended))
 
     async def keep(self) -> None:
         await self._keep(self._held)

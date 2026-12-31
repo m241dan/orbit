@@ -11,6 +11,8 @@ from orbit.agent.domain.habitat_waits import (
     NEED_PENDING,
     NEED_RESTARTED,
     NEED_WAIT_LIMIT,
+    BuilderDone,
+    BuilderFailed,
     HabitatNeed,
     HabitatWait,
     word_need_proven,
@@ -22,7 +24,15 @@ from orbit.agent.domain.habitat_waits import (
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.recipes import RecipeImage, name_recipe, read_recipe
 from orbit.protocol import CODER, HABITAT_BUILDER, AddTask, CancelTurn, RunTasks, TurnEndReason
-from tests.agent_fakes import ROLES, Call, FakeTree, desk_of, gives_up, send, work_lane_of
+from tests.agent_fakes import (
+    ROLES,
+    Call,
+    FakeTree,
+    desk_of,
+    gives_up,
+    send,
+    work_lane_of,
+)
 from tests.habitat_fakes import HABITAT_ID, SLICE_ID, FakeBuildRuntime
 from tests.habitat_hosts import ON, SETUP, builder_tasks, built, opening
 from tests.held_calls import LengthSleep
@@ -135,6 +145,21 @@ async def test_a_forge_smith_giving_up_answers_with_its_reason_and_keeps_the_ima
     assert rig.images_of("command") == [(FakeTree.path, SLICE_ID)]
     assert rig.store.recipe_images == ()
     await rig.session.close()
+
+
+async def test_the_host_tells_a_forge_smith_done_apart_from_one_giving_up() -> None:
+    made: list[Rig] = []
+    proven = await start_asking(Coder(runs_protoc), proposes_once(made), made=made)
+    refused = await start_asking(Coder(runs_protoc), gives_up)
+    await until_builders_ended(proven)
+    await until_builders_ended(refused)
+
+    done = await proven.session._wait_for_builder(builder_tasks(proven.session)[0].id)
+    failed = await refused.session._wait_for_builder(builder_tasks(refused.session)[0].id)
+
+    assert (done, failed) == (BuilderDone(), BuilderFailed("blocked"))
+    await proven.session.close()
+    await refused.session.close()
 
 
 async def test_a_last_failed_proposal_answers_with_its_failure_and_keeps_the_habitat() -> None:
