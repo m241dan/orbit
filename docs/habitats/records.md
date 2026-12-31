@@ -179,7 +179,7 @@ image, given up, cancelled, removed, refused or landed, goes, once the one named
 recipe, if any, is taken; a take that fails stops the check before it deletes anything. One check
 runs at a time, in the background (`Background`
 `recipe cleanup`); a change while it runs checks again once it ends. Another session's images
-are left to it, and a read-only orbit deletes nothing. A failure is recorded on the span, and
+are left to it, and a read-only or closing orbit deletes nothing. A failure is recorded on the span, and
 the next check tries again. A run holding one of the images keeps it until it ends, as
 `choose_kept_images` keeps every image a run holds.
 

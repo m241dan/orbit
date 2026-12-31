@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Callable, Collection
+from collections.abc import Awaitable, Callable, Collection
 from dataclasses import replace
 from typing import Any
 
@@ -7,6 +7,7 @@ from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitats import HABITAT_DOCKERFILE_REFUSAL
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix, Hold
+from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.recipes import REBASE_NEEDS, RecipeImage, name_recipe, read_recipe
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
 from orbit.protocol import (
@@ -39,6 +40,7 @@ from tests.habitat_fakes import (
     WrittenCheckouts,
 )
 from tests.habitat_hosts import builder_tasks, built, detection_of, opening
+from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import NO_REVIEW, STRESS, parts_of
 from tests.recipe_hosts import (
     BASE_FILES,
@@ -329,10 +331,11 @@ def proven_for(session_id: str, task_id: str) -> RecipeImage:
     )
 
 
-async def test_an_image_whose_task_ended_unlanded_is_deleted_as_the_workspace_opens() -> None:
-    store, checkouts = FakeStore(), WrittenCheckouts()
-    tree = CommittingTree(checkouts, BASE_FILES)
-    first = listed_host(store, tree, gives_up)
+async def ended_unlanded(
+    store: FakeStore, tree: CommittingTree, runtime: FakeBuildRuntime | None = None
+) -> None:
+    """Leave in ``store`` a closed session whose task gave up, the image proven for it kept."""
+    first = listed_host(store, tree, gives_up, runtime=runtime)
     await built(first)
     await send(first, AddTask(task=CODEC))
     await first._recipe_images.keep(proven_for(first._keeper.id, "1"))
@@ -343,12 +346,83 @@ async def test_an_image_whose_task_ended_unlanded_is_deleted_as_the_workspace_op
     assert len(store.recipe_images) == 1
     store.recipe_image_delete_failure = None
 
+
+async def test_an_image_whose_task_ended_unlanded_is_deleted_as_the_workspace_opens() -> None:
+    store, checkouts = FakeStore(), WrittenCheckouts()
+    tree = CommittingTree(checkouts, BASE_FILES)
+    await ended_unlanded(store, tree)
+
     second = listed_host(store, tree, new_id=lambda: "session-2")
     await second.open_latest()
     await built(second)
 
     await eventually(lambda: store.recipe_images == ())
     await second.close()
+
+
+def assert_unchanged(store: FakeStore, runtime: FakeBuildRuntime) -> Callable[[], Awaitable[None]]:
+    kept, record, images = store.recipe_images, store.habitat_kept, dict(runtime.images)
+    assert len(kept) == 1
+
+    async def check() -> None:
+        await quiet_within(0.05)
+        assert (store.recipe_images, store.habitat_kept, runtime.images) == (kept, record, images)
+
+    return check
+
+
+async def test_a_read_only_host_keeps_the_images_of_ended_tasks() -> None:
+    store, checkouts, runtime = FakeStore(), WrittenCheckouts(), FakeBuildRuntime()
+    tree = CommittingTree(checkouts, BASE_FILES)
+    await ended_unlanded(store, tree, runtime)
+    host = listed_host(
+        store, tree, runtime=runtime, owner=WorkspaceOwner(pid=42), new_id=lambda: "session-2"
+    )
+    await host.open_latest()
+    await host._recipe_images.open()
+    unchanged = assert_unchanged(store, runtime)
+
+    await send(host, AddTask(task=CODEC))
+
+    await unchanged()
+    await host.close()
+
+
+def gives_up_when(gate: asyncio.Event, started: asyncio.Event) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        started.set()
+        await gate.wait()
+        await call("give_up", reason="blocked")
+        return "completed"
+
+    return script
+
+
+async def test_a_closing_host_keeps_the_images_of_ended_tasks() -> None:
+    store, checkouts, runtime = FakeStore(), WrittenCheckouts(), FakeBuildRuntime()
+    tree = CommittingTree(checkouts, BASE_FILES)
+    await ended_unlanded(store, tree, runtime)
+    gate, started = asyncio.Event(), asyncio.Event()
+    host = listed_host(
+        store, tree, gives_up_when(gate, started), runtime=runtime, new_id=lambda: "session-2"
+    )
+    store.recipe_image_delete_failure = "database locked"
+    await host.open_latest()
+    await built(host)
+    await send(host, AddTask(task=CODEC))
+    await send(host, RunTasks())
+    await started.wait()
+    await eventually(lambda: not host._recipe_cleanup.running)
+    store.recipe_image_delete_failure = None
+    unchanged = assert_unchanged(store, runtime)
+    host._closing = True
+
+    gate.set()
+    await eventually(lambda: host._board.get("2").status == "gave_up")
+
+    await unchanged()
+    await host.close()
 
 
 class GatedStore(FakeStore):
@@ -550,9 +624,9 @@ async def test_a_holds_fix_over_held_work_whose_base_recipe_moved_still_lands_al
     await send(host, AddTask(task=CODEC))
     await send(host, RunTasks())
     await eventually(lambda: host._board.get("2").merge == "merged")
+    await eventually(lambda: host._work.waiting_to_merge == ())
 
     assert host._board.get("1").merge == "blocked"
-    assert host._work.waiting_to_merge == ()
     assert tree.set_asides != []
     assert builder_tasks(host) == []
     await host.close()
