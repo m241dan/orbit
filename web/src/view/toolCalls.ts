@@ -1,3 +1,4 @@
+import { readExitStatus } from "../link/commandReplies";
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";
 import { type Arguments, diffChange } from "./diffs";
 import { type EntryKind, textLines } from "./transcript";
@@ -191,9 +192,16 @@ const SEARCH_NOTES: readonly RegExp[] = [
   /^(?:\[Showing results with pagination = |No entries at this offset\b)/,
 ];
 
-const EXIT_LINES: Readonly<Record<Shell, RegExp>> = {
-  Bash: /^Exit code (\d+)\b/m,
-  [RUN_COMMAND]: /^Exit status (\d+)\b/,
+const BASH_EXIT_CODE = /^Exit code (\d+)\b/m;
+
+function readBashExitCode(output: string): number | null {
+  const exit = BASH_EXIT_CODE.exec(output);
+  return exit === null ? null : Number(exit[1]);
+}
+
+const EXIT_READERS: Readonly<Record<Shell, (output: string) => number | null>> = {
+  Bash: readBashExitCode,
+  [RUN_COMMAND]: readExitStatus,
 };
 
 type FinishedResult =
@@ -245,8 +253,8 @@ function readFailure(shell: Shell | null, output: string): FinishedResult {
   if (shell === null) {
     return { tone: "err", words: lineCount(output) };
   }
-  const exit = EXIT_LINES[shell].exec(output);
-  return { tone: "err", words: exit === null ? "" : `exit ${exit[1]}` };
+  const exit = EXIT_READERS[shell](output);
+  return { tone: "err", words: exit === null ? "" : `exit ${exit}` };
 }
 
 function readFinishedResult(call: ToolCall, outcome: "passed" | "failed"): FinishedResult {

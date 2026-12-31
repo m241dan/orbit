@@ -9,6 +9,7 @@ covers:
   - web/src/view/rules.ts
   - web/src/view/progress.ts
   - web/src/view/toolCalls.ts
+  - web/src/link/commandReplies.ts
   - web/src/view/toolGroups.ts
   - web/src/view/diffs.ts
   - web/src/view/turns.ts
@@ -127,7 +128,8 @@ the output names none, never its lines, and another failed call's lines, in the 
 (`.result.err`). A call to orbit's `run_command`, by any runtime, is a shell command as a Bash
 command is (`findShell`): its command line's first line as its argument (`run_command uv run
 pytest`), its `✓` alone, and when it fails the exit status its reply opens with (`Exit status
-1.` reads `exit 1`), or nothing past its `✗` when the reply names none, as for a timeout. While it runs, a
+1.` reads `exit 1`, read by `readExitStatus` in `web/src/link/commandReplies.ts`, which
+mirrors the backend's `word_exit_status`), or nothing past its `✗` when the reply names none, as for a timeout. While it runs, a
 running `StatusIcon` stands in for the result, turned by CSS, so nothing redraws the line. A call
 still running when its turn ends, or its agent exits, shows `no result`. The words come from
 `readCallResult` in `web/src/view/toolCalls.ts`, an edit's and a write's counts from the

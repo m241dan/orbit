@@ -1,0 +1,16 @@
+{
+  "exit_statuses": [
+    { "status": 0, "output": "ok\n", "opening": "Exit status 0.\n\nok" },
+    { "status": 2, "output": "FAILED test_x\n", "opening": "Exit status 2.\n\nFAILED test_x" },
+    {
+      "status": 127,
+      "output": "sh: 1: protoc: not found\n",
+      "opening": "Exit status 127. The program protoc isn't in the habitat; if the task needs it, ask for it with needs_habitat."
+    },
+    {
+      "status": 127,
+      "output": "",
+      "opening": "Exit status 127. A program it runs isn't in the habitat; if the task needs it, ask for it with needs_habitat. It printed nothing."
+    }
+  ]
+}

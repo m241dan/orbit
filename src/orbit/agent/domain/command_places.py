@@ -17,6 +17,7 @@ from orbit.agent.domain.tool_arguments import read_number, read_string
 from orbit.agent.domain.tools import NEEDS_HABITAT, RUN_COMMAND
 from orbit.agent.domain.verification import StepFailed
 from orbit.protocol import WorkspaceLevel
+from orbit.protocol.command_replies import word_exit_status
 from orbit.wording import counted
 
 CommandPlace = Literal["none", "shell", "pod"]
@@ -146,7 +147,7 @@ def _word_exited(
 ) -> CommandAnswer:
     missing = _word_missing(exited, asking)
     output = _word_output(exited.output, output_file)
-    return CommandAnswer(f"Exit status {exited.status}.{missing}{output}", exited.status != 0)
+    return CommandAnswer(f"{word_exit_status(exited.status)}{missing}{output}", exited.status != 0)
 
 
 def _word_missing(ending: CommandExited, asking: HabitatAsking) -> str:

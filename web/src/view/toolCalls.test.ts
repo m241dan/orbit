@@ -1,3 +1,4 @@
+import cases from "../link/command_replies.cases.json";
 import type { AgentReply, AgentRequest, ToolCallFinished, ToolCallStarted } from "../protocol";
 import {
   describeCallArgument,
@@ -399,6 +400,16 @@ test.each<[ToolCall, ReturnType<typeof readCallResult>]>([
 ])("a run_command call %# reads its result as a shell command does", (shown, result) => {
   expect(readCallResult(shown)).toEqual(result);
 });
+
+test.each(cases.exit_statuses.filter(({ status }) => status !== 0))(
+  "a failed run_command call replying $opening reads as exit $status",
+  ({ status, opening }) => {
+    expect(readCallResult(runCommand("failed", opening))).toEqual({
+      tone: "err",
+      words: `exit ${status}`,
+    });
+  },
+);
 
 test.each<[ToolCall, string | null]>([
   [call("Bash", "passed"), "Bash"],
