@@ -419,11 +419,37 @@ def test_a_landed_image_proves_the_record_with_its_digests_hosts_and_recipe() ->
     )
 
 
-def test_the_images_ended_are_the_sessions_whose_task_isnt_live() -> None:
-    live, ended = image_for(WITH_PROTOC, "3"), image_for(BASE_FILES, "4")
-    elsewhere = replace(image_for({"Dockerfile": PROTOC}, "5"), session_id="s2")
+LIVE_IMAGE = image_for(WITH_PROTOC, "3")
+ENDED_IMAGE = image_for(BASE_FILES, "4")
+OTHER_SESSIONS_IMAGE = replace(image_for({"Dockerfile": PROTOC}, "5"), session_id="s2")
+ENDED_PAIR = (ENDED_IMAGE, replace(ENDED_IMAGE, name="recipe:other"))
 
-    assert list_ended_images((live, ended, elsewhere), "s1", ("3",)) == (ended,)
+
+@pytest.mark.parametrize(
+    ("images", "live", "ended"),
+    [
+        ((), ("3",), ()),
+        ((LIVE_IMAGE,), ("3",), ()),
+        ((LIVE_IMAGE, ENDED_IMAGE), ("3",), (ENDED_IMAGE,)),
+        ((LIVE_IMAGE, ENDED_IMAGE), (), (LIVE_IMAGE, ENDED_IMAGE)),
+        ((LIVE_IMAGE, ENDED_IMAGE), ("3", "4"), ()),
+        ((OTHER_SESSIONS_IMAGE,), (), ()),
+        (ENDED_PAIR, ("3",), ENDED_PAIR),
+    ],
+    ids=[
+        "none kept",
+        "task live",
+        "task ended",
+        "no task live",
+        "every task live",
+        "another session's",
+        "every image of an ended task",
+    ],
+)
+def test_the_images_ended_are_the_sessions_whose_task_isnt_live(
+    images: tuple[RecipeImage, ...], live: tuple[str, ...], ended: tuple[RecipeImage, ...]
+) -> None:
+    assert list_ended_images(images, "s1", live) == ended
 
 
 def test_dropped_recipes_leave_the_others_images() -> None:

@@ -5,6 +5,7 @@ from typing import Any
 
 from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.domain.habitats import HABITAT_DOCKERFILE_REFUSAL
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix, Hold
 from orbit.agent.domain.ownership import WorkspaceOwner
@@ -33,9 +34,11 @@ from tests.agent_fakes import (
     snapshot_of,
 )
 from tests.habitat_fakes import (
+    FAKE_RUNNER_ID,
     HABITAT_ID,
     SLICE_ID,
     FakeBuildRuntime,
+    FakeImage,
     PlacedSteps,
     WrittenCheckouts,
 )
@@ -460,6 +463,45 @@ async def test_a_task_ending_while_images_are_deleted_has_its_own_deleted_next()
 
     await eventually(lambda: store.recipe_images == ())
     assert store.deleting == [{first.name}, {second.name}]
+    await host.close()
+
+
+def seeded(runtime: FakeBuildRuntime, image: RecipeImage) -> RecipeImage:
+    labels = {RUNNER_LABEL: FAKE_RUNNER_ID, WORKSPACE_LABEL: "w1"}
+    runtime.images[image.habitat_digest] = FakeImage(labels)
+    runtime.images[image.slice_digest] = FakeImage(labels, parent=image.habitat_digest)
+    return image
+
+
+async def test_a_removed_tasks_image_is_removed_while_a_pending_tasks_stays_kept() -> None:
+    store, checkouts, runtime = FakeStore(), WrittenCheckouts(), FakeBuildRuntime()
+    host = listed_host(store, CommittingTree(checkouts, BASE_FILES), runtime=runtime)
+    await built(host)
+    await send(host, AddTask(task=CODEC))
+    await send(host, AddTask(task=CODEC))
+    removed = seeded(runtime, proven_for(host._keeper.id, "1"))
+    pending = seeded(
+        runtime,
+        replace(
+            proven_for(host._keeper.id, "2"),
+            name="recipe:pending",
+            habitat_digest="sha256:pending-habitat",
+            slice_digest="sha256:pending-slice",
+        ),
+    )
+    await host._recipe_images.keep(removed)
+    await host._recipe_images.keep(pending)
+
+    await send(host, RemoveTask(task_id="1"))
+
+    await eventually(lambda: store.recipe_images == (pending,))
+    await eventually(lambda: NEW_SLICE not in runtime.images)
+    assert NEW_HABITAT not in runtime.images
+    assert {pending.habitat_digest, pending.slice_digest} <= set(runtime.images)
+    assert await host._recipe_images.list_digests() == {
+        pending.habitat_digest,
+        pending.slice_digest,
+    }
     await host.close()
 
 
