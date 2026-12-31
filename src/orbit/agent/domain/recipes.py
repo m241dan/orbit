@@ -188,10 +188,17 @@ def list_recipe_carriers(
     task_ids: Collection[str], find: Callable[[str], TaskState | None]
 ) -> frozenset[str]:
     """The ids of the tasks whose images the tasks ``task_ids`` carry: each of them, and every
-    task up its chain of fixes to the root, as a fix runs on the work of the task it fixes."""
+    task up its chain of fixes to the root, those removed from the board included, as a fix runs
+    on the work of the task it fixes."""
     return frozenset(
-        carrier for task_id in task_ids for carrier in (task_id, *list_fixed_chain(task_id, find))
+        carrier for task_id in task_ids for carrier in (task_id, *_list_chain(task_id, find))
     )
+
+
+def _list_chain(task_id: str, find: Callable[[str], TaskState | None]) -> tuple[str, ...]:
+    chain = list_fixed_chain(task_id, find)
+    states = (state for state in map(find, chain) if state is not None)
+    return (*chain, *(removed for state in states for removed in state.fixes_removed))
 
 
 def list_task_images(

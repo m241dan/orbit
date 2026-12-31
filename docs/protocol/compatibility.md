@@ -180,6 +180,10 @@ sets (see [The handshake](handshake.md#welcome-and-the-catalog)).
 `TaskState`'s `landed_fix`, the fix whose landed work completed the task, defaulting to `null`,
 came within version 7; an older frontend ignores the field (see [Tasks](tasks.md)).
 
+`TaskState`'s `fixes_removed`, the removed tasks its chain of fixes ran through, left out while
+empty and defaulting to `[]`, came within version 7; an older frontend ignores the field (see
+[Tasks](tasks.md)).
+
 `Activity`'s `work`, naming what waits for memory when it's neither a turn nor checks, such as
 `command` for an agent's `run_command`, defaulting to `null`, came within version 7, an open set
 a newer server may extend; an older frontend ignores the field, and shows a command's wait as a

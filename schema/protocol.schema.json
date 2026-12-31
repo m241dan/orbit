@@ -5346,7 +5346,7 @@
       "type": "object"
     },
     "TaskState": {
-      "description": "One entry of the task list. ``id`` stays the same while the list changes around it.\n\n``fixes`` is the id of the task this one was added to fix, if any; it comes right\nafter that task. ``attempt`` counts the fixes asked of the agent working on it, out\nof ``max_attempts``; both are 0 until verification first fails. A task a review\nsuggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).\n``usage`` adds up what every turn run for the task cost. A task that ended badly says why\nin ``reason``, one line such as ``Unit tests failed``, with the full text in\n``reason_detail``; both are empty otherwise. ``proposed_by`` is the conversational role\nthat proposed a draft, such as ``planner``; none for every other task. ``edited`` says\nthat role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as\na ``review`` of its own, booked into its review lane, which can't be edited (see\n:data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its\nlatest ``TaskMerged`` says; none before it ever was.\n\n``reviewed`` holds the ids of the tasks a review task reviews: empty for other tasks and for\nsuper and set reviews, while a merge pass carries its review's. ``findings`` are those the\nlens review task reported (see :class:`FindingState`). ``commit`` is the commit the task\nlanded as, none before it did; it names only the task's own merge. ``landed_fix`` is the id\nof the fix whose landed work completed this task, none for a task that didn't complete so;\nit stays when that fix leaves the board. ``started_at`` and ``ended_at`` say when the task\nstarted and ended, and ``verify_started_at`` and ``verify_ended_at`` when its verification\ndid; a review's times are its review tasks' own. Each is none until known, as for a task\nfrom before they were kept. ``brief`` says its prompt is the title alone, for a frontend that\nasked for ``brief_tasks``.",
+      "description": "One entry of the task list. ``id`` stays the same while the list changes around it.\n\n``fixes`` is the id of the task this one was added to fix, if any; it comes right\nafter that task. ``fixes_removed`` holds the ids of the tasks removed from the board that\nthis one's chain of fixes ran through below its next task up, nearest first, as a removed\ntask's fixes fix what it fixed. ``attempt`` counts the fixes asked of the agent working on\nit, out of ``max_attempts``; both are 0 until verification first fails. A task a review\nsuggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).\n``usage`` adds up what every turn run for the task cost. A task that ended badly says why\nin ``reason``, one line such as ``Unit tests failed``, with the full text in\n``reason_detail``; both are empty otherwise. ``proposed_by`` is the conversational role\nthat proposed a draft, such as ``planner``; none for every other task. ``edited`` says\nthat role edited the draft since proposing it. ``queued_as`` says whether orbit queued it as\na ``review`` of its own, booked into its review lane, which can't be edited (see\n:data:`QueuedAs`). ``merge`` is what came of merging its work last it was merged, as its\nlatest ``TaskMerged`` says; none before it ever was.\n\n``reviewed`` holds the ids of the tasks a review task reviews: empty for other tasks and for\nsuper and set reviews, while a merge pass carries its review's. ``findings`` are those the\nlens review task reported (see :class:`FindingState`). ``commit`` is the commit the task\nlanded as, none before it did; it names only the task's own merge. ``landed_fix`` is the id\nof the fix whose landed work completed this task, none for a task that didn't complete so;\nit stays when that fix leaves the board. ``started_at`` and ``ended_at`` say when the task\nstarted and ended, and ``verify_started_at`` and ``verify_ended_at`` when its verification\ndid; a review's times are its review tasks' own. Each is none until known, as for a task\nfrom before they were kept. ``brief`` says its prompt is the title alone, for a frontend that\nasked for ``brief_tasks``.",
       "properties": {
         "attempt": {
           "default": 0,
@@ -5420,6 +5420,14 @@
           ],
           "default": null,
           "title": "Fixes"
+        },
+        "fixes_removed": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Fixes Removed",
+          "type": "array"
         },
         "id": {
           "title": "Id",

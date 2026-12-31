@@ -445,7 +445,7 @@ class TaskBoard:
         self._delete(self.position(task_id))
         for index, state in enumerate(self._tasks):
             if state.fixes == task_id:
-                self._put(index, state.model_copy(update={"fixes": removed.fixes}))
+                self._put(index, _skip_removed(state, removed))
 
     def append(self, state: TaskState) -> str:
         new_id = self._next_id()
@@ -576,3 +576,8 @@ def _complete_fixed(fixed: TaskState, landed: dict[str, str]) -> dict[str, str]:
     if fixed.status == "unverified":
         return {"status": "completed"} | _CLEARED_REASON | landed
     return landed if fixed.status == "completed" and not has_landed_work(fixed) else {}
+
+
+def _skip_removed(state: TaskState, removed: TaskState) -> TaskState:
+    fixes_removed = (*state.fixes_removed, removed.id, *removed.fixes_removed)
+    return state.model_copy(update={"fixes": removed.fixes, "fixes_removed": fixes_removed})

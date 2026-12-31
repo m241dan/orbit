@@ -1454,8 +1454,10 @@ export interface TasksChanged {
  * One entry of the task list. ``id`` stays the same while the list changes around it.
  *
  * ``fixes`` is the id of the task this one was added to fix, if any; it comes right
- * after that task. ``attempt`` counts the fixes asked of the agent working on it, out
- * of ``max_attempts``; both are 0 until verification first fails. A task a review
+ * after that task. ``fixes_removed`` holds the ids of the tasks removed from the board that
+ * this one's chain of fixes ran through below its next task up, nearest first, as a removed
+ * task's fixes fix what it fixed. ``attempt`` counts the fixes asked of the agent working on
+ * it, out of ``max_attempts``; both are 0 until verification first fails. A task a review
  * suggested belongs to that review's ``batch``, at review ``round`` (0 otherwise).
  * ``usage`` adds up what every turn run for the task cost. A task that ended badly says why
  * in ``reason``, one line such as ``Unit tests failed``, with the full text in
@@ -1486,6 +1488,7 @@ export interface TaskState {
   ended_at?: string | null;
   findings?: FindingState[];
   fixes?: string | null;
+  fixes_removed?: string[];
   id: string;
   landed_fix?: string | null;
   max_attempts?: number;

@@ -741,6 +741,40 @@ def test_removing_the_middle_of_a_chain_keeps_the_chain() -> None:
     assert [t.status for t in board.tasks] == ["completed", "completed"]
 
 
+def test_a_fix_records_each_removed_task_its_chain_ran_through_nearest_first() -> None:
+    board = TaskBoard()
+    first = board.add(ONE)
+    board.finish(first, "unverified", NOW)
+    fix = board.add(FIX, fixes=first)
+    board.finish(fix, "unverified", NOW)
+    fix_of_fix = board.add(FIX, fixes=fix)
+    board.remove(fix)
+    board.remove(first)
+    assert (board.get(fix_of_fix).fixes, board.get(fix_of_fix).fixes_removed) == (
+        None,
+        (fix, first),
+    )
+
+
+def test_a_fix_takes_on_the_removed_tasks_its_removed_fixed_task_recorded() -> None:
+    board = TaskBoard()
+    first = board.add(ONE)
+    board.finish(first, "unverified", NOW)
+    fix = board.add(FIX, fixes=first)
+    board.finish(fix, "unverified", NOW)
+    fix_of_fix = board.add(FIX, fixes=fix)
+    board.remove(first)
+    board.remove(fix)
+    assert board.get(fix_of_fix).fixes_removed == (fix, first)
+
+
+def test_removing_a_task_no_one_fixes_records_it_on_no_other_task() -> None:
+    board = TaskBoard()
+    first, second = board.add(ONE), board.add(TWO)
+    board.remove(first)
+    assert board.get(second).fixes_removed == ()
+
+
 def test_a_fix_whose_fixed_task_was_removed_still_completes() -> None:
     board = TaskBoard()
     first = board.add(ONE)

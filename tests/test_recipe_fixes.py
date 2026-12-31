@@ -4,7 +4,7 @@ from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.recipes import UNPROVEN_RECIPE, RecipeImage, name_recipe, read_recipe
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
-from orbit.protocol import UNSETTLED_STATUSES, AddTask, RunTasks, TurnEndReason
+from orbit.protocol import UNSETTLED_STATUSES, AddTask, RemoveTask, RunTasks, TurnEndReason
 from tests.agent_fakes import Call, FakeStore, FakeTree, Script, claims_done, send
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps, WrittenCheckouts
 from tests.habitat_hosts import built, detection_of, opening
@@ -165,5 +165,90 @@ async def test_a_root_image_is_kept_while_its_fix_runs_and_deleted_once_the_chai
     assert len(store.recipe_images) == 1
     gate.set()
     await eventually(lambda: host._board.get("2").status == "gave_up")
+    await eventually(lambda: store.recipe_images == ())
+    await host.close()
+
+
+def fixes_lint_once_let(
+    checkouts: WrittenCheckouts, replies: list[str], fixing: asyncio.Event, gate: asyncio.Event
+) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fixing.set()
+        await gate.wait()
+        checkouts.copy_changes[FakeTree.path] = {"Dockerfile": PROTOC, "src/main.py": FIXED_MAIN}
+        replies.append((await call("complete_task", summary="Fix lint")).text)
+        return "completed"
+
+    return script
+
+
+async def removed_while_fixing(host: WorkspaceHost, task_id: str) -> None:
+    await send(host, RemoveTask(task_id=task_id))
+    await host._save_tasks()
+    await eventually(lambda: not host._recipe_cleanup.running)
+
+
+async def test_removing_a_root_keeps_its_image_for_the_running_fix_which_lands_it() -> None:
+    store, checkouts, replies = FakeStore(), WrittenCheckouts(), list[str]()
+    gate, fixing = asyncio.Event(), asyncio.Event()
+    fix = fixes_lint_once_let(checkouts, replies, fixing, gate)
+    host = failing_host(checkouts, store, claims_done, fix)
+    await started_chain(host)
+    await eventually(fixing.is_set)
+
+    await removed_while_fixing(host, "1")
+
+    assert [image.task_id for image in store.recipe_images] == ["1"]
+    gate.set()
+    await eventually(lambda: host._board.get("2").status not in UNSETTLED_STATUSES)
+    assert UNPROVEN_RECIPE not in replies[0]
+    assert host._board.get("2").status == "completed"
+    record = detection_of(host).record
+    assert record is not None
+    assert (record.habitat_digest, record.slice_digest) == (NEW_HABITAT, NEW_SLICE)
+    await eventually(lambda: store.recipe_images == ())
+    await host.close()
+
+
+async def test_a_removed_roots_image_is_deleted_once_its_fix_gives_up() -> None:
+    store, checkouts = FakeStore(), WrittenCheckouts()
+    gate, fixing = asyncio.Event(), asyncio.Event()
+
+    async def gives_up_later(call: Call) -> TurnEndReason:
+        await call("get_task")
+        fixing.set()
+        await gate.wait()
+        await call("give_up", reason="The lint can't be fixed.")
+        return "completed"
+
+    host = failing_host(checkouts, store, claims_done, gives_up_later)
+    await started_chain(host)
+    await eventually(fixing.is_set)
+    await removed_while_fixing(host, "1")
+
+    assert len(store.recipe_images) == 1
+    gate.set()
+    await eventually(lambda: host._board.get("2").status == "gave_up")
+    await eventually(lambda: store.recipe_images == ())
+    await host.close()
+
+
+async def test_removing_the_middle_of_a_chain_keeps_the_root_image_for_the_fix_of_a_fix() -> None:
+    store, checkouts, replies = FakeStore(), WrittenCheckouts(), list[str]()
+    gate, fixing = asyncio.Event(), asyncio.Event()
+    fix = fixes_lint_once_let(checkouts, replies, fixing, gate)
+    host = failing_host(checkouts, store, claims_done, claims_done, fix)
+    await started_chain(host)
+    await eventually(fixing.is_set)
+
+    await removed_while_fixing(host, "2")
+
+    assert host._board.get("3").fixes == "1"
+    assert [image.task_id for image in store.recipe_images] == ["1"]
+    gate.set()
+    await eventually(lambda: host._board.get("3").status not in UNSETTLED_STATUSES)
+    assert UNPROVEN_RECIPE not in replies[0]
+    assert host._board.get("3").status == "completed"
     await eventually(lambda: store.recipe_images == ())
     await host.close()

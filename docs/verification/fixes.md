@@ -58,7 +58,10 @@ root on the board. `mark_fixed`, a batch review's tasks and the proofs a task ca
 (`find_carrying_tasks`) start from an id. `find_root_id` walks the same chain from an id but keeps
 the first task it doesn't find (`MissingLink`, `kept` rather than `left_out`), naming the root even
 once it's removed from the board: a fix finds its [pair](../habitats/pairs.md#paired-coders) by
-it, since a pair names its sides by id.
+it, since a pair names its sides by id. Removing a task makes its fixes fix what it fixed, each
+recording the removed task, and those it recorded, in its `fixes_removed`; only the recipe images
+a fix carries read it (`list_recipe_carriers`, see
+[Recipe images](../habitats/records.md#recipe-images)).
 The same setting caps the fixes a [merge hold](merge-holds.md) queues for its failing set, and
 the fix tasks a failing hidden scenario gets before the owner is told it still fails (see
 [The arbiter](scenarios.md#the-arbiter)).

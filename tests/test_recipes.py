@@ -328,6 +328,10 @@ def board_of(*links: tuple[str, str | None]) -> dict[str, TaskState]:
     }
 
 
+def with_removed(tasks: dict[str, TaskState], task_id: str, *removed: str) -> dict[str, TaskState]:
+    return tasks | {task_id: tasks[task_id].model_copy(update={"fixes_removed": removed})}
+
+
 @pytest.mark.parametrize(
     ("task_ids", "tasks", "carriers"),
     [
@@ -340,6 +344,12 @@ def board_of(*links: tuple[str, str | None]) -> dict[str, TaskState]:
         (("5",), board_of(), {"5"}),
         (("2",), board_of(("1", "2"), ("2", "1")), {"2", "1"}),
         ((), board_of(("1", None)), set()),
+        (("2",), with_removed(board_of(("2", None)), "2", "1"), {"2", "1"}),
+        (("3",), with_removed(board_of(("1", None), ("3", "1")), "3", "2"), {"3", "2", "1"}),
+        (("3",), with_removed(board_of(("2", None), ("3", "2")), "2", "1"), {"3", "2", "1"}),
+        (("3",), with_removed(board_of(("3", None)), "3", "2", "1"), {"3", "2", "1"}),
+        (("4",), with_removed(board_of(("2", None), ("4", None)), "2", "1"), {"4"}),
+        (("2",), with_removed(board_of(("1", None), ("2", "1")), "1", "0"), {"2", "1", "0"}),
     ],
     ids=[
         "a task alone",
@@ -351,6 +361,12 @@ def board_of(*links: tuple[str, str | None]) -> dict[str, TaskState]:
         "a task not on the board",
         "a cycle",
         "no tasks",
+        "a fix whose root was removed",
+        "a fix of a fix whose middle was removed",
+        "a fix of a fix whose root was removed",
+        "a fix of a fix whose root and middle were removed",
+        "a task beside a fix whose root was removed",
+        "a fix whose root recorded a removed task",
     ],
 )
 def test_a_fix_carries_the_images_of_every_task_up_its_chain_to_the_root(

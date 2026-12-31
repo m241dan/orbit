@@ -256,7 +256,8 @@ told of as `blocked`, so the hold can lift (see
 
 If the coder's change is dropped, its recipe goes with it: a task that ended without its recipe
 landing, given up, cancelled, removed or refused, with no fix of its chain still to settle and
-no wait kept for its rerun, has its recipe image deleted and the images no
+no wait kept for its rerun (a removed task's fixes still carry its image, through their
+`fixes_removed`, until they settle), has its recipe image deleted and the images no
 one holds removed, leaving the repository's record and image as they were (see
 [Recipe images](records.md#recipe-images)).
 

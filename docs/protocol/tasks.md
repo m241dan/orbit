@@ -144,7 +144,10 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   `invalid` for a task that isn't a draft: `Task
   't3' isn't a draft.`
 - `RemoveTask(task_id)` takes task `task_id` off the list, and out of its review batch, if any;
-  the tasks fixing it fix what it fixed instead, or become tasks of their own. It's refused with
+  the tasks fixing it fix what it fixed instead, or become tasks of their own, each adding
+  `task_id` to its `fixes_removed`, the ids of the removed tasks its chain of fixes ran through
+  below its next task up, nearest first, followed by the removed task's own (left out while
+  empty; added to version 7, a task without it reading as `[]`). It's refused with
   `busy` while the task runs: `Task 't3' can't be removed while it runs.`
 
 Each task's settings are a `Settings` (see [Settings](settings.md)), and stopping the work they

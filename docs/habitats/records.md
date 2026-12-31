@@ -174,7 +174,10 @@ is live while it's on the board unsettled, or while the work lane holds its fini
 session's habitat wait names it, as a rerun cancelled or ended in error keeps it to run again on
 its work (see [Habitat needs](needs.md#the-rerun)), and so is every task
 up a live task's chain of fixes to its root (`list_recipe_carriers`), since a fix carries its
-root's recipe; any other task's
+root's recipe, those removed from the board included: removing a task records it in the
+`fixes_removed` of each task fixing it, with the removed tasks it recorded itself, as those
+tasks go on to fix what it fixed (`TaskBoard.remove`), so a fix still running on a removed root's
+or middle task's work keeps that task's image until it settles; any other task's
 image, given up, cancelled, removed, refused or landed, goes, once the one named for the base's
 recipe, if any, is taken; a take that fails stops the check before it deletes anything. One check
 runs at a time, in the background (`Background`
