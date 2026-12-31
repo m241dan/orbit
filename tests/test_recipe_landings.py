@@ -7,7 +7,7 @@ from orbit.agent.application.landing import LandingRead
 from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
-from orbit.agent.domain.habitat_waits import word_asked_work_kept
+from orbit.agent.domain.habitat_waits import HabitatNeed, word_asked_work_kept
 from orbit.agent.domain.habitats import HABITAT_DOCKERFILE_REFUSAL
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix, Hold
 from orbit.agent.domain.ownership import WorkspaceOwner
@@ -715,6 +715,85 @@ async def test_a_holds_fix_over_held_work_whose_base_recipe_moved_lands_and_asks
     assert smith.task.prompt.startswith("Task 1's habitat recipe was proven over an earlier base")
     gate.set()
     await host.close()
+
+
+PROTOC_NEED = HabitatNeed(("protoc",), "It compiles .proto files.")
+
+
+def pauses_another_and_lands(made: list[WorkspaceHost], tree: CommittingTree) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await made[0]._waits.ask("3", PROTOC_NEED)
+        tree.move_base({"Dockerfile": MOVED_DOCKERFILE})
+        await call("complete_task", summary="Fix the crash")
+        return "completed"
+
+    return script
+
+
+async def fix_lands_beside_a_kept_wait(
+    store: FakeStore, tree: CommittingTree, gate: asyncio.Event
+) -> tuple[WorkspaceHost, str]:
+    """A host whose first task's work, carrying its proven recipe, waits under a stress hold, and
+    whose hold's fix, the second task, keeps the third task's paused habitat wait, the forge
+    smith asked, then moves the base's recipe and lands; returned once the fix merged, with the
+    tip of the first task's work."""
+    made: list[WorkspaceHost] = []
+    scripts = (claims_done, pauses_another_and_lands(made, tree), waits_on(gate), waits_on(gate))
+    host = await held_with_proven_recipe(store, tree, 1, *scripts)
+    made.append(host)
+    held_tip = await tree.head()
+    await parts_of(host)[1].hold_finding(FIX_THE_CRASH, FindingFix("2", "batch-1", "queued"))
+    await send(host, AddTask(task=CODEC))
+    await send(host, AddTask(task=CODEC))
+    await send(host, RunTasks())
+    await eventually(lambda: host._board.get("2").merge == "merged")
+    await eventually(lambda: not host._turns.running)
+    return host, held_tip
+
+
+async def test_a_holds_fix_beside_another_tasks_kept_wait_keeps_the_held_work_beneath() -> None:
+    store, tree, gate = FakeStore(), AsideTree(WrittenCheckouts(), BASE_FILES), asyncio.Event()
+    host, held_tip = await fix_lands_beside_a_kept_wait(store, tree, gate)
+    try:
+        await released(host)
+
+        wait = host._waits.wait
+        assert wait is not None
+        assert (wait.task_id, wait.state) == ("3", "paused")
+        assert len(builder_tasks(host)) == 1
+        held = host._board.get("1")
+        assert (held.status, held.merge) == ("completed", None)
+        assert host._work.waiting_to_merge == ("1",)
+        assert [image.task_id for image in store.recipe_images] == ["1"]
+        assert tree.read_at(tree.base)["Dockerfile"] == MOVED_DOCKERFILE
+        assert [tip for _, tip in tree.restored_aside] == [held_tip]
+    finally:
+        gate.set()
+        await host.close()
+
+
+async def test_held_work_beneath_a_holds_fix_asks_for_its_rebase_once_the_kept_wait_clears() -> (
+    None
+):
+    store, tree, gate = FakeStore(), AsideTree(WrittenCheckouts(), BASE_FILES), asyncio.Event()
+    host, _ = await fix_lands_beside_a_kept_wait(store, tree, gate)
+    try:
+        await send(host, RemoveTask(task_id="3"))
+        await eventually(lambda: host._board.get("1").status == "pending")
+
+        assert host._board.get("1").reason == word_habitat_pause(REBASE_NEEDS)
+        wait = host._waits.wait
+        assert wait is not None
+        assert (wait.task_id, wait.needs) == ("1", REBASE_NEEDS)
+        assert host._work.waiting_to_merge == ()
+        assert [image.task_id for image in store.recipe_images] == ["1"]
+        await eventually(
+            lambda: any("Task 1's habitat recipe" in t.task.prompt for t in builder_tasks(host))
+        )
+    finally:
+        gate.set()
+        await host.close()
 
 
 FIX_REFUSED = "The fix's own change is refused."

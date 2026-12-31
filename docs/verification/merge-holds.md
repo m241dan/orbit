@@ -76,7 +76,9 @@ habitat Dockerfile; ask for what you need with needs_habitat.` (or the spec fold
 for it: the waiting work is set aside and told of as `blocked` the same way, but for a piece
 whose recipe was proven over a base recipe that moved since, whose task goes back to `pending`
 and asks the forge smith again, its commits brought back onto the tree for its rerun once the
-fix's landing settles (see
+fix's landing settles; while another task's habitat wait is kept, that piece is left out of the
+landing and stays waiting, its commits brought back the same way, and asks once the wait clears,
+hold or no hold (see
 [Landing the recipe](../habitats/needs.md#landing-the-recipe)), and the fix lands
 alone, replayed onto the base and verified again there first, with only its own proofs, so the hold can lift; a fix that
 fails there doesn't merge, and falls back to a fix of its own; a fix that conflicts without the waiting work

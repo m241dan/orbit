@@ -220,11 +220,13 @@ type RebaseAsk = Literal["unmoved", "deferred", "asked"]
 @dataclass(frozen=True)
 class _AskedWork:
     """The commits after ``start`` up to ``tip`` of the held work of task ``task_id``, asked
-    for its recipe's rebase as a hold's fix lands over it."""
+    for its recipe's rebase as a hold's fix lands over it, or, while another task's wait is kept,
+    ``deferred``, its piece left out of the landing and waiting for its ask."""
 
     task_id: str
     start: str
     tip: str
+    deferred: SavedWaiting | None = None
 
 
 @dataclass(frozen=True)
@@ -365,9 +367,10 @@ class WorkLane:
             await self._save()
 
     def release(self) -> None:
-        """Land the work waiting, and tell the pairs of the work parked again, in the background
-        once no task works in the tree; nothing while the session is halted, as lifting the halt
-        calls this again."""
+        """Land the work waiting, or while merges are held ask for the rebase of a piece whose
+        base recipe moved, and tell the pairs of the work parked again, in the background once no
+        task works in the tree; nothing while the session is halted, as lifting the halt calls
+        this again."""
         if self._gate.halted():
             return
         if self._waiting_in_tree:
@@ -912,7 +915,7 @@ class WorkLane:
         asked = await self._ask_for_rebase_beneath_fix(tree, place.root)
         try:
             landing = await self._land_reloading_checks(
-                tree, lambda: self._merge(tree, state, message, place.root)
+                tree, lambda: self._merge(state, message, place.root, self._list_beneath(asked))
             )
         finally:
             await waited_out(self._put_back_asked(tree, asked))
@@ -1141,9 +1144,16 @@ class WorkLane:
             )
             await self._waiting_changed()
 
-    async def _merge(self, tree: CoderTree, state: TaskState, message: str, root: str) -> Landing:
+    def _list_beneath(self, asked: _AskedWork | None) -> tuple[SavedWaiting, ...]:
+        deferred = None if asked is None else asked.deferred
+        return tuple(waiting for waiting in self._waiting_in_tree if waiting != deferred)
+
+    async def _merge(
+        self, state: TaskState, message: str, root: str, beneath: Sequence[SavedWaiting]
+    ) -> Landing:
+        tree = self._desk.agents.tree
+        assert tree is not None
         task_id = state.id
-        beneath = tuple(self._waiting_in_tree)
         landed = (*(waiting.state for waiting in beneath), state)
         lander = Lander(
             tree,
@@ -1189,6 +1199,9 @@ class WorkLane:
         tree = self._desk.agents.tree
         assert tree is not None
         async with self._tree_lock:
+            if self._is_holding():
+                await self._ask_for_rebase_held(tree)
+                return
             waiting = tuple(self._waiting_in_tree)
             if not self._landable(waiting) or await self._wait_for_rebase(await tree.prepare(True)):
                 return
@@ -1205,6 +1218,10 @@ class WorkLane:
     def _is_holding(self) -> bool:
         holds = self._holds
         return holds is not None and holds.held
+
+    async def _ask_for_rebase_held(self, tree: CoderTree) -> None:
+        if self._can_ask_for_rebase():
+            await self._ask_for_rebase_beneath(await tree.prepare(True))
 
     async def _wait_for_rebase_unheld(self, root: str) -> bool:
         return not self._is_holding() and await self._wait_for_rebase(root)
@@ -1223,10 +1240,12 @@ class WorkLane:
 
     async def _ask_for_rebase_beneath_fix(self, tree: CoderTree, root: str) -> _AskedWork | None:
         moved = await self._find_held_recipe_moved(root) if self._is_holding() else None
-        if moved is None or not self._can_ask_for_rebase():
+        if moved is None:
             return None
         piece, need = moved
         asked = await self._find_asked_work(tree, piece)
+        if not self._can_ask_for_rebase():
+            return None if asked is None else replace(asked, deferred=piece)
         await self._ask_for_held_rebase(piece, need)
         return asked
 

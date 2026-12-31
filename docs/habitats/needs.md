@@ -270,8 +270,11 @@ told of with `Task 1's held work, waiting for its recipe's rebase, couldn't be b
 the coder's tree after a hold's fix landed over it; it's kept at <commit>.`
 (`word_asked_work_kept`) (see
 [Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)). While another
-task's wait is kept, that ask waits as above, and the piece is refused, set aside and told of as
-`blocked` with the work beneath.
+task's wait is kept, that ask waits as above: the piece is left out of the fix's landing, so it
+isn't refused as a coder's own Dockerfile edit, its commits are set aside with the work beneath
+and brought back the same way, and it stays waiting in the tree, its task `completed` and its
+image kept. Once that wait clears, the work lane asks for its rebase as it tries the work waiting
+again, even while the hold is still on (`WorkLane._land_waiting`).
 
 A [paired task](pairs.md#landing)'s parked work asks the same as its pair lands it: once
 `WorkLane.land_parked` has brought the work back onto the tree, it asks `find_moved`, and if the
