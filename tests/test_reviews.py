@@ -1400,6 +1400,9 @@ CLOSED = lookup(batched("5", "batch-1"), batched("6", None))
             True,
             id="a_hold_waits_on_a_fix_of_a_fix_it_filed",
         ),
+        pytest.param(
+            ("5",), lookup(), True, id="a_hold_waits_on_a_fix_it_filed_that_is_off_the_board"
+        ),
     ],
 )
 def test_a_closed_batchs_group_is_kept_while_a_hold_waits_on_a_fix_it_filed_a_finding_into(
