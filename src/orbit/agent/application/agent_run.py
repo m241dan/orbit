@@ -220,7 +220,11 @@ from orbit.agent.domain.tools import (
 )
 from orbit.agent.domain.trees import GitFailed, NotTaken, Tree
 from orbit.agent.domain.triggers import trigger_tab
-from orbit.agent.domain.unchecked_work import word_unchecked_reply, word_unchecked_wait
+from orbit.agent.domain.unchecked_work import (
+    word_steps_unlisted,
+    word_unchecked_reply,
+    word_unchecked_wait,
+)
 from orbit.agent.domain.verification import (
     CHECK_INTERRUPTED,
     CHECK_RESTARTED,
@@ -770,7 +774,7 @@ class AgentRun:
             failure = await self._check(before, request, reuse, work)
         except CheckoutFailed as exc:
             return self._keep_unchecked(exc)
-        reply = self._work.passed() if failure is None else await self._failed(failure)
+        reply = self._work.passed() if failure is None else await self._failed(failure, work)
         return add_unrun_note(reply, work)
 
     async def _read_work_checks(self) -> WorkChecks:
@@ -809,19 +813,19 @@ class AgentRun:
             return None
         return await self._run_window.find_reuse(claim.ticket, find_environment(self._image))
 
-    async def _failed(self, failure: StepFailure | Killed | MissingTool) -> str:
+    async def _failed(self, failure: StepFailure | Killed | MissingTool, work: WorkChecks) -> str:
         match failure:
             case Killed():
                 return self._end_killed(failure)
             case MissingTool() if NEEDS_HABITAT in self._desk.grant_tools(self.role):
                 return self._end_lacking(failure)
             case MissingTool(step=step, output=output):
-                return await self._ask_fix(StepFailure(step, output))
+                return await self._ask_fix(StepFailure(step, output), work)
             case _:
-                return await self._ask_fix(failure)
+                return await self._ask_fix(failure, work)
 
-    async def _ask_fix(self, failure: StepFailure) -> str:
-        can_check = self.role.runs_checks and failure.step in await self._list_visible_steps()
+    async def _ask_fix(self, failure: StepFailure, work: WorkChecks) -> str:
+        can_check = self.role.runs_checks and failure.step in await self._list_visible_steps(work)
         reply = self._work.failed(failure.step, failure.reason, can_check=can_check)
         self._failure = failure
         if self._work.phase == "working":
@@ -854,20 +858,25 @@ class AgentRun:
         board.set_attempt(self._task_id, self._work.attempt, self._work.limits.max_attempts)
         board.set_status(self._task_id, "running", self._tasks.now())
 
-    async def _list_visible_steps(self) -> tuple[VerificationStep, ...]:
-        return (await self._find_visible_steps()).steps
+    async def _list_visible_steps(self, work: WorkChecks) -> tuple[VerificationStep, ...]:
+        if self._verifier is None or not self.role.verify:
+            return ()
+        proofs = await self._desk.collect_carried_proofs(self._task_id)
+        return await self._verifier.list_steps(self._task_id, proofs, list_added_steps(work))
 
     async def _find_visible_steps(self) -> _VisibleSteps:
-        if self._verifier is None or not self.role.verify:
-            return _VisibleSteps((), NO_ADDED_CHECKS)
+        """The steps visible now, with the checks the work adds; raises
+        :class:`CheckoutFailed` when git can't tell what the work changed."""
         work = await self._read_work_checks()
-        proofs = await self._desk.collect_carried_proofs(self._task_id)
-        steps = await self._verifier.list_steps(self._task_id, proofs, list_added_steps(work))
-        return _VisibleSteps(steps, work)
+        return _VisibleSteps(await self._list_visible_steps(work), work)
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
         await self._run_window.take_baseline()
-        steps = list(dict.fromkeys(step.name for step in await self._list_visible_steps()))
+        try:
+            visible = await self._find_visible_steps()
+        except CheckoutFailed as exc:
+            return Reply(word_steps_unlisted(str(exc)), is_error=True)
+        steps = list(dict.fromkeys(step.name for step in visible.steps))
         pairing = self._desk.find_pairing(self.agent.id)
         carried = tuple(
             stored.proof for stored in await self._desk.collect_carried_proofs(self._task_id)
@@ -894,6 +903,8 @@ class AgentRun:
         step_name = read_check_step(arguments)
         ticket = self._run_window.admit_check(step_name)
         visible = await self._find_ticketed_steps(ticket)
+        if isinstance(visible, Reply):
+            return visible
         steps = {step.name: step for step in visible.steps}
         asks_pass = is_pass_asked(arguments)
         refusal = self._refuse_check_request(None if asks_pass else step_name, steps, visible.work)
@@ -905,11 +916,14 @@ class AgentRun:
             return await self._answer_pass(ticket, visible.work)
         return await self._checked(steps[step_name], ticket, visible.work)
 
-    async def _find_ticketed_steps(self, ticket: CheckTicket) -> _VisibleSteps:
-        """The steps visible to the ``run_check`` call with ``ticket``, retiring it when listing
-        them raises or is cancelled."""
+    async def _find_ticketed_steps(self, ticket: CheckTicket) -> _VisibleSteps | Reply:
+        """The steps visible to the ``run_check`` call with ``ticket``, or its refusal naming git's
+        failure when git can't tell what the work changed; ``ticket`` is retired when they can't
+        be listed or listing them is cancelled."""
         try:
             return await self._find_visible_steps()
+        except CheckoutFailed as exc:
+            return self._refuse_check(ticket, word_steps_unlisted(str(exc)))
         except BaseException:
             self._run_window.retire(ticket)
             raise

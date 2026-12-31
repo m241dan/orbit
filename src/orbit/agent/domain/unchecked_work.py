@@ -18,6 +18,13 @@ def word_unchecked_reply(failure: str) -> str:
     )
 
 
+def word_steps_unlisted(failure: str) -> str:
+    return (
+        f"Orbit couldn't tell from git what your work changed, to list its checks: {failure}\n\n"
+        "That's Orbit's failure, not your work's. Call this again."
+    )
+
+
 def word_unchecked_wait(failure: str) -> tuple[str, str]:
     return UNCHECKED_WAIT, f"Orbit couldn't make a checkout of its own: {failure}"
 

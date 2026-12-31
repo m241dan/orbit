@@ -317,8 +317,12 @@ those reads count against the config: git failing before Orbit knows whether the
 file, finding the base (`CoderTree.base_commit`), syncing the mirror or listing the work's changes
 (`Checkouts.read_files` raising `TreeFailed` rather than `CopyFileReadFailed`), is Orbit's failure,
 not the work's. The claim then keeps the work unchecked with no fix attempt spent, as when Orbit
-can't make a checkout of its own, and a `run_check` or `get_task` meanwhile fails naming git's
-message, with no `.orbit/config.toml` note. The recheck after a rebase at landing reads the work's
+can't make a checkout of its own, and a `run_check` or `get_task` meanwhile is refused naming
+git's message (`Orbit couldn't tell from git what your work changed, to list its checks: …`,
+`word_steps_unlisted`), with no `.orbit/config.toml` note, the run carrying on and the refused
+`run_check` running nothing. A claim reads the work's checks once: a failed step's fix ask lists
+the steps `run_check` can run from the checks the claim already read, so git failing after the
+step ran can't cut the claim short. The recheck after a rebase at landing reads the work's
 checks the same way, against the commit the work shares with the base it was rebased onto; a git
 failure before the work's changes are known leaves the recheck unmade, the work staying on the
 coder's branch (`Orbit couldn't tell from git what the work changed for the recheck after

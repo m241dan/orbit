@@ -8,7 +8,7 @@ from orbit.agent.application.ports import CopyChanges, FilesTooLarge, Merge, Tre
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.unchecked_work import word_unchecked_reply
+from orbit.agent.domain.unchecked_work import word_steps_unlisted, word_unchecked_reply
 from orbit.protocol import TaskMerged, TurnEndReason
 from tests.added_check_rig import SMOKE, NamedSteps, Replies, write_config, writes_config
 from tests.agent_fakes import Call, FakeTree, Script, board_of, run, session_for
@@ -101,6 +101,45 @@ async def test_run_check_while_the_base_cant_be_found_names_no_config(step: str 
     assert SYNC_FAILURE in reply
     assert CONFIG_PATH not in reply
     assert steps.runs == []
+
+
+async def test_run_check_while_the_mirror_cant_sync_is_refused_and_the_run_carries_on() -> None:
+    checkouts, steps, replies = FakeCheckouts(), NamedSteps(), Replies()
+    script = calls_while_git_fails(fail_sync(checkouts), replies, ("Smoke",))
+    host = host_for(checkouts, steps, script)
+    await asyncio.wait_for(run(host), 5)
+
+    assert replies.of("run_check") == [word_steps_unlisted(SYNC_FAILURE)]
+    assert replies.of("complete_task") == [word_unchecked_reply(SYNC_FAILURE)]
+    assert steps.runs == []
+
+
+def asks_for_the_task_while_the_mirror_cant_sync(
+    checkouts: FakeCheckouts, replies: Replies
+) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        checkouts.read_failure = SYNC_FAILURE
+        replies.note("get_task", await call("get_task"))
+        checkouts.read_failure = None
+        replies.note("get_task", await call("get_task"))
+        replies.note("complete_task", await call("complete_task", summary="Change the code"))
+        return "completed"
+
+    return script
+
+
+async def test_get_task_while_the_mirror_cant_sync_names_git_and_the_run_carries_on() -> None:
+    checkouts, steps, replies = FakeCheckouts(), NamedSteps(), Replies()
+    script = asks_for_the_task_while_the_mirror_cant_sync(checkouts, replies)
+    host = host_for(checkouts, steps, script)
+    await asyncio.wait_for(run(host), 5)
+
+    [refused, task] = replies.of("get_task")
+    assert refused == word_steps_unlisted(SYNC_FAILURE)
+    assert "Smoke" in task
+    [claim] = replies.of("complete_task")
+    assert claim.startswith("All verification steps passed")
+    assert steps.names == ["Smoke"]
 
 
 class SyncFailingAfterRebase(FakeCheckouts):

@@ -2,6 +2,7 @@ import asyncio
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.ports import (
+    CheckoutFailed,
     ContainerPlace,
     Publish,
     Reply,
@@ -9,6 +10,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.verifier import Verification, Verifier
+from orbit.agent.domain.added_checks import WorkChecks
 from orbit.agent.domain.agent_task import word_unknown_step
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.check_reuse import (
@@ -19,6 +21,7 @@ from orbit.agent.domain.check_reuse import (
     count_reusable_steps,
 )
 from orbit.agent.domain.trees import NotTaken, Tree
+from orbit.agent.domain.unchecked_work import word_steps_unlisted
 from orbit.agent.domain.verification import StepKilled, StepOutcome, StepPassed, VerificationStep
 from orbit.execution import ignore_awaited
 from orbit.protocol import AssistantMessage, Event, TaskSpec, ToolCallStarted, TurnEndReason
@@ -46,6 +49,8 @@ CHECK_STARTED = ToolCallStarted(
 )
 
 KILLED = StepKilled("Killed")
+
+SYNC_FAILURE = "fatal: cannot lock ref 'refs/heads/main'"
 
 
 class WorkTree(FakeTree):
@@ -616,3 +621,30 @@ async def test_a_claim_with_a_non_string_summary_claims_an_empty_summary_tickete
 
     assert outcome.summaries == ("",)
     assert agent_run._run_window.window.claims == {None: 1}
+
+
+async def test_a_check_whose_work_git_cant_read_is_refused_and_its_ticket_retired() -> None:
+    replies: list[Reply] = []
+
+    async def checks(call: Call) -> TurnEndReason:
+        await call("get_task")
+        replies.append(await call("run_check", step=STEP.name))
+        await call("complete_task", summary="done")
+        return "completed"
+
+    async def fails_to_read(root: str) -> WorkChecks:
+        raise CheckoutFailed(SYNC_FAILURE)
+
+    desk, _ = build_desk(ignore_awaited, checks, task_checks=(STEP,))
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="a"))
+    tasks = Tasks(board, ignore_awaited)
+    verifier = Verifier(Verification(Steps(True)), lambda: (STEP,), tasks, ignore_awaited)
+    verifier.images = local_step_images()
+    agent_run = AgentRun(task_id, tasks, verifier, desk)
+    verifier.work_checks = fails_to_read
+    await asyncio.wait_for(agent_run.run(NotTaken(), ".", place=RUN_PLACE), 5)
+
+    window = agent_run._run_window.window
+    assert replies == [Reply(word_steps_unlisted(SYNC_FAILURE), is_error=True)]
+    assert window.owed == frozenset({CheckTicket(STEP.name, 0)})
