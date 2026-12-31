@@ -178,6 +178,11 @@ def test_a_needs_wording() -> None:
     assert word_builder_need("3", HabitatNeed(("ffmpeg",), "")).startswith(
         "Task 3 needs the habitat to gain ffmpeg.\n\n"
     )
+    assert word_builder_need("3", HabitatNeed(("x",), "", "Dockerfile: deleted")) == (
+        "Task 3's habitat recipe was proven over an earlier base, whose recipe has changed since,"
+        " so it can't land. Rebase it onto the base's new recipe and propose it with"
+        " propose_habitat. The recipe proven:\n\nDockerfile: deleted"
+    )
     assert word_asked_again("3", NEEDS) == (
         "Task 3 asked for the habitat again: protoc and postgres. Cancel it, or rebuild the"
         " habitat to let it try again."

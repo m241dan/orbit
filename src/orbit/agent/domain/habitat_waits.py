@@ -34,8 +34,13 @@ WaitState = Literal["paused", "rerunning"]
 
 @dataclass(frozen=True)
 class HabitatNeed:
+    """What a task waits for the habitat to gain, and why; ``rebase`` holds the recipe proven for
+    the task, worded for the builder to propose again over the base's new one, when that's the
+    need."""
+
     needs: tuple[str, ...]
     reason: str
+    rebase: str | None = None
 
 
 @dataclass(frozen=True)
@@ -225,6 +230,12 @@ def word_waiting_reason(need: HabitatNeed) -> tuple[str, str]:
 
 
 def word_builder_need(task_id: str, need: HabitatNeed) -> str:
+    if need.rebase is not None:
+        return (
+            f"Task {task_id}'s habitat recipe was proven over an earlier base, whose recipe has"
+            " changed since, so it can't land. Rebase it onto the base's new recipe and propose"
+            f" it with propose_habitat. The recipe proven:\n\n{need.rebase}"
+        )
     reason = f" Its reason: {need.reason}" if need.reason else ""
     return (
         f"Task {task_id} needs the habitat to gain {join_in_words(need.needs)}.{reason}\n\n"

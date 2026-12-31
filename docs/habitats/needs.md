@@ -1,9 +1,10 @@
 ---
 type: concept
 title: Habitat needs
-description: The coder's needs_habitat tool, a coder's check failing for want of a program, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew or, in a workspace whose commands run in Forge pods, once a recipe is proven for the coder and written into its work, second asks, a broken habitat, removing the waiting task or retiring its scenario, and the wait kept across a restart.
+description: The coder's needs_habitat tool, a coder's check failing for want of a program, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew or, in a workspace whose commands run in Forge pods, once a recipe is proven for the coder and written into its work, that recipe landing with the coder's change or asked for again when the base's recipe moved, second asks, a broken habitat, removing the waiting task or retiring its scenario, and the wait kept across a restart.
 covers:
   - src/orbit/agent/domain/habitat_waits.py
+  - src/orbit/agent/application/recipe_landings.py
   - src/orbit/agent/application/habitat_waits.py
   - src/orbit/agent/application/agent_run.py
   - src/orbit/agent/application/verifier.py
@@ -124,9 +125,39 @@ its claim's checks, fails-before and hidden tests, the proofs it carries and its
 use the recipe's image, and so do the rechecks at its landing, read from the work as it stands
 then, so held, stacked or rebased work, or work picked up after a restart, finds its image from
 its own files. A run of another role, a prover's or a reviewer's, keeps the image it started
-with, the repository's. The recipe doesn't land yet: a landing carrying it is still refused as a
-coder's change to the habitat's Dockerfile or keys (see
-[The habitat builder](builder.md#the-role)).
+with, the repository's.
+
+The recipe lands with the coder's change (see [Landing the recipe](#landing-the-recipe)).
+
+## Landing the recipe
+
+When the coder's work lands carrying the recipe proven for its task, the landing may change the
+recipe (see [The habitat builder](builder.md#the-role)); a recipe of the coder's own is refused as
+any other change to the habitat's Dockerfile or keys. Once the merge succeeds, the repository's
+record takes the recipe's image (`RecipeLandings.take`, from the work lane right after the
+landing): the record proven with its digests, hosts, Dockerfile and target, the landing's commit
+and the inputs there (`take_recipe_image`), saved, and then the recipe image deleted, so the next
+coder's work, carrying the base's recipe again, runs on it, and the landing's input check finds
+nothing stale to rebuild. Runs that started before, a prover's or a reviewer's, keep the image
+they hold until they end (`HeldImages`), and the images no one holds then go (see
+[Recipe images](records.md#recipe-images)). A failure saving the record leaves the recipe image,
+which the next landing or the next check of ended tasks takes.
+
+If the base's recipe changed since the proof (the base's `name_recipe` differs from the one the
+image was proven over, `RecipeImage.base_recipe`), the landing doesn't take the image: before it
+puts the spec copy or commits anything, the work lane asks `RecipeLandings.find_moved`, and the
+task waits for the forge smith again, as a need does, pausing the run with `Run paused: waiting
+for the habitat to gain its recipe rebased onto the base's new recipe` (`make_rebase_need`), its
+work kept in the checkout. The builder is asked even on a second ask (`HabitatNeed.rebase`):
+`Task 3's habitat recipe was proven over an earlier base, whose recipe has changed since, so it
+can't land. Rebase it onto the base's new recipe and propose it with propose_habitat. The recipe
+proven:` and the recipe's files, each fenced or `deleted`, cut to 20,000 characters
+(`MAX_REBASE_CHARACTERS`). Its proven proposal is kept for the task and reruns it as above.
+
+If the coder's change is dropped, its recipe goes with it: a task that ended without its recipe
+landing, given up, cancelled, removed or refused, has its recipe image deleted and the images no
+one holds removed, leaving the repository's record and image as they were (see
+[Recipe images](records.md#recipe-images)).
 
 ## A second ask
 

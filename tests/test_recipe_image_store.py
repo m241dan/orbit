@@ -20,6 +20,9 @@ IMAGE = RecipeImage(
     session_id="s1",
     task_id="3",
     files={"Containerfile": "FROM wolfi-base\n", ".dockerignore": None},
+    base_recipe="recipe:base",
+    dockerfile_path="Containerfile",
+    target="test",
 )
 
 type MakeStore = Callable[[Path, str], Awaitable[SessionStore]]
@@ -65,6 +68,35 @@ async def test_recipe_images_are_listed_oldest_first_one_per_recipe(
         await store.save_recipe_image(image)
 
     assert await store.list_recipe_images() == [other, again]
+
+
+async def test_deleted_recipe_images_leave_the_others_and_ignore_those_not_kept(
+    make_store: MakeStore, state: Path
+) -> None:
+    store = await make_store(state, "a")
+    other = replace(IMAGE, name="recipe:other")
+    for image in (IMAGE, other):
+        await store.save_recipe_image(image)
+
+    await store.delete_recipe_images({IMAGE.name, "recipe:never"})
+
+    assert await store.list_recipe_images() == [other]
+
+
+async def test_a_workspace_deletes_only_its_own_recipe_images(state: Path) -> None:
+    first = await open_view(state, state.parent / "a")
+    try:
+        other = await WorkspaceRegistry(first.store).find_or_register(str(state.parent / "b"))
+        second = first.store.workspace_view(other.workspace_id)
+        await first.save_recipe_image(IMAGE)
+        await second.save_recipe_image(IMAGE)
+
+        await first.delete_recipe_images({IMAGE.name})
+
+        assert await first.list_recipe_images() == []
+        assert await second.list_recipe_images() == [IMAGE]
+    finally:
+        await first.close()
 
 
 async def test_a_workspaces_recipe_images_arent_anothers(state: Path) -> None:

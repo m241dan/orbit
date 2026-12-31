@@ -1,5 +1,5 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 
@@ -19,6 +19,7 @@ from orbit.agent.domain.recipes import (
     RecipeImage,
     carry_recipe_files,
     choose_work_image,
+    drop_recipe_images,
     find_task_image,
     keep_recipe_image,
     list_recipe_digests,
@@ -54,6 +55,11 @@ class RecipeImages:
         self._images: tuple[RecipeImage, ...] | None = None
         self._reading = asyncio.Lock()
 
+    @property
+    def known(self) -> tuple[RecipeImage, ...] | None:
+        """The images kept, as last read; none before they've been read."""
+        return self._images
+
     async def open(self) -> None:
         """Read the images kept. Raises :class:`ReadFailed` when they can't be read."""
         await self.list()
@@ -72,6 +78,14 @@ class RecipeImages:
         known = await self.list()
         await self._store.save_recipe_image(image)
         self._images = keep_recipe_image(known, image)
+
+    async def drop(self, names: Collection[str]) -> None:
+        """Delete the images of the recipes ``names``. Raises :class:`StoreFailed` when they
+        can't be deleted, deleting none, and :class:`ReadFailed` when the images kept can't be
+        read."""
+        known = await self.list()
+        await self._store.delete_recipe_images(names)
+        self._images = drop_recipe_images(known, names)
 
     async def find_task_image(self, session_id: str, task_id: str) -> RecipeImage | None:
         return find_task_image(await self.list(), session_id, task_id)

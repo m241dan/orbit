@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat records
-description: The record orbit keeps of each workspace's habitat, its fields, sources and states, its inputs and when they're stale, the steps that prove it, its transitions, how it's detected as the workspace opens, stored per workspace in the SQLite store with its proofs and the images proven for a task's own recipe, how work's image is chosen from its recipe, and deleted when the workspace is purged.
+description: The record orbit keeps of each workspace's habitat, its fields, sources and states, its inputs and when they're stale, the steps that prove it, its transitions, how it's detected as the workspace opens, stored per workspace in the SQLite store with its proofs and the images proven for a task's own recipe, how work's image is chosen from its recipe, taken by the record as the recipe lands and deleted when its task ends without it, and deleted when the workspace is purged.
 covers:
   - src/orbit/agent/domain/habitats.py
   - src/orbit/agent/domain/habitat_inputs.py
@@ -11,6 +11,7 @@ covers:
   - src/orbit/agent/domain/recipes.py
   - src/orbit/agent/application/recipe_images.py
   - src/orbit/agent/external/sqlite_recipe_images.py
+  - src/orbit/agent/application/recipe_landings.py
 ---
 
 # Habitat records
@@ -126,12 +127,16 @@ text, the root `.dockerignore`'s text, and `[habitat]`'s `dockerfile`, `target` 
 texts' ends stripped, so other files and other config keys never change it. A `RecipeImage`
 holds the recipe's name, the habitat and slice digests, the allowed hosts, the id of the proof
 that passed (`ProvenBuild.proof_id`, from `save_habitat_proof`), the session and task that asked,
-and the recipe's files as the proposal wrote them over the base, a path mapped to null deleted.
+the recipe's files as the proposal wrote them over the base, a path mapped to null deleted, the
+name of the base's recipe it was proven over (`base_recipe`), and the Dockerfile path and target
+the record takes when it lands.
 
 The store keeps them in the `recipe_images` table (migration 44, which changes no other table or
-row): one row per workspace and recipe name, the hosts and files as JSON; `save_recipe_image`
-replaces a recipe's row as the newest and `list_recipe_images` reads a workspace's, oldest
-first, a row that can't be read failing the read. `RecipeImages` (in
+row, and migration 45, which adds `base_recipe`, empty for a row kept before it, as no base's
+recipe is named so, and `dockerfile_path` and `target`): one row per workspace and recipe name,
+the hosts and files as JSON; `save_recipe_image` replaces a recipe's row as the newest,
+`delete_recipe_images` deletes those of the recipes named, and `list_recipe_images` reads a
+workspace's, oldest first, a row that can't be read failing the read. `RecipeImages` (in
 `orbit.agent.application.recipe_images`) owns them for the workspace: read as the workspace
 opens, after detection, or on the first ask before that (a failed read is recorded on the span
 and tried again on the next ask), and kept there as each is proven. Image removal keeps every
@@ -146,6 +151,28 @@ the commit it shares with the base (`Checkouts.read_files`) and the rest as that
 them, and the base's at the base commit, and `StepImages.choose_work_image` and
 `choose_work_check_image` use it; a read that fails refuses the image saying why. Elsewhere they
 choose as `choose_image` does.
+
+`RecipeLandings` (in `orbit.agent.application.recipe_landings`) lands them with their work (see
+[Landing the recipe](needs.md#landing-the-recipe)). After every landing in a listed workspace,
+and whenever it checks ended tasks, it takes the image proven for the recipe the base now has,
+any session's (`find_landed_image`), as the repository's: the record proven with it
+(`take_recipe_image`) unless it already has its slice, then the image deleted, then the images
+no one holds removed (`HabitatBuilder.remove_superseded`). Each step comes after the one that can
+fail before it, so a record that couldn't be saved keeps the image for the next try, and an image
+that couldn't be deleted is only deleted next time.
+
+An image whose task ended without its recipe landing is deleted with its images: the workspace
+host checks the open session's images (`list_ended_images`) on every change to the task board, as
+the session opens or is switched to, and once the images are read as the workspace opens. A task
+is live while it's on the board unsettled, or while the work lane holds its finished work
+(`WorkLane.held_tasks`: waiting under a merge hold, or parked for its pair); any other task's
+image, given up, cancelled, removed, refused or landed, goes, once the one named for the base's
+recipe, if any, is taken; a take that fails stops the check before it deletes anything. One check
+runs at a time, in the background (`Background`
+`recipe cleanup`); a change while it runs checks again once it ends. Another session's images
+are left to it, and a read-only orbit deletes nothing. A failure is recorded on the span, and
+the next check tries again. A run holding one of the images keeps it until it ends, as
+`choose_kept_images` keeps every image a run holds.
 
 ## Detection
 

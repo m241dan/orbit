@@ -13,7 +13,7 @@ GATE_AS_TODAY = MemoryGate(line="as_today", sizes=DEFAULT_MEMORY_SIZES, local_po
 
 AS_TURN = MemoryHolding("ahead", "agent", "lends")
 
-AS_TURNS_CHECK = MemoryHolding("ahead", "pod", "lends")
+AS_CHECK_OF_TURN = MemoryHolding("ahead", "pod", "lends")
 
 
 async def find_capacity() -> Memory:
@@ -52,8 +52,8 @@ async def test_a_second_check_of_a_turn_passes_once_the_first_check_ends() -> No
     other, other_started, other_removed = await start_holding(memory, "t2", AS_TURN)
     assert await is_started_within(turn_started, 5)
     assert await is_started_within(other_started, 5)
-    first, first_started, first_removed = await start_holding(memory, "t1", AS_TURNS_CHECK)
-    second, second_started, second_removed = await start_holding(memory, "t1", AS_TURNS_CHECK)
+    first, first_started, first_removed = await start_holding(memory, "t1", AS_CHECK_OF_TURN)
+    second, second_started, second_removed = await start_holding(memory, "t1", AS_CHECK_OF_TURN)
     assert await is_started_within(first_started, 5)
 
     first_removed.set()

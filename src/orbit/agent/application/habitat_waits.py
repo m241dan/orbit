@@ -84,7 +84,7 @@ class HabitatWaits:
         wait = ask_habitat(self._wait, task_id, need.needs, digest, proven_at)
         self._wait, self._noted_failure = wait, None
         await self._parts.changed()
-        if wait.asks == 1:
+        if wait.asks == 1 or need.rebase is not None:
             await self._parts.ask_builder(word_builder_need(task_id, need))
         else:
             self._parts.post(Notice(message=word_asked_again(task_id, need.needs)))

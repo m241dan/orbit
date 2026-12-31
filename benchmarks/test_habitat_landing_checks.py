@@ -90,7 +90,9 @@ async def _make_rebuilds(
         _UNTOUCHED,
     )
     parts = BuilderParts("w1", site, detection, None, tuple, _STORE, ignore_change, lambda: NOW)
-    return HabitatRebuilds(RebuildParts(detection, HabitatBuilder(parts), tree, None)), detection
+    return HabitatRebuilds(
+        RebuildParts(detection, HabitatBuilder(parts), tree, None, recipes=None)
+    ), detection
 
 
 @asynccontextmanager
@@ -100,7 +102,7 @@ async def _enter_no_binds(checkout: str, beneath: Beneath) -> AsyncIterator[Rech
 
 def _make_refusals(rebuilds: HabitatRebuilds) -> LandingRefusals:
     async def refuse(change: LandingRead) -> str | None:
-        return rebuilds.refuse_changes(change.habitat)
+        return await rebuilds.refuse_changes(change, ())
 
     return LandingRefusals(refuse, None, "guarded")
 

@@ -48,7 +48,9 @@ async def habitat_rebuilds(
         lambda: NOW,
         NoTelemetry(),
     )
-    return HabitatRebuilds(RebuildParts(detection, HabitatBuilder(parts), tree, config))
+    return HabitatRebuilds(
+        RebuildParts(detection, HabitatBuilder(parts), tree, config, recipes=None)
+    )
 
 
 def prove_origin(origin: HabitatOrigin) -> HabitatRecord:

@@ -62,7 +62,9 @@ piece is told of with a `TaskMerged` before the session's state stops listing it
 `waiting_to_merge`; if the work, rebased onto your commits, fails its recheck, each piece's
 `TaskMerged` is `rebased`, its detail naming the step that failed (`⚠ Not merged (rebased): Lint
 failed after rebasing`), or, when Orbit's copy of the spec folder for the recheck can't be made,
-naming the copy and the error. Waiting work that changed the habitat's Dockerfile, or the spec
+naming the copy and the error. Waiting work that changed the habitat's Dockerfile, but to the
+recipe Orbit proved for one of the waiting tasks over the base's recipe as it is (see
+[Landing the recipe](../habitats/needs.md#landing-the-recipe)), or the spec
 folder other than to a proof one of the waiting tasks carries, or `[spec]`,
 is refused instead: each piece's `TaskMerged` is `blocked`, `Only the habitat builder changes the
 habitat Dockerfile; ask for what you need with needs_habitat.` (or the spec folder's refusal, see

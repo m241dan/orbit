@@ -130,7 +130,7 @@ from orbit.agent.domain.proofs import (
     is_filed_proof,
     list_offered_commands,
 )
-from orbit.agent.domain.recipes import RecipeImage, keep_recipe_image
+from orbit.agent.domain.recipes import RecipeImage, drop_recipe_images, keep_recipe_image
 from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.replay import (
@@ -934,6 +934,7 @@ class FakeStore:
         self.recipe_images: tuple[RecipeImage, ...] = ()
         self.recipe_image_failure: str | None = None
         self.recipe_image_read_failure: str | None = None
+        self.recipe_image_delete_failure: str | None = None
         self.finding_proofs: dict[int, Proof] = {}
         self.last_finding_proof_id = 0
         self.scenarios: dict[int, Scenario] = {}
@@ -1315,6 +1316,12 @@ class FakeStore:
         if self.recipe_image_read_failure is not None:
             raise ReadFailed(self.recipe_image_read_failure)
         return list(self.recipe_images)
+
+    async def delete_recipe_images(self, names: Collection[str]) -> None:
+        await take_a_while()
+        if self.recipe_image_delete_failure is not None:
+            raise StoreFailed(self.recipe_image_delete_failure)
+        self.recipe_images = drop_recipe_images(self.recipe_images, names)
 
     async def save_proof(self, proof: Proof) -> int:
         await take_a_while()

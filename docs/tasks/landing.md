@@ -84,6 +84,14 @@ checkout, so the work is never lost and the next task starts without it.
 - Work that waited under a merge hold is checked the same way as the hold lifts: refused, it's
   set aside, and each piece is told of as `blocked` with that reason.
 
+In a workspace `[habitats] pod_commands` lists, a coder's work may change the recipe to exactly the
+one Orbit proved for its task over the base's recipe as it is (see
+[Landing the recipe](../habitats/needs.md#landing-the-recipe)): it lands, held, stacked or after a
+restart alike, and the repository's habitat record takes the recipe's image once it has merged. If
+the base's recipe moved since the proof, the work doesn't land: it stays in the checkout, and the
+task waits for the forge smith to rebase the recipe, as a need does. Held work whose base's recipe
+moved meanwhile no longer carries a recipe it may land with, so it's refused as above.
+
 ## Landing and review
 
 A commit is reviewed, and counts toward a super review, only once it has merged into the base: work

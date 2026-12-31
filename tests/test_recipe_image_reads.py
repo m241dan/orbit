@@ -34,6 +34,9 @@ IMAGE = RecipeImage(
     "s1",
     "3",
     {"Dockerfile": PROTOC},
+    name_recipe(read_recipe({})),
+    "Dockerfile",
+    None,
 )
 
 

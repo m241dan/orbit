@@ -81,7 +81,7 @@ from orbit.agent.domain.endings import (
     end_unverified,
     gave_up,
 )
-from orbit.agent.domain.habitat_waits import HabitatWait
+from orbit.agent.domain.habitat_waits import HabitatWait, word_waiting_reason
 from orbit.agent.domain.merge_holds import Beneath, choose_rechecked, holding_sets
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
@@ -284,6 +284,12 @@ class WorkLane:
     @property
     def waiting_to_merge(self) -> tuple[str, ...]:
         return tuple(waiting.state.id for waiting in self._waiting_in_tree)
+
+    @property
+    def held_tasks(self) -> tuple[str, ...]:
+        """The ids of the tasks whose finished work the lane holds, waiting to land."""
+        parked = (each.state.id for each in self._parked_by_side.values())
+        return (*self.waiting_to_merge, *parked)
 
     @property
     def waiting(self) -> tuple[SavedWaiting, ...]:
@@ -597,8 +603,7 @@ class WorkLane:
             await self._review.ended(state, stop)
 
     def _is_held(self, task_id: str) -> bool:
-        parked = (each.state.id for each in self._parked_by_side.values())
-        return task_id in (*self.waiting_to_merge, *parked)
+        return task_id in self.held_tasks
 
     async def _report_landed(self, state: TaskState, commit: str, span: Span) -> None:
         changes = self._interface_changes.pop(state.id, ())
@@ -774,12 +779,23 @@ class WorkLane:
         home = self._find_landing_home(task_id)
         if home is None:
             return outcome
+        moved = await self._find_recipe_moved(task_id, place.root)
+        if moved is not None:
+            return moved
         state = self._board.get(task_id)
         tree, mounts = home
         unput = await self._put_spec_copy(tree, mounts, state, place.root)
         if unput is not None:
             return unput
         return await self._commit_landing(tree, state, outcome, place)
+
+    async def _find_recipe_moved(self, task_id: str, root: str) -> Outcome | None:
+        habitats = self._habitats
+        need = None if habitats is None else await habitats.find_recipe_moved(task_id, root)
+        if need is None:
+            return None
+        reason, detail = word_waiting_reason(need)
+        return Outcome("pending", reason=reason, detail=detail, habitat=need)
 
     def _find_landing_home(self, task_id: str) -> tuple[CoderTree, RunMounts] | None:
         tree, mounts = self._desk.agents.tree, self._desk.agents.mounts
@@ -868,7 +884,8 @@ class WorkLane:
         )
 
     async def _refuse_landing(self, states: Sequence[TaskState], change: LandingRead) -> str | None:
-        habitat = None if self._habitats is None else self._habitats.refuse_changes(change.habitat)
+        habitats, task_ids = self._habitats, [state.id for state in states]
+        habitat = None if habitats is None else await habitats.refuse_changes(change, task_ids)
         if habitat is not None:
             return habitat
         spec = change.spec
@@ -884,6 +901,7 @@ class WorkLane:
         before = await tree.base_commit()
         habitat_base = await self._read_habitat_base()
         landing = await land()
+        await self._take_landed_recipe()
         moved = await self._find_base_move(tree, before)
         await self._reload_checks(tree, moved)
         await self._note_spec_commands_added(tree, moved)
@@ -892,6 +910,10 @@ class WorkLane:
 
     async def _read_habitat_base(self) -> str | None:
         return None if self._habitats is None else await self._habitats.read_base()
+
+    async def _take_landed_recipe(self) -> None:
+        if self._habitats is not None:
+            await self._habitats.take_landed_recipe()
 
     async def _check_habitat(self, before: str | None) -> None:
         if self._habitats is not None:

@@ -384,6 +384,11 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             UNIQUE (workspace_id, name)
         )""",
     ),
+    (
+        "ALTER TABLE recipe_images ADD COLUMN base_recipe TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE recipe_images ADD COLUMN dockerfile_path TEXT",
+        "ALTER TABLE recipe_images ADD COLUMN target TEXT",
+    ),
 )
 
 

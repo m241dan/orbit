@@ -1381,6 +1381,12 @@ class RecipeImageStore(Protocol):
         can't be read or one isn't valid."""
         ...
 
+    async def delete_recipe_images(self, names: Collection[str]) -> None:
+        """Delete the workspace's images of the recipes ``names``, any not kept ignored; raises
+        :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when they can't
+        be deleted, deleting none."""
+        ...
+
 
 class SessionStore(EventLog, TurnMemoryStore, RecipeImageStore, Protocol):
     async def save(self, record: SessionRecord, changed: TaskRows | None = None) -> None:

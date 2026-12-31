@@ -103,6 +103,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.proof_runs import ProofRuns, ProofSite
 from orbit.agent.application.recipe_images import RecipeImages, WorkRecipes
+from orbit.agent.application.recipe_landings import RecipeLandingParts, RecipeLandings
 from orbit.agent.application.record_moves import MoveHooks, RecordMoves
 from orbit.agent.application.reports import ReportCommand, Reports
 from orbit.agent.application.review_count import ReviewCount
@@ -202,7 +203,7 @@ from orbit.agent.domain.pair_proposals import (
 )
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.proofs import FindingKey, OfferedCommand, ProofsUnread, StoredProof
-from orbit.agent.domain.recipes import RecipeImage
+from orbit.agent.domain.recipes import RecipeImage, list_ended_images
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import (
@@ -251,6 +252,7 @@ from orbit.protocol import (
     INVALID,
     PLANNER,
     PROVER,
+    UNSETTLED_STATUSES,
     ActivateSession,
     Attach,
     ConfirmHabitat,
@@ -478,7 +480,7 @@ class WorkspaceHost:
         self._usage = self._make_usage_recorder(parts)
         self._count_loader = Background("review count", self._events.put)
         self._opening = Background("session start", self._events.put)
-        self._tasks = Tasks(TaskBoard(), self._events.put, self._save, parts.clock)
+        self._tasks = Tasks(TaskBoard(), self._events.put, self._save_tasks, parts.clock)
         self._use_times = _UseTimes()
         self._board = self._tasks.board
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
@@ -675,11 +677,67 @@ class WorkspaceHost:
         return self._desk.agents.containers.slices.known
 
     def _make_habitat_rebuilds(self, parts: HostParts) -> HabitatRebuilds | None:
+        self._recipe_landings: RecipeLandings | None = None
+        self._recipe_cleanup = Background("recipe cleanup", self._events.put)
+        self._recheck_recipes = False
         tree = self._desk.agents.tree
         if self._builder is None or tree is None:
             return None
-        rebuilds = RebuildParts(self._habitat, self._builder, tree, parts.habitat_config)
+        self._recipe_landings = self._make_recipe_landings(parts, self._builder)
+        rebuilds = RebuildParts(
+            self._habitat,
+            self._builder,
+            tree,
+            parts.habitat_config,
+            recipes=self._recipe_landings,
+        )
         return HabitatRebuilds(rebuilds)
+
+    def _make_recipe_landings(
+        self, parts: HostParts, builder: HabitatBuilder
+    ) -> RecipeLandings | None:
+        recipes = self._work_recipes
+        if recipes is None:
+            return None
+        landing = RecipeLandingParts(
+            recipes,
+            self._habitat,
+            builder,
+            parts.habitat_config,
+            lambda: self._keeper.id,
+            parts.clock,
+        )
+        return RecipeLandings(landing)
+
+    async def _save_tasks(self) -> None:
+        await self._save()
+        self._clean_up_recipes()
+
+    def _clean_up_recipes(self) -> None:
+        landings = self._recipe_landings
+        if landings is None or not self._has_ended_recipes(landings):
+            return
+        if self._recipe_cleanup.running:
+            self._recheck_recipes = True
+            return
+        self._recipe_cleanup.start(self._clean_up_ended(landings))
+
+    def _has_ended_recipes(self, landings: RecipeLandings) -> bool:
+        known = landings.known
+        if not known or self._closing or self._takeover.read_only:
+            return False
+        return bool(list_ended_images(known, self._keeper.id, self._list_live_tasks()))
+
+    async def _clean_up_ended(self, landings: RecipeLandings) -> None:
+        again = True
+        while again:
+            self._recheck_recipes = False
+            await landings.clean_up(self._list_live_tasks())
+            again = self._recheck_recipes
+
+    def _list_live_tasks(self) -> frozenset[str]:
+        unsettled = (state.id for state in self._board.tasks if state.status in UNSETTLED_STATUSES)
+        return frozenset((*unsettled, *self._work.held_tasks))
 
     def _make_habitat_proposals(self, parts: HostParts) -> HabitatProposals | None:
         desk, builder, made = self._desk, self._builder, self._habitat_checkouts
@@ -1178,7 +1236,7 @@ class WorkspaceHost:
             self._tool_calls,
             self._autopilot,
             lambda session, spent: self._usage.fill(self._workspace_id, session, spent),
-            self._open_scenarios,
+            self._reopen,
         )
         return SessionSwitcher(parts, self._settings, self._events, picking)
 
@@ -1959,6 +2017,10 @@ class WorkspaceHost:
         await self._scenarios.reopen(self._keeper.id)
         await self._queue_undecided_lines()
 
+    async def _reopen(self, session_id: str) -> None:
+        await self._open_scenarios(session_id)
+        self._clean_up_recipes()
+
     async def _open_scenarios(self, session_id: str) -> None:
         await self._scenarios.open(session_id)
         await self._queue_undecided_lines()
@@ -2032,6 +2094,7 @@ class WorkspaceHost:
             self._schedules.close,
             self._copy_dropping.close,
             self._detecting.close,
+            self._recipe_cleanup.close,
             self._scenario_runs.close,
         ]
         if self._proposals is not None:
@@ -2110,10 +2173,14 @@ class WorkspaceHost:
         proposals = self._proposals
         await (detection.detect() if proposals is None else proposals.open())
         await self._open_recipe_images()
+        await self._switcher.between_switches(self._check_recipes)
         attributes = {AttributeKey.WORKSPACE_ID: self._workspace_id}
         with self.telemetry.span(SpanName.HABITAT_GATEWAY, attributes):
             await self._tell_gateway()
         await self._switcher.between_switches(self._work.recheck_habitat)
+
+    async def _check_recipes(self) -> None:
+        self._clean_up_recipes()
 
     async def _open_recipe_images(self) -> None:
         try:

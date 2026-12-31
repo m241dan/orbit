@@ -199,7 +199,9 @@ async def test_a_proposal_failing_its_proof_then_passing_lands_as_one_proven_com
     assert record.inputs == {"Containerfile": git(rig.repo, "rev-parse", "main:Containerfile")}
     assert len(rig.runtime.builds) == 2
     assert set(rig.runtime.images) == {HABITAT_ID, SLICE_ID}
-    rebuilds = HabitatRebuilds(RebuildParts(rig.detection, rig.builder, rig.tree, None))
+    rebuilds = HabitatRebuilds(
+        RebuildParts(rig.detection, rig.builder, rig.tree, None, recipes=None)
+    )
     await rebuilds.check(start)
     assert (len(rig.runtime.builds), rig.builder.activity) == (2, "idle")
 

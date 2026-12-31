@@ -72,6 +72,16 @@ and set aside the same way, and a fix landing on it lands alone (see
 keys, `[habitat] inputs` among them, and the builder's own proposals, which land through `HabitatProposals` rather than the coder's
 landing, are unaffected.
 
+One recipe change lands with a coder's work: in a workspace `[habitats] pod_commands` lists, a
+landing whose head carries exactly a recipe Orbit proved for one of the tasks landing (see
+[Recipe images](records.md#recipe-images)), proven over the base's recipe as it is now, may change
+the Dockerfile and `[habitat]`'s `dockerfile` and `target` (`refuse_habitat_change` given the
+head's recipe name, `LandingChange.recipe`, and the names `RecipeLandings.list_landable` finds for
+those tasks); it may still not change `allowed_hosts`, which the record, not the config, takes from
+the proof. Any other change, a coder's own edit over its proven recipe among them, is refused as
+above, with the same words. The head's recipe is read only for tasks Orbit proved a recipe for, so
+every other landing reads what it read before.
+
 Its instructions, `habitat-builder.md`, open with `You are orbit's forge smith.` and tell it to:
 
 - read the repository's manifests, lockfiles, CI config, `devcontainer.json` and tool-version

@@ -1,15 +1,18 @@
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 
 from orbit.agent.application.habitat_builder import HabitatBuilder
 from orbit.agent.application.habitat_detection import HabitatDetection, read_habitat_inputs
+from orbit.agent.application.landing import LandingRead
 from orbit.agent.application.ports import CoderTree, StoreFailed, TreeFailed
+from orbit.agent.application.recipe_landings import RecipeLandings
 from orbit.agent.domain.habitat_inputs import (
     can_change_habitat_inputs,
     choose_input_baseline,
     find_stale_inputs,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig
+from orbit.agent.domain.habitat_waits import HabitatNeed
 from orbit.agent.domain.habitats import (
     HabitatRecord,
     LandingChange,
@@ -27,16 +30,38 @@ class RebuildParts:
     builder: HabitatBuilder
     tree: CoderTree
     config: HabitatConfig | None
+    recipes: RecipeLandings | None = field(kw_only=True)
 
 
 class HabitatRebuilds:
     def __init__(self, parts: RebuildParts) -> None:
         self._parts = parts
 
-    def refuse_changes(self, change: LandingChange) -> str | None:
+    async def refuse_changes(self, read: LandingRead, task_ids: Sequence[str]) -> str | None:
+        """Why a landing of the tasks ``task_ids`` that made ``read``'s change is refused for the
+        habitat; none if it may land. Raises :class:`TreeFailed` when the recipes Orbit proved
+        for them can't be checked against it."""
         config = self._parts.config
         configured = None if config is None else config.dockerfile
-        return refuse_habitat_change(change, self._parts.detection.record, configured)
+        change, landable = await self._read_landable(read, task_ids)
+        return refuse_habitat_change(change, self._parts.detection.record, configured, landable)
+
+    async def _read_landable(
+        self, read: LandingRead, task_ids: Sequence[str]
+    ) -> tuple[LandingChange, frozenset[str]]:
+        recipes, change = self._parts.recipes, read.habitat
+        if recipes is None or read.head_commit is None:
+            return change, frozenset()
+        recipe, landable = await recipes.list_landable(task_ids, read.head_commit)
+        return replace(change, recipe=recipe), landable
+
+    async def find_recipe_moved(self, task_id: str, root: str) -> HabitatNeed | None:
+        recipes = self._parts.recipes
+        return None if recipes is None else await recipes.find_moved(task_id, root)
+
+    async def take_landed_recipe(self) -> None:
+        if self._parts.recipes is not None:
+            await self._parts.recipes.take()
 
     async def read_base(self) -> str | None:
         try:

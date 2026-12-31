@@ -1,10 +1,13 @@
 from dataclasses import replace
+from datetime import UTC, datetime
 
 import pytest
 
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.recipes import (
+    MAX_REBASE_CHARACTERS,
+    REBASE_NEEDS,
     UNPROVEN_RECIPE,
     Recipe,
     RecipeAsker,
@@ -12,12 +15,21 @@ from orbit.agent.domain.recipes import (
     carry_recipe_files,
     choose_recipe_asker,
     choose_work_image,
+    drop_recipe_images,
+    find_landed_image,
+    find_moved_image,
     find_task_image,
     keep_recipe_image,
+    list_ended_images,
+    list_landable_recipes,
     list_recipe_digests,
     list_recipe_paths,
+    list_task_images,
+    make_rebase_need,
     name_recipe,
     read_recipe,
+    take_recipe_image,
+    word_recipe_files,
 )
 from orbit.agent.domain.step_images import StepsRefused
 
@@ -27,6 +39,7 @@ BASE_FILES: dict[str, str | None] = {
     ".dockerignore": ".venv\n",
     CONFIG: '[habitat]\ninputs = ["uv.lock"]\n',
 }
+BASE_RECIPE = name_recipe(read_recipe(BASE_FILES))
 PROTOC = "FROM wolfi-base\nRUN apk add protoc\n"
 PROVEN = replace(
     start_habitat("w1", HabitatOrigin("repository", "Containerfile", None), ()),
@@ -46,6 +59,9 @@ def image_for(files: dict[str, str | None], task_id: str = "1") -> RecipeImage:
         "s1",
         task_id,
         files,
+        BASE_RECIPE,
+        "Dockerfile",
+        None,
     )
 
 
@@ -297,3 +313,94 @@ def test_a_carried_config_ends_with_a_newline() -> None:
     carried = carry_recipe_files({CONFIG: '[habitat]\ntarget = "dev"'}, '[habitat]\ntarget = "a"')
 
     assert carried == {CONFIG: '[habitat]\ntarget = "dev"\n'}
+
+
+MOVED_BASE: dict[str, str | None] = {**BASE_FILES, "Containerfile": "FROM wolfi-base:2\n"}
+
+
+def test_a_tasks_images_are_those_its_session_kept_for_it() -> None:
+    mine, other_task = image_for(WITH_PROTOC, "3"), image_for(BASE_FILES, "4")
+    other_session = replace(image_for(WITH_PROTOC, "3"), session_id="s2")
+
+    images = (mine, other_task, other_session)
+
+    assert list_task_images(images, "s1", ("3",)) == (mine,)
+    assert list_task_images(images, "s1", ("3", "4")) == (mine, other_task)
+
+
+def test_work_may_land_only_with_a_recipe_proven_over_the_bases_recipe() -> None:
+    over_base = image_for(WITH_PROTOC)
+    over_earlier = replace(image_for({"Dockerfile": PROTOC}), base_recipe="recipe:earlier")
+
+    landable = list_landable_recipes((over_base, over_earlier), read_recipe(BASE_FILES))
+
+    assert landable == {over_base.name}
+
+
+def test_work_carrying_a_recipe_proven_over_an_earlier_base_recipe_has_moved() -> None:
+    image = image_for(WITH_PROTOC)
+    work = read_recipe(WITH_PROTOC)
+
+    assert find_moved_image((image,), work, read_recipe(MOVED_BASE)) == image
+    assert find_moved_image((image,), work, read_recipe(BASE_FILES)) is None
+    assert find_moved_image((image,), read_recipe(MOVED_BASE), read_recipe(MOVED_BASE)) is None
+    assert find_moved_image(
+        (image,), read_recipe({"Dockerfile": "x"}), read_recipe(MOVED_BASE)
+    ) is (None)
+
+
+def test_the_landed_image_is_the_one_proven_for_the_bases_recipe_now() -> None:
+    image, other = image_for(WITH_PROTOC), image_for({"Dockerfile": PROTOC})
+
+    assert find_landed_image((other, image), read_recipe(WITH_PROTOC)) == image
+    assert find_landed_image((other,), read_recipe(WITH_PROTOC)) is None
+
+
+def test_a_landed_image_proves_the_record_with_its_digests_hosts_and_recipe() -> None:
+    image = replace(image_for(WITH_PROTOC), allowed_hosts=("pypi.org",), target="test")
+    now = datetime(2026, 12, 30, tzinfo=UTC)
+
+    taken = take_recipe_image(replace(PROVEN, last_failure="old"), image, ("c9", {"a": "b"}), now)
+
+    assert taken == replace(
+        PROVEN,
+        source="builder",
+        dockerfile_path="Dockerfile",
+        target="test",
+        allowed_hosts=("pypi.org",),
+        habitat_digest="sha256:habitat-2",
+        slice_digest="sha256:slice-2",
+        built_at_commit="c9",
+        inputs={"a": "b"},
+        state="proven",
+        proven_at=now,
+        last_failure=None,
+    )
+
+
+def test_the_images_ended_are_the_sessions_whose_task_isnt_live() -> None:
+    live, ended = image_for(WITH_PROTOC, "3"), image_for(BASE_FILES, "4")
+    elsewhere = replace(image_for({"Dockerfile": PROTOC}, "5"), session_id="s2")
+
+    assert list_ended_images((live, ended, elsewhere), "s1", ("3",)) == (ended,)
+
+
+def test_dropped_recipes_leave_the_others_images() -> None:
+    first, second = image_for(WITH_PROTOC), image_for(BASE_FILES)
+
+    assert drop_recipe_images((first, second), {first.name, "recipe:none"}) == (second,)
+
+
+def test_a_moved_recipes_need_asks_the_builder_to_rebase_its_files() -> None:
+    need = make_rebase_need(image_for({"Dockerfile": PROTOC, ".dockerignore": None}))
+
+    assert need.needs == REBASE_NEEDS
+    assert need.rebase == (
+        ".dockerignore: deleted\n\nDockerfile:\n```\nFROM wolfi-base\nRUN apk add protoc\n```"
+    )
+
+
+def test_recipe_files_worded_for_the_builder_are_cut_to_a_bound() -> None:
+    worded = word_recipe_files({"Dockerfile": "x" * (MAX_REBASE_CHARACTERS * 2)})
+
+    assert len(worded) <= MAX_REBASE_CHARACTERS

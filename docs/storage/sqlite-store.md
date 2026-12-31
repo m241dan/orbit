@@ -81,9 +81,12 @@ Purging a workspace deletes its rows with every other table's that has a `worksp
 
 The `recipe_images` table (migration 44, which changes no other table or row) keeps a row per
 workspace and recipe name (see [Recipe images](../habitats/records.md#recipe-images)): its
-habitat and slice digests, allowed hosts and files as JSON, the proof's id, and the session and
-task that asked. `save_recipe_image` replaces a recipe's row, numbered newest, and
-`list_recipe_images` reads a workspace's rows, oldest first, as `RecipeImage` values (both in
+habitat and slice digests, allowed hosts and files as JSON, the proof's id, the session and
+task that asked, and, since migration 45, which changes only this table, the name of the base's
+recipe it was proven over (empty for a row kept before), and the Dockerfile path and target its
+record takes. `save_recipe_image` replaces a recipe's row, numbered newest,
+`delete_recipe_images` deletes a workspace's rows of the recipes named in one transaction, and
+`list_recipe_images` reads a workspace's rows, oldest first, as `RecipeImage` values (all in
 `sqlite_recipe_images`, on `WorkspaceStore`); a row that isn't one fails the read.
 
 A `TaskListChanged` is logged as it is, its `json` holding the tasks that changed and the order,

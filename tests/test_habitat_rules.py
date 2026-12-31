@@ -946,3 +946,52 @@ def test_a_proof_that_failed_keeps_the_end_of_a_long_failure() -> None:
     assert proof.outcome == "failed"
     assert len(proof.output) == MAX_LAST_FAILURE_CHARACTERS
     assert proof.output.endswith("the end")
+
+
+PROVEN_RECIPE = "recipe:proven"
+
+
+@pytest.mark.parametrize(
+    ("changed", "after", "recipe", "proven", "refusal"),
+    [
+        (("deploy/Containerfile",), None, PROVEN_RECIPE, {PROVEN_RECIPE}, None),
+        ((CONFIG_PATH,), '[habitat]\ntarget = "test"\n', PROVEN_RECIPE, {PROVEN_RECIPE}, None),
+        (
+            ("deploy/Containerfile",),
+            None,
+            "recipe:own",
+            {PROVEN_RECIPE},
+            HABITAT_DOCKERFILE_REFUSAL,
+        ),
+        (("deploy/Containerfile",), None, None, {PROVEN_RECIPE}, HABITAT_DOCKERFILE_REFUSAL),
+        (("deploy/Containerfile",), None, PROVEN_RECIPE, set(), HABITAT_DOCKERFILE_REFUSAL),
+        (
+            (CONFIG_PATH,),
+            '[habitat]\nallowed_hosts = ["evil.example"]\n',
+            PROVEN_RECIPE,
+            {PROVEN_RECIPE},
+            HABITAT_CONFIG_REFUSAL,
+        ),
+    ],
+    ids=[
+        "the Dockerfile of a recipe proven for the work",
+        "the habitat keys of a recipe proven for the work",
+        "a recipe of the coder's own",
+        "no recipe read",
+        "none proven for the work",
+        "allowed hosts beside a proven recipe",
+    ],
+)
+def test_a_landing_may_change_the_recipe_only_to_one_proven_for_its_work(
+    changed: tuple[str, ...],
+    after: str | None,
+    recipe: str | None,
+    proven: set[str],
+    refusal: str | None,
+) -> None:
+    detected = DetectionView(DEPLOYED_FILES, "deploy/Containerfile")
+    config_after = after if CONFIG_PATH in changed else None
+    files = ChangedFiles(changed, None, config_after)
+    change = LandingChange(files, detected, detected, recipe)
+
+    assert refuse_habitat_change(change, DEPLOYED, None, frozenset(proven)) == refusal

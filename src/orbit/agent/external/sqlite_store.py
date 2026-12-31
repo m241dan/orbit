@@ -656,6 +656,11 @@ class WorkspaceStore:
         message = "Couldn't read the recipes' habitats from"
         return await self._run(message, self._bind(sqlite_recipe_images.list_images))
 
+    async def delete_recipe_images(self, names: Collection[str]) -> None:
+        message = "Couldn't delete recipes' habitats from"
+        function = self._bind(sqlite_recipe_images.delete)
+        await self._run(message, function, tuple(names), write=True)
+
     async def save_proof(self, proof: Proof) -> int:
         message = "Couldn't save a finding proof to"
         function = self._bind(sqlite_proofs.save)

@@ -264,20 +264,32 @@ class DetectionView:
 
 @dataclass(frozen=True)
 class LandingChange:
-    """The ``files`` a landing changed, with the Dockerfiles found at its ``start`` and ``head``."""
+    """The ``files`` a landing changed, with the Dockerfiles found at its ``start`` and ``head``,
+    and the name of the habitat recipe at its head, ``recipe``, read only when Orbit proved one
+    for the work landing."""
 
     files: ChangedFiles
     start: DetectionView = DetectionView()
     head: DetectionView = DetectionView()
+    recipe: str | None = None
 
 
 def refuse_habitat_change(
-    change: LandingChange, record: HabitatRecord | None, configured: str | None = None
+    change: LandingChange,
+    record: HabitatRecord | None,
+    configured: str | None = None,
+    proven: Collection[str] = frozenset(),
 ) -> str | None:
+    """Why ``change`` may not land over ``record``'s habitat; none if it may. A change whose
+    recipe is one of those ``proven`` for the work landing may change the recipe, but not
+    ``allowed_hosts``."""
     if record is None:
         return None
     before = _read_habitat_keys(change.files.config_before)
-    if before != _read_habitat_keys(change.files.config_after):
+    after = _read_habitat_keys(change.files.config_after)
+    if change.recipe is not None and change.recipe in proven:
+        return _refuse_hosts_change(before, after)
+    if before != after:
         return HABITAT_CONFIG_REFUSAL
     if _has_dockerfile_change(change, record.dockerfile_path, configured):
         return HABITAT_DOCKERFILE_REFUSAL
@@ -297,6 +309,16 @@ def _has_dockerfile_change(
     return configured is not None and (
         find_dockerfile(start.files, configured) != find_dockerfile(head.files, configured)
     )
+
+
+def _refuse_hosts_change(
+    before: tuple[object, ...] | None, after: tuple[object, ...] | None
+) -> str | None:
+    return None if _read_hosts(before) == _read_hosts(after) else HABITAT_CONFIG_REFUSAL
+
+
+def _read_hosts(keys: tuple[object, ...] | None) -> object:
+    return None if keys is None else keys[HABITAT_CONFIG_KEYS.index("allowed_hosts")]
 
 
 def read_configured_dockerfile(config: str | None) -> str | None:

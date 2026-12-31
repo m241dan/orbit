@@ -91,7 +91,9 @@ built so far; every digest a run holds now; and both digests of every image prov
 own recipe (see [Recipe images](records.md#recipe-images)), as `choose_kept_images` (in
 `orbit.agent.domain.run_images`) says. While the recipe images can't be read, nothing is
 removed, the failure recorded on the span as an `orbit.habitat.cleanup_failed` event. So a proven rebuild removes the images before it, and a
-broken one its own.
+broken one its own. The same removal runs once a recipe image is taken by the record or deleted
+as its task ended (see [Recipe images](records.md#recipe-images)), so the repository's image
+before a landed recipe, and a dropped recipe's images, go once no run holds them.
 
 A run holds the digest it starts from for as long as it lasts, as it starts a fresh container
 from it step after step and between two steps no container keeps it in use: a task's run holds
@@ -231,6 +233,12 @@ as `HabitatChanged`, and starts a build in the background for the reason
 `inputs changed: <paths>`, naming those inputs. A landing that moved no base, or changed only
 other files, such as `src/a.py`, changes nothing, so a `broken` habitat waits for a change of
 its inputs or the owner's rebuild, however many landings it sees.
+
+In a workspace `[habitats] pod_commands` lists, a landing that carried a recipe Orbit proved for
+its task has the record take that recipe's image first (`HabitatRebuilds.take_landed_recipe`, see
+[Landing the recipe](needs.md#landing-the-recipe)), with the inputs at the new base, so the check
+that follows finds them as the record has them and starts no build. A landing whose record
+couldn't take the image is checked as any other.
 
 The builder alone says whether a build runs: `can_start_rebuild` takes the builder's
 `BuildActivity` and says the rebuild starts now, with the record marked `stale` first, for an

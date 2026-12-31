@@ -39,11 +39,13 @@ PublishMerge = Callable[[TaskMerged], Awaitable[None]]
 @dataclass(frozen=True)
 class LandingRead:
     """The ``spec`` change a landing made, which holds the files it changed, with the Dockerfiles
-    found at its ``start`` and ``head``."""
+    found at its ``start`` and ``head``, and the commit of its head, ``head_commit``, when the
+    habitat is guarded."""
 
     spec: SpecChange
     start: DetectionView = field(default_factory=DetectionView)
     head: DetectionView = field(default_factory=DetectionView)
+    head_commit: str | None = None
 
     @property
     def habitat(self) -> LandingChange:
@@ -257,7 +259,7 @@ class Lander:
         paths = list_dockerfile_candidates(configured) | frozenset(spec.files.changed)
         at_start = DetectionView(await self._tree.find_tracked(start, paths), configured[0])
         at_head = DetectionView(await self._tree.find_tracked(head, paths), configured[1])
-        return LandingRead(spec, at_start, at_head)
+        return LandingRead(spec, at_start, at_head, head)
 
     async def _read_configs(self, spec: SpecChange, head: str) -> tuple[str | None, str | None]:
         files = spec.files

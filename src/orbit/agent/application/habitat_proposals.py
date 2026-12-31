@@ -393,6 +393,7 @@ class HabitatProposals:
     ) -> ProposalVerdict:
         keeping, asking = asker
         files = await read_recipe_files(partial(self._read_over_base, held))
+        base = await read_recipe_files(partial(self._read_tracked, held.base))
         image = RecipeImage(
             name_recipe(read_recipe(files)),
             built.habitat_digest,
@@ -402,6 +403,9 @@ class HabitatProposals:
             asking.session_id,
             asking.task_id,
             held.files.files,
+            name_recipe(read_recipe(base)),
+            candidate.dockerfile_path,
+            candidate.target,
         )
         await keeping.images.keep(image)
         await keeping.kept(image)

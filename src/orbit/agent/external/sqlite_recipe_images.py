@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from collections.abc import Collection
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -16,6 +17,9 @@ _COLUMNS = (
     "session_id",
     "task_id",
     "files",
+    "base_recipe",
+    "dockerfile_path",
+    "target",
 )
 _JSON_COLUMNS = frozenset({"allowed_hosts", "files"})
 _IMAGE = TypeAdapter(RecipeImage)
@@ -41,6 +45,15 @@ def save(connection: sqlite3.Connection, workspace_id: str, image: RecipeImage) 
         )
 
 
+def delete(connection: sqlite3.Connection, workspace_id: str, names: Collection[str]) -> None:
+    """Delete the workspace ``workspace_id``'s images of the recipes ``names``."""
+    with transaction(connection):
+        connection.executemany(
+            "DELETE FROM recipe_images WHERE workspace_id = ? AND name = ?",
+            [(workspace_id, name) for name in names],
+        )
+
+
 def list_images(connection: sqlite3.Connection, workspace_id: str) -> list[RecipeImage]:
     """The workspace ``workspace_id``'s recipe images, oldest kept first. Raises
     :class:`UndecodableRecipeImage` if a row isn't a valid one."""
@@ -61,6 +74,9 @@ def _encode(image: RecipeImage) -> tuple[object, ...]:
         image.session_id,
         image.task_id,
         json.dumps(dict(image.files)),
+        image.base_recipe,
+        image.dockerfile_path,
+        image.target,
     )
 
 

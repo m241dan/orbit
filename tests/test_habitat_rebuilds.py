@@ -242,7 +242,7 @@ async def rebuilding(
             telemetry if telemetry is not None else NoTelemetry(),
         )
     )
-    rebuilds = HabitatRebuilds(RebuildParts(detection, builder, tree, config))
+    rebuilds = HabitatRebuilds(RebuildParts(detection, builder, tree, config, recipes=None))
     board = Tasks(TaskBoard(), seen)
     task_ids = [board.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(tasks)]
     desk = desk_for(

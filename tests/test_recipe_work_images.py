@@ -42,6 +42,9 @@ STORED = RecipeImage(
     "s-earlier",
     "1",
     RECIPE_FILES,
+    name_recipe(read_recipe({})),
+    "Dockerfile",
+    None,
 )
 
 

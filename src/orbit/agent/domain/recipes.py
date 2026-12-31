@@ -1,7 +1,8 @@
 import hashlib
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 import tomlkit
 from tomlkit.exceptions import ParseError
@@ -9,23 +10,30 @@ from tomlkit.exceptions import ParseError
 from orbit.agent.domain.checks import CONFIG_PATH
 from orbit.agent.domain.habitat_proposals import DOCKERIGNORE, carry_key
 from orbit.agent.domain.habitat_settings import HabitatTable, read_habitat_table
-from orbit.agent.domain.habitat_waits import HabitatWait
+from orbit.agent.domain.habitat_waits import HabitatNeed, HabitatWait
 from orbit.agent.domain.habitats import (
     HabitatRecord,
+    ProvenBuild,
     find_dockerfile,
     find_proven_slice,
     list_dockerfile_candidates,
+    prove,
     read_configured_dockerfile,
 )
 from orbit.agent.domain.step_images import StepsRefused
 from orbit.agent.domain.tools import NEEDS_HABITAT
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
+from orbit.wording import CUT_MARK, keep_head
 
 RECIPE_KEYS = ("dockerfile", "target", "inputs")
 
 UNREADABLE_CONFIG = "unreadable"
 
 MAX_RECIPE_BYTES = 1_000_000
+
+MAX_REBASE_CHARACTERS = 20_000
+
+REBASE_NEEDS = ("its recipe rebased onto the base's new recipe",)
 
 UNPROVEN_RECIPE = (
     "Orbit has proven no habitat for the recipe this work carries: its Dockerfile, .dockerignore"
@@ -50,7 +58,9 @@ class Recipe:
 class RecipeImage:
     """The habitat proven for the recipe ``name``, asked for by the task ``task_id`` of the
     session ``session_id``, with the recipe's ``files`` as its proposal wrote them over the base,
-    a path mapped to ``None`` deleted."""
+    a path mapped to ``None`` deleted, the name of the base's recipe it was proven over,
+    ``base_recipe``, and the ``dockerfile_path`` and ``target`` the repository's record takes when
+    it lands."""
 
     name: str
     habitat_digest: str
@@ -60,6 +70,9 @@ class RecipeImage:
     session_id: str
     task_id: str
     files: Mapping[str, str | None] = field(hash=False)
+    base_recipe: str
+    dockerfile_path: str | None
+    target: str | None
 
 
 @dataclass(frozen=True)
@@ -166,6 +179,102 @@ def keep_recipe_image(
 ) -> tuple[RecipeImage, ...]:
     """``recipe_images`` with ``image`` newest, in place of one proven for the same recipe."""
     return (*(each for each in recipe_images if each.name != image.name), image)
+
+
+def list_task_images(
+    recipe_images: Sequence[RecipeImage], session_id: str, task_ids: Collection[str]
+) -> tuple[RecipeImage, ...]:
+    return tuple(
+        image
+        for image in recipe_images
+        if image.session_id == session_id and image.task_id in task_ids
+    )
+
+
+def list_landable_recipes(task_images: Sequence[RecipeImage], base: Recipe) -> frozenset[str]:
+    """The names of the recipes among ``task_images`` a landing onto a base whose recipe is
+    ``base`` may carry: those proven over that same recipe."""
+    base_name = name_recipe(base)
+    return frozenset(image.name for image in task_images if image.base_recipe == base_name)
+
+
+def find_moved_image(
+    task_images: Sequence[RecipeImage], work: Recipe, base: Recipe
+) -> RecipeImage | None:
+    """The image among ``task_images`` proven for ``work``'s recipe over a base whose recipe has
+    since changed from it to ``base``; none while the work carries the base's recipe, or one it
+    may land with."""
+    if work == base:
+        return None
+    work_name, base_name = name_recipe(work), name_recipe(base)
+    return next(
+        (
+            image
+            for image in reversed(task_images)
+            if image.name == work_name and image.base_recipe != base_name
+        ),
+        None,
+    )
+
+
+def find_landed_image(recipe_images: Sequence[RecipeImage], base: Recipe) -> RecipeImage | None:
+    """The image proven for ``base``, the recipe a landing left on the base."""
+    name = name_recipe(base)
+    return next((image for image in reversed(recipe_images) if image.name == name), None)
+
+
+def take_recipe_image(
+    record: HabitatRecord, image: RecipeImage, landed: tuple[str, Mapping[str, str]], now: datetime
+) -> HabitatRecord:
+    """``record`` proven with ``image``, which landed at the commit and with the inputs of
+    ``landed``, as a landed proposal's is."""
+    commit, inputs = landed
+    candidate = replace(
+        record,
+        source="builder",
+        dockerfile_path=image.dockerfile_path,
+        target=image.target,
+        allowed_hosts=image.allowed_hosts,
+    )
+    build = ProvenBuild(image.habitat_digest, image.slice_digest, commit, inputs, record.verify)
+    return prove(candidate, build, now)
+
+
+def list_ended_images(
+    recipe_images: Sequence[RecipeImage], session_id: str, live: Collection[str]
+) -> tuple[RecipeImage, ...]:
+    """The images of the session ``session_id`` whose task has ended, as its id isn't among the
+    ``live`` ones; another session's are left to it."""
+    return tuple(
+        image
+        for image in recipe_images
+        if image.session_id == session_id and image.task_id not in live
+    )
+
+
+def drop_recipe_images(
+    recipe_images: Sequence[RecipeImage], names: Collection[str]
+) -> tuple[RecipeImage, ...]:
+    return tuple(image for image in recipe_images if image.name not in names)
+
+
+def make_rebase_need(image: RecipeImage) -> HabitatNeed:
+    """What a task whose proven recipe, ``image``'s, can't land over the base's new recipe waits
+    for."""
+    reason = (
+        "The habitat recipe Orbit proved for this task was proven over an earlier base; the base's"
+        " recipe has changed since, so the forge smith rebases it."
+    )
+    return HabitatNeed(REBASE_NEEDS, reason, word_recipe_files(image.files))
+
+
+def word_recipe_files(files: Mapping[str, str | None]) -> str:
+    text = "\n\n".join(_word_recipe_file(path, files[path]) for path in sorted(files))
+    return keep_head(text, MAX_REBASE_CHARACTERS, CUT_MARK)
+
+
+def _word_recipe_file(path: str, text: str | None) -> str:
+    return f"{path}: deleted" if text is None else f"{path}:\n```\n{text.rstrip()}\n```"
 
 
 def list_recipe_digests(recipe_images: Sequence[RecipeImage]) -> frozenset[str]:
