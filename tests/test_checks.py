@@ -52,12 +52,12 @@ async def test_step_fails_on_nonzero_exit() -> None:
 
 async def test_a_failed_step_carries_its_exit_status() -> None:
     outcome = await run_step(python_step("import sys; sys.exit(3)"), ".")
-    assert outcome == StepFailed("No output; exit status 3.", 3)
+    assert outcome == StepFailed("No output; exit status 3.", 3, printed="")
 
 
 async def test_a_failure_without_output_says_so_with_the_exit_status() -> None:
     outcome = await run_step(python_step("import sys; sys.exit(2)"), ".")
-    assert outcome == StepFailed("No output; exit status 2.", 2)
+    assert outcome == StepFailed("No output; exit status 2.", 2, printed="")
 
 
 async def test_steps_run_with_colour_turned_off() -> None:
@@ -116,7 +116,7 @@ async def test_a_step_that_sigkill_ends_is_killed() -> None:
 
 async def test_a_step_killed_without_output_says_so_with_the_exit_status() -> None:
     outcome = await run_step(python_step("import os, signal; os.kill(os.getpid(), 9)"), ".")
-    assert outcome == StepKilled("No output; exit status -9.")
+    assert outcome == StepKilled("No output; exit status -9.", "")
 
 
 async def test_false_fails_and_true_passes() -> None:

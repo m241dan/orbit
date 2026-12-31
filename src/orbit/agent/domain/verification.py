@@ -82,17 +82,22 @@ type UnstartedCause = Literal["step", "unprepared"]
 class StepFailed:
     """``exit_status`` is ``None`` when the step couldn't start, and ``unstarted_program`` names the
     program it lacked, if that's why; ``unstarted_cause`` says whether the step itself couldn't
-    start or orbit couldn't prepare it, its files or its workroom."""
+    start or orbit couldn't prepare it, its files or its workroom; ``printed`` holds what the step
+    printed when ``output`` words its silence instead."""
 
     output: str
     exit_status: int | None = None
     unstarted_program: str | None = None
     unstarted_cause: UnstartedCause = "step"
+    printed: str | None = None
 
 
 @dataclass(frozen=True)
 class StepKilled:
+    """``printed`` holds what the step printed when ``output`` words its silence instead."""
+
     output: str
+    printed: str | None = None
 
 
 StepOutcome = StepPassed | StepFailed | StepKilled
@@ -116,8 +121,15 @@ def list_unprepared(
 def classify_step_exit(returncode: int, text: str) -> StepOutcome:
     if returncode == 0:
         return StepPassed(text)
-    shown = text if text.strip() else f"No output; exit status {returncode}."
-    return StepKilled(shown) if returncode == -signal.SIGKILL else StepFailed(shown, returncode)
+    printed = None if text.strip() else text
+    shown = text if printed is None else f"No output; exit status {returncode}."
+    if returncode == -signal.SIGKILL:
+        return StepKilled(shown, printed)
+    return StepFailed(shown, returncode, printed=printed)
+
+
+def find_printed(outcome: StepFailed | StepKilled) -> str:
+    return outcome.output if outcome.printed is None else outcome.printed
 
 
 SetEffect = Literal["holds_merges", "reports"]

@@ -293,7 +293,10 @@ never a login, the agent's token or home folder, the test Podman or a hidden tes
   time it waited for memory, took to start and ran (`CommandTimes`); and the path of the file in
   `/tmp`, `orbit-output-<n>.txt` for its `n`th command, holding its whole output, which nothing
   on this path cuts to `MAX_OUTPUT_CHARACTERS`. A timed-out command's output is empty, as the
-  step runner gives output only once a command ends.
+  step runner gives output only once a command ends. An ending carries only what the command
+  printed: one that exits non-zero or is killed without printing ends with empty output, or the
+  whitespace it printed, where a check shows `No output; exit status N.` (`end_command` reads
+  the step's `printed`, through `find_printed`).
 - **Its call.** `AgentRun` runs each `run_command` under the run's step lock and its checks in
   flight, so commands and checks take turns, and a cancel, an out-of-memory restart and the
   run's end answer a held call as they answer a check. A conversational role's `PlannerChat`

@@ -12,6 +12,7 @@ from orbit.agent.domain.verification import (
     StepOutcome,
     StepPassed,
     VerificationStep,
+    find_printed,
 )
 from orbit.protocol import COMMAND_WORK
 
@@ -83,9 +84,11 @@ def end_command(outcome: StepOutcome) -> CommandEnding:
         case StepPassed(output=output):
             return CommandExited(0, output)
         case StepFailed(output=output, exit_status=status):
-            return CommandUnstarted(output) if status is None else CommandExited(status, output)
-        case StepKilled(output=output):
-            return CommandKilledForMemory(output)
+            if status is None:
+                return CommandUnstarted(output)
+            return CommandExited(status, find_printed(outcome))
+        case StepKilled():
+            return CommandKilledForMemory(find_printed(outcome))
         case unexpected:
             assert_never(unexpected)
 

@@ -40,6 +40,7 @@ from orbit.agent.domain.verification import (
     MAX_OUTPUT_CHARACTERS,
     StepFailed,
     StepKilled,
+    classify_step_exit,
 )
 from orbit.protocol import COMMAND_WORK, GIT_FAILED, ErrorOccurred, Event
 from orbit.tracing import AttributeKey, SpanName
@@ -411,6 +412,16 @@ async def test_a_commands_whole_output_is_kept_in_a_file_of_its_own_in_tmp() -> 
         (TMP, {"orbit-output-1.txt": long}),
         (TMP, {"orbit-output-2.txt": long}),
     ]
+
+
+async def test_a_command_exiting_one_without_printing_writes_an_empty_output_file() -> None:
+    rig = Rig()
+    rig.steps.outcome = classify_step_exit(1, "")
+
+    run = await rig.commands().run("grep -q foo a.txt", TEN_MINUTES)
+
+    assert run.ending == CommandExited(1, "")
+    assert rig.checkouts.written == [(TMP, {"orbit-output-1.txt": ""})]
 
 
 async def test_a_commands_output_that_cant_be_written_still_comes_back_whole() -> None:
