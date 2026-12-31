@@ -270,9 +270,11 @@ one for each run whose agent's commands run in a pod, from the image `AgentRun` 
 `run(command, timeout, on_start)` runs
 the command line with `sh -c` in a fresh container, through the same code as a check step
 (`StepImages.make_runner` and the run's step runner), as a `VerificationStep` whose `command` is
-`("sh", "-c", 'exec sh -c "$1" >"$2" 2>&1', "sh", <the line>, /tmp/orbit-output-<n>.txt)`
-(`build_command_step`), so the container itself writes the line's output and errors into the
-`n`th command's file in `/tmp` and none of it passes through orbit, with the role's own checkout, writable, or read-only for a role whose
+exactly `("sh", "-c", <the line>)` (`build_command_step`), in a `ContainerPlace` whose
+`output_file` is `/tmp/orbit-output-<n>.txt`. The step runner (`build_step_runner`) starts a step
+whose place names an output file under `build_redirected_command`, a `sh -c` that runs the step's
+command with its output and errors redirected to that file, so the container itself writes them
+into the `n`th command's file in `/tmp` and none of it passes through orbit, with the role's own checkout, writable, or read-only for a role whose
 checkout is (`choose_command_mode`, in `orbit.agent.domain.command_endings`). The container gets
 what a check's container gets, as [A run's mounts](mounts.md#a-commands-forge-pod) says, and
 never a login, the agent's token or home folder, the test Podman or a hidden test Orbit keeps

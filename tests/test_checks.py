@@ -65,6 +65,19 @@ async def test_steps_run_with_colour_turned_off() -> None:
     assert outcome == StepPassed("1\n")
 
 
+async def test_a_step_with_an_output_file_writes_its_output_there_and_keeps_its_status(
+    tmp_path: Path,
+) -> None:
+    output_file = tmp_path / "orbit-output-1.txt"
+    step = VerificationStep("command", ("sh", "-c", "echo out; echo err >&2; exit 3"))
+    place = ContainerPlace("c1", ".", output_file=str(output_file))
+
+    outcome = await run_here(step, ".", place)
+
+    assert outcome == StepFailed("No output; exit status 3.", 3, printed="")
+    assert output_file.read_text() == "out\nerr\n"
+
+
 async def test_missing_command_fails_the_step() -> None:
     step = VerificationStep(name="check", command=("orbit-no-such-command",))
     outcome = await run_step(step, ".")

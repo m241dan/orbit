@@ -1,6 +1,7 @@
 import asyncio
 
 from orbit.agent.application.ports import ContainerPlace, Spawner, SpawnOptions, StepRunner
+from orbit.agent.domain.command_endings import build_redirected_command
 from orbit.agent.domain.inherited_env import STEP_ENV
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -40,7 +41,12 @@ async def _run(
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
     )
-    async with spawner.spawn(step.command, place, options) as process:
+    command = (
+        step.command
+        if place.output_file is None
+        else build_redirected_command(step.command, place.output_file)
+    )
+    async with spawner.spawn(command, place, options) as process:
         output, errors = await process.communicate()
     assert process.returncode is not None
     return process.returncode, output + (errors or b"")

@@ -92,11 +92,13 @@ Publish = Callable[[Event], Awaitable[None]]
 @dataclass(frozen=True)
 class ContainerPlace:
     """``folders`` are those outside ``cwd`` a runtime confining its agent to ``cwd`` must also let
-    it read."""
+    it read; a step run with an ``output_file`` writes its output and errors to that path in the
+    container rather than returning them."""
 
     container_id: str
     cwd: str
     folders: tuple[str, ...] = ()
+    output_file: str | None = None
 
 
 StepRunner = Callable[[VerificationStep, str, ContainerPlace], Awaitable[StepOutcome]]

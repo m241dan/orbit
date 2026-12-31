@@ -140,7 +140,10 @@ starts through the `Spawner` port in the container place it's given (see
 `NO_COLOR=1` (`STEP_ENV`, in `orbit.agent.domain.inherited_env`) beside the image's own
 environment, never orbit's, and `ORBIT_CHANGED_SINCE` for a step that narrows, run by an agent's
 `run_check` that names it (see [The format](#the-format)). `build_step_runner` (in `orbit.agent.external.checks`) builds the
-step runner over the spawner the CLI gives every agent too; everything a step started is stopped when it ends, and
+step runner over the spawner the CLI gives every agent too; a place naming an `output_file`, as a
+`run_command`'s does, has the step's output and errors written to that file in the container
+rather than returned (`build_redirected_command`, see
+[A command in a Forge pod](../habitats/runs.md#a-command-in-a-forge-pod)); everything a step started is stopped when it ends, and
 `classify_step_exit` (in `orbit.agent.domain.verification`) says how it came out from its exit
 status and output: passed on 0, killed on SIGKILL, failed otherwise, with `No output; exit status
 N.` in place of output it didn't print, keeping what it did print, blank or whitespace, as

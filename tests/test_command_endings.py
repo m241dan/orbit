@@ -15,6 +15,7 @@ from orbit.agent.domain.command_endings import (
     FileEnds,
     OutputFile,
     build_command_step,
+    build_redirected_command,
     choose_command_mode,
     count_output_bytes,
     end_command,
@@ -27,14 +28,20 @@ from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome,
 CHECKOUT = "/state/checkouts/w1/coder"
 
 
-def test_a_commands_step_runs_its_line_with_sh_c_writing_its_output_to_its_file() -> None:
-    assert build_command_step("make && echo ok", "/tmp/orbit-output-1.txt").command == (
+def test_a_commands_step_runs_exactly_its_line_with_sh_c() -> None:
+    assert build_command_step("make && echo ok").command == ("sh", "-c", "make && echo ok")
+
+
+def test_a_redirected_command_runs_the_command_with_its_output_written_to_its_file() -> None:
+    assert build_redirected_command(("sh", "-c", "make"), "/tmp/orbit-output-1.txt") == (
         "sh",
         "-c",
-        'exec sh -c "$1" >"$2" 2>&1',
+        'output="$1"; shift; exec "$@" >"$output" 2>&1',
         "sh",
-        "make && echo ok",
         "/tmp/orbit-output-1.txt",
+        "sh",
+        "-c",
+        "make",
     )
 
 

@@ -62,22 +62,24 @@ class LoggedRuntime(FakeBuildRuntime):
 
 
 def redirect_output(
-    step: VerificationStep, outcome: StepOutcome, checkouts: FakeCheckouts
+    place: ContainerPlace, outcome: StepOutcome, checkouts: FakeCheckouts
 ) -> StepOutcome:
-    """What a command's ``step`` comes to once what ``outcome`` says it printed is written, as its
-    container writes it, to the file its line names in the last tmp workroom of ``checkouts``; a
-    step that didn't start writes nothing."""
+    """What a command's step comes to once what ``outcome`` says it printed is written, as its
+    container writes it, to the output file ``place`` names in the last tmp workroom of
+    ``checkouts``; a step that didn't start writes nothing."""
+    path = place.output_file
+    assert path is not None
     match outcome:
         case StepPassed(output=output):
-            checkouts.write_in_tmp(step.command[-1], output.encode())
+            checkouts.write_in_tmp(path, output.encode())
             return StepPassed("")
         case StepFailed(exit_status=int() as status):
-            checkouts.write_in_tmp(step.command[-1], find_printed(outcome).encode())
+            checkouts.write_in_tmp(path, find_printed(outcome).encode())
             return classify_step_exit(status, "")
         case StepFailed():
             return outcome
         case StepKilled():
-            checkouts.write_in_tmp(step.command[-1], find_printed(outcome).encode())
+            checkouts.write_in_tmp(path, find_printed(outcome).encode())
             return classify_step_exit(-signal.SIGKILL, "")
         case unexpected:
             assert_never(unexpected)
@@ -108,11 +110,12 @@ class RecordedSteps:
         self, step: VerificationStep, root: str, place: ContainerPlace
     ) -> StepOutcome:
         self.runs.append(RanStep(step, root, place))
-        self.log.append(f"run {step.command[-2]}")
+        self.log.append(f"run {step.command[-1]}")
         if self.gate is not None:
-            self.checkouts.write_in_tmp(step.command[-1], self.printed_first)
+            assert place.output_file is not None
+            self.checkouts.write_in_tmp(place.output_file, self.printed_first)
             await self.gate.wait()
-        return redirect_output(step, self.outcome, self.checkouts)
+        return redirect_output(place, self.outcome, self.checkouts)
 
 
 class NotedHold:

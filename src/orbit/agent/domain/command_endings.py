@@ -36,7 +36,7 @@ OUTPUT_END_BYTES = MAX_COMMAND_OUTPUT_BYTES // 2
 
 OUTPUT_LIMIT_NAME = f"{RUN_COMMAND} output limit"
 
-_REDIRECTED_LINE = 'exec sh -c "$1" >"$2" 2>&1'
+_REDIRECTING_SCRIPT = 'output="$1"; shift; exec "$@" >"$output" 2>&1'
 
 
 @dataclass(frozen=True)
@@ -104,10 +104,14 @@ class FileEnds:
     size: int
 
 
-def build_command_step(line: str, output_path: str) -> VerificationStep:
-    """The step running ``line`` with ``sh -c``, its output and errors written to the file at
+def build_command_step(line: str) -> VerificationStep:
+    return VerificationStep(COMMAND_STEP, ("sh", "-c", line))
+
+
+def build_redirected_command(command: Sequence[str], output_path: str) -> tuple[str, ...]:
+    """The command running ``command`` with its output and errors written to the file at
     ``output_path`` in its container, so none of it passes through orbit."""
-    return VerificationStep(COMMAND_STEP, ("sh", "-c", _REDIRECTED_LINE, "sh", line, output_path))
+    return ("sh", "-c", _REDIRECTING_SCRIPT, "sh", output_path, *command)
 
 
 def end_command(outcome: StepOutcome) -> CommandEnding:

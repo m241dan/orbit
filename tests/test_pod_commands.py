@@ -147,9 +147,11 @@ async def test_a_command_runs_its_line_into_its_output_file_through_the_step_run
     await rig.commands().run("make test && echo done", TEN_MINUTES)
 
     [ran] = rig.steps.runs
-    assert ran.step.command[-2:] == ("make test && echo done", "/tmp/orbit-output-1.txt")
+    assert ran.step.command == ("sh", "-c", "make test && echo done")
     assert ran.root == CHECKOUT
-    assert ran.place == ContainerPlace("container-1", CHECKOUT)
+    assert ran.place == ContainerPlace(
+        "container-1", CHECKOUT, output_file="/tmp/orbit-output-1.txt"
+    )
 
 
 async def test_a_worktree_commands_container_gets_what_a_checks_does_and_its_tmp() -> None:

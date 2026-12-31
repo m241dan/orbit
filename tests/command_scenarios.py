@@ -58,7 +58,7 @@ class RecordedSteps:
         self.steps.append(step)
         if step.command[0] != "sh":
             return StepPassed("ok")
-        return redirect_output(step, self.command_outcome, self.checkouts)
+        return redirect_output(place, self.command_outcome, self.checkouts)
 
 
 @dataclass

@@ -103,8 +103,7 @@ async def test_a_listed_coders_command_runs_as_sh_c_through_the_step_runner() ->
 
     await run_scenario(coder, steps)
 
-    assert steps.steps[0].command[0] == "sh"
-    assert steps.steps[0].command[-2:] == ("echo hi", "/tmp/orbit-output-1.txt")
+    assert steps.steps[0].command == ("sh", "-c", "echo hi")
     [reply] = coder.replies
     assert not reply.is_error
     assert reply.text.startswith("Exit status 0.\n\nhi")

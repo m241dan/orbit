@@ -160,17 +160,17 @@ class PodCommands:
         if workroom is None:
             return self._end_unstarted(COMMANDS_CLOSED, asked)
         stopwatch = _Stopwatch()
+        name = name_output_file(number)
+        output_path = f"{COMMAND_TMP}/{name}"
         tmp = add_step_binds(image, (BindMount(workroom, COMMAND_TMP, "writable"),))
         runner = self._images.make_runner(
-            self._wrap_in_time(stopwatch, line),
+            self._wrap_in_time(stopwatch, line, output_path),
             tmp,
             self._mode,
             self._env,
             AddedVariables(others=COMMAND_VARIABLES),
         )
-        name = name_output_file(number)
-        output_path = f"{COMMAND_TMP}/{name}"
-        step = build_command_step(line.command, output_path)
+        step = build_command_step(line.command)
         async with self._run.hold(self._images.memory):
             held = self._site.clock()
             ending = await _end(runner, step, self._run.place.root)
@@ -181,14 +181,14 @@ class PodCommands:
         output_file = None if ends is None else OutputFile(output_path, ends.size)
         return CommandRun(fill_command_output(ending, ends), times, output_file)
 
-    def _wrap_in_time(self, stopwatch: _Stopwatch, line: _Line) -> StepRunner:
+    def _wrap_in_time(self, stopwatch: _Stopwatch, line: _Line, output_path: str) -> StepRunner:
         async def run_in_time(
             step: VerificationStep, root: str, place: ContainerPlace
         ) -> StepOutcome:
             stopwatch.started = self._site.clock()
             line.on_start()
             raced = await run_unless(
-                _await(self._site.run_step(step, root, place)),
+                _await(self._site.run_step(step, root, replace(place, output_file=output_path))),
                 _await(self._site.sleep(line.timeout)),
             )
             if isinstance(raced, Interrupted):
