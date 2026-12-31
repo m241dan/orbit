@@ -46,8 +46,8 @@ finding id.
   where they exist.
 - **A check in place of a lesson**, when a mistake continues after its lesson: findings of its
   kind in three or more tasks within the 20 commits after the lesson landed. Suggest a lint rule,
-  a type change or a test that fails on the mistake, as `tests/test_parameter_limit.py` turns
-  the parameter limit into a test, and removing the lesson once the check lands.
+  a type change or a test that fails on the mistake, as the scan in `tests/test_contracts.py`
+  turns the parameter limit into a test, and removing the lesson once the check lands.
 - **Removing a lesson**, only when the list is full and a new, more useful lesson needs its
   place, when an automatic check now catches its mistake, or when it's no longer true of the
   code. Never suggest removing a lesson because its kind has had no findings for a number of

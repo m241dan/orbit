@@ -55,8 +55,8 @@ text to write and naming the findings behind it by session, task and finding id:
   first lesson also creates the skill and adds `lessons` to every `[[skills]]` entry's `use`.
 - **A check in place of a lesson**, when findings of the lesson's kind come from three or more
   tasks within the 20 commits after it landed: a lint rule, a type change or a test that fails on
-  the mistake, as `tests/test_parameter_limit.py` does for the parameter limit, removing the
-  lesson once the check lands.
+  the mistake, as the scan in `tests/test_contracts.py` does for the parameter limit, with its rule
+  in `tests/parameter_counts.py`, removing the lesson once the check lands.
 - **Removing a lesson** only for one of three reasons: the list is full and a new, more useful
   lesson needs its place; an automatic check now catches its mistake; or it's no longer true of
   the code. It never suggests removing a lesson because its kind has had no findings for a number

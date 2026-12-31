@@ -599,7 +599,7 @@ LESSONS_WRITER_RULES = (
     "Never suggest removing a lesson because its kind has had no findings for a number of commits",
     "few findings may mean the lesson is working",
     "the counts of its kind's findings from before and after the lesson landed",
-    "`tests/test_parameter_limit.py`",
+    "as the scan in `tests/test_contracts.py` turns the parameter limit into a test",
     "The skill holds at most eight lessons.",
     "Suggest nothing when nothing repeats",
 )
