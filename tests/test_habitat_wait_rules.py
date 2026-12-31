@@ -15,9 +15,14 @@ from orbit.agent.domain.habitat_waits import (
     HabitatWait,
     JoinBuilderTask,
     NeedAsk,
+    NeedEnding,
+    NeedProven,
+    NeedRefused,
     QueueBuilderTask,
+    Renewal,
     ask_habitat,
     choose_builder_ask,
+    choose_builder_ending,
     choose_last_failure,
     choose_need_ask,
     choose_turn_start,
@@ -192,6 +197,25 @@ def test_a_held_wait_is_proven_anew_only_by_a_habitat_proven_anew_for_it(
     seen: HabitatRecord, proven: bool
 ) -> None:
     assert is_proven_anew(WAIT, seen) is proven
+
+
+@pytest.mark.parametrize(
+    ("renewal", "seen", "ending"),
+    [
+        ("renewed", None, NeedProven()),
+        ("renewed", record("proven", "sha256:slice-1"), NeedProven()),
+        ("unrenewed", record("proven", "sha256:slice-2"), NeedProven()),
+        ("unrenewed", record("proven", "sha256:slice-1", proven_at=REBUILT_AT), NeedProven()),
+        ("unrenewed", record("proven", "sha256:slice-1"), NeedRefused("blocked")),
+        ("unrenewed", record("broken", "sha256:slice-2"), NeedRefused("blocked")),
+        ("unrenewed", None, NeedRefused("blocked")),
+    ],
+    ids=["noted", "noted-then-same", "new-slice", "reproven", "same", "broken", "no-record"],
+)
+def test_a_held_need_ends_proven_with_its_builder_only_once_proven_anew_since_the_hold(
+    renewal: Renewal, seen: HabitatRecord | None, ending: NeedEnding
+) -> None:
+    assert choose_builder_ending(WAIT, renewal, seen, "blocked") == ending
 
 
 def test_a_broken_habitat_tells_its_failure_to_a_paused_wait() -> None:

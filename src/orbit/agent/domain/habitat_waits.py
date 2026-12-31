@@ -89,6 +89,8 @@ CoderAsking = Literal["asking", "not_asking"]
 
 NeedAsk = Literal["ask_builder", "notify_again"]
 
+Renewal = Literal["renewed", "unrenewed"]
+
 
 @dataclass(frozen=True)
 class NeedProven:
@@ -247,6 +249,17 @@ def is_proven_anew(wait: HabitatWait, record: HabitatRecord) -> bool:
     """Whether ``record`` answers the paused ``wait``: the repository's habitat proven with a
     slice other than the one the wait asked at, or again since it asked."""
     return wait.state == "paused" and record.state == "proven" and _is_renewed(wait, record)
+
+
+def choose_builder_ending(
+    wait: HabitatWait, renewal: Renewal, record: HabitatRecord | None, reason: str
+) -> NeedProven | NeedRefused:
+    """How a held need for ``wait`` ends once the forge smith's task ends with ``reason``: proven
+    when the repository's habitat was proven anew for it since the hold, as ``renewal`` noted or
+    ``record`` now shows, else refused."""
+    if renewal == "renewed" or (record is not None and is_proven_anew(wait, record)):
+        return NeedProven()
+    return NeedRefused(reason)
 
 
 def resume_for_recipe(wait: HabitatWait, task_id: str) -> HabitatWait | None:

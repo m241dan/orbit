@@ -11,8 +11,9 @@ from orbit.agent.domain.habitat_waits import (
     NeedEnding,
     NeedPaused,
     NeedProven,
-    NeedRefused,
+    Renewal,
     ask_habitat,
+    choose_builder_ending,
     choose_need_ask,
     find_failure,
     is_proven_anew,
@@ -52,6 +53,7 @@ class _Held:
         self.task_id = task_id
         self.need = need
         self.wait = wait
+        self.renewal: Renewal = "unrenewed"
         self.ending: asyncio.Future[NeedEnding] = asyncio.get_running_loop().create_future()
 
     def settle(self, ending: NeedEnding) -> None:
@@ -80,7 +82,8 @@ class _HeldNeed:
 
     async def _watch(self, builder: str) -> None:
         reason = await self._parts.builder_end(builder)
-        self._held.settle(NeedRefused(reason))
+        held = self._held
+        held.settle(choose_builder_ending(held.wait, held.renewal, self._parts.record(), reason))
 
     async def keep(self) -> None:
         await self._keep(self._held)
@@ -261,11 +264,12 @@ class HabitatWaits:
             await self.see(record)
 
     async def see(self, record: HabitatRecord) -> None:
-        """End the need a running coder's call holds as proven once ``record`` is the habitat
-        proven anew for it, and rerun the run's paused wait once it is for that one."""
+        """Note on the need a running coder's call holds that ``record`` is the habitat proven
+        anew for it, to end it proven once its forge smith's task ends, and rerun the run's
+        paused wait once it is for that one."""
         held = self._held
         if held is not None and is_proven_anew(held.wait, record):
-            held.settle(NeedProven())
+            held.renewal = "renewed"
         wait = self._wait
         if wait is None:
             return
