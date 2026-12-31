@@ -9,6 +9,7 @@ import tomlkit
 from tomlkit.exceptions import ParseError
 
 from orbit.agent.domain.checks import CONFIG_PATH
+from orbit.agent.domain.command_places import is_pod_workspace
 from orbit.agent.domain.fix_chains import list_fixed_chain
 from orbit.agent.domain.habitat_proposals import DOCKERIGNORE, carry_key
 from orbit.agent.domain.habitat_settings import HabitatTable, read_habitat_table
@@ -160,7 +161,11 @@ def choose_recipe_asker(
     ``wait`` names pauses for, in a workspace ``pod_commands`` lists, while the repository's own
     habitat is proven."""
     session_id, waiting = wait
-    if workspace_id not in pod_commands or record is None or record.state != "proven":
+    if (
+        not is_pod_workspace(workspace_id, pod_commands)
+        or record is None
+        or record.state != "proven"
+    ):
         return None
     if waiting is None or waiting.state != "paused":
         return None

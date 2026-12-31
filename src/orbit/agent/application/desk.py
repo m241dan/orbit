@@ -347,13 +347,15 @@ class Agents:
 
 @dataclass(frozen=True)
 class DeskWorkspace:
-    """The workspace a desk serves: its ``id``, which its agents' launches carry, how to read the
+    """The workspace a desk serves: its ``id``, which its agents' launches carry, the workspaces
+    whose shell-level roles run commands in Forge pods, ``pod_commands``, how to read the
     ``carried_proofs`` of its tasks, how to record those proofs landed, ``land_proofs``, and how to
     read its session's proofs holding a path, ``path_proofs``, only the commands they offer,
     ``session_commands``, or the newest of given findings', ``newest_proofs``, and where its turns
     record the memory they used, ``turn_memory``."""
 
     id: str
+    pod_commands: Collection[str]
     carried_proofs: CarriedProofs
     land_proofs: LandProofs
     path_proofs: PathProofs
@@ -402,6 +404,7 @@ class AgentDesk:
         self.session_commands = workspace.session_commands
         self.newest_proofs = workspace.newest_proofs
         self._workspace_id = workspace.id
+        self._pod_commands = workspace.pod_commands
         self._turn_memory = workspace.turn_memory
         self.session: Callable[[], str] = lambda: ""
         self.planner_depth_in_effect: Callable[[], PlannerDepth] = lambda: DEFAULT_PLANNER_DEPTH
@@ -437,7 +440,6 @@ class AgentDesk:
         self.held_pieces: Callable[[], tuple[HeldPiece, ...]] = lambda: ()
         self.run_site: RunSite | None = None
         self.command_site: CommandSite | None = None
-        self.pod_commands: Collection[str] = ()
         self._command_places: dict[str, CommandPlace] = {}
         self.container_memory: Callable[[], ContainerMemory] = lambda: UNLIMITED
         self.pairs: WorkspacePairs = NO_WORKSPACE_PAIRS
@@ -538,7 +540,7 @@ class AgentDesk:
         url = await self.url()
         await self._find_pairing(agent, role)
         await self._find_appealing(agent, role)
-        place = self._command_places[agent.id] = self.find_command_place(settings)
+        place = self._command_places[agent.id] = self._choose_command_place(settings)
         level = choose_launch_level(settings.workspace_level, place)
         own = role.launch_settings(settings).model_copy(
             update={"model": model, "workspace_level": level}
@@ -569,18 +571,24 @@ class AgentDesk:
     def find_pairing(self, agent_id: str) -> Pairing | None:
         return self._pairings.get(agent_id)
 
-    def find_command_place(self, settings: Settings) -> CommandPlace:
-        return choose_command_place(settings.workspace_level, self._workspace_id, self.pod_commands)
+    def _choose_command_place(self, settings: Settings) -> CommandPlace:
+        return choose_command_place(
+            settings.workspace_level, self._workspace_id, self._pod_commands
+        )
+
+    def _settle_command_place(self, agent_id: str, settings: Settings) -> CommandPlace:
+        return self._command_places.setdefault(agent_id, self._choose_command_place(settings))
 
     @asynccontextmanager
     async def enter_commands(
         self, agent: Agent, settings: Settings, place: RunPlace, chosen: StepImage | None
     ) -> AsyncIterator[RunCommands | None]:
         """The commands of ``agent``'s run at ``place``, from the run's ``chosen`` image or else
-        the check image chosen now, for a run at ``settings`` whose commands run in Forge pods,
-        closed however the block ends; none for any other run."""
+        the check image chosen now, for a run whose commands run in Forge pods, closed however the
+        block ends; none for any other run. The place its launch stored decides, else the one
+        ``settings`` give, kept for its launch."""
         site = self.command_site
-        if site is None or self.find_command_place(settings) != "pod":
+        if site is None or self._settle_command_place(agent.id, settings) != "pod":
             yield None
             return
         image = site.images.choose_check_image(place.binds) if chosen is None else chosen

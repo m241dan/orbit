@@ -44,6 +44,12 @@ COMMAND_RESTARTED = (
 )
 
 
+def is_pod_workspace(workspace_id: str, pod_commands: Collection[str]) -> bool:
+    """Whether the shell-level roles of workspace ``workspace_id`` run their commands in Forge
+    pods, as they do in a workspace ``pod_commands`` lists."""
+    return workspace_id in pod_commands
+
+
 def choose_command_place(
     level: WorkspaceLevel, workspace_id: str, pod_commands: Collection[str]
 ) -> CommandPlace:
@@ -53,7 +59,7 @@ def choose_command_place(
         case "none" | "read" | "write":
             return "none"
         case "shell":
-            return "pod" if workspace_id in pod_commands else "shell"
+            return "pod" if is_pod_workspace(workspace_id, pod_commands) else "shell"
         case _:
             assert_never(level)
 

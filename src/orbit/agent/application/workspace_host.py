@@ -182,6 +182,7 @@ from orbit.agent.domain.background_tests import (
 )
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.catalog import ListedRole, list_roles, trigger_entries
+from orbit.agent.domain.command_places import is_pod_workspace
 from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.contract_changes import SideEnd, SideStop, find_side_end
 from orbit.agent.domain.fix_chains import find_root_id
@@ -320,7 +321,8 @@ def _make_work_recipes(
     parts: HostParts, images: RecipeImages, tree: CoderTree | None
 ) -> WorkRecipes | None:
     made = parts.habitat_checkouts
-    if made is None or tree is None or parts.workspace_id not in parts.habitats.pod_commands:
+    listed = is_pod_workspace(parts.workspace_id, parts.habitats.pod_commands)
+    if made is None or tree is None or not listed:
         return None
     return WorkRecipes(images, tree, made.checkouts)
 
@@ -668,7 +670,6 @@ class WorkspaceHost:
         self._desk.command_site = CommandSite(
             made, parts.verification.run_step, self._events.put, parts.clock, parts.sleep
         )
-        self._desk.pod_commands = parts.habitats.pod_commands
         return made
 
     def _make_habitat_builder(self, parts: HostParts) -> HabitatBuilder | None:
@@ -1025,6 +1026,7 @@ class WorkspaceHost:
             self._tool_calls,
             workspace=DeskWorkspace(
                 parts.workspace_id,
+                parts.habitats.pod_commands,
                 self._read_carried_proofs,
                 self._land_proofs,
                 self._list_path_proofs,

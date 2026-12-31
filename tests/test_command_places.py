@@ -22,6 +22,7 @@ from orbit.agent.domain.command_places import (
     choose_command_place,
     choose_launch_level,
     choose_launch_tools,
+    is_pod_workspace,
     read_command_request,
     word_command_answer,
     word_command_unanswered,
@@ -35,6 +36,22 @@ NO_TIME = timedelta()
 TIMES = CommandTimes(NO_TIME, NO_TIME, NO_TIME)
 OUTPUT_FILE = OutputFile("/tmp/orbit-output-1.txt", 12)
 REQUEST = CommandRequest("make test", timedelta(minutes=10))
+
+
+@pytest.mark.parametrize(
+    ("workspace_id", "pod_commands", "listed"),
+    [
+        ("w1", LISTED, True),
+        ("w2", LISTED, True),
+        ("w9", LISTED, False),
+        ("w1", (), False),
+        ("", (), False),
+    ],
+)
+def test_a_workspace_runs_pod_commands_only_when_pod_commands_lists_it(
+    workspace_id: str, pod_commands: tuple[str, ...], listed: bool
+) -> None:
+    assert is_pod_workspace(workspace_id, pod_commands) is listed
 
 
 @pytest.mark.parametrize(

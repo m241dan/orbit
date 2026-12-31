@@ -40,7 +40,12 @@ does. One rule, `choose_command_place` in `orbit.agent.domain.command_places`, s
 level, the workspace and `pod_commands` how an agent runs commands: not at all (`none`, `read`
 and `write`), in its own shell (`shell`, unlisted) or with `run_command` in a pod (`shell`,
 listed); `choose_launch_level` gives the level it's launched at, and `choose_launch_tools`
-the tools its launch adds, `run_command` for a pod only. A level the user picks applies
+the tools its launch adds, `run_command` for a pod only. Whether a workspace is listed is
+`is_pod_workspace`, the one predicate `choose_command_place`, the recipe rules
+(`choose_recipe_asker`) and the host's `WorkRecipes` all ask. The desk is given `pod_commands`
+when it's built (`DeskWorkspace.pod_commands`), keeps the place each agent's launch chose, and
+opens an agent's pod commands (`AgentDesk.enter_commands`) by that place, or, for a run whose
+commands open before its launch, chooses it then and keeps it for the launch. A level the user picks applies
 the same way: a `shell`-level task in a listed workspace runs at `write` with `run_command`. In
 an unlisted workspace, or while `pod_commands` is empty, as it is by default, every launch is as
 it was.

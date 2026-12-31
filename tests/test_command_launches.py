@@ -7,6 +7,7 @@ import pytest
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.pod_commands import CommandSite
 from orbit.agent.application.ports import LaunchPlan, Reply
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
@@ -31,8 +32,11 @@ from tests.agent_fakes import (
     WORKSPACE,
     Call,
     build_desk,
+    local_step_images,
     with_orbit_tools,
 )
+from tests.habitat_fakes import FakeCheckouts
+from tests.pod_command_fakes import GatedSleep, RecordedSteps, TickingClock
 
 SHELL = Settings(workspace_level="shell")
 
@@ -45,8 +49,7 @@ class Unanswered:
 async def launch_as(
     role: str, pod_commands: tuple[str, ...], settings: Settings = SHELL, **options: Any
 ) -> tuple[AgentDesk, LaunchPlan]:
-    desk, _ = build_desk(ignore_awaited, **options)
-    desk.pod_commands = pod_commands
+    desk, _ = build_desk(ignore_awaited, pod_commands=pod_commands, **options)
     agent = desk.open(Unanswered(), role, "1")
     launch = await desk.launch(agent, "Go.", settings, ".")
     await desk.stop()
@@ -142,9 +145,66 @@ async def test_a_write_level_task_in_a_listed_workspace_gets_no_run_command() ->
     assert "run_command" not in launch.tools
 
 
+def site_commands(desk: AgentDesk) -> None:
+    desk.command_site = CommandSite(
+        local_step_images(),
+        RecordedSteps([], FakeCheckouts()),
+        ignore_awaited,
+        TickingClock(),
+        GatedSleep(),
+    )
+
+
+async def test_a_desk_built_with_a_listed_workspace_opens_pod_commands_for_a_shell_role() -> None:
+    desk, _ = build_desk(ignore_awaited, pod_commands=("w-other", WORKSPACE))
+    site_commands(desk)
+    agent = desk.open(Unanswered(), CODER, "1")
+    await desk.launch(agent, "Go.", SHELL, ".")
+    await desk.stop()
+
+    async with desk.enter_commands(agent, SHELL, RUN_PLACE, None) as commands:
+        opened = commands is not None
+
+    assert desk.grant_launch_tools(agent.id) == ("run_command",)
+    assert opened
+
+
+async def test_a_desk_built_without_a_listed_workspace_opens_no_pod_commands() -> None:
+    desk, _ = build_desk(ignore_awaited, pod_commands=("w-other",))
+    site_commands(desk)
+    agent = desk.open(Unanswered(), CODER, "1")
+
+    async with desk.enter_commands(agent, SHELL, RUN_PLACE, None) as commands:
+        assert commands is None
+
+
+async def test_entering_commands_follows_the_place_the_launch_stored() -> None:
+    desk, _ = build_desk(ignore_awaited, pod_commands=(WORKSPACE,))
+    site_commands(desk)
+    agent = desk.open(Unanswered(), CODER, "1")
+    await desk.launch(agent, "Go.", SHELL, ".")
+    await desk.stop()
+
+    async with desk.enter_commands(agent, Settings(), RUN_PLACE, None) as commands:
+        assert commands is not None
+
+
+async def test_a_launch_follows_the_place_its_commands_were_entered_at() -> None:
+    desk, _ = build_desk(ignore_awaited, pod_commands=(WORKSPACE,))
+    site_commands(desk)
+    agent = desk.open(Unanswered(), CODER, "1")
+
+    async with desk.enter_commands(agent, SHELL, RUN_PLACE, None) as commands:
+        launch = await desk.launch(agent, "Go.", SHELL, ".")
+        await desk.stop()
+
+    assert commands is not None
+    assert launch.settings.workspace_level == "write"
+    assert desk.grant_launch_tools(agent.id) == ("run_command",)
+
+
 async def test_a_listed_agent_is_listed_run_command_by_the_mcp_host() -> None:
-    desk, _ = build_desk(ignore_awaited)
-    desk.pod_commands = (WORKSPACE,)
+    desk, _ = build_desk(ignore_awaited, pod_commands=(WORKSPACE,))
     agent = desk.open(Unanswered(), CODER, "1")
     await desk.launch(agent, "Go.", SHELL, ".")
     await desk.stop()
@@ -155,8 +215,7 @@ async def test_a_listed_agent_is_listed_run_command_by_the_mcp_host() -> None:
 
 
 async def test_closing_an_agent_forgets_that_its_launch_granted_run_command() -> None:
-    desk, _ = build_desk(ignore_awaited)
-    desk.pod_commands = (WORKSPACE,)
+    desk, _ = build_desk(ignore_awaited, pod_commands=(WORKSPACE,))
     agent = desk.open(Unanswered(), CODER, "1")
     await desk.launch(agent, "Go.", SHELL, ".")
     await desk.stop()
@@ -175,8 +234,7 @@ async def test_a_granted_run_command_without_a_place_to_run_it_says_so() -> None
         await asyncio.Event().wait()
         raise AssertionError("unreachable")
 
-    desk, _ = build_desk(ignore_awaited, works)
-    desk.pod_commands = (WORKSPACE,)
+    desk, _ = build_desk(ignore_awaited, works, pod_commands=(WORKSPACE,))
     tasks = TaskBoard()
     task_id = tasks.add(TaskSpec(prompt="a", role=CODER, settings=SHELL))
     agent_run = AgentRun(task_id, Tasks(tasks, ignore_awaited), None, desk)

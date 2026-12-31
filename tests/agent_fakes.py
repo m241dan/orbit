@@ -2268,11 +2268,15 @@ async def list_no_newest_proofs(findings: Collection[FindingKey]) -> tuple[Store
     return ()
 
 
-def serve_workspace(workspace_id: str = "", store: FakeStore | None = None) -> DeskWorkspace:
-    """The workspace ``workspace_id`` for a desk, whose session holds no proofs, its turns
-    recording their memory in ``store``, or a store of their own, on a :class:`Ticks` clock."""
+def serve_workspace(
+    workspace_id: str = "", store: FakeStore | None = None, pod_commands: Collection[str] = ()
+) -> DeskWorkspace:
+    """The workspace ``workspace_id`` for a desk, its shell-level roles running commands in Forge
+    pods while ``pod_commands`` lists it, whose session holds no proofs, its turns recording their
+    memory in ``store``, or a store of their own, on a :class:`Ticks` clock."""
     return DeskWorkspace(
         workspace_id,
+        pod_commands,
         carry_no_proofs,
         ignore_awaited,
         list_no_path_proofs,
@@ -2285,7 +2289,7 @@ def serve_workspace(workspace_id: str = "", store: FakeStore | None = None) -> D
 DESK_PARTS = ("telemetry", "tool_calls")
 """The options :func:`build_desk` gives its desk as it's made."""
 
-DESK_OPTIONS = frozenset({*DESK_PARTS, "habitat_record", "habitat_checkouts"})
+DESK_OPTIONS = frozenset({*DESK_PARTS, "habitat_record", "habitat_checkouts", "pod_commands"})
 """The options :func:`build_desk` builds its desk with, rather than giving them to
 :func:`agents_for`."""
 
@@ -2295,15 +2299,14 @@ def build_desk(
 ) -> tuple[AgentDesk, ScriptedLauncher]:
     """A desk publishing with ``publish`` whose agents play ``scripts``, one per launch, and the
     launcher playing them, on the habitat path; ``telemetry`` and ``tool_calls`` among ``options``
-    go to the desk, and the others to :func:`agents_for`."""
+    go to the desk, ``pod_commands`` to its workspace, and the others to :func:`agents_for`."""
     runtime = LocalRuntime()
     checkouts = options.get("habitat_checkouts") or HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR)
     in_tree = {**options, **plant_tree(options)}
     given = {**in_tree, **house_agents(WORKSPACE, runtime, checkouts, in_tree)}
     agents, launcher = agents_for(*scripts, **leave_out(given, DESK_OPTIONS))
-    desk = AgentDesk(
-        agents, publish, workspace=serve_workspace(WORKSPACE), **pick(given, DESK_PARTS)
-    )
+    workspace = serve_workspace(WORKSPACE, pod_commands=given.get("pod_commands", ()))
+    desk = AgentDesk(agents, publish, workspace=workspace, **pick(given, DESK_PARTS))
     desk.habitat_record = given.get("habitat_record") or keep_record(given["tree"])
     desk.run_site = RunSite(runtime, addresses=RunAddresses())
     return desk, launcher

@@ -215,8 +215,7 @@ async def test_a_bare_desks_listed_experimenter_turn_without_a_line_watch_says_i
     None
 ):
     chat = CommandingChat({"command": "ls"})
-    desk, launcher = build_desk(ignore_awaited)
-    desk.pod_commands = (AGENT_WORKSPACE,)
+    desk, launcher = build_desk(ignore_awaited, pod_commands=(AGENT_WORKSPACE,))
     launcher.planner_turns = [chat.play]
     planner = PlannerChat(desk, Tasks(TaskBoard(), ignore_awaited), lambda: (), EXPERIMENTER)
 
