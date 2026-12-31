@@ -193,8 +193,12 @@ async def test_parked_work_asks_for_its_rebase_once_another_tasks_wait_clears() 
     host = await parked_beside_a_paused_wait(store, tree, gate)
     try:
         await host._work.land_parked("1")
+        mail = host._work._desk.pairs
+        assert isinstance(mail, PairedMail)
+        notes_before = list(mail.parked)
         await send(host, RemoveTask(task_id="2"))
         await eventually(lambda: host._waits.wait is None)
+        await eventually(lambda: mail.parked == [*notes_before, "1"])
 
         assert await host._work.land_parked("1") == LANDING_REBASING
 
