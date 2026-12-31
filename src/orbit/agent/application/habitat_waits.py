@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from typing import assert_never
 
 from orbit.agent.domain.habitat_waits import (
     CoderAsking,
@@ -12,6 +13,7 @@ from orbit.agent.domain.habitat_waits import (
     NeedProven,
     NeedRefused,
     ask_habitat,
+    choose_need_ask,
     find_failure,
     resume_for_recipe,
     resume_wait,
@@ -216,10 +218,14 @@ class HabitatWaits:
         wait = self._ask_again(task_id, need)
         self._wait, self._noted_failure = wait, None
         await self._parts.changed()
-        if wait.asks == 1 or need.rebase is not None:
-            await self._parts.ask_builder(word_builder_need(task_id, need))
-        else:
-            self._parts.post(Notice(message=word_asked_again(task_id, need.needs)))
+        ask = choose_need_ask(wait, need)
+        match ask:
+            case "ask_builder":
+                await self._parts.ask_builder(word_builder_need(task_id, need))
+            case "notify_again":
+                self._parts.post(Notice(message=word_asked_again(task_id, need.needs)))
+            case unexpected:
+                assert_never(unexpected)
 
     def _ask_again(self, task_id: str, need: HabitatNeed) -> HabitatWait:
         record = self._parts.record()

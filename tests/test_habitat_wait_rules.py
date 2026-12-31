@@ -11,7 +11,9 @@ from orbit.agent.domain.habitat_waits import (
     CoderAsking,
     HabitatNeed,
     HabitatWait,
+    NeedAsk,
     ask_habitat,
+    choose_need_ask,
     choose_turn_start,
     find_failure,
     read_habitat_need,
@@ -282,3 +284,19 @@ def test_only_the_forge_smith_a_coder_waits_for_starts_at_once(
     role: str, asking: CoderAsking, start: MemoryStart
 ) -> None:
     assert choose_turn_start(role, asking) == start
+
+
+@pytest.mark.parametrize(
+    ("asks", "rebase", "ask"),
+    [
+        (1, None, "ask_builder"),
+        (2, None, "notify_again"),
+        (2, "FROM base", "ask_builder"),
+        (1, "FROM base", "ask_builder"),
+    ],
+)
+def test_a_need_asks_the_forge_smith_first_or_for_a_rebase_and_else_notifies_again(
+    asks: int, rebase: str | None, ask: NeedAsk
+) -> None:
+    need = HabitatNeed(NEEDS, "It compiles.", rebase)
+    assert choose_need_ask(replace(WAIT, asks=asks), need) == ask

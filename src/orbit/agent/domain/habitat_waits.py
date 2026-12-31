@@ -86,6 +86,8 @@ RunPause = Paused | HabitatPaused
 
 CoderAsking = Literal["asking", "not_asking"]
 
+NeedAsk = Literal["ask_builder", "notify_again"]
+
 
 @dataclass(frozen=True)
 class NeedProven:
@@ -228,6 +230,12 @@ def ask_habitat(
             wait, needs=needs, asks=asks, digest=digest, state="paused", proven_at=proven_at
         )
     return HabitatWait(task_id, needs, 1, digest, proven_at=proven_at)
+
+
+def choose_need_ask(wait: HabitatWait, need: HabitatNeed) -> NeedAsk:
+    """Whether ``need`` goes to the forge smith or only tells the owner it was asked again: the
+    first ask and a rebase go to the forge smith, a repeat only tells the owner."""
+    return "ask_builder" if wait.asks == 1 or need.rebase is not None else "notify_again"
 
 
 def resume_wait(wait: HabitatWait, record: HabitatRecord) -> HabitatWait | None:
