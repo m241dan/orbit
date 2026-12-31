@@ -11,6 +11,7 @@ from functools import partial
 from itertools import groupby
 from operator import itemgetter
 from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 from typing import assert_never
 
 import grimp
@@ -587,12 +588,16 @@ def read_tree(root: Path) -> TestTree:
     with prepend_import_paths(root):
         graph = grimp.build_graph(*PACKAGES, cache_dir=None)
     return TestTree(
-        imports=fill_imports(graph, sources),
-        import_roots={module: source.import_roots for module, source in sources.items()},
+        imports=MappingProxyType(fill_imports(graph, sources)),
+        import_roots=MappingProxyType(
+            {module: source.import_roots for module, source in sources.items()}
+        ),
         test_modules=frozenset(module for module in sources if is_test_module(module)),
-        reads={module: source.reads for module, source in sources.items() if source.reads},
+        reads=MappingProxyType(
+            {module: source.reads for module, source in sources.items() if source.reads}
+        ),
         spawners=list_spawners(sources),
-        starters=list_starters(sources),
+        starters=MappingProxyType(list_starters(sources)),
         driver_imports=read_driver_imports(root),
         plugins=read_plugins(root),
     )

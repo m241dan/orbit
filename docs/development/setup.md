@@ -8,6 +8,7 @@ covers:
   - .orbit/config.toml
   - okf-base.yaml
   - tests/test_parameter_limit.py
+  - tests/parameter_counts.py
   - tests/real_podman.py
   - tests/snapshots.py
   - tests/tmp_paths.py
@@ -42,8 +43,10 @@ uv run lint-imports     # enforce frontend/backend separation
 uv run lizard src tests tools web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100   # complexity and length
 ```
 
-The limit of five parameters per function is held by `tests/test_parameter_limit.py`, which
-`pytest` runs, rather than by Lizard.
+The limit of five parameters per function is held by a test, which `pytest` runs, rather than by
+Lizard: its rule is `tests/parameter_counts.py`'s, pinned by `tests/test_parameter_limit.py`, and
+`tests/test_contracts.py` checks every function in `src` and `tests` against it in the one cached
+pass that also gathers the source and no-op contracts' findings, so each file is parsed once.
 
 `uv run python tools/affected_tests.py` runs the Python tests a change can affect; the unit test
 step runs it, narrowed only in a coder's `run_check`, which passes `ORBIT_CHANGED_SINCE`. Without

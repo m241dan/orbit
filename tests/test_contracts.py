@@ -9,7 +9,7 @@ import tokenize
 import tomllib
 import unicodedata
 from collections.abc import Iterable, Iterator, Sequence, Set
-from dataclasses import dataclass
+from dataclasses import FrozenInstanceError, dataclass, fields, is_dataclass, replace
 from functools import cache
 from itertools import accumulate
 from pathlib import Path, PurePosixPath
@@ -19,6 +19,8 @@ import pytest
 
 import orbit
 import orbit.agent
+from tests.parameter_counts import list_offenders
+from tests.syntax_walks import list_statement_children
 from tools.affected_tests import InvalidReads, find_reads, is_matched
 
 TESTS = Path(__file__).parent
@@ -522,13 +524,14 @@ def _assigned(node: ast.AST) -> tuple[list[ast.expr], ast.expr | None]:
     return [], None
 
 
-def _span_attribute_values(scope: ast.AST) -> list[ast.expr]:
-    calls = [node for node in ast.walk(scope) if _is_span_attribute_call(node)]
+def _span_attribute_values(nodes: Iterable[ast.AST]) -> list[ast.expr]:
+    calls = [node for node in nodes if _is_span_attribute_call(node)]
     return [value for call in calls for value in _passed_values(call)]
 
 
 def _passed_names(scope: ast.AST) -> set[str]:
-    return {value.id for value in _span_attribute_values(scope) if isinstance(value, ast.Name)}
+    values = _span_attribute_values(ast.walk(scope))
+    return {value.id for value in values if isinstance(value, ast.Name)}
 
 
 def _assigns_to(targets: list[ast.expr], names: Set[str]) -> bool:
@@ -545,21 +548,24 @@ def _literal_keys_in_passed_names(scope: ast.AST) -> list[int]:
     return _literal_keys_in(value for targets, value in assignments if _assigns_to(targets, passed))
 
 
-def _function_scopes(tree: ast.AST) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
-    return [
-        node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-    ]
+def _function_scopes(nodes: Iterable[ast.AST]) -> list[ast.FunctionDef | ast.AsyncFunctionDef]:
+    return [node for node in nodes if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)]
+
+
+def _walk_source(source: str) -> tuple[ast.AST, ...]:
+    return tuple(ast.walk(ast.parse(source)))
 
 
 def _literal_span_attribute_keys(source: str) -> list[int]:
-    return _literal_span_attribute_keys_in(ast.parse(source))
+    return _literal_span_attribute_keys_in(_walk_source(source))
 
 
-def _literal_span_attribute_keys_in(tree: ast.Module) -> list[int]:
-    direct = _literal_keys_in(_span_attribute_values(tree))
+def _literal_span_attribute_keys_in(nodes: Sequence[ast.AST]) -> list[int]:
+    values = _span_attribute_values(nodes)
+    direct = _literal_keys_in(values)
     named = [
         line
-        for function in _function_scopes(tree)
+        for function in (_function_scopes(nodes) if values else [])
         for line in _literal_keys_in_passed_names(function)
     ]
     return sorted({*direct, *named})
@@ -581,7 +587,7 @@ def _record_parses(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 def test_the_source_contracts_parse_nothing_beyond_the_shared_pass(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _source_findings()
+    _python_findings()
     _tree_function_names()
     _source_private_imports.cache_clear()
     parsed = _record_parses(monkeypatch)
@@ -595,20 +601,6 @@ def test_the_source_contracts_parse_nothing_beyond_the_shared_pass(
     test_no_module_spells_a_span_name_or_attribute_key_as_a_literal()
     test_no_cli_module_but_its_errors_exits_1_or_2_by_hand()
     assert parsed == []
-
-
-def test_the_source_pass_parses_each_file_of_its_tree_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    source = tmp_path / "orbit"
-    (source / "cli").mkdir(parents=True)
-    files = [source / "__init__.py", source / "cli" / "errors.py", source / "wording.py"]
-    for path in files:
-        path.write_text("def run() -> None: ...\n")
-    parsed = _record_parses(monkeypatch)
-    found = _find_source_tree_findings(source)
-    assert sorted(parsed) == sorted(str(path) for path in files)
-    assert [each.path for each in found] == sorted(files)
 
 
 def test_no_span_attribute_key_is_a_string_literal() -> None:
@@ -1279,22 +1271,17 @@ def test_hand_written_joins_are_found_however_they_are_quoted() -> None:
 ELLIPSIS_MARK = "…"
 
 
-def _formatted_parts(tree: ast.AST) -> set[int]:
-    return {
-        id(part)
-        for node in ast.walk(tree)
-        if isinstance(node, ast.JoinedStr)
-        for part in node.values
-    }
+def _formatted_parts(nodes: Iterable[ast.AST]) -> set[int]:
+    return {id(part) for node in nodes if isinstance(node, ast.JoinedStr) for part in node.values}
 
 
 def _ellipsis_marks(source: str) -> list[int]:
-    return _ellipsis_marks_in(ast.parse(source))
+    return _ellipsis_marks_in(_walk_source(source))
 
 
-def _ellipsis_marks_in(tree: ast.Module) -> list[int]:
-    formatted = _formatted_parts(tree)
-    marks = (node for node in ast.walk(tree) if isinstance(node, ast.Constant))
+def _ellipsis_marks_in(nodes: Sequence[ast.AST]) -> list[int]:
+    formatted = _formatted_parts(nodes)
+    marks = (node for node in nodes if isinstance(node, ast.Constant))
     return sorted(
         node.lineno for node in marks if node.value == ELLIPSIS_MARK and id(node) not in formatted
     )
@@ -1711,13 +1698,13 @@ def _is_orbit_import(node: ast.AST) -> TypeIs[ast.ImportFrom]:
 
 
 def _private_imports(source: str) -> list[tuple[str, str]]:
-    return _private_imports_in(ast.parse(source))
+    return _private_imports_in(_walk_source(source))
 
 
-def _private_imports_in(tree: ast.Module) -> list[tuple[str, str]]:
+def _private_imports_in(nodes: Iterable[ast.AST]) -> list[tuple[str, str]]:
     return [
         (node.module or "", alias.name)
-        for node in ast.walk(tree)
+        for node in nodes
         if _is_orbit_import(node)
         for alias in node.names
         if _is_private(alias.name)
@@ -1858,7 +1845,7 @@ def _is_named_by_its_caller(function: ast.FunctionDef | ast.AsyncFunctionDef) ->
 def _qualified_functions(
     node: ast.AST, prefix: str
 ) -> Iterator[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]:
-    for child in ast.iter_child_nodes(node):
+    for child in list_statement_children(node):
         match child:
             case ast.FunctionDef() | ast.AsyncFunctionDef():
                 yield f"{prefix}{child.name}", child
@@ -2480,10 +2467,10 @@ INSTRUMENT_FACTORIES = frozenset(
 )
 
 
-def _instrument_names(tree: ast.AST) -> set[int]:
+def _instrument_names(nodes: Iterable[ast.AST]) -> set[int]:
     return {
         id(call.args[0])
-        for call in ast.walk(tree)
+        for call in nodes
         if isinstance(call, ast.Call)
         and isinstance(call.func, ast.Attribute)
         and call.func.attr in INSTRUMENT_FACTORIES
@@ -2492,14 +2479,14 @@ def _instrument_names(tree: ast.AST) -> set[int]:
 
 
 def _telemetry_literals(source: str) -> list[str]:
-    return _telemetry_literals_in(ast.parse(source))
+    return _telemetry_literals_in(_walk_source(source))
 
 
-def _telemetry_literals_in(tree: ast.Module) -> list[str]:
-    instruments = _instrument_names(tree)
+def _telemetry_literals_in(nodes: Sequence[ast.AST]) -> list[str]:
+    instruments = _instrument_names(nodes)
     return [
         node.value
-        for node in ast.walk(tree)
+        for node in nodes
         if isinstance(node, ast.Constant)
         and isinstance(node.value, str)
         and id(node) not in instruments
@@ -2764,34 +2751,20 @@ def _no_op_source_files(root: Path) -> list[Path]:
     return [path for top in NO_OP_SOURCES for path in sorted((root / top).rglob("*.py"))]
 
 
-def _lambda_none_callbacks_in(tree: ast.Module) -> list[int]:
-    lambdas = [node for node in ast.walk(tree) if isinstance(node, ast.Lambda)]
+def _lambda_none_callbacks_in(nodes: Iterable[ast.AST]) -> list[int]:
+    lambdas = [node for node in nodes if isinstance(node, ast.Lambda)]
     return sorted({node.lineno for node in lambdas if _is_lambda_none(node)})
 
 
-def test_the_no_op_contracts_parse_nothing_beyond_the_shared_pass(
+def test_the_no_op_and_parameter_contracts_parse_nothing_beyond_the_shared_pass(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _no_op_source_findings()
+    _python_findings()
     parsed = _record_parses(monkeypatch)
     test_no_callback_is_a_lambda_returning_none()
     test_no_module_keeps_its_own_copy_of_the_no_op_callback()
+    test_no_function_in_src_or_tests_takes_more_than_five_parameters()
     assert parsed == []
-
-
-def test_the_no_op_pass_parses_each_file_of_its_tree_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    files = [tmp_path / top / "module.py" for top in NO_OP_SOURCES]
-    for path in files:
-        path.parent.mkdir()
-        path.write_text("x = lambda: None\n")
-    (tmp_path / "web").mkdir()
-    (tmp_path / "web" / "skipped.py").write_text("y = 1\n")
-    parsed = _record_parses(monkeypatch)
-    found = _find_no_op_tree_findings(tmp_path)
-    assert sorted(parsed) == sorted(str(path) for path in files)
-    assert [each.relative for each in found] == [f"{top}/module.py" for top in NO_OP_SOURCES]
 
 
 def test_no_callback_is_a_lambda_returning_none() -> None:
@@ -2833,19 +2806,19 @@ def test_lambda_none_callbacks_are_found_however_they_are_written(tmp_path: Path
     path = tmp_path / "watcher.py"
     path.write_text(source)
     found = _find_no_op_findings(tmp_path, path)
-    assert found.lambda_none_callbacks == [2, 4, 5, 8, 9, 15, 16, 17, 18, 19, 20, 21]
+    assert found.lambda_none_callbacks == (2, 4, 5, 8, 9, 15, 16, 17, 18, 19, 20, 21)
 
 
 def test_a_module_without_the_lambda_mark_reports_no_lambda_callbacks(tmp_path: Path) -> None:
     path = tmp_path / "plain.py"
     path.write_text("def watch() -> None:\n    pass\n")
-    assert _find_no_op_findings(tmp_path, path).lambda_none_callbacks == []
+    assert _find_no_op_findings(tmp_path, path).lambda_none_callbacks == ()
 
 
 def test_a_marked_module_reports_its_lambda_callback(tmp_path: Path) -> None:
     path = tmp_path / "kept.py"
     path.write_text("x = lambda: None\n")
-    assert _find_no_op_findings(tmp_path, path).lambda_none_callbacks == [1]
+    assert _find_no_op_findings(tmp_path, path).lambda_none_callbacks == (1,)
 
 
 ALLOWED_NO_OP_COPIES = {
@@ -2881,7 +2854,7 @@ def _is_no_op(node: ast.stmt) -> bool:
 
 
 def _functions(node: ast.AST) -> Iterator[ast.FunctionDef | ast.AsyncFunctionDef]:
-    for child in ast.iter_child_nodes(node):
+    for child in list_statement_children(node):
         if isinstance(child, ast.FunctionDef | ast.AsyncFunctionDef):
             yield child
         if not isinstance(child, ast.ClassDef):
@@ -2899,8 +2872,8 @@ def _no_op_copies_in(tree: ast.Module) -> list[tuple[str, int]]:
 @dataclass(frozen=True)
 class NoOpSourceFindings:
     relative: str
-    lambda_none_callbacks: list[int]
-    no_op_copies: list[tuple[str, int]]
+    lambda_none_callbacks: tuple[int, ...]
+    no_op_copies: tuple[tuple[str, int], ...]
 
 
 def _unallowed_in(found: NoOpSourceFindings) -> list[tuple[str, int]]:
@@ -2911,25 +2884,25 @@ def _unallowed_in(found: NoOpSourceFindings) -> list[tuple[str, int]]:
     ]
 
 
-def _find_no_op_findings(root: Path, path: Path) -> NoOpSourceFindings:
-    source = path.read_text()
-    tree = ast.parse(source, filename=str(path))
+def _no_op_findings_in(relative: Path, source: str, tree: ast.Module) -> NoOpSourceFindings:
     return NoOpSourceFindings(
-        relative=path.relative_to(root).as_posix(),
+        relative=relative.as_posix(),
         lambda_none_callbacks=(
-            _lambda_none_callbacks_in(tree) if _is_marked(source, LAMBDA_MARK) else []
+            tuple(_lambda_none_callbacks_in(ast.walk(tree)))
+            if _is_marked(source, LAMBDA_MARK)
+            else ()
         ),
-        no_op_copies=_no_op_copies_in(tree),
+        no_op_copies=tuple(_no_op_copies_in(tree)),
     )
 
 
-def _find_no_op_tree_findings(root: Path) -> tuple[NoOpSourceFindings, ...]:
-    return tuple(_find_no_op_findings(root, path) for path in _no_op_source_files(root))
+def _find_no_op_findings(root: Path, path: Path) -> NoOpSourceFindings:
+    source = path.read_text()
+    return _no_op_findings_in(path.relative_to(root), source, ast.parse(source))
 
 
-@cache
 def _no_op_source_findings() -> tuple[NoOpSourceFindings, ...]:
-    return _find_no_op_tree_findings(ROOT)
+    return tuple(found.no_op for found in _python_findings())
 
 
 def test_no_module_keeps_its_own_copy_of_the_no_op_callback() -> None:
@@ -3013,45 +2986,131 @@ def _is_refusal_exit(node: ast.Raise) -> bool:
 
 
 def _hand_written_refusals(source: str) -> list[int]:
-    return _hand_written_refusals_in(ast.parse(source))
+    return _hand_written_refusals_in(_walk_source(source))
 
 
-def _hand_written_refusals_in(tree: ast.Module) -> list[int]:
-    raises = [node for node in ast.walk(tree) if isinstance(node, ast.Raise)]
+def _hand_written_refusals_in(nodes: Iterable[ast.AST]) -> list[int]:
+    raises = [node for node in nodes if isinstance(node, ast.Raise)]
     return sorted(node.lineno for node in raises if _is_refusal_exit(node))
 
 
 @dataclass(frozen=True)
 class SourceFindings:
     path: Path
-    literal_span_attribute_keys: list[int]
-    ellipsis_marks: list[int]
-    private_imports: list[tuple[str, str]]
-    function_names: set[str]
-    telemetry_literals: list[str]
-    hand_written_refusals: list[int]
+    literal_span_attribute_keys: tuple[int, ...]
+    ellipsis_marks: tuple[int, ...]
+    private_imports: tuple[tuple[str, str], ...]
+    function_names: frozenset[str]
+    telemetry_literals: tuple[str, ...]
+    hand_written_refusals: tuple[int, ...]
 
 
-def _find_source_findings(source: Path, path: Path) -> SourceFindings:
-    tree = ast.parse(path.read_text(), filename=str(path))
+def _source_findings_in(source: Path, path: Path, tree: ast.Module) -> SourceFindings:
+    nodes = tuple(ast.walk(tree))
     return SourceFindings(
         path=path,
-        literal_span_attribute_keys=_literal_span_attribute_keys_in(tree),
-        ellipsis_marks=_ellipsis_marks_in(tree),
-        private_imports=_private_imports_in(tree),
-        function_names=_module_function_names_in(tree, _module_name(source, path)),
-        telemetry_literals=_telemetry_literals_in(tree),
-        hand_written_refusals=_hand_written_refusals_in(tree),
+        literal_span_attribute_keys=tuple(_literal_span_attribute_keys_in(nodes)),
+        ellipsis_marks=tuple(_ellipsis_marks_in(nodes)),
+        private_imports=tuple(_private_imports_in(nodes)),
+        function_names=frozenset(_module_function_names_in(tree, _module_name(source, path))),
+        telemetry_literals=tuple(_telemetry_literals_in(nodes)),
+        hand_written_refusals=tuple(_hand_written_refusals_in(nodes)),
     )
 
 
-def _find_source_tree_findings(source: Path) -> tuple[SourceFindings, ...]:
-    return tuple(_find_source_findings(source, path) for path in sorted(source.rglob("*.py")))
+PARAMETER_SOURCES = ("src", "tests")
+
+
+@dataclass(frozen=True)
+class PythonFindings:
+    no_op: NoOpSourceFindings
+    source: SourceFindings | None
+    parameter_offenders: tuple[str, ...]
+
+
+def _find_python_findings(root: Path, path: Path) -> PythonFindings:
+    text = path.read_text()
+    tree = ast.parse(text, filename=str(path))
+    relative = path.relative_to(root)
+    source = root / "src" / "orbit"
+    return PythonFindings(
+        no_op=_no_op_findings_in(relative, text, tree),
+        source=_source_findings_in(source, path, tree) if path.is_relative_to(source) else None,
+        parameter_offenders=(
+            list_offenders(relative, text, tree) if relative.parts[0] in PARAMETER_SOURCES else ()
+        ),
+    )
+
+
+def _find_python_tree_findings(root: Path) -> tuple[PythonFindings, ...]:
+    return tuple(_find_python_findings(root, path) for path in _no_op_source_files(root))
 
 
 @cache
+def _python_findings() -> tuple[PythonFindings, ...]:
+    return _find_python_tree_findings(ROOT)
+
+
 def _source_findings() -> tuple[SourceFindings, ...]:
-    return _find_source_tree_findings(SOURCE)
+    return tuple(found.source for found in _python_findings() if found.source is not None)
+
+
+def _is_read_only(value: object) -> bool:
+    if isinstance(value, tuple | frozenset):
+        return all(_is_read_only(item) for item in value)
+    if is_dataclass(value):
+        return all(_is_read_only(getattr(value, field.name)) for field in fields(value))
+    return isinstance(value, str | int | Path | None)
+
+
+def test_the_shared_python_pass_holds_only_read_only_values() -> None:
+    found = _python_findings()
+    assert _is_read_only(found)
+    with pytest.raises(FrozenInstanceError):
+        found[0].parameter_offenders = ()  # type: ignore[misc]
+
+
+def test_a_list_in_a_finding_is_not_read_only() -> None:
+    no_op = NoOpSourceFindings(relative="m.py", lambda_none_callbacks=(), no_op_copies=())
+    assert _is_read_only(PythonFindings(no_op=no_op, source=None, parameter_offenders=()))
+    assert not _is_read_only(replace(no_op, lambda_none_callbacks=[1]))  # type: ignore[arg-type]
+
+
+def _write_python_pass_files(root: Path) -> list[Path]:
+    files = [
+        root / "src" / "orbit" / "cli" / "errors.py",
+        root / "src" / "orbit" / "wording.py",
+        root / "tests" / "module.py",
+        root / "benchmarks" / "module.py",
+    ]
+    for path in files:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("def run(a, b, c, d, e, f) -> None: ...\n")
+    (root / "web").mkdir()
+    (root / "web" / "skipped.py").write_text("y = 1\n")
+    return files
+
+
+def test_the_python_pass_parses_each_file_of_its_trees_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = _write_python_pass_files(tmp_path)
+    parsed = _record_parses(monkeypatch)
+    found = _find_python_tree_findings(tmp_path)
+    assert sorted(parsed) == sorted(str(path) for path in files)
+    assert [each.no_op.relative for each in found] == [
+        "src/orbit/cli/errors.py",
+        "src/orbit/wording.py",
+        "tests/module.py",
+        "benchmarks/module.py",
+    ]
+    assert [each.source.path if each.source else None for each in found] == [*files[:2], None, None]
+    assert [len(each.parameter_offenders) for each in found] == [1, 1, 1, 0]
+
+
+def test_no_function_in_src_or_tests_takes_more_than_five_parameters() -> None:
+    offenders = [offender for found in _python_findings() for offender in found.parameter_offenders]
+    assert not offenders, "Past five parameters:\n" + "\n".join(offenders)
 
 
 def test_no_cli_module_but_its_errors_exits_1_or_2_by_hand() -> None:

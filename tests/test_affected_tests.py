@@ -2,7 +2,7 @@ import ast
 import subprocess
 import sys
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import FrozenInstanceError, replace
 from pathlib import Path
 
 import pytest
@@ -607,23 +607,45 @@ def test_a_command_runs_in_the_root_and_gives_its_exit_code(tmp_path: Path) -> N
     assert (tmp_path / "ran").exists()
 
 
-def test_this_repository_s_tree_has_its_driver_conftest_spawner_and_reads() -> None:
-    tree = read_tree(ROOT)
-    assert "orbit.headless.drive_progress" in tree.driver_imports
-    assert "tests.tmp_paths" in tree.imports["tests.conftest"]
-    assert "tests.git_repo" in tree.plugins
-    assert "pytester" not in tree.plugins
-    assert "tests.test_acp_client" in tree.spawners
-    assert "tests.test_affected_tests" in tree.test_modules
-    assert tree.reads["tests.protocol_docs"] == ("docs/protocol/*.md",)
+@pytest.fixture(scope="session")
+def repository_tree() -> TestTree:
+    return read_tree(ROOT)
+
+
+def test_this_repository_s_tree_is_read_only(repository_tree: TestTree) -> None:
+    mappings = (
+        repository_tree.imports,
+        repository_tree.import_roots,
+        repository_tree.reads,
+        repository_tree.starters,
+    )
+    for mapping in mappings:
+        with pytest.raises(TypeError):
+            mapping["tests.conftest"] = frozenset()  # type: ignore[index]
+    with pytest.raises(FrozenInstanceError):
+        repository_tree.spawners = frozenset()  # type: ignore[misc]
+
+
+def test_this_repository_s_tree_has_its_driver_conftest_spawner_and_reads(
+    repository_tree: TestTree,
+) -> None:
+    assert "orbit.headless.drive_progress" in repository_tree.driver_imports
+    assert "tests.tmp_paths" in repository_tree.imports["tests.conftest"]
+    assert "tests.git_repo" in repository_tree.plugins
+    assert "pytester" not in repository_tree.plugins
+    assert "tests.test_acp_client" in repository_tree.spawners
+    assert "tests.test_affected_tests" in repository_tree.test_modules
+    assert repository_tree.reads["tests.protocol_docs"] == ("docs/protocol/*.md",)
 
 
 @pytest.mark.parametrize(
     "path",
     ["tools/affected_tests.py", "scripts/new_script.py", ".github/workflows/ci.yml"],
 )
-def test_this_repository_s_tools_scripts_and_ci_changing_run_everything(path: str) -> None:
-    assert pick_tests(change(path), read_tree(ROOT)) == RunAll(
+def test_this_repository_s_tools_scripts_and_ci_changing_run_everything(
+    path: str, repository_tree: TestTree
+) -> None:
+    assert pick_tests(change(path), repository_tree) == RunAll(
         f"{path} changed, which no READS names"
     )
 
@@ -632,37 +654,44 @@ def test_this_repository_s_tools_scripts_and_ci_changing_run_everything(path: st
     "paths",
     [("spec/lint/flag.py",), ("spec/orbit.toml", "spec/bug-regression/test_x.py")],
 )
-def test_a_change_only_under_spec_picks_nothing(paths: tuple[str, ...]) -> None:
-    assert pick_tests(change(*paths), read_tree(ROOT)) == RunNone()
+def test_a_change_only_under_spec_picks_nothing(
+    paths: tuple[str, ...], repository_tree: TestTree
+) -> None:
+    assert pick_tests(change(*paths), repository_tree) == RunNone()
 
 
-def test_a_deleted_spec_file_picks_nothing() -> None:
+def test_a_deleted_spec_file_picks_nothing(repository_tree: TestTree) -> None:
     gone = frozenset({"spec/lint/flag.py"})
-    assert pick_tests(change(deleted=gone), read_tree(ROOT)) == RunNone()
+    assert pick_tests(change(deleted=gone), repository_tree) == RunNone()
 
 
-def test_a_change_under_spec_and_elsewhere_picks_as_the_other_paths_alone() -> None:
-    tree = read_tree(ROOT)
-    alone = pick_tests(change("src/orbit/wording.py"), tree)
+def test_a_change_under_spec_and_elsewhere_picks_as_the_other_paths_alone(
+    repository_tree: TestTree,
+) -> None:
+    alone = pick_tests(change("src/orbit/wording.py"), repository_tree)
     assert isinstance(alone, RunPicked)
-    assert pick_tests(change("spec/x", "src/orbit/wording.py"), tree) == alone
+    assert pick_tests(change("spec/x", "src/orbit/wording.py"), repository_tree) == alone
 
 
-def test_a_change_under_spec_and_a_tool_runs_everything_for_the_tool() -> None:
-    selection = pick_tests(change("spec/x", "tools/spec_checks.py"), read_tree(ROOT))
+def test_a_change_under_spec_and_a_tool_runs_everything_for_the_tool(
+    repository_tree: TestTree,
+) -> None:
+    selection = pick_tests(change("spec/x", "tools/spec_checks.py"), repository_tree)
     assert selection == RunAll("tools/spec_checks.py changed, which no READS names")
 
 
-def test_this_repository_s_tests_running_a_changed_fake_script_are_picked() -> None:
-    picked = find_picked(pick_tests(change("tests/fake_claude.py"), read_tree(ROOT)))
+def test_this_repository_s_tests_running_a_changed_fake_script_are_picked(
+    repository_tree: TestTree,
+) -> None:
+    picked = find_picked(pick_tests(change("tests/fake_claude.py"), repository_tree))
     assert picked["tests/test_claude_cli.py"] == ("starts a Python subprocess",)
 
 
 @pytest.mark.parametrize("test", ["tests/test_runner_server.py", "tests/test_podman_gateway.py"])
 def test_this_repository_s_tests_running_fake_podman_through_a_helper_are_picked(
-    test: str,
+    test: str, repository_tree: TestTree
 ) -> None:
-    picked = find_picked(pick_tests(change("tests/fake_podman.py"), read_tree(ROOT)))
+    picked = find_picked(pick_tests(change("tests/fake_podman.py"), repository_tree))
     assert "starts tests/fake_podman.py through tests/podman_calls.py" in picked[test]
 
 
@@ -676,19 +705,22 @@ def find_unimported_source(tree: TestTree) -> str:
     return min(path for path in paths if (ROOT / path).exists())
 
 
-def test_this_repository_s_fake_importers_without_a_spawn_of_their_own_skip_a_source_change() -> (
-    None
-):
-    tree = read_tree(ROOT)
-    path = find_unimported_source(tree)
+def test_this_repository_s_fake_importers_without_a_spawn_of_their_own_skip_a_source_change(
+    repository_tree: TestTree,
+) -> None:
+    path = find_unimported_source(repository_tree)
     module = find_module(path)
     assert module is not None
-    reaching = walk_edges(turn_edges(build_dependencies(tree)), frozenset({module}))
+    reaching = walk_edges(turn_edges(build_dependencies(repository_tree)), frozenset({module}))
     fake_importers = {
-        test for test in tree.test_modules if "tests.agent_fakes" in tree.imports[test]
+        test
+        for test in repository_tree.test_modules
+        if "tests.agent_fakes" in repository_tree.imports[test]
     }
-    picked = find_picked(pick_tests(change(path), tree))
-    skipped = sorted(name_path(test) for test in fake_importers - tree.spawners - reaching)
+    picked = find_picked(pick_tests(change(path), repository_tree))
+    skipped = sorted(
+        name_path(test) for test in fake_importers - repository_tree.spawners - reaching
+    )
     assert skipped
     assert skipped[0] not in picked
     assert len(picked) < len(fake_importers) // 2
@@ -696,14 +728,16 @@ def test_this_repository_s_fake_importers_without_a_spawn_of_their_own_skip_a_so
 
 @pytest.mark.parametrize("path", ["docs/glossary.md", "docs/writing/x.md"])
 def test_this_repository_s_docs_paths_the_tracked_file_check_misses_pick_the_config_tests(
-    path: str,
+    path: str, repository_tree: TestTree
 ) -> None:
-    picked = find_picked(pick_tests(change(path), read_tree(ROOT)))
+    picked = find_picked(pick_tests(change(path), repository_tree))
     assert picked["tests/test_config_file.py"] == (f"reads {path}",)
 
 
-def test_this_repository_s_docs_paths_the_unit_tests_match_leave_the_config_tests_out() -> None:
-    picked = find_picked(pick_tests(change("docs/verification/steps.md"), read_tree(ROOT)))
+def test_this_repository_s_docs_paths_the_unit_tests_match_leave_the_config_tests_out(
+    repository_tree: TestTree,
+) -> None:
+    picked = find_picked(pick_tests(change("docs/verification/steps.md"), repository_tree))
     assert "tests/test_config_file.py" not in picked
 
 

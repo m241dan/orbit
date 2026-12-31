@@ -39,8 +39,8 @@
 # links as okf-base.yaml sets out, strict types, import contracts, and every function's cyclomatic
 # complexity, at most 6, and length, at most 100 lines, the web app's included but its generated
 # protocol types. It also runs the function-name, parameter-limit and docs-links tests, so a name or
-# parameter failure shows in seconds: tests/test_parameter_limit.py, rather than Lizard, holds the
-# limit of 5 parameters.
+# parameter failure shows in seconds: tests/test_contracts.py and tests/test_parameter_limit.py,
+# rather than Lizard, hold the limit of 5 parameters.
 [[verification.steps]]
 name = "Quick checks"
 command = [

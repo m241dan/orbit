@@ -400,8 +400,9 @@ sees all it has to fix at once:
    - `uv run lizard src tests tools web/src web/e2e web/e2e-stack -x '*/generated.ts' -w -C 6 -L 100`.
      Every function, tests and the web app's included, its browser journeys and full-stack test
      too, must have a cyclomatic complexity of at most 6 and at most 100 lines. The limit of 5
-     parameters is held by a test rather than Lizard: `tests/test_parameter_limit.py`, which the
-     next command and the unit tests run, parses every function in `src` and `tests`, leaving out
+     parameters is held by a test rather than Lizard: `tests/test_contracts.py`, which the
+     next command and the unit tests run, checks every function in `src` and `tests` with the rule
+     `tests/test_parameter_limit.py` pins, leaving out
      a method's `self` or `cls` and a bare `*`; a CLI command, in `orbit.cli` or `orbit.__main__`, may pass it with
      `# #lizard forgives(parameter_count): <why>` on its signature.
    - `uv run pytest -n 0 -q tests/test_contracts.py tests/test_parameter_limit.py
