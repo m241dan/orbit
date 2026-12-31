@@ -215,6 +215,13 @@ mirror hosts can be allowed while the network is mirrors-only: pypi.org.` (see
    and images are left as they were, the recipe's files are written into the coder's work at once
    or when it reruns, and the builder's task completes, `Orbit proved your habitat and gave it to task 3,
    which asked for it; it lands with that task's change. End your turn now.` (`ProposalKept`).
+   A recipe image that can't be stored, or whose images kept can't be read, keeps nothing: the
+   proposal fails as a failed build does, `The proven habitat couldn't be kept for the task that
+   asked for it: <why>` (`word_unkept`), retried or, on the last attempt, ended as above, its
+   images removed with the other superseded ones (none while the images kept can't be read, as
+   they can't say which to keep), and nothing is written into the coder's work. The coder's wait
+   stays: a held `needs_habitat` call ends into the run's pause, as a proposal waiting for the
+   owner does, so a later proposal kept for the task reruns it.
    Every other proposal, and every proposal of an unlisted workspace, lands as above.
 
 The proposal's checkout is dropped however it ends, as a build's is (see

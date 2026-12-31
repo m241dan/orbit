@@ -66,8 +66,9 @@ ways:
   reason, `The forge smith couldn't add what you need: <reason>`, then `The habitat stays as it
   was: do without it, or give up with the reason.` A last proposal failing while a coder's call
   waits leaves the repository's habitat proven, rather than breaking it.
-- **Paused.** The 25 minutes pass, or the proposal waits for the owner to confirm new hosts or
-  verify steps (see [Confirmation](builder.md#confirmation)): the reply is today's,
+- **Paused.** The 25 minutes pass, the proposal waits for the owner to confirm new hosts or
+  verify steps (see [Confirmation](builder.md#confirmation)), or its recipe image proven can't be
+  kept (see [The habitat builder](builder.md#how-a-proposal-is-taken)): the reply is today's,
   `word_need_reply`, and the run ends into the pause above with the wait the call held, its
   builder asked already (so the lane's ask doesn't ask it again), and a new agent carries on
   later with the files kept, as a rerun does.
@@ -179,7 +180,9 @@ proofs read the files and its work carries them: the Dockerfile and `.dockerigno
 the work has it with only `[habitat]`'s `dockerfile`, `target` and `inputs` set as the recipe
 has them (`carry_recipe_files`). As the record of the tree's last setup names the image it ran
 on, a setup recorded on the repository's slice runs again on the recipe's; a failure there ends
-the run in error with the wait kept, as one writing the recipe does. Its prompt is the rerun's
+the run in error with the wait kept, as one writing the recipe does: files that can't be written,
+or images kept that can't be read, end the task in error with git's or the store's reason before
+its agent starts, and the wait kept runs it again on the next run. Its prompt is the rerun's
 above. The coder's run then picks its
 image from its own files (`choose_work_image`): its check image, its `run_command` Forge pods,
 its claim's checks, fails-before and hidden tests, the proofs it carries and its tree's setup all

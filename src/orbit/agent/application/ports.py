@@ -265,8 +265,8 @@ class HeldNeed(Protocol):
 
     async def write_recipe(self, root: str) -> tuple[str, ...]:
         """Write the recipe proven for the need into the coder's checkout at ``root``, returning
-        the paths written. Raises :class:`TreeFailed` when it can't be written, and
-        :class:`ReadFailed` when the recipes kept can't be read."""
+        the paths written. Raises :class:`TreeFailed` when it can't be written or the recipes
+        kept can't be read."""
         ...
 
 

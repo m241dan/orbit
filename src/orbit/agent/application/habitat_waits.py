@@ -32,7 +32,8 @@ class WaitParts:
     """``ask_builder`` asks the forge smith for a paused run; ``ask_anew`` asks it for a running
     coder, returning the id of the task it'll work in, or none when no forge smith can be asked;
     ``builder_end`` waits for that task to end, returning why it ended; ``write_recipe`` writes a
-    task's proven recipe into a checkout, returning the paths written."""
+    task's proven recipe into a checkout, returning the paths written, and raises
+    :class:`TreeFailed` when it can't be written or the recipes kept can't be read."""
 
     record: Callable[[], HabitatRecord | None]
     post: Callable[[Event], None]
@@ -134,9 +135,9 @@ class HabitatWaits:
         self._noted_failure = None
         await self._parts.changed()
 
-    def see_awaiting(self) -> None:
+    def pause_held(self) -> None:
         """End the need a running coder's call holds, if any, into the run's pause, as the
-        forge smith's proposal waits for the owner."""
+        forge smith's proposal waits for the owner or its recipe can't be kept."""
         if self._held is not None:
             self._held.settle(NeedPaused())
 
@@ -168,9 +169,8 @@ class HabitatWaits:
 
     async def prepare_rerun(self, task_id: str, root: str) -> tuple[str, ...]:
         """Write the recipe proven for task ``task_id``, if any, into its checkout at ``root``
-        before it runs again for the habitat, returning the paths written. Raises
-        :class:`TreeFailed` when it can't be written, and :class:`ReadFailed` when the recipes
-        kept can't be read."""
+        before it runs again for the habitat, returning the paths written. Raises as
+        ``write_recipe`` does."""
         if not self.has_wait(task_id):
             return ()
         return await self._parts.write_recipe(task_id, root)

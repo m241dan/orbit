@@ -76,7 +76,7 @@ async def test_a_held_need_ends_with_its_first_ending_only() -> None:
     waits = Builder().waits()
 
     async with waits.hold("1", NEED) as held:
-        waits.see_awaiting()
+        waits.pause_held()
         await waits.see_recipe("1")
 
         assert await held.end() == NeedPaused()

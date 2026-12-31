@@ -35,7 +35,6 @@ from orbit.agent.application.ports import (
     KilledForMemory,
     LaunchPlan,
     ProposalTaken,
-    ReadFailed,
     Reply,
     ResumeFailed,
     Tool,
@@ -1337,7 +1336,7 @@ class AgentRun:
         async with self._step_lock:
             try:
                 paths = await held.write_recipe(self._root)
-            except (TreeFailed, ReadFailed) as error:
+            except TreeFailed as error:
                 return Reply(word_recipe_unwritten(str(error)), is_error=True)
             await self._choose_image_again(run)
             unset = await self._set_up_again()

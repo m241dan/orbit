@@ -15,6 +15,7 @@ from orbit.agent.application.ports import (
     CoderTree,
     ProposalTaken,
     Publish,
+    ReadFailed,
     StoreFailed,
     TreeFailed,
 )
@@ -50,6 +51,7 @@ from orbit.agent.domain.habitat_proposals import (
     word_held,
     word_landing,
     word_refusal,
+    word_unkept,
     word_unsaved,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
@@ -93,14 +95,15 @@ class RecipeKeeping:
     """How a proven proposal a waiting task asked for is kept rather than landed: ``wait`` gives
     the session's id and its wait for the habitat, ``images`` keeps the image proven, and
     ``kept`` is told of it once it's kept; ``asking`` says whether a running coder's call waits
-    for the proposal, whose last failure then leaves the habitat as it was, and ``awaiting`` is
-    told once a proposal waits for the owner."""
+    for the proposal, whose last failure then leaves the habitat as it was, and ``pause`` ends
+    that call into the run's pause, keeping its wait, once a proposal waits for the owner or its
+    recipe can't be kept."""
 
     wait: Callable[[], tuple[str, HabitatWait | None]]
     images: RecipeImages
     kept: Callable[[RecipeImage], Awaitable[None]]
     asking: Callable[[], CoderAsking]
-    awaiting: Callable[[], None]
+    pause: Callable[[], None]
 
 
 @dataclass(frozen=True)
@@ -366,7 +369,7 @@ class HabitatProposals:
         self._held = held
         await self._parts.detection.show(record)
         if self._parts.keeping is not None:
-            self._parts.keeping.awaiting()
+            self._parts.keeping.pause()
         return ProposalEnded(word_held())
 
     async def _drop_held(self) -> None:
@@ -405,7 +408,7 @@ class HabitatProposals:
             asker = self._find_asker()
             if asker is not None:
                 await self._restore_unconfirmed(unconfirmed)
-                return await self._keep(asker, held, candidate, built)
+                return await self._keep(asker, held, candidate, built, last)
             commit = await checkouts.collect(checkout, word_landing(proposal))
             return await self._land(checkout, commit or base, candidate, built)
 
@@ -432,6 +435,7 @@ class HabitatProposals:
         held: _Held,
         candidate: HabitatRecord,
         built: ProvenBuild,
+        last: bool,
     ) -> ProposalVerdict:
         keeping, asking = asker
         files = await read_recipe_files(partial(self._read_over_base, held))
@@ -449,7 +453,11 @@ class HabitatProposals:
             candidate.dockerfile_path,
             candidate.target,
         )
-        await keeping.images.keep(image)
+        try:
+            await keeping.images.keep(image)
+        except (ReadFailed, StoreFailed) as exc:
+            keeping.pause()
+            return await self._fail(last, word_unkept(str(exc)))
         await keeping.kept(image)
         return ProposalKept(asking.task_id)
 

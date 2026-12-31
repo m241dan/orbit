@@ -785,7 +785,7 @@ class WorkspaceHost:
                 self._recipe_images,
                 self._see_recipe,
                 lambda: self._waits.asking,
-                lambda: self._waits.see_awaiting(),
+                lambda: self._waits.pause_held(),
             ),
         )
         queue = BuilderQueue(
@@ -891,9 +891,15 @@ class WorkspaceHost:
         self._lanes.kick()
 
     async def _write_recipe(self, task_id: str, root: str) -> tuple[str, ...]:
+        """Write the recipe proven for task ``task_id`` into the checkout at ``root``, returning
+        the paths written. Raises :class:`TreeFailed` when it can't be written or the recipes
+        kept can't be read."""
         if self._work_recipes is None:
             return ()
-        return await self._work_recipes.write_task_recipe(self._keeper.id, task_id, root)
+        try:
+            return await self._work_recipes.write_task_recipe(self._keeper.id, task_id, root)
+        except ReadFailed as exc:
+            raise TreeFailed(str(exc)) from exc
 
     async def _wait_for_builder(self, task_id: str) -> str:
         """Why the forge smith's task ``task_id`` ended, once it has; never while the host
@@ -912,10 +918,7 @@ class WorkspaceHost:
         recipes kept can't be read."""
         if role != HABITAT_BUILDER:
             return
-        try:
-            await self._waits.prepare_builder_copy(root)
-        except ReadFailed as exc:
-            raise TreeFailed(str(exc)) from exc
+        await self._waits.prepare_builder_copy(root)
 
     def _is_habitat_ready(self, role: str | None) -> bool:
         return self._refuse_work(role) is None
@@ -1003,11 +1006,8 @@ class WorkspaceHost:
         """Write the recipe proven for the task the coder's tree is readied for, if any, into it
         at ``root``, returning the image proven for it. Raises :class:`TreeFailed` when it can't
         be written or the recipes kept can't be read."""
-        try:
-            task_id = await self._waits.prepare_tree(root)
-            kept = None if task_id is None else await self._find_task_image(task_id)
-        except ReadFailed as exc:
-            raise TreeFailed(str(exc)) from exc
+        task_id = await self._waits.prepare_tree(root)
+        kept = None if task_id is None else await self._find_task_image(task_id)
         return None if kept is None else DigestSteps(kept.slice_digest)
 
     async def _find_task_image(self, task_id: str) -> RecipeImage | None:

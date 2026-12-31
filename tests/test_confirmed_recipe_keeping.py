@@ -12,14 +12,19 @@ from orbit.agent.application.habitat_proposals import (
     ProposalParts,
     RecipeKeeping,
 )
-from orbit.agent.application.ports import ProposalTaken
+from orbit.agent.application.ports import ProposalTaken, ReadFailed, StoreFailed
 from orbit.agent.application.recipe_images import RecipeImages
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.habitat_proposals import HabitatProposal
+from orbit.agent.domain.habitat_proposals import (
+    HabitatProposal,
+    ProposalBroke,
+    ProposalFailed,
+    ProposalVerdict,
+)
 from orbit.agent.domain.habitat_settings import HabitatSettings
-from orbit.agent.domain.habitat_waits import HabitatWait
+from orbit.agent.domain.habitat_waits import CoderAsking, HabitatWait
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.recipes import RecipeImage
 from orbit.agent.domain.verification import VerificationStep
@@ -40,8 +45,19 @@ CONFIRMED_STEPS = (HabitatStep(name="Tool", command=TOOL.command),)
 
 @dataclass
 class Keeping:
+    """What a coder's wait for the habitat saw of the proposals: the images ``kept`` and how
+    often its held call was ``paused``, ``asking`` saying whether one is held."""
+
     wait_for: HabitatWait | None = None
     kept: list[RecipeImage] = field(default_factory=list)
+    asking: CoderAsking = "not_asking"
+    paused: int = 0
+
+    def ask(self) -> CoderAsking:
+        return self.asking
+
+    def pause(self) -> None:
+        self.paused += 1
 
     def wait(self) -> tuple[str, HabitatWait | None]:
         return ("s1", self.wait_for)
@@ -62,7 +78,7 @@ def clock() -> datetime:
     return datetime(2026, 12, 13, tzinfo=UTC)
 
 
-def set_up() -> Setup:
+def set_up(images: FakeStore | None = None) -> Setup:
     tree = FakeTree()
     tree.tracked[tree.base] = ["Containerfile"]
     tree.files[(tree.base, "Containerfile")] = "Containerfile at the base\n"
@@ -87,7 +103,11 @@ def set_up() -> Setup:
     )
     keeping = Keeping()
     recipe_keeping = RecipeKeeping(
-        keeping.wait, RecipeImages(FakeStore()), keeping.keep, lambda: "not_asking", ignore_change
+        keeping.wait,
+        RecipeImages(FakeStore() if images is None else images),
+        keeping.keep,
+        keeping.ask,
+        keeping.pause,
     )
     parts = ProposalParts(
         "w1",
@@ -174,3 +194,75 @@ async def test_a_confirmed_proposals_failed_build_breaks_the_habitat_with_its_ho
     record = setup.detection.record
     assert record is not None and record.state == "broken"
     assert (record.allowed_hosts, record.verify) == (("pypi.org",), (TOOL,))
+
+
+WAIT = HabitatWait(task_id="7", needs=("the-recipes-tool",), asks=1, state="paused")
+NEW_HABITAT, NEW_SLICE = "sha256:habitat-unkept", "sha256:slice-unkept"
+UNKEPT = "The proven habitat couldn't be kept for the task that asked for it: {}"
+
+
+async def proven_for_a_wait(images: FakeStore) -> Setup:
+    setup = set_up(images)
+    await setup.detection.detect()
+    await setup.proposals.take(ProposalTaken("1", COPY, PLAIN, False))
+    setup.keeping.wait_for = WAIT
+    setup.runtime.habitat_id, setup.runtime.slice_id = NEW_HABITAT, NEW_SLICE
+    return setup
+
+
+async def take_last(setup: Setup, last: bool) -> ProposalVerdict | Exception:
+    try:
+        return await setup.proposals.take(ProposalTaken("2", COPY, PLAIN, last))
+    except (ReadFailed, StoreFailed) as escaped:
+        return escaped
+
+
+def unstorable() -> FakeStore:
+    store = FakeStore()
+    store.recipe_image_failure = "disk full"
+    return store
+
+
+def unreadable() -> FakeStore:
+    store = FakeStore()
+    store.recipe_image_read_failure = "locked"
+    return store
+
+
+async def test_a_recipe_that_cant_be_stored_fails_the_proposal_and_pauses_the_coder() -> None:
+    setup = await proven_for_a_wait(unstorable())
+
+    verdict = await take_last(setup, False)
+
+    assert verdict == ProposalFailed(UNKEPT.format("disk full"))
+    assert (setup.keeping.kept, setup.keeping.paused) == ([], 1)
+    assert {NEW_HABITAT, NEW_SLICE}.isdisjoint(setup.runtime.images)
+    assert not is_broken(setup)
+
+
+async def test_a_recipe_whose_images_cant_be_read_fails_the_proposal() -> None:
+    setup = await proven_for_a_wait(unreadable())
+
+    verdict = await take_last(setup, False)
+
+    assert verdict == ProposalFailed(UNKEPT.format("locked"))
+    assert (setup.keeping.kept, setup.keeping.paused) == ([], 1)
+
+
+async def test_a_held_coders_recipe_unkept_on_the_last_attempt_leaves_the_habitat() -> None:
+    setup = await proven_for_a_wait(unstorable())
+    setup.keeping.asking = "asking"
+
+    verdict = await take_last(setup, True)
+
+    assert verdict == ProposalBroke(UNKEPT.format("disk full"))
+    assert not is_broken(setup)
+
+
+async def test_a_paused_coders_recipe_unkept_on_the_last_attempt_breaks_the_habitat() -> None:
+    setup = await proven_for_a_wait(unstorable())
+
+    verdict = await take_last(setup, True)
+
+    assert verdict == ProposalBroke(UNKEPT.format("disk full"))
+    assert is_broken(setup)

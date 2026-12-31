@@ -480,6 +480,10 @@ def word_blocked(reason: str) -> str:
     return f"The proven habitat couldn't land: {reason}"
 
 
+def word_unkept(error: str) -> str:
+    return f"The proven habitat couldn't be kept for the task that asked for it: {error}"
+
+
 def word_unsaved(error: str) -> str:
     return (
         "Orbit couldn't save the habitat's record, so it holds only until orbit opens the"
