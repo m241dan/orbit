@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Literal
@@ -83,6 +84,7 @@ SESSION_V55 = FIXTURES / "session-v55.json"
 SESSION_V56 = FIXTURES / "session-v56.json"
 SESSION_V57 = FIXTURES / "session-v57.json"
 SESSION_V58 = FIXTURES / "session-v58.json"
+SESSION_V59 = FIXTURES / "session-v59.json"
 UNCHECKED = ("6",)
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
@@ -118,6 +120,7 @@ REPAIRING = Appeal(
     state="repairing",
     repairer="6",
     lens="bugs-reviewer",
+    start="a1",
 )
 
 
@@ -460,7 +463,7 @@ def golden(
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=58,
+        version=59,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -496,8 +499,13 @@ def unfixed(tasks: tuple[TaskState, ...]) -> tuple[TaskState, ...]:
     return tuple(each.model_copy(update={"landed_fix": None}) for each in tasks)
 
 
+def unstarted(record: SessionRecord) -> SessionRecord:
+    appeals = tuple(replace(each, start=None) for each in record.appeals)
+    return record.model_copy(update={"appeals": appeals})
+
+
 def unkept(record: SessionRecord) -> SessionRecord:
-    return record.model_copy(update={"unchecked": ()})
+    return unstarted(record.model_copy(update={"unchecked": ()}))
 
 
 def unlanded(record: SessionRecord) -> SessionRecord:
@@ -517,7 +525,7 @@ def undelivered(record: SessionRecord) -> SessionRecord:
     return unchanged(record.model_copy(update={"autopilot": kept}))
 
 
-def golden_rows(fixture: Path = SESSION_V58) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V59) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -527,14 +535,20 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_58_session_file_reads_as_its_record() -> None:
+def test_a_version_59_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_58_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_59_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V58.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V59.name)
+
+
+def test_a_version_58_session_file_reads_as_its_record_its_appeals_read_at_the_base() -> None:
+    record, rows = golden_rows(SESSION_V58)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == unstarted(golden())
 
 
 def test_a_version_57_session_file_reads_as_its_record_with_no_work_kept_unchecked() -> None:
@@ -612,7 +626,7 @@ def test_a_version_49_session_file_reads_as_its_record_without_appeals() -> None
     assert read == undelivered(golden(appeals=(), proofs="states"))
 
 
-def test_a_version_58_session_files_task_rows_read_as_its_tasks_alone() -> None:
+def test_a_version_59_session_files_task_rows_read_as_its_tasks_alone() -> None:
     _, rows = golden_rows()
     assert parse_tasks([json.dumps(row) for row in rows]) == golden().tasks
 

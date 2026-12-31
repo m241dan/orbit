@@ -36,7 +36,7 @@ from orbit.protocol import (
 )
 from orbit.wording import counted, noun
 
-FORMAT_VERSION = 58
+FORMAT_VERSION = 59
 
 OLDEST_READABLE_VERSION = 44
 

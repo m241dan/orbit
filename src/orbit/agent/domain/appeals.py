@@ -54,8 +54,10 @@ NOTHING_TO_REPAIR = "Nothing to repair: the appeal no longer waits for this task
 @dataclass(frozen=True)
 class Appeal:
     """Task ``task``'s appeal ``id`` of the spec test at ``test``, proving a finding of ``lens``
-    when it's known; ``repairer`` is the prover task repairing it, and ``agreed`` the change to
-    the spec folder answering it agreed, each path's new text or ``None`` for a deletion."""
+    when it's known; ``repairer`` is the prover task repairing it, ``agreed`` the change to the
+    spec folder answering it agreed, each path's new text or ``None`` for a deletion, and
+    ``start`` the commit the task's work started on as it appealed, held work beneath it
+    included, where its answers read the spec folder; ``None`` reads it at the base's tip."""
 
     __pydantic_config__ = ConfigDict(extra="forbid")
 
@@ -71,6 +73,7 @@ class Appeal:
     agreed: AgreedChanges = field(default_factory=dict)
     repairer: str | None = None
     lens: str | None = None
+    start: str | None = None
 
 
 @dataclass(frozen=True)
@@ -160,9 +163,15 @@ def refuse_answer(
 
 
 def open_appeal(
-    request: AppealRequest, task_id: str, number: int, lens: str | None = None
+    request: AppealRequest,
+    task_id: str,
+    number: int,
+    lens: str | None = None,
+    start: str | None = None,
 ) -> Appeal:
-    return Appeal(f"A{number}", task_id, request.test, request.kind, request.reason, lens=lens)
+    return Appeal(
+        f"A{number}", task_id, request.test, request.kind, request.reason, lens=lens, start=start
+    )
 
 
 def close_appeal(appeal: Appeal, answer: AppealAnswer, agreed: AgreedChanges) -> Appeal:

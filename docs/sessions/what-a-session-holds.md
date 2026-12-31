@@ -100,9 +100,12 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 58 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves the tasks whose work Orbit couldn't check
-(`unchecked`); version 57 kept none, and opens with none, every other field as saved. Since
+Each record carries a format version, 59 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with each appeal the commit its task's work started
+on as it appealed (`start`, see [Appeals](../reviews/appeals.md#answering)); version 58 kept
+none, and its appeals open with none, answered at the base's tip. Since version 58 it saves the
+tasks whose work Orbit couldn't check (`unchecked`); version 57 kept none, and opens with none,
+every other field as saved. Since
 version 57 it saves with each task the fix whose landed work completed
 it (`landed_fix`, see [Hidden scenarios](../verification/scenarios.md)); version 56 kept none,
 and its tasks open with one filled in from their chains of fixes (`fill_landed_fixes`): each

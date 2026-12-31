@@ -110,7 +110,7 @@ class AppealParts:
     ``queue_repair`` a prover task repairing a test, whether a prover can, ``prover_ready``,
     ``find_lens`` of a proof, and the commit a running task's own work starts on, ``work_start``,
     held work beneath it included, which Orbit's copy for the task starts from, else the base's
-    tip."""
+    tip, and which an appeal keeps from its opening for its answers' reads."""
 
     tasks: Tasks
     store: SessionStore
@@ -204,7 +204,7 @@ class Appeals:
         if await self._collect_carried(task_id):
             return True
         try:
-            base = await self._read_base(task_id)
+            base = await self._read_base(self._parts.work_start(task_id))
         except TreeFailed as error:
             current_span().event(
                 SpanEventName.PROOFS_UNREAD, {AttributeKey.ERROR_MESSAGE: str(error)}
@@ -221,12 +221,14 @@ class Appeals:
         repair is saved even when the call is cancelled."""
         if not self._parts.planner_ready():
             return ArgumentsRefused(NO_PLANNER)
-        read = await self._read_request(task_id, arguments)
+        start = self._parts.work_start(task_id)
+        read = await self._read_request(task_id, start, arguments)
         if isinstance(read, ArgumentsRefused):
             return read
         request, base, copy = read
         number = self._book.last + 1
-        appeal = open_appeal(request, task_id, number, self._find_lens(request, copy[1]))
+        lens = self._find_lens(request, copy[1])
+        appeal = open_appeal(request, task_id, number, lens, start)
         self._book = AppealBook((*self._book.appeals, appeal), number)
         try:
             sent = await self._send(appeal, base, copy)
@@ -239,11 +241,11 @@ class Appeals:
         return sent
 
     async def _read_request(
-        self, task_id: str, arguments: Mapping[str, Any]
+        self, task_id: str, start: str | None, arguments: Mapping[str, Any]
     ) -> tuple[AppealRequest, _BaseSpec | None, _CopyRead] | ArgumentsRefused:
         proofs = await self._collect_carried(task_id)
         try:
-            base, copy = await self._read_copy(task_id, proofs)
+            base, copy = await self._read_copy(task_id, start, proofs)
         except TreeFailed as error:
             return ArgumentsRefused(word_spec_unread(error))
         paths = () if base is None else list_copy_paths(base.folder, base.listed, copy)
@@ -303,24 +305,25 @@ class Appeals:
         await self._parts.changed()
         return repairing
 
-    async def _read_base(self, task_id: str) -> _BaseSpec | None:
+    async def _read_base(self, start: str | None) -> _BaseSpec | None:
         tree = self._parts.tree
         if tree is None:
             return None
-        commit = await find_copy_start(tree, self._parts.work_start(task_id))
+        commit = await find_copy_start(tree, start)
         at = await read_spec_folder(tree, self._parts.spec_folder, commit)
         return _BaseSpec(tree, commit, at.folder, at.listed)
 
     async def _read_copy(
-        self, task_id: str, proofs: Sequence[StoredProof]
+        self, task_id: str, start: str | None, proofs: Sequence[StoredProof]
     ) -> tuple[_BaseSpec | None, Mapping[str, str | None]]:
-        """The spec folder at the commit task ``task_id``'s work starts on and Orbit's copy's
-        texts over it for the task carrying ``proofs``; neither without a coder's tree. Raises
-        :class:`TreeFailed` when git can't list or read the folder."""
+        """The spec folder at ``start``, the commit task ``task_id``'s work starts on, or else the
+        base's tip, and Orbit's copy's texts over it for the task carrying ``proofs``; neither
+        without a coder's tree. Raises :class:`TreeFailed` when git can't list or read the
+        folder."""
         tree = self._parts.tree
         if tree is None:
             return None, {}
-        commit = await find_copy_start(tree, self._parts.work_start(task_id))
+        commit = await find_copy_start(tree, start)
         session = await list_copy_session_commands(self._parts.session_commands, proofs)
         agreed = find_agreed_changes(self._book.appeals, self._find_chain(task_id))
         carried = CarriedSpec(proofs, session, agreed)
@@ -330,7 +333,7 @@ class Appeals:
     async def _read_held_copy(
         self, appeal: Appeal, proofs: Sequence[StoredProof]
     ) -> tuple[_BaseSpec, str]:
-        base, texts = await self._read_copy(appeal.task, proofs)
+        base, texts = await self._read_copy(appeal.task, appeal.start, proofs)
         assert base is not None
         return base, await _find_text(base, texts, appeal.test)
 
@@ -459,7 +462,7 @@ class Appeals:
     async def _agree(self, appeal: Appeal, answer: AppealAnswer) -> AgreedChanges:
         if answer.verdict != "remove":
             return {}
-        base = await self._read_base(appeal.task)
+        base = await self._read_base(appeal.start)
         held = list_test_proofs(await self._read_held(appeal.task), appeal.test)
         unlanded = list_unlanded_proofs(held)
         reason = word_dismissal_reason(appeal.id, answer.note)

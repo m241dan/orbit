@@ -77,6 +77,15 @@ a verdict other than `keep`, `change` or `remove`; answers are taken one at a ti
 `Task <task> was removed, so appeal <id> has nothing left to answer and <test> stands.`: the
 appeal stays open, and nothing is retired, dismissed or posted.
 
+An appeal keeps the commit its task's work started on as it opened (`Appeal.start`, from
+`AppealParts.work_start`), held work beneath it included, or none while the task wasn't running
+in the coder's tree. Its answers read the spec folder there rather than where the task's work
+starts now, since the coder's run ends as it appeals: the removal's listing, the test's text a
+`change` repair is given with the files it may edit, and the text the planner is sent when a
+repair is passed back. A task stacked on held work thus removes a test only that work holds, and
+a `change` starts from that work's text of the test; an appeal kept with no commit reads at the
+base's tip.
+
 - `keep`: the test stands. A new agent carries on the task on its kept work, its brief ending
   `Appeal <id> of <test> was answered keep by the planner: <note>. Your code must meet the test.`
 - `change`: the test means the right thing but should be written another way. Orbit queues a
@@ -158,8 +167,8 @@ appealed again; once the work carrying it is set aside, the next task's copy has
 
 ## Saved with the session
 
-The session record keeps the appeals, oldest first, each with its repairer and lens, and
-`last_appeal`, the number of the last one handed out (format 51; see
+The session record keeps the appeals, oldest first, each with its repairer, lens and the commit
+its answers read at, and `last_appeal`, the number of the last one handed out (format 59; see
 [What a session holds](../sessions/what-a-session-holds.md#format-versions)). After a restart, an
 open appeal still holds its task waiting and is still answerable, and a repairing one still waits
 on its repair task, which runs again as the session opens, whether it was pending or interrupted
