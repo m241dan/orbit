@@ -291,7 +291,13 @@ it (`WorkCheckReader`, through `Checkouts.read_files` and the `LoadChecks` port,
 text as `read_checks` would the file, user config and all, into `Agents.load_checks`, but opens
 no file in the checkout: the roles' instructions and the triggers' prompts stay as the text
 writes them, a `.md` name unread, and no project skill is read, so the work's config can't make
-orbit read a file outside the checkout, a symlink or a FIFO) and
+orbit read a file outside the checkout, a symlink or a FIFO. What `read_checks` would refuse
+without reading is still refused here, by stat alone: a `.md` instructions or prompt name that's
+missing, that resolves outside the checkout, as a symlink out of it does, or that isn't a regular
+file, as a FIFO isn't (`confirm_texts`), worded alike whether or not a file outside exists; a
+`[[skills]]` path that's missing or escapes the checkout (`check_skill_paths`); and a
+`[habitat] check_tmp_mb` past the user config's `[habitats] memory_mb`. So a work's config that
+would leave every later read of the workspace failing once it landed fails its claim instead) and
 compares its steps with those of the config at that shared commit (`find_added_checks`), read
 through `Checkouts.read_committed_file` and loaded the same way, an absent file as an empty one:
 a step that's new, or whose command, paths, narrows or set differ from the shared commit's step of

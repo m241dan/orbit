@@ -12,14 +12,18 @@ from orbit.agent.domain.config import LayeredConfig, OrbitConfig, Package, load_
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.config_report import ConfigSources, Written
 from orbit.agent.domain.habitat_settings import HabitatSettings, check_tmp_size, load_habitats
-from orbit.agent.domain.known_skills import keep_role_skills, keep_skill_mappings
+from orbit.agent.domain.known_skills import (
+    check_skill_paths,
+    keep_role_skills,
+    keep_skill_mappings,
+)
 from orbit.agent.domain.layers import Layer, SharedRuntimeError, UserConfigError, with_runtime
 from orbit.agent.domain.mapped_paths import list_mapped_paths
 from orbit.agent.domain.skills import SkillMapping, inside_project
 from orbit.agent.domain.skipped_settings import Kept, join_skipped
 from orbit.agent.external.built_in_roles import read_built_in_roles, read_instruction_files
 from orbit.agent.external.built_in_triggers import read_built_in_triggers, read_template_files
-from orbit.agent.external.role_instructions import with_instructions, with_prompts
+from orbit.agent.external.role_instructions import confirm_texts, with_instructions, with_prompts
 from orbit.agent.external.runtimes import read_runtime_rules
 from orbit.agent.external.skill_files import read_skill_library
 from orbit.agent.external.toml_files import load_toml, read_toml
@@ -49,8 +53,10 @@ def load_checks(
 ) -> ConfiguredChecks:
     """The checks :func:`read_checks` would read in ``root`` were its project file ``text``,
     opening no file under ``root``: the roles' instructions and the triggers' prompts stay as
-    ``text`` writes them, and no skill is read. Raises :class:`ChecksUnreadable`, naming the
-    file, if the user config can't be read or ``text`` is invalid."""
+    ``text`` writes them, each file they name only confirmed a regular file inside ``root``,
+    and no skill is read, only the skills' paths confirmed. Raises :class:`ChecksUnreadable`,
+    naming the file, if the user config can't be read, ``text`` is invalid, or a file or path
+    it names isn't there."""
     return _take_checks(lambda: _load_unopened(root, text, config_dir, runtime))
 
 
@@ -63,7 +69,9 @@ def _take_checks(read: Callable[[], OrbitConfig]) -> ConfiguredChecks:
 
 
 def _load_unopened(root: str, text: str, config_dir: Path, runtime: str | None) -> OrbitConfig:
-    config = _read_files(root, config_dir, runtime, partial(_load_project, text)).config
+    read_project = partial(_load_project, text, Path(root))
+    config = _read_files(root, config_dir, runtime, read_project).config
+    _check_skill_paths(root, config)
     _check_tmp_size(root, config_dir, config)
     return config
 
@@ -103,8 +111,11 @@ def _read_project(path: Path) -> _Project:
     return _Project(read_toml(path, lambda table: _with_texts(table, path.parent)), str(path))
 
 
-def _load_project(text: str, path: Path) -> _Project:
-    return _Project(load_toml(text, str(path), dict), str(path))
+def _load_project(text: str, checkout: Path, path: Path) -> _Project:
+    return _Project(
+        load_toml(text, str(path), lambda table: confirm_texts(table, path.parent, checkout)),
+        str(path),
+    )
 
 
 def _read_layered(
@@ -149,6 +160,14 @@ def _keep_skill_mappings(root: str, config: OrbitConfig) -> OrbitConfig:
     except ConfigError as exc:
         raise ConfigError(f"{Path(root) / CONFIG_PATH}: {exc}") from None
     return _add_skipped(config, kept.skipped, skills=kept.value)
+
+
+def _check_skill_paths(root: str, config: OrbitConfig) -> None:
+    paths = _looked_for(config.skills)
+    try:
+        check_skill_paths(config.skills, _present(root, paths), _escaping(root, paths))
+    except ConfigError as exc:
+        raise ConfigError(f"{Path(root) / CONFIG_PATH}: {exc}") from None
 
 
 def _add_skipped(config: OrbitConfig, skipped: Iterable[str], **update: object) -> OrbitConfig:

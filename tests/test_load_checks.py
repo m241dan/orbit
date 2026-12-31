@@ -54,43 +54,80 @@ def write_outside(tmp_path: Path) -> Path:
 def list_opened_under(root: Path, text: str, config_dir: Path) -> list[str]:
     _opened.clear()
     load_checks(str(root), text, config_dir)
+    return filter_under(root)
+
+
+def filter_under(root: Path) -> list[str]:
     top = os.path.realpath(root)
     return [path for path in _opened if path.startswith(f"{top}{os.sep}") or path == top]
 
 
-def test_instructions_naming_a_file_outside_the_checkout_open_no_file_and_load_the_checks(
+def load_refusal(root: Path, text: str, config_dir: Path) -> str:
+    _opened.clear()
+    with pytest.raises(ChecksUnreadable) as refusal:
+        load_checks(str(root), text, config_dir)
+    return str(refusal.value)
+
+
+def test_instructions_naming_a_file_outside_the_checkout_open_no_file_and_are_refused(
     tmp_path: Path, config_dir: Path
 ) -> None:
     root = make_checkout(tmp_path)
     outside = write_outside(tmp_path)
     text = STEPS + '[roles.reviewer]\ninstructions = "../../outside.md"\n'
-    _opened.clear()
 
-    checks = load_checks(str(root), text, config_dir)
+    refusal = load_refusal(root, text, config_dir)
 
-    assert checks.task_checks == (LINT,)
+    assert "roles.reviewer.instructions" in refusal
     assert os.path.realpath(outside) not in _opened
 
 
-def test_a_trigger_prompt_symlinked_outside_the_checkout_isnt_opened(
+def test_instructions_outside_the_checkout_are_refused_alike_whether_or_not_they_exist(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    root = make_checkout(tmp_path)
+    outside = write_outside(tmp_path)
+    text = STEPS + '[roles.reviewer]\ninstructions = "../../outside.md"\n'
+    present = load_refusal(root, text, config_dir)
+    outside.unlink()
+
+    assert load_refusal(root, text, config_dir) == present
+
+
+def test_instructions_inside_the_checkout_load_the_checks_unopened(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    root = make_checkout(tmp_path)
+    (root / ".orbit" / "review.md").write_text("Review carefully.\n")
+    text = STEPS + '[roles.reviewer]\ninstructions = "review.md"\n'
+
+    assert list_opened_under(root, text, config_dir) == []
+    assert load_checks(str(root), text, config_dir).task_checks == (LINT,)
+
+
+def test_a_trigger_prompt_symlinked_outside_the_checkout_is_refused_unopened(
     tmp_path: Path, config_dir: Path
 ) -> None:
     root = make_checkout(tmp_path)
     outside = write_outside(tmp_path)
     (root / ".orbit" / "p.md").symlink_to(outside)
-    _opened.clear()
 
-    checks = load_checks(str(root), PROMPTED, config_dir)
+    refusal = load_refusal(root, PROMPTED, config_dir)
 
-    assert checks.task_checks == (LINT,)
+    assert "triggers.weekly.prompt" in refusal
     assert os.path.realpath(outside) not in _opened
 
 
-def test_a_fifo_as_a_trigger_prompt_doesnt_block_loading(tmp_path: Path, config_dir: Path) -> None:
+def test_a_fifo_as_a_trigger_prompt_is_refused_without_blocking(
+    tmp_path: Path, config_dir: Path
+) -> None:
     root = make_checkout(tmp_path)
     os.mkfifo(root / ".orbit" / "p.md")
 
-    assert list_opened_under(root, PROMPTED, config_dir) == []
+    refusal = load_refusal(root, PROMPTED, config_dir)
+
+    assert "isn't a regular file" in refusal
+    assert filter_under(root) == []
 
 
 def test_a_fifo_in_a_project_skill_doesnt_block_loading(tmp_path: Path, config_dir: Path) -> None:

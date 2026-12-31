@@ -38,15 +38,23 @@ def keep_skill_mappings(
     warning for each skill dropped, entries numbered as written.
 
     Raises :class:`ConfigError` naming the first path problem of any entry, before any skill."""
-    problem = next(_find_mapping_problems(mappings, present, escaping), None)
-    if problem is not None:
-        raise ConfigError(problem)
+    check_skill_paths(mappings, present, escaping)
     return _join_kept(
         [
             _keep_mapping(number, mapping, library)
             for number, mapping in enumerate(mappings, start=1)
         ]
     )
+
+
+def check_skill_paths(
+    mappings: Sequence[SkillMapping], present: Collection[str], escaping: Collection[str]
+) -> None:
+    """Raises :class:`ConfigError` naming the first path of the ``mappings`` that is outside the
+    project, or in ``escaping``, or not in ``present``, entries numbered as written."""
+    problem = next(_find_mapping_problems(mappings, present, escaping), None)
+    if problem is not None:
+        raise ConfigError(problem)
 
 
 def _join_kept(kept: Sequence[Kept[SkillMapping]]) -> Kept[tuple[SkillMapping, ...]]:
