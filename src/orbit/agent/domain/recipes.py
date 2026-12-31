@@ -137,7 +137,8 @@ def choose_work_image(
     recipe_images: Sequence[RecipeImage],
 ) -> str | StepsRefused:
     """The slice work carrying ``work_recipe`` runs on: the repository's, ``record``'s, while it's
-    the base's recipe, else the one proven for it among ``recipe_images``."""
+    ``base_recipe``, the recipe of the commit the work shares with the base, else the one proven
+    for it among ``recipe_images``."""
     if work_recipe == base_recipe:
         proven_slice = find_proven_slice(record)
         return proven_slice or StepsRefused(word_work_refusal(HABITAT_NOT_READY))

@@ -143,12 +143,16 @@ and tried again on the next ask), and kept there as each is proven. Image remova
 recipe image's digests (`choose_kept_images`), and removes nothing while they can't be read.
 
 `choose_work_image` picks the slice of a piece of work from its recipe: the repository's proven
-slice while the work's recipe is the base's, else the newest image proven for that recipe; a
-recipe that differs and has none is refused, `Orbit has proven no habitat for the recipe this
-work carries: …; ask for what you need with needs_habitat …` (`UNPROVEN_RECIPE`). In a listed
-workspace `WorkRecipes` reads the work's recipe from its checkout, the files it changed since
-the commit it shares with the base (`Checkouts.read_files`) and the rest as that commit has
-them, and the base's at the base commit, and `StepImages.choose_work_image` and
+slice while the work's recipe is the one it shares with the base, else the newest image proven
+for that recipe; a recipe that differs and has none is refused, `Orbit has proven no habitat for
+the recipe this work carries: …; ask for what you need with needs_habitat …` (`UNPROVEN_RECIPE`).
+In a listed workspace `WorkRecipes` reads the work's recipe from its checkout, the files it
+changed since the commit it shares with the base (`Checkouts.read_files`) and the rest as that
+commit has them, and compares it with the recipe that same commit has, never the base tip's: so
+work that didn't change its recipe runs on the repository's slice even after the base's
+Dockerfile, `.dockerignore` or `[habitat]` keys moved past it, on a first run, a fix or a recheck
+after a rebase alike, as each reads the commit its checkout shares with the base then. Work that
+changed its recipe needs that recipe's image either way. `StepImages.choose_work_image` and
 `choose_work_check_image` use it; a read that fails refuses the image saying why. Elsewhere they
 choose as `choose_image` does.
 

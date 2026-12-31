@@ -175,6 +175,33 @@ async def test_work_carrying_the_bases_recipe_runs_on_the_repositorys_image() ->
     assert made.images() == [("command", repository), ("Smoke", repository)]
 
 
+def move_the_bases_recipe(made: Opened) -> None:
+    """Move the base to a commit changing its Dockerfile, the coder's checkout left sharing the
+    old base with it, as a builder's proposal landing after the checkout caught up leaves it."""
+    tree = made.tree
+    made.checkouts.starts[FakeTree.path] = tree.base
+    tree.tracked["moved"] = ["Dockerfile"]
+    tree.files["moved", "Dockerfile"] = "FROM wolfi-base\nRUN apk add go\n"
+    tree.base = "moved"
+
+
+async def test_a_coders_checks_run_on_the_repositorys_image_after_the_base_moves_its_recipe() -> (
+    None
+):
+    replies: list[str] = []
+    made = await opened((commands(replies),), replies, carried={"src/codec.py": "x = 1\n"})
+    move_the_bases_recipe(made)
+    try:
+        await asyncio.wait_for(run(made.host, CODER_TASK), 10)
+    finally:
+        await made.plane.close()
+
+    repository = made.repository_slice
+    assert replies[0].startswith("Exit status 0.")
+    assert repository is not None
+    assert made.images() == [("command", repository), ("Smoke", repository)]
+
+
 async def test_work_carrying_an_unproven_recipe_is_refused_naming_needs_habitat() -> None:
     replies: list[str] = []
     unproven = {"Dockerfile": "FROM wolfi-base\nRUN apk add go\n"}

@@ -464,8 +464,10 @@ class FakeCheckouts:
     ``make_failure``, ``drop_failure`` or ``read_failure`` has making, dropping (once it's noted) or
     reading changes raise :class:`TreeFailed`, a checkout's make :class:`CheckoutFailed`, as
     :attr:`keep_failure` has keeping a directory and :attr:`ends_failure` reading a file's ends;
-    :attr:`asked` notes the names each read of files asked for, and :attr:`files` holds the bytes
-    of the files written by path, as :meth:`write_in_tmp` writes them."""
+    :attr:`asked` notes the names each read of files asked for, :attr:`starts` the commit each
+    checkout shares with the base by path, the base itself for one it doesn't name, and
+    :attr:`files` holds the bytes of the files written by path, as :meth:`write_in_tmp` writes
+    them."""
 
     def __init__(self, drop_failure: str | None = None, make_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
@@ -478,6 +480,7 @@ class FakeCheckouts:
         self.workrooms: list[str] = []
         self.tmp_workrooms: list[str] = []
         self.copy_changes: dict[str, dict[str, str | None]] = {}
+        self.starts: dict[str, str] = {}
         self.read_failure: str | None = None
         self.keep_failure: str | None = None
         self.asked: list[tuple[str, tuple[str, ...]]] = []
@@ -520,7 +523,8 @@ class FakeCheckouts:
     async def read_changes(self, path: str, base: str) -> CopyChanges:
         if self.read_failure is not None:
             raise TreeFailed(self.read_failure)
-        return CopyChanges(base, dict(self.copy_changes.get(path, {})))
+        start = self.starts.get(path, base)
+        return CopyChanges(start, dict(self.copy_changes.get(path, {})))
 
     async def read_files(
         self, path: str, base: str, names: Collection[str], max_bytes: int
@@ -529,7 +533,7 @@ class FakeCheckouts:
         changes = await self.read_changes(path, base)
         files = {name: text for name, text in changes.files.items() if name in names}
         size = sum(len(text.encode()) for text in files.values() if text is not None)
-        return FilesTooLarge(size) if size > max_bytes else CopyChanges(base, files)
+        return FilesTooLarge(size) if size > max_bytes else CopyChanges(changes.start, files)
 
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         self.written.append((path, dict(files)))

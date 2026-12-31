@@ -96,8 +96,8 @@ class RecipeImages:
 
 @dataclass(frozen=True)
 class WorkRecipes:
-    """Reads the recipe of work in one of ``checkouts`` from its own files, against the base of
-    ``tree``, and chooses the image it runs on among ``images``."""
+    """Reads the recipe of work in one of ``checkouts`` from its own files, against the commit it
+    shares with the base of ``tree``, and chooses the image it runs on among ``images``."""
 
     images: RecipeImages
     tree: CoderTree
@@ -105,11 +105,13 @@ class WorkRecipes:
 
     async def choose(self, root: str, record: HabitatRecord | None) -> DigestSteps | StepsRefused:
         """The image the work in the checkout at ``root`` runs on, as :func:`choose_work_image`
-        chooses it; refused, saying why, when its files or the images kept can't be read."""
+        chooses it against the recipe of the commit the work shares with the base, so a base
+        whose recipe moved since leaves work that didn't change its recipe on ``record``'s
+        image; refused, saying why, when its files or the images kept can't be read."""
         try:
             base = await self.tree.base_commit()
-            base_files = await read_recipe_files(partial(read_commit_paths, self.tree, base))
-            work_files = await read_recipe_files(partial(self.read_work_paths, root, base))
+            start, work_files = await self._read_work_recipe(root, base)
+            base_files = await read_recipe_files(partial(read_commit_paths, self.tree, start))
             images = await self.images.list()
         except (TreeFailed, ReadFailed) as error:
             return StepsRefused(f"Orbit couldn't read the habitat recipe of the work: {error}")
@@ -140,11 +142,21 @@ class WorkRecipes:
         """The text of each of ``paths`` in the checkout at ``root``, committed or not, as the
         commit it shares with ``base`` has those it didn't change. Raises :class:`TreeFailed`
         when they can't be read, or hold more than :data:`MAX_RECIPE_BYTES`."""
+        _, files = await self._read_work_files(root, base, paths)
+        return files
+
+    async def _read_work_recipe(self, root: str, base: str) -> tuple[str, Mapping[str, str | None]]:
+        config = await self.read_work_paths(root, base, (CONFIG_PATH,))
+        return await self._read_work_files(root, base, list_recipe_paths(config[CONFIG_PATH]))
+
+    async def _read_work_files(
+        self, root: str, base: str, paths: Sequence[str]
+    ) -> tuple[str, Mapping[str, str | None]]:
         changes = await self._read_changes(root, base, paths)
         changed = {path: changes.files[path] for path in paths if path in changes.files}
         unchanged = [path for path in paths if path not in changed]
         kept = await read_commit_paths(self.tree, changes.start, unchanged) if unchanged else {}
-        return {**kept, **changed}
+        return changes.start, {**kept, **changed}
 
     async def _read_changes(self, root: str, base: str, paths: Sequence[str]) -> CopyChanges:
         changes = await self.checkouts.read_files(root, base, paths, MAX_RECIPE_BYTES)
