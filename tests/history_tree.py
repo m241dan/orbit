@@ -46,6 +46,10 @@ class HistoryTree(FakeTree):
         self.dropping -= set(changes)
         return commit
 
+    def commit_as_agent(self, changes: tuple[str, ...]) -> None:
+        """Commit ``changes`` on the tip as an agent would itself, not through Orbit."""
+        self.tip = self._make(self.tip, changes, "Commit of the agent's own.")
+
     def take_put(self, files: Mapping[str, str | None]) -> None:
         """Have the next commit hold a put's ``files``, deleting each whose text is ``None``."""
         self.texts.update({path: text for path, text in files.items() if text is not None})

@@ -39,6 +39,7 @@ from orbit.agent.domain.proofs import (
     SPEC_MARKER,
     OfferedCommand,
     Proof,
+    ProofsUnread,
     StoredProof,
     find_carrying_tasks,
     list_offered_commands,
@@ -826,3 +827,46 @@ async def test_a_landing_deleting_a_spec_test_no_appeal_removed_is_refused() -> 
 
     state = landing.tasks.board.get(landing.task_ids[0])
     assert (state.status, state.reason) == ("unverified", word_spec_refusal(SPEC_TEST))
+
+
+WEAKENED_TEXT = "def test_x():\n    assert True\n"
+
+
+async def landing_over_an_agents_commit(changes: tuple[str, ...]) -> SpecLanding:
+    landing = await spec_landing(("src/a.py",), texts={SPEC_TEST: WEAKENED_TEXT})
+    landing.tree.tracked = {ROOT: [CONFIG_PATH, MARKER, SPEC_TEST]}
+    landing.tree.files[(ROOT, SPEC_TEST)] = SPEC_TEXT
+    landing.tree.commit_as_agent(changes)
+    return landing
+
+
+async def test_a_spec_test_an_agent_weakened_in_its_own_leftover_commit_is_refused() -> None:
+    landing = await landing_over_an_agents_commit((SPEC_TEST,))
+
+    await landing.run()
+
+    state = landing.tasks.board.get(landing.task_ids[0])
+    assert (state.status, state.reason) == ("unverified", word_spec_refusal(SPEC_TEST))
+    assert landing.tree.base == ROOT
+    assert landing.tree.set_asides == [(ROOT, "c2")]
+    assert landing.told() == []
+
+
+async def test_an_agents_leftover_commit_changing_no_spec_file_lands_with_the_tasks_work() -> None:
+    landing = await landing_over_an_agents_commit(("src/left.py",))
+    carried = landing.desk.carried_proofs
+    starts: list[str | None] = []
+
+    async def note_work_start(task_id: str) -> tuple[StoredProof, ...] | ProofsUnread:
+        starts.append(landing.lane.find_work_start(task_id))
+        return await carried(task_id)
+
+    landing.desk.carried_proofs = note_work_start
+
+    await landing.run()
+
+    assert landing.tasks.board.get(landing.task_ids[0]).status == "completed"
+    assert {start for start in starts if start is not None} == {ROOT}
+    assert landing.tree.base == "c2"
+    assert landing.tree.contents("c2") == {"src/left.py", "src/a.py"}
+    assert landing.tree.set_asides == []
