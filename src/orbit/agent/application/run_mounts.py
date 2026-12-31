@@ -16,6 +16,7 @@ from orbit.agent.application.ports import (
     WriteContract,
 )
 from orbit.agent.domain.containers import BindMount
+from orbit.agent.domain.merge_holds import find_held_tip
 from orbit.agent.domain.mounts import (
     CODER,
     WORKROOM,
@@ -78,30 +79,46 @@ NO_SPEC_COPY_FILES: SpecCopies = _NoSpecCopies()
 
 @dataclass(frozen=True)
 class RunPlace:
+    """Where a run works; ``start`` is the commit its checkout starts on, the one Orbit vouches
+    for in the coder's tree, none without a checkout."""
+
     root: str
     workdir: str
     binds: tuple[BindMount, ...]
     uploads: str | None = None
+    start: str | None = None
 
 
 @dataclass(frozen=True)
 class MountSite:
     """Where a run's mounts are made: the coder's ``tree``, the ``publish`` of what goes wrong on
-    the way out, and the configured ``spec_folder``, if any."""
+    the way out, the configured ``spec_folder``, if any, and the subjects of the commits of each
+    piece of Orbit's own work waiting to merge in the tree, oldest first, ``held``."""
 
     tree: CoderTree
     publish: Publish
     spec_folder: str | None
+    held: tuple[tuple[str, ...], ...]
 
 
-async def _read_spec_mounts(
-    mounts: Sequence[Mount], site: MountSite, read_spec: ReadSpecMounts
-) -> tuple[SpecMount, ...]:
+async def find_vouched_start(tree: CoderTree, held: Sequence[Sequence[str]]) -> str:
+    """The commit of the coder's ``tree`` Orbit vouches for: the tip of its own waiting work,
+    each piece given by its commits' subjects in ``held``, else the base's tip; commits an agent
+    made itself in a run that didn't land are left out. Raises :class:`TreeFailed` when git
+    can't list them."""
+    base = await tree.base_commit()
+    if not held:
+        return base
+    return find_held_tip(await tree.list_commits(base, await tree.head()), base, held)
+
+
+async def _find_start(mounts: Sequence[Mount], site: MountSite) -> str | None:
     checkout = next((mount for mount in mounts if isinstance(mount, CheckoutMount)), None)
     if checkout is None:
-        return ()
-    start = await site.tree.head() if checkout.target == CODER else checkout.commit
-    return await read_spec(start)
+        return None
+    if checkout.target == CODER:
+        return await find_vouched_start(site.tree, site.held)
+    return checkout.commit
 
 
 @dataclass(frozen=True)
@@ -139,8 +156,9 @@ class RunMounts:
     ) -> AsyncIterator[RunPlace]:
         """The place a run with ``mounts`` works, made with ``site``, with the mounts of Orbit's
         copy of the spec folder ``read_spec`` gives for the commit its checkout starts on once
-        made: the coder tree's ``HEAD``, held work included, or the commit of a checkout of its
-        own; a run's own checkout or workroom is dropped on the way out.
+        made, the place's ``start``: the commit of the coder's tree Orbit vouches for, as
+        :func:`find_vouched_start` finds it, or the commit of a checkout of its own; a run's own
+        checkout or workroom is dropped on the way out.
 
         Raises :class:`TreeFailed` when a checkout or a workroom can't be made, or the copy read,
         :class:`ContractFilesFailed` when a contract's files can't be written, and
@@ -158,12 +176,13 @@ class RunMounts:
                 else await stack.enter_async_context(self._enter_workroom(site.publish))
             )
             contract = await self._write_contract_for(mounts)
-            placed = (*mounts, *await _read_spec_mounts(mounts, site, read_spec))
+            start = await _find_start(mounts, site)
+            placed = (*mounts, *(() if start is None else await read_spec(start)))
             spec = await stack.enter_async_context(self._enter_spec(placed, checkouts, site))
             paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract, spec)
             place = place_mounts(placed, paths)
             root = checkouts[0] if workroom is None else workroom
-            yield RunPlace(root, place.workdir, place.binds, uploads)
+            yield RunPlace(root, place.workdir, place.binds, uploads, start)
 
     async def _enter_checkouts(
         self, stack: AsyncExitStack, mounts: Sequence[Mount], site: MountSite, keep: bool

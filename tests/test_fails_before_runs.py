@@ -647,7 +647,7 @@ async def test_the_host_runs_the_check_with_the_test_paths_in_use(repo: Path) ->
 
 
 class RepoTree(FakeTree):
-    """A coder tree whose ``HEAD`` is the git repository at ``root``'s."""
+    """A coder tree whose ``HEAD`` and base are the git repository at ``root``'s ``HEAD``."""
 
     def __init__(self, root: Path) -> None:
         super().__init__()
@@ -655,6 +655,10 @@ class RepoTree(FakeTree):
 
     async def head(self) -> str:
         await super().head()
+        return git(self.root, "rev-parse", "HEAD")
+
+    async def base_commit(self) -> str:
+        await super().base_commit()
         return git(self.root, "rev-parse", "HEAD")
 
 

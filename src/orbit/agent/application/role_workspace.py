@@ -130,4 +130,5 @@ def _find_run_home(desk: AgentDesk) -> tuple[RunMounts, MountSite]:
     agents = desk.agents
     if agents.mounts is None or agents.tree is None:
         raise TreeFailed(word_work_refusal(NOT_A_REPOSITORY))
-    return agents.mounts, MountSite(agents.tree, desk.publish, agents.spec_folder)
+    site = MountSite(agents.tree, desk.publish, agents.spec_folder, desk.held_subjects())
+    return agents.mounts, site

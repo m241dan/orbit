@@ -364,6 +364,7 @@ async def test_a_fix_of_parked_work_compares_from_the_commit_the_work_is_brought
     await parked.run()
     landed = parked.tree.base
     await parked.lane.queue_pair_fix(parked.paired, "Fix the integration.")
+    parked.tree.parents["moved"] = landed
     parked.tree.base = "moved"
 
     await parked.run()

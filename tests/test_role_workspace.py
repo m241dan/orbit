@@ -92,6 +92,7 @@ async def hold_work(tree: SettingAsideTree) -> AgentDesk:
     desk = desk_for(ignore_awaited, tree=tree)
     await tree.prepare(False)
     await tree.commit("Add A.")
+    desk.held_subjects = lambda: (("Subject of c1",),)
     return desk
 
 

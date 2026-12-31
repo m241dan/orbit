@@ -54,6 +54,7 @@ from tests.agent_fakes import (
     start,
     suggests,
     until_idle,
+    work_lane_of,
 )
 from tests.habitat_fakes import (
     FakeBuildRuntime,
@@ -681,6 +682,13 @@ class CommittingTree(LandingTree):
         await self._hold(await self.head())
         return committed
 
+    async def commit_as_agent(self, files: Mapping[str, str]) -> None:
+        """Commit ``files`` over the spec files ``HEAD`` holds, as an agent would itself, not
+        through Orbit."""
+        self.agent_commits += 1
+        self.spec |= files
+        await self._hold(await self.head())
+
     async def _hold(self, commit: str) -> None:
         others = [path for path in self.tracked[self.base] if not path.startswith("spec/")]
         held = {**await self.read_files(self.base, others), **self.spec}
@@ -799,3 +807,41 @@ async def test_a_task_stacked_on_held_work_runs_the_spec_steps_of_the_marker_it_
     await stacked.session.close()
 
     assert (before, stacked.steps.commands.count(SPEC_LINT_COMMAND)) == (0, 1)
+
+
+WEAKENED_TEXT = "def test_parse():\n    assert True\n"
+
+
+async def test_a_task_stacked_on_held_work_starts_on_its_tip_not_on_an_agents_commit_above() -> (
+    None
+):
+    starts: list[str | None] = []
+
+    async def notes_its_start(call: Call) -> TurnEndReason:
+        await call("get_task")
+        lane = work_lane_of(stacked.session)
+        assert lane is not None
+        starts.append(lane.find_work_start("2"))
+        await call("complete_task", summary="Fixed")
+        return "completed"
+
+    stacked = StackedOnRepair(claims_done, notes_its_start)
+    await stacked.hold_a()
+    await stacked.tree.commit_as_agent({TEST_FILE: WEAKENED_TEXT})
+
+    mount = await stacked.run_next("Add B.")
+    await stacked.session.close()
+
+    assert starts == ["c1"]
+    assert find_test_text(mount) == REPAIRED_TEXT
+
+
+async def test_a_marker_an_agent_committed_above_held_work_adds_no_spec_steps() -> None:
+    stacked = StackedOnRepair()
+    await stacked.hold_a()
+    await stacked.tree.commit_as_agent({MARKER: LINT_MARKER})
+
+    await stacked.run_next("Add B.")
+    await stacked.session.close()
+
+    assert SPEC_LINT_COMMAND not in stacked.steps.commands

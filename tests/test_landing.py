@@ -132,7 +132,7 @@ async def test_a_rebased_landing_rechecks_with_the_tasks_start_moved_onto_the_ne
 
     await asyncio.wait_for(run(session), 5)
 
-    assert steps.starts == ["c0", "moved"]
+    assert steps.starts == [FakeTree.base, "moved"]
 
 
 async def test_rebased_work_in_a_role_that_is_not_verified_lands_without_checks() -> None:

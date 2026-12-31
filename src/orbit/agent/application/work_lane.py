@@ -255,6 +255,7 @@ class WorkLane:
         self._current: str | None = None
         self._stopped_at: str | None = None
         self._runtime_stop: RuntimeStop | None = None
+        desk.held_subjects = lambda: self.held_subjects
 
     def reset(
         self,
@@ -297,6 +298,12 @@ class WorkLane:
     @property
     def waiting(self) -> tuple[SavedWaiting, ...]:
         return tuple(self._waiting_in_tree)
+
+    @property
+    def held_subjects(self) -> tuple[tuple[str, ...], ...]:
+        """The subjects of the commits of each piece of work waiting to merge in the coder's
+        tree, oldest first."""
+        return tuple(waiting.subjects for waiting in self._waiting_in_tree)
 
     @property
     def parked(self) -> tuple[SavedParked, ...]:
@@ -632,7 +639,7 @@ class WorkLane:
             start = choose_run_start(kind, self._find_verification(task_id), task.proofs)
             guard = self._guard_workspace(task_id, where)
             async with guard, place_for(where, self._desk, keep, task=task) as place:
-                await self._note_start(task_id)
+                self._note_start(task_id, place)
                 return await self._end_emptied(task_id, task) or await self._run_prepared(
                     task_id, place, start
                 )
@@ -1194,10 +1201,9 @@ class WorkLane:
         role = self._desk.agents.roles.get(self._board.get(task_id).task.role)
         return "worktree" if role is None else role.workspace
 
-    async def _note_start(self, task_id: str) -> None:
-        tree = self._desk.agents.tree
-        if tree is not None and self._workspace(task_id) == "worktree":
-            self._head_at_start[task_id] = await tree.head()
+    def _note_start(self, task_id: str, place: RunPlace) -> None:
+        if place.start is not None and self._workspace(task_id) == "worktree":
+            self._head_at_start[task_id] = place.start
 
     async def _end_unready_fix(self, task_id: str) -> Outcome | None:
         withheld = await self._end_withheld_fix(task_id)
@@ -1294,9 +1300,10 @@ class WorkLane:
         return await tree.replay_aside(parked.start, parked.tip) == "replayed"
 
     def find_work_start(self, task_id: str) -> str | None:
-        """The commit task ``task_id``'s own work starts on: the coder tree's ``HEAD`` as its run
-        in the tree started, on top of any work waiting to merge, or where its landing last
-        rebased or replayed its work; none while it isn't running there."""
+        """The commit task ``task_id``'s own work starts on: the one Orbit vouched for in the coder
+        tree as its run there started, the tip of any work waiting to merge or else the base's,
+        or where its landing last rebased or replayed its work; none while it isn't running
+        there."""
         return self._head_at_start.get(task_id)
 
     def is_parked(self, task_id: str) -> bool:

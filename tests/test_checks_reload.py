@@ -495,11 +495,25 @@ async def test_a_marker_landed_where_git_cannot_diff_still_reaches_the_next_task
     assert steps.runs == ["Lint", "Spec tests", "Lint"]
 
 
+class BaseMarkerTree(LandingTree):
+    """A tree whose work changes only ``proof``, and whose merge also brings in the marker
+    change the base branch took meanwhile, when ``marker_moved``."""
+
+    def __init__(self, proof: str, marker_moved: bool) -> None:
+        super().__init__()
+        self.changed = {"base": [proof]}
+        self._merged = [proof, SPEC_MARKER_PATH] if marker_moved else [proof]
+
+    async def integrate(self) -> Merge:
+        merge = await super().integrate()
+        self.changed = {"base": self._merged}
+        return merge
+
+
 def malformed_landing_tree(after: str) -> LandingTree:
     proof = "spec/bug-regression/test_crash.py"
     before = "[bug-regression"
-    tree = LandingTree()
-    tree.changed = {"base": [proof] if after == before else [proof, SPEC_MARKER_PATH]}
+    tree = BaseMarkerTree(proof, after != before)
     tree.tracked = {commit: [SPEC_MARKER_PATH, proof] for commit in ("base", "c1")}
     tree.files["base", SPEC_MARKER_PATH] = before
     tree.files["c1", SPEC_MARKER_PATH] = after

@@ -212,8 +212,9 @@ check containers bind it too, so verification and `run_check` run the proofs and
 files as Orbit keeps them, whatever the agent left in its checkout; the recheck after a rebase
 binds a copy built the same way from the base the work was rebased onto.
 The commit a run's copy starts from is the one its own work starts on, not the base's tip: in the
-coder's checkout, its `HEAD` once caught up, with any [work waiting to
-merge](../verification/merge-holds.md#work-waits-while-merges-are-held) beneath the task, so a
+coder's checkout, the commit Orbit vouches for once it's caught up, the tip of any [work waiting
+to merge](../verification/merge-holds.md#work-waits-while-merges-are-held) beneath the task or
+else the base's, never a commit an agent made itself on top in a run that didn't land, so a
 proof's files or an appeal's agreed change the waiting work committed come with that work to the
 tasks stacked on it, and leave with it when it's set aside; in a checkout of its own, the commit
 it's made at (see [A run's mounts](../habitats/mounts.md)).
@@ -348,8 +349,10 @@ has its own new tests run on the code before its change (`FailsBefore`, in
 its work added since the commit its own work starts on, tracked in its tree and not in that
 commit's (`list_added_paths`), not those it changed or deleted, that match an entry of [`[[verification.test_paths]]`](../verification/steps.md#test-files) and
 lie outside the spec folder, are grouped by the first entry they match (`list_new_tests`, in
-`orbit.agent.domain.fails_before`). That commit is the coder tree's `HEAD` as the task's run in the tree
-started (`WorkLane.find_work_start`), recorded once per run, so every claim of the run, its
+`orbit.agent.domain.fails_before`). That commit is the one Orbit vouched for in the coder tree as
+the task's run there started, the tip of the work waiting to merge or else the base's, a commit an
+agent made itself in an earlier run that didn't land counting as the task's own (`RunPlace.start`,
+recorded as `WorkLane.find_work_start`), recorded once per run, so every claim of the run, its
 in-session fixes included, uses it, however the base branch moves meanwhile; parked work a pair's
 fix restores goes on top of it, and counts as the fix's own. While merges are held, a task's
 tree starts on top of the work waiting to merge (see

@@ -1724,7 +1724,8 @@ class FakeTree:
     async def head(self) -> str:
         if not self.prepared:
             raise TreeFailed("git rev-parse failed: the coder's tree doesn't exist")
-        return f"c{len(self.commits) + self.agent_commits}"
+        made = len(self.commits) + self.agent_commits
+        return f"c{made}" if made else self.base
 
     async def base_commit(self) -> str:
         self._fail("base_commit")

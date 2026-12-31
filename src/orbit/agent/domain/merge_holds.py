@@ -503,3 +503,13 @@ def find_own_start(commits: Sequence[Commit], base: str, own: int) -> str:
     sit on: the one just beneath them, or ``base`` when nothing else is."""
     beneath = commits[: max(len(commits) - own, 0)]
     return beneath[-1].id if beneath else base
+
+
+def find_held_tip(commits: Sequence[Commit], base: str, pieces: Sequence[Sequence[str]]) -> str:
+    """The commit Orbit vouches for among ``commits``, oldest first from ``base``: the last of
+    the ``pieces`` of its own waiting work found among them, each given by its commits' subjects,
+    or ``base`` when none is; a piece whose subjects aren't known, and commits an agent made
+    itself on top, are left out."""
+    known = [subjects for subjects in pieces if subjects]
+    tips = [tip for tip in stacked_commits(commits, known) if tip is not None]
+    return tips[-1] if tips else base

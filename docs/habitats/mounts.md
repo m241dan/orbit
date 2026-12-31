@@ -52,12 +52,19 @@ one of the session's confirmed or landed proofs gives for it, as the landing wri
 `orbit.agent.domain.spec_folder`; the commands the session's proofs offer read through the desk's
 `session_commands`,
 the carried ones' commands alone when that read fails), and last the changes the task's own
-appeals agreed. The commit is the one the run's own work starts on: for the coder's checkout, its
-`HEAD` once `CoderTree.prepare` has caught it up, the [work waiting to
-merge](../verification/merge-holds.md#work-waits-while-merges-are-held) beneath the task
-included, and for a checkout of its own, the commit it's made at. `RunMounts.materialize` asks
-for the copy once the checkouts are made, handing the `ReadSpecMounts` it's given that commit,
-and `place_for` and `enter_review_place` read the copy there (`choose_spec_mounts`). So a repair
+appeals agreed. The commit is the one the run's own work starts on: for the coder's checkout,
+the one Orbit vouches for once `CoderTree.prepare` has caught it up, the tip of the [work
+waiting to merge](../verification/merge-holds.md#work-waits-while-merges-are-held) beneath the
+task, found among the commits since the base by each waiting piece's commit subjects, or else
+the base's tip (`find_vouched_start`, in `run_mounts`, and `find_held_tip`, in
+`orbit.agent.domain.merge_holds`, given the work lane's `held_subjects` through the desk), never
+its raw `HEAD`, so a commit an agent made itself in a run that didn't land, which `prepare`
+keeps, is left out of the copy; and for a checkout of its own, the commit it's made at.
+`RunMounts.materialize` asks for the copy once the checkouts are made, handing the
+`ReadSpecMounts` it's given that commit, and returns it as the place's `start`, which the work
+lane records as the task's work start (`find_work_start`), so the copy, the spec steps' marker,
+an appeal's copy and the fails-before check all start from the one commit; `place_for` and
+`enter_review_place` read the copy there (`choose_spec_mounts`). So a repair
 an appeal agreed, which the waiting work's commit holds, reaches every task stacked on that
 work, while it waits and once it lands, and leaves with the work when it's set aside; a task on
 a base with no work waiting gets the base's copy. The folder is found from a listing of the candidate folders

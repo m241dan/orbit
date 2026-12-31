@@ -118,6 +118,7 @@ async def test_a_snapshot_run_reads_a_fresh_checkout_of_the_base_and_the_mirror(
                 BindMount(path, path, "read-only"),
                 BindMount(habitats.mirror, habitats.mirror, "read-only"),
             ),
+            start=git(repo, "rev-parse", "HEAD"),
         )
         assert git(Path(path), "rev-parse", "HEAD") == git(repo, "rev-parse", "HEAD")
         assert (Path(path) / "a.txt").read_text() == "one\n"
@@ -253,7 +254,7 @@ async def test_a_checkout_run_reads_its_own_checkout_of_the_base(habitats: Habit
 
 
 async def test_a_worktree_run_writes_in_the_coders_checkout_kept_after(
-    habitats: Habitats,
+    habitats: Habitats, repo: Path
 ) -> None:
     place = await entered("worktree", habitats)
     path = str(habitats.checkouts_dir / "coder")
@@ -264,6 +265,7 @@ async def test_a_worktree_run_writes_in_the_coders_checkout_kept_after(
             BindMount(path, path, "writable"),
             BindMount(habitats.mirror, habitats.mirror, "read-only"),
         ),
+        start=git(repo, "rev-parse", "HEAD"),
     )
     assert Path(path, "a.txt").is_file()
 

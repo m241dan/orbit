@@ -433,6 +433,7 @@ class AgentDesk:
         self.find_coder_asking: Callable[[], CoderAsking] = _find_no_asking
         self.prepare_copy: Callable[[str, str], Awaitable[None]] = ignore_awaited
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
+        self.held_subjects: Callable[[], tuple[tuple[str, ...], ...]] = lambda: ()
         self.run_site: RunSite | None = None
         self.command_site: CommandSite | None = None
         self.pod_commands: Collection[str] = ()

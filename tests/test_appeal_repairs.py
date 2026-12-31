@@ -430,7 +430,7 @@ async def test_a_change_answer_queues_a_repair_in_a_copy_holding_the_coders_kept
         assert said in rig.heard.repairs[0]
     assert rig.tree.saved_work == ["refs/orbit/appeals/A1"]
     [(copy, commit)] = [made for made in rig.checkouts.made if "+kept" in made[1]]
-    assert commit == "c0+kept1"
+    assert commit == "base+kept1"
     assert (copy, {TEST_FILE: TEST_TEXT}) in [
         (checkout, files) for checkout, _, files in rig.copies.puts
     ]
@@ -553,7 +553,7 @@ async def test_a_repair_starts_only_once_the_appealing_run_has_ended_holding_its
 
     assert rig.tree.saved_work == ["refs/orbit/appeals/A1"]
     copied = find_checkout_commit(rig, "copy")
-    assert copied == find_checkout_commit(rig, "repair") == "c0+kept1"
+    assert copied == find_checkout_commit(rig, "repair") == "base+kept1"
     assert rig.tree.files[(copied, LATE_FILE)] == LATE_TEXT
     assert rig.appeal().state == "answered"
     assert (rig.tree.dropped_work, rig.tree.work_refs) == (["refs/orbit/appeals/A1"], {})
@@ -654,7 +654,7 @@ async def test_a_repaired_landed_test_failing_to_start_on_the_coders_work_is_ref
 
     assert reply == Reply("The test failed before any test body ran: ImportError.", is_error=True)
     [(checkout, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
-    assert commit == "c0+kept1"
+    assert commit == "base+kept1"
     assert (checkout, {TEST_FILE: NEW_TEXT}) in rig.checkouts.written
     assert_left_to_the_planner(rig)
     await rig.close()
@@ -785,7 +785,7 @@ def folder_tree(marker: str = "") -> FakeTree:
     tree.tracked = {tree.base: ["spec/orbit.toml", TEST_FILE]}
     tree.files = {
         (commit, path): text
-        for commit in (tree.base, "c0", "c0+kept1")
+        for commit in (tree.base, "base+kept1")
         for path, text in ((TEST_FILE, TEST_TEXT), ("spec/orbit.toml", marker))
     }
     return tree
@@ -814,7 +814,7 @@ async def test_a_folder_test_repair_runs_by_the_markers_command_on_the_coders_wo
 
     assert rig.steps.repair_commands == [FOLDER_PYTEST]
     [(checkout, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
-    assert commit == "c0+kept1"
+    assert commit == "base+kept1"
     assert (checkout, {TEST_FILE: NEW_TEXT}) in rig.checkouts.written
     appeal = rig.appeal()
     assert (appeal.state, appeal.agreed) == ("answered", {TEST_FILE: NEW_TEXT})
@@ -832,8 +832,8 @@ def kept_marker_tree() -> FakeTree:
     holds the test with a marker running them by another."""
     tree = folder_tree(TESTS_MARKER)
     kept = {"spec/orbit.toml": KEPT_MARKER, TEST_FILE: TEST_TEXT}
-    tree.tracked["c0+kept1"] = list(kept)
-    tree.files |= {("c0+kept1", path): text for path, text in kept.items()}
+    tree.tracked["base+kept1"] = list(kept)
+    tree.files |= {("base+kept1", path): text for path, text in kept.items()}
     return tree
 
 
@@ -864,7 +864,7 @@ def rule_tree() -> FakeTree:
     tree.tracked = {tree.base: list(base_files)}
     tree.files = {
         (commit, path): text
-        for commit in (tree.base, "c0", "c0+kept1")
+        for commit in (tree.base, "base+kept1")
         for path, text in base_files.items()
     }
     return tree
@@ -884,7 +884,7 @@ async def test_a_base_rule_repair_that_stops_flagging_its_flag_example_is_refuse
     assert reply == Reply("The rule passed its flag example, which it must flag.", is_error=True)
     assert f"only this rule's files: {', '.join(RULE_FILES)}" in rig.heard.repairs[0]
     [(checkout, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
-    assert commit == "c0+kept1"
+    assert commit == "base+kept1"
     assert (checkout, {RULE_FILE: "allow everything"}) in rig.checkouts.written
     assert_left_to_the_planner(rig)
     await rig.close()
@@ -996,7 +996,7 @@ async def test_a_base_rule_repair_right_on_both_examples_is_agreed_on_the_coders
     assert (appeal.state, appeal.answered_by) == ("answered", "prover")
     assert appeal.agreed == {RULE_FILE: STRICTER, FLAG_FILE: REPAIRED_FLAG}
     [(_, commit)] = [made for made in rig.checkouts.made if "/repair-" in made[0]]
-    assert commit == "c0+kept1"
+    assert commit == "base+kept1"
     await rig.close()
 
 

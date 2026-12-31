@@ -13,6 +13,7 @@ from orbit.agent.domain.merge_holds import (
     decide_unlanded_fix,
     find_fix_root,
     find_fixed_set,
+    find_held_tip,
     find_hold,
     find_own_start,
     fold_holds,
@@ -263,6 +264,24 @@ def test_a_tasks_own_commits_start_on_the_commit_just_beneath_them_or_the_base(
     commits: tuple[Commit, ...], own: int, found: str
 ) -> None:
     assert find_own_start(commits, "base", own) == found
+
+
+HELD_TIP_CASES = [
+    (history("W1", "W2", "A1"), (("W1", "W2"),), "w2"),
+    (history("W1", "X1", "A1"), (("W1",), ("X1",)), "x1"),
+    (history("R1", "W1", "A1"), (("W1",),), "w1"),
+    (history("A1"), (), "base"),
+    (history("A1"), (("W1",),), "base"),
+    (history("W1", "A1"), (("W1",), ()), "w1"),
+    ((), (("W1",),), "base"),
+]
+
+
+@pytest.mark.parametrize(("commits", "pieces", "found"), HELD_TIP_CASES)
+def test_orbit_vouches_for_its_waiting_works_tip_and_leaves_an_agents_own_commits_out(
+    commits: tuple[Commit, ...], pieces: tuple[tuple[str, ...], ...], found: str
+) -> None:
+    assert find_held_tip(commits, "base", pieces) == found
 
 
 @pytest.mark.parametrize(
