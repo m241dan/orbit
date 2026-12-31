@@ -802,7 +802,7 @@ class WorkspaceHost:
         parts = WaitParts(
             lambda: detection.record,
             self._events.put_nowait,
-            self._wait_changed,
+            lambda: self._note_habitat_wait(waits),
             self._ask_builder,
             self._write_recipe,
             self._ask_builder_anew,
@@ -927,6 +927,11 @@ class WorkspaceHost:
         return refuse_workspace_work(
             role, self._habitat.record, self._workspace_kind, self._habitat.phase
         )
+
+    async def _note_habitat_wait(self, waits: HabitatWaits) -> None:
+        await self._wait_changed()
+        if waits.wait is None:
+            self._release_waiting()
 
     async def _wait_changed(self) -> None:
         self._states.check()

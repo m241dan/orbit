@@ -93,7 +93,8 @@ task waits for the forge smith to rebase the recipe, as a need does. Held work w
 moved meanwhile asks the forge smith again the same way as the hold lifts, or as other work lands
 on top of it: its task goes back to `pending`, its commits stay on `orbit/coder` and its image is
 kept, and nothing of the work waiting lands until the task's rerun lands it, the work above it
-included.
+included. While another task's habitat wait is kept, that ask waits, the work staying in the tree,
+until the wait clears.
 
 ## Landing and review
 

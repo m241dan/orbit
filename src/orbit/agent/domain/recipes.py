@@ -3,6 +3,7 @@ import tomllib
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from typing import Literal
 
 import tomlkit
 from tomlkit.exceptions import ParseError
@@ -36,6 +37,8 @@ MAX_RECIPE_BYTES = 1_000_000
 MAX_REBASE_CHARACTERS = 20_000
 
 REBASE_NEEDS = ("its recipe rebased onto the base's new recipe",)
+
+HeldWorkStep = Literal["land_or_rebase", "land_unmoved", "wait"]
 
 UNPROVEN_RECIPE = (
     "Orbit has proven no habitat for the recipe this work carries: its Dockerfile, .dockerignore"
@@ -282,6 +285,16 @@ def is_waiting_for_rebase(wait: HabitatWait | None) -> bool:
     """Whether ``wait`` is a task's, waiting for the forge smith to rebase its proven recipe onto
     the base's new recipe."""
     return wait is not None and wait.needs == REBASE_NEEDS
+
+
+def choose_held_work_step(wait: HabitatWait | None) -> HeldWorkStep:
+    """What work held in the coder's tree may do while the session keeps ``wait``: land, or ask
+    for the rebase of a recipe whose base moved, with no wait kept; land only when no recipe
+    moved while another task's wait is kept, its ask waiting for that wait to clear; and wait
+    while a task waits for its rebase."""
+    if wait is None:
+        return "land_or_rebase"
+    return "wait" if is_waiting_for_rebase(wait) else "land_unmoved"
 
 
 def make_rebase_need(image: RecipeImage) -> HabitatNeed:

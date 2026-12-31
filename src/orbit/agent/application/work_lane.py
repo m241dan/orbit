@@ -113,7 +113,7 @@ from orbit.agent.domain.proofs import (
     word_landed_since,
     word_landed_unlisted,
 )
-from orbit.agent.domain.recipes import is_waiting_for_rebase
+from orbit.agent.domain.recipes import choose_held_work_step
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.scenario_writing import find_interface_changes
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
@@ -1124,7 +1124,7 @@ class WorkLane:
     def _landable(self, waiting: Sequence[SavedWaiting]) -> bool:
         holds = self._holds
         held = holds is not None and (holds.held or not holds.is_known)
-        rebasing = is_waiting_for_rebase(self._waits.wait)
+        rebasing = choose_held_work_step(self._waits.wait) == "wait"
         return bool(waiting) and not held and not rebasing and not self._gate.halted()
 
     async def _wait_for_rebase_beneath(self, root: str) -> bool:
@@ -1137,6 +1137,8 @@ class WorkLane:
         moved = await self._find_held_recipe_moved(root)
         if moved is None:
             return False
+        if choose_held_work_step(self._waits.wait) != "land_or_rebase":
+            return True
         piece, need = moved
         reason, detail = word_waiting_reason(need)
         await self._tasks.finish(piece.state.id, "pending", reason, detail)

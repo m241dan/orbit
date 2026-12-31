@@ -9,10 +9,12 @@ from orbit.agent.domain.recipes import (
     MAX_REBASE_CHARACTERS,
     REBASE_NEEDS,
     UNPROVEN_RECIPE,
+    HeldWorkStep,
     Recipe,
     RecipeAsker,
     RecipeImage,
     carry_recipe_files,
+    choose_held_work_step,
     choose_recipe_asker,
     choose_work_image,
     drop_recipe_images,
@@ -502,3 +504,19 @@ def test_only_a_wait_for_a_rebased_recipe_waits_for_a_rebase(
     wait: HabitatWait | None, rebasing: bool
 ) -> None:
     assert is_waiting_for_rebase(wait) is rebasing
+
+
+@pytest.mark.parametrize(
+    ("wait", "step"),
+    [
+        (None, "land_or_rebase"),
+        (HabitatWait("2", ("protoc",), 1), "land_unmoved"),
+        (HabitatWait("2", ("protoc",), 1, state="rerunning"), "land_unmoved"),
+        (HabitatWait("2", REBASE_NEEDS, 1), "wait"),
+        (HabitatWait("2", REBASE_NEEDS, 1, state="rerunning"), "wait"),
+    ],
+)
+def test_held_work_asks_for_its_rebase_only_with_no_wait_kept(
+    wait: HabitatWait | None, step: HeldWorkStep
+) -> None:
+    assert choose_held_work_step(wait) == step

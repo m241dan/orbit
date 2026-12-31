@@ -247,7 +247,11 @@ whose proven recipe moved leaves the work waiting and its task goes back to `pen
 rebase need's reason, its commits left on `orbit/coder` and its image kept, and the forge smith is
 asked to rebase the recipe; the work landing on top waits in the tree. While the run waits for a
 rebase (`is_waiting_for_rebase`), no held work lands, so nothing refuses the recipe meanwhile, and
-a run still going stops before its next task. The task's rerun writes the rebased recipe into the
+a run still going stops before its next task. While the session keeps a wait for another task,
+paused for its need or rerunning, or a running coder's call holds one, the ask waits too
+(`choose_held_work_step`): the piece stays waiting in the tree with its image kept, so the kept
+wait isn't replaced, and once that wait clears, as its task reruns, is removed or its call ends,
+the work lane tries the work waiting again and asks then. The task's rerun writes the rebased recipe into the
 tree and lands it with the work waiting above and beneath it. Removing the task lets the wait go,
 and the work waiting then lands as any would, refused as above while it carries the recipe no
 image is proven for. A hold's fix landing on such work still lands alone, the work set aside and
