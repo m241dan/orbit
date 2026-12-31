@@ -6,7 +6,7 @@ import pytest
 
 from orbit.agent.application.ports import SetupRunners, TreeFailed
 from orbit.agent.domain.checks import Setup
-from orbit.agent.external.git_tree import GitCoderTree
+from orbit.agent.external.git_tree import GitCoderTree, mark_beside_orbit
 from tests.git_repo import commit_file, git
 
 MARK = (sys.executable, "-c", "open('set-up', 'w').write('yes')")
@@ -29,7 +29,7 @@ async def test_a_copy_is_set_up_with_the_runner_given_for_copies(repo: Path) -> 
         return "not a copy"
 
     tree = GitCoderTree(str(repo), Setup(command=("orbit-no-such-command",)))
-    tree.use_setup_runners(SetupRunners(refuse, run))
+    tree.use_setup_runners(SetupRunners(refuse, run, mark_beside_orbit))
     copy = await tree.copy("HEAD")
     assert ran == [copy]
 

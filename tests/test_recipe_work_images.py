@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from typing import Any
 
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
@@ -7,9 +8,18 @@ from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.proofs import ALREADY_FIXED, Proof
 from orbit.agent.domain.recipes import UNPROVEN_RECIPE, RecipeImage, name_recipe, read_recipe
 from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
-from orbit.protocol import PROVER, AddTask, RunTasks, Settings, TaskSpec, TurnEndReason
+from orbit.protocol import (
+    FINAL_STATUSES,
+    PROVER,
+    AddTask,
+    RunTasks,
+    Settings,
+    TaskSpec,
+    TurnEndReason,
+)
 from tests.agent_fakes import (
     ROOMY_HABITAT,
     Call,
@@ -233,3 +243,36 @@ async def test_a_work_lane_run_in_a_copy_carrying_a_proven_recipe_keeps_the_repo
 
     assert [root for _, root, _ in made.steps.runs] == [PROVER_COPY]
     assert made.images() == [("command", made.repository_slice)]
+
+
+def proof_of(session_id: str) -> Proof:
+    return Proof(
+        session_id=session_id,
+        batch="batch-1",
+        finding="F1",
+        commit="c1",
+        kind="test",
+        files={"spec/bug-regression/test_codec.py": "def test_codec():\n    assert False\n"},
+        command=("uv", "run", "pytest", "spec/bug-regression/test_codec.py"),
+        place=None,
+        note="Why.",
+        output="1 failed",
+        at=datetime(2026, 3, 14, tzinfo=UTC),
+        task="1",
+    )
+
+
+async def test_a_proof_a_coders_work_carries_runs_first_on_its_checkouts_recipe_image() -> None:
+    replies: list[str] = []
+    made = await opened((commands(replies),), replies)
+    try:
+        store = made.host._store
+        await store.save_proof(proof_of(made.host._keeper.id))
+        await send(made.host, AddTask(task=CODER_TASK))
+        await send(made.host, RunTasks())
+        await eventually(lambda: made.host._board.get("1").status in FINAL_STATUSES)
+    finally:
+        await made.plane.close()
+
+    assert made.host._board.get("1").reason == ALREADY_FIXED
+    assert made.images() == [("Proof F1 of batch-1", RECIPE_SLICE)]

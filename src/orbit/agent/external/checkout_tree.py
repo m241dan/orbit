@@ -89,15 +89,22 @@ class CheckoutCoderTree:
         if not keep:
             await put_aside(path, env)
         await catch_up(path, await self._clean_base(path, env), str(self._base), env)
+        await self._set_up(path)
+        return str(path)
+
+    async def set_up(self) -> None:
+        path, _ = await self._open()
+        await self._set_up(path)
+
+    async def _set_up(self, path: Path) -> None:
         await set_up_tree(
             self.setup,
             path,
             partial(read_stamp, path),
             partial(write_stamp, path),
-            self._main.setup_runners.tree,
+            self._main.setup_runners,
         )
         await self._publish(path, await pin_config(path))
-        return str(path)
 
     async def commit(self, message: str) -> bool:
         path, env = await self._open()

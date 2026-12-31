@@ -61,6 +61,7 @@ from orbit.agent.domain.scenarios import (
 )
 from orbit.agent.domain.sessions import SessionRecord, Unreadable
 from orbit.agent.domain.spec_folder import SpecExclusion, TrackedFile
+from orbit.agent.domain.step_images import StepImage
 from orbit.agent.domain.storage_halt import StorageErrorKind
 from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.domain.task_rows import TaskRows
@@ -71,6 +72,7 @@ from orbit.agent.domain.usage import UsageFetch
 from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
 from orbit.agent.domain.workspaces import RegisteredWorkspace
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     Event,
     EventEnvelope,
@@ -1063,11 +1065,21 @@ RunSetup = Callable[[Setup, str], Awaitable[str | None]]
 """Runs a setup in the tree at a path; returns why it failed, none once it's done. Raises
 :class:`TreeFailed` when it can't be started."""
 
+PrepareTree = Callable[[str], Awaitable[StepImage | None]]
+"""Readies the coder's tree at a path before its setup chooses its image and runs; returns the
+image proven for the recipe it wrote into the tree, none when it wrote none. Raises
+:class:`TreeFailed` when it can't."""
+
+MarkSetup = Callable[[str], Awaitable[str | None]]
+"""Readies the coder's tree at a path for its setup and returns what the setup's stamp records of
+the image it runs on, none for the workspace's own. Raises :class:`TreeFailed` when it can't."""
+
 
 @dataclass(frozen=True)
 class SetupRunners:
     tree: RunSetup
     copy: RunSetup
+    mark: MarkSetup = ignore_awaited
 
 
 class CoderTree(Protocol):
@@ -1079,6 +1091,11 @@ class CoderTree(Protocol):
     async def prepare(self, keep: bool) -> str:
         """Get the tree ready for a task, caught up with the base branch, and return its path;
         unless ``keep``, changes left in it are put aside, never deleted, first."""
+        ...
+
+    async def set_up(self) -> None:
+        """Run the setup again in the prepared tree, unless its record shows it ran with the same
+        command, watched files and image, as after a recipe is written into it mid-run."""
         ...
 
     async def commit(self, message: str) -> bool:

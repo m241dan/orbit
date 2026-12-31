@@ -64,11 +64,17 @@ async def run_setup_beside_orbit(setup: Setup, path: str) -> str | None:
     return None if ok else output
 
 
-BESIDE_ORBIT = SetupRunners(run_setup_beside_orbit, run_setup_beside_orbit)
+async def mark_beside_orbit(path: str) -> str | None:
+    return None
 
 
-def _hash_setup(setup: Setup, path: Path) -> str:
+BESIDE_ORBIT = SetupRunners(run_setup_beside_orbit, run_setup_beside_orbit, mark_beside_orbit)
+
+
+def _hash_setup(setup: Setup, path: Path, mark: str | None) -> str:
     digest = hashlib.sha256(repr(setup.command).encode())
+    if mark is not None:
+        digest.update(repr(("image", mark)).encode())
     for name in setup.watch:
         file = path / name
         try:
@@ -279,18 +285,20 @@ async def set_up_tree(
     path: Path,
     read_stamp: Callable[[], str | None],
     write_stamp: Callable[[str], None],
-    run: RunSetup,
+    run: RunSetup | SetupRunners,
 ) -> None:
-    """Run ``setup`` with ``run`` in the tree at ``path``, unless the digest ``read_stamp`` gives
-    shows it ran with the same command and watched files, then record it with ``write_stamp``.
-    Both are called in a thread, and raise ``TreeFailed`` when they can't read or record the
-    digest."""
+    """Run ``setup`` with ``run``, or a set of runners' tree runner, in the tree at ``path``,
+    unless the digest ``read_stamp`` gives shows it ran with the same command, watched files and
+    image the runners mark, none for a lone runner, then record it with ``write_stamp``. Both are
+    called in a thread, and raise ``TreeFailed`` when they can't read or record the digest."""
     if setup is None:
         return
-    digest = await asyncio.to_thread(_hash_setup, setup, path)
+    runners = run if isinstance(run, SetupRunners) else SetupRunners(run, run)
+    image = await runners.mark(str(path))
+    digest = await asyncio.to_thread(_hash_setup, setup, path, image)
     if await asyncio.to_thread(read_stamp) == digest:
         return
-    why = await run(setup, str(path))
+    why = await runners.tree(setup, str(path))
     if why is not None:
         raise TreeFailed(f"Setting up the coder's tree failed: {why}")
     await asyncio.to_thread(write_stamp, digest)

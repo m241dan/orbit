@@ -162,10 +162,13 @@ fail before it, so a record that couldn't be saved keeps the image for the next 
 that couldn't be deleted is only deleted next time.
 
 An image whose task ended without its recipe landing is deleted with its images: the workspace
-host checks the open session's images (`list_ended_images`) on every change to the task board, as
+host checks the open session's images (`list_ended_images`) on every change to the task board or
+the habitat wait, as
 the session opens or is switched to, and once the images are read as the workspace opens. A task
 is live while it's on the board unsettled, or while the work lane holds its finished work
-(`WorkLane.held_tasks`: waiting under a merge hold, or parked for its pair), and so is every task
+(`WorkLane.held_tasks`: waiting under a merge hold, or parked for its pair), or while the
+session's habitat wait names it, as a rerun cancelled or ended in error keeps it to run again on
+its work (see [Habitat needs](needs.md#the-rerun)), and so is every task
 up a live task's chain of fixes to its root (`list_recipe_carriers`), since a fix carries its
 root's recipe; any other task's
 image, given up, cancelled, removed, refused or landed, goes, once the one named for the base's

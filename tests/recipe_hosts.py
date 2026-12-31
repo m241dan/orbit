@@ -2,16 +2,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_waits import NEED_WAIT_LIMIT
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.recipes import RecipeImage
+from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import UNSETTLED_STATUSES, AddTask, RunTasks, Settings, TaskSpec, TurnEndReason
-from tests.agent_fakes import Call, FakeStore, Script, send
+from tests.agent_fakes import Call, FakeStore, FakeTree, Script, send
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps, WrittenCheckouts
 from tests.habitat_hosts import ON, builder_tasks, built, detection_of, opening
 from tests.held_calls import LengthSleep
-from tests.recipe_trees import CommittingTree
+from tests.recipe_trees import CommittingTree, SettingUpTree
 from tests.waiting import eventually
 
 LISTED = ON.model_copy(update={"pod_commands": ("w1",)})
@@ -96,12 +98,39 @@ def commands(rig: list[Rig]) -> Script:
     return script
 
 
+class SetupBrokenOnSlice(PlacedSteps):
+    """Placed steps failing the setup of the coder's checkout run from ``slice_id`` once
+    ``passing`` setups there have passed, as a setup needing a tool the slice lacks once the
+    coder's change wants it; containers' images are read from ``runtime``."""
+
+    def __init__(self, runtime: FakeBuildRuntime, slice_id: str, passing: int = 1) -> None:
+        super().__init__()
+        self.runtime = runtime
+        self.slice_id = slice_id
+        self.passing = passing
+
+    async def __call__(
+        self, step: VerificationStep, root: str, place: ContainerPlace
+    ) -> StepOutcome:
+        earlier = [run for run in self.runs if self._is_on_slice(run.name, run.root, run.place)]
+        outcome = await super().__call__(step, root, place)
+        if len(earlier) >= self.passing and self._is_on_slice(step.name, root, place):
+            return StepFailed("protoc: not found", 127)
+        return outcome
+
+    def _is_on_slice(self, name: str, root: str, place: ContainerPlace) -> bool:
+        image = dict(self.runtime.started)[place.container_id].image
+        return (name, root, image) == ("setup", FakeTree.path, self.slice_id)
+
+
 def make_rig(scripts: tuple[Script, ...], made: list[Rig], **options: Any) -> Rig:
     checkouts: WrittenCheckouts = options.pop("checkouts", WrittenCheckouts())
-    runtime = FakeBuildRuntime()
+    runtime: FakeBuildRuntime = options.pop("runtime", FakeBuildRuntime())
     steps: PlacedSteps = options.pop("steps", PlacedSteps())
     options.setdefault("sleep", LengthSleep(NEED_WAIT_LIMIT))
-    tree = CommittingTree(checkouts, BASE_FILES)
+    tree_type: type[CommittingTree] = options.pop("tree_type", SettingUpTree)
+    tree = tree_type(checkouts, BASE_FILES)
+    tree.setup = options.pop("setup", None)
     session, store, _ = opening(
         runtime,
         steps,

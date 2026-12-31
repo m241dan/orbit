@@ -15,6 +15,7 @@ from orbit.agent.domain.step_images import (
     REFUSED_ENVIRONMENT,
     DigestSteps,
     PodAccess,
+    StepImage,
     StepsRefused,
     add_step_binds,
     build_hidden_image,
@@ -23,6 +24,7 @@ from orbit.agent.domain.step_images import (
     build_variant_image,
     choose_step_image,
     find_environment,
+    find_setup_mark,
     find_variant_source,
     strip_command_access,
 )
@@ -209,3 +211,17 @@ def test_a_command_gets_no_test_podman_and_no_tmp_size_whatever_its_pods_checks_
     access: PodAccess,
 ) -> None:
     assert strip_command_access(access) == PodAccess("none", None)
+
+
+@pytest.mark.parametrize(
+    ("work", "mark"),
+    [
+        (DigestSteps("sha256:slice"), None),
+        (DigestSteps("sha256:slice-protoc"), "sha256:slice-protoc"),
+        (StepsRefused("Not ready."), None),
+    ],
+)
+def test_a_setups_mark_names_its_image_only_where_it_isnt_the_workspaces_own(
+    work: StepImage, mark: str | None
+) -> None:
+    assert find_setup_mark(work, DigestSteps("sha256:slice")) == mark

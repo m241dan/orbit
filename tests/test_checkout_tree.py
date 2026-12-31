@@ -22,7 +22,7 @@ from orbit.agent.external.checkout_tree import (
 )
 from orbit.agent.external.git_checkouts import GitCheckouts, pin_config
 from orbit.agent.external.git_mirror import GitMirror
-from orbit.agent.external.git_tree import IGNORE_HEADER, GitCoderTree
+from orbit.agent.external.git_tree import IGNORE_HEADER, GitCoderTree, mark_beside_orbit
 from tests.git_repo import commit_file, git, init_repo
 
 pytestmark = pytest.mark.usefixtures("git_identity")
@@ -647,18 +647,47 @@ async def test_the_checkouts_setup_runs_with_the_runner_its_given(repo: Path, st
         return None
 
     tree = checkout_tree(repo, state, setup)
-    tree.use_setup_runners(SetupRunners(run, refuse_setup))
+    tree.use_setup_runners(SetupRunners(run, refuse_setup, mark_beside_orbit))
     path = await tree.prepare(keep=False)
     await tree.prepare(keep=False)
 
     assert ran == [(setup, path)]
 
 
+async def test_setting_the_checkout_up_again_runs_only_on_an_image_marked_anew(
+    repo: Path, state: Path
+) -> None:
+    setup = Setup(command=("orbit-no-such-command",))
+    ran: list[str] = []
+    marks: list[str | None] = [None, None, "sha256:slice-protoc", "sha256:slice-protoc"]
+
+    async def run(setup: Setup, path: str) -> str | None:
+        ran.append(path)
+        return None
+
+    async def mark(path: str) -> str | None:
+        return marks.pop(0)
+
+    tree = checkout_tree(repo, state, setup)
+    tree.use_setup_runners(SetupRunners(run, refuse_setup, mark))
+    path = await tree.prepare(keep=False)
+    for _ in range(3):
+        await tree.set_up()
+
+    assert ran == [path, path]
+
+
+async def test_setting_up_a_checkout_never_prepared_fails(repo: Path, state: Path) -> None:
+    tree = checkout_tree(repo, state, Setup(command=("uv", "sync")))
+    with pytest.raises(TreeFailed, match="prepare it first"):
+        await tree.set_up()
+
+
 async def test_a_setup_its_runner_says_failed_fails_the_prepare_and_runs_again(
     repo: Path, state: Path
 ) -> None:
     tree = checkout_tree(repo, state, Setup(command=("uv", "sync")))
-    tree.use_setup_runners(SetupRunners(refuse_setup, refuse_setup))
+    tree.use_setup_runners(SetupRunners(refuse_setup, refuse_setup, mark_beside_orbit))
     for _ in range(2):
         with pytest.raises(TreeFailed, match=r"^Setting up the coder's tree failed: no network$"):
             await tree.prepare(keep=False)
@@ -675,7 +704,7 @@ async def test_a_setup_that_sets_untrusted_config_is_refused_before_git_runs_aga
         return None
 
     tree = checkout_tree(repo, state, Setup(command=("uv", "sync")))
-    tree.use_setup_runners(SetupRunners(tamper, refuse_setup))
+    tree.use_setup_runners(SetupRunners(tamper, refuse_setup, mark_beside_orbit))
     with pytest.raises(TreeFailed, match=r"doesn't trust: core\.hookspath"):
         await tree.prepare(keep=False)
     assert not marker.exists()

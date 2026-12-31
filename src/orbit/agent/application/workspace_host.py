@@ -235,6 +235,7 @@ from orbit.agent.domain.scenario_writing import (
     word_listings_undecided,
 )
 from orbit.agent.domain.scenarios import ScenarioRefused, StoredScenario
+from orbit.agent.domain.step_images import DigestSteps, StepImage
 from orbit.agent.domain.storage import StorageSettings
 from orbit.agent.domain.tools import choose_prover_job
 from orbit.agent.domain.triggers import (
@@ -755,7 +756,11 @@ class WorkspaceHost:
 
     def _list_live_tasks(self) -> frozenset[str]:
         unsettled = (state.id for state in self._board.tasks if state.status in UNSETTLED_STATUSES)
-        return list_recipe_carriers((*unsettled, *self._work.held_tasks), self._board.find)
+        wait = self._waits.wait
+        waiting = () if wait is None else (wait.task_id,)
+        return list_recipe_carriers(
+            (*unsettled, *self._work.held_tasks, *waiting), self._board.find
+        )
 
     def _make_habitat_proposals(self, parts: HostParts) -> HabitatProposals | None:
         desk, builder, made = self._desk, self._builder, self._habitat_checkouts
@@ -923,6 +928,7 @@ class WorkspaceHost:
     async def _wait_changed(self) -> None:
         self._states.check()
         await self._save()
+        self._clean_up_recipes()
 
     async def _ask_builder(self, need: str) -> None:
         assert self._proposals is not None
@@ -990,8 +996,22 @@ class WorkspaceHost:
         if tree is None:
             return
         run_step = self._verifier.verification.run_step
-        site = SetupSite(self._images, run_step, self._checks, self._events.put)
+        site = SetupSite(self._images, run_step, self._checks, self._events.put, self._prepare_tree)
         tree.use_setup_runners(make_setup_runners(site))
+
+    async def _prepare_tree(self, root: str) -> StepImage | None:
+        """Write the recipe proven for the task the coder's tree is readied for, if any, into it
+        at ``root``, returning the image proven for it. Raises :class:`TreeFailed` when it can't
+        be written or the recipes kept can't be read."""
+        try:
+            task_id = await self._waits.prepare_tree(root)
+            kept = None if task_id is None else await self._find_task_image(task_id)
+        except ReadFailed as exc:
+            raise TreeFailed(str(exc)) from exc
+        return None if kept is None else DigestSteps(kept.slice_digest)
+
+    async def _find_task_image(self, task_id: str) -> RecipeImage | None:
+        return await self._recipe_images.find_task_image(self._keeper.id, task_id)
 
     def _agent_desk(self, parts: HostParts) -> AgentDesk:
         desk = AgentDesk(

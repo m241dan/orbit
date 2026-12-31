@@ -57,6 +57,14 @@ def choose_step_image(record: HabitatRecord | None) -> DigestSteps | StepsRefuse
     return DigestSteps(proven_slice)
 
 
+def find_setup_mark(work: StepImage, own: StepImage) -> str | None:
+    """The image a setup's stamp records: the work's digest where it isn't the workspace's
+    ``own`` image, none where it is or the work is refused."""
+    if not isinstance(work, DigestSteps) or work == own:
+        return None
+    return work.digest
+
+
 def add_step_binds(image: StepImage, binds: tuple[BindMount, ...]) -> StepImage:
     if not isinstance(image, DigestSteps) or not binds:
         return image

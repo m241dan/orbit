@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequence
-from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from functools import partial
 from typing import Literal, assert_never
@@ -619,13 +619,11 @@ class WorkLane:
     async def _run_agent(self, task_id: str) -> Outcome:
         kind = self._find_run_kind(task_id)
         where = self._workspace(task_id)
-        guard: AbstractAsyncContextManager[None] = (
-            self._tree_lock if where == "worktree" else nullcontext()
-        )
         try:
             task = await self._find_run_task(task_id)
             keep = kind == "keeping"
             start = choose_run_start(kind, self._find_verification(task_id), task.proofs)
+            guard = self._guard_workspace(task_id, where)
             async with guard, place_for(where, self._desk, keep, task=task) as place:
                 await self._note_start(task_id)
                 return await self._end_emptied(task_id, task) or await self._run_prepared(
@@ -633,6 +631,15 @@ class WorkLane:
                 )
         finally:
             self._head_at_start.pop(task_id, None)
+
+    @asynccontextmanager
+    async def _guard_workspace(self, task_id: str, where: Workspace) -> AsyncIterator[None]:
+        if where != "worktree":
+            yield
+            return
+        async with self._tree_lock:
+            with self._waits.arm_tree(task_id):
+                yield
 
     def _find_run_kind(self, task_id: str) -> RunKind:
         fixing = self._board.get(task_id).fixes is not None

@@ -1,15 +1,18 @@
 import asyncio
 from dataclasses import dataclass, field
 
+import pytest
+
 from orbit.agent.application.check_slots import BACKGROUND, CheckSeat, CheckSlots
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
-from orbit.agent.application.ports import SetupRunners
+from orbit.agent.application.ports import SetupRunners, TreeFailed
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tree_setup import SetupSite, make_setup_runners
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.step_images import DigestSteps, StepImage
 from orbit.agent.domain.verification import (
     KILL_RETRIES,
     StepFailed,
@@ -27,6 +30,7 @@ from tests.habitat_path import prove_habitat
 SETUP = Setup(command=("sh", "tools/setup.sh"))
 STEP = VerificationStep("setup", ("sh", "tools/setup.sh"))
 TREE = "/state/checkouts/w1/coder"
+RECIPE_SLICE = "sha256:slice-protoc"
 
 
 @dataclass
@@ -38,9 +42,18 @@ class Trees:
     runtime: FakeBuildRuntime = field(default_factory=FakeBuildRuntime)
     slots: CheckSlots = field(default_factory=lambda: CheckSlots(1))
     events: list[Event] = field(default_factory=list)
+    prepared: list[str] = field(default_factory=list)
+    prepare_failure: str | None = None
+    written: StepImage | None = None
 
     async def publish(self, event: Event) -> None:
         self.events.append(event)
+
+    async def prepare(self, root: str) -> StepImage | None:
+        self.prepared.append(root)
+        if self.prepare_failure is not None:
+            raise TreeFailed(self.prepare_failure)
+        return self.written
 
     @property
     def seat(self) -> CheckSeat:
@@ -55,7 +68,10 @@ class Trees:
             lambda: self.record,
             FakeCheckouts(),
         )
-        return make_setup_runners(SetupSite(StepImages(site), self.steps, self.seat, self.publish))
+        images = StepImages(site)
+        return make_setup_runners(
+            SetupSite(images, self.steps, self.seat, self.publish, self.prepare)
+        )
 
 
 async def test_a_setup_runs_in_a_container_from_the_slice_with_its_tree_writable() -> None:
@@ -73,6 +89,44 @@ async def test_a_setup_runs_in_a_container_from_the_slice_with_its_tree_writable
         (trees.record.slice_digest, (BindMount(path, path, "writable"), mirror))
         for path in (TREE, "/copies/one")
     ]
+
+
+async def test_the_trees_setup_readies_its_tree_first_and_a_copys_doesnt() -> None:
+    trees = Trees()
+    assert await trees.runners.tree(SETUP, TREE) is None
+    assert await trees.runners.copy(SETUP, "/copies/one") is None
+
+    assert trees.prepared == [TREE]
+
+
+async def test_a_tree_readied_with_a_recipe_sets_up_and_is_marked_on_its_image() -> None:
+    trees = Trees(written=DigestSteps(RECIPE_SLICE))
+    assert await trees.runners.tree(SETUP, TREE) is None
+
+    assert [spec.image for _, spec in trees.runtime.started] == [RECIPE_SLICE]
+    assert await trees.runners.mark(TREE) == RECIPE_SLICE
+
+
+async def test_a_tree_that_cant_be_readied_runs_no_setup() -> None:
+    trees = Trees(prepare_failure="disk full")
+    with pytest.raises(TreeFailed, match="disk full"):
+        await trees.runners.tree(SETUP, TREE)
+
+    assert trees.runtime.started == []
+
+
+async def test_a_trees_mark_readies_it_and_is_none_on_the_workspaces_own_image() -> None:
+    trees = Trees()
+    assert await trees.runners.mark(TREE) is None
+
+    assert trees.prepared == [TREE]
+    assert trees.runtime.started == []
+
+
+async def test_a_tree_that_cant_be_readied_gets_no_mark() -> None:
+    trees = Trees(prepare_failure="disk full")
+    with pytest.raises(TreeFailed, match="disk full"):
+        await trees.runners.mark(TREE)
 
 
 async def test_a_failed_setup_says_what_it_printed_trimmed() -> None:

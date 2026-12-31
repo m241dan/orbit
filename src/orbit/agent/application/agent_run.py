@@ -143,6 +143,7 @@ from orbit.agent.domain.habitat_waits import (
     word_need_proven,
     word_need_refused,
     word_need_reply,
+    word_recipe_unset,
     word_recipe_unwritten,
     word_tool_reply,
     word_waiting_reason,
@@ -1339,7 +1340,22 @@ class AgentRun:
             except (TreeFailed, ReadFailed) as error:
                 return Reply(word_recipe_unwritten(str(error)), is_error=True)
             await self._choose_image_again(run)
+            unset = await self._set_up_again()
+        if unset is not None:
+            return Reply(word_recipe_unset(need.needs, paths, unset), is_error=True)
         return Reply(word_need_proven(need.needs, paths))
+
+    async def _set_up_again(self) -> str | None:
+        """Why setting the coder's tree up again on the recipe just written failed, none once
+        it's set up or the run isn't in the coder's tree."""
+        tree = self._desk.agents.tree
+        if tree is None or self.role.workspace != "worktree":
+            return None
+        try:
+            await tree.set_up()
+        except TreeFailed as error:
+            return str(error)
+        return None
 
     async def _choose_image_again(self, run: _NeedRun) -> None:
         commands, verifier = run

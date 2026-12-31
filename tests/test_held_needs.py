@@ -16,14 +16,15 @@ from orbit.agent.domain.habitat_waits import (
     word_need_proven,
     word_need_refused,
     word_need_reply,
+    word_recipe_unset,
     word_recipe_unwritten,
 )
 from orbit.agent.domain.memory import Memory, convert_megabytes
 from orbit.agent.domain.recipes import RecipeImage, name_recipe, read_recipe
-from orbit.protocol import HABITAT_BUILDER, AddTask, CancelTurn, RunTasks, TurnEndReason
-from tests.agent_fakes import Call, FakeTree, desk_of, gives_up, send, work_lane_of
-from tests.habitat_fakes import HABITAT_ID, SLICE_ID
-from tests.habitat_hosts import ON, builder_tasks, built, opening
+from orbit.protocol import CODER, HABITAT_BUILDER, AddTask, CancelTurn, RunTasks, TurnEndReason
+from tests.agent_fakes import ROLES, Call, FakeTree, desk_of, gives_up, send, work_lane_of
+from tests.habitat_fakes import HABITAT_ID, SLICE_ID, FakeBuildRuntime
+from tests.habitat_hosts import ON, SETUP, builder_tasks, built, opening
 from tests.held_calls import LengthSleep
 from tests.held_needs import (
     PROTOC_NEED,
@@ -43,6 +44,7 @@ from tests.recipe_hosts import (
     NEW_SLICE,
     PROTOC,
     Rig,
+    SetupBrokenOnSlice,
     commands,
     make_rig,
 )
@@ -320,6 +322,50 @@ async def test_a_recipe_that_cant_be_written_leaves_the_run_on_its_image() -> No
     need, _ = coder.replies
     assert need == Reply(word_recipe_unwritten("disk full"), is_error=True)
     assert rig.images_of("command") == [(FakeTree.path, SLICE_ID)]
+    await rig.session.close()
+
+
+async def test_a_proven_need_sets_the_coders_tree_up_again_on_the_recipes_image() -> None:
+    made: list[Rig] = []
+    coder = Coder(runs_protoc)
+    rig = await start_asking(coder, proposes_once(made), made=made, setup=SETUP)
+    await until_ended(rig)
+
+    need, _ = coder.replies
+    assert need == Reply(word_need_proven(("protoc",), ("Dockerfile",)))
+    setups = [image for root, image in rig.images_of("setup") if root == FakeTree.path]
+    assert setups == [SLICE_ID, NEW_SLICE]
+    await rig.session.close()
+
+
+async def test_a_proven_need_of_a_run_in_a_copy_sets_up_no_coders_tree() -> None:
+    made: list[Rig] = []
+    coder = Coder(runs_protoc)
+    roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"workspace": "copy"})}
+    rig = await start_asking(coder, proposes_once(made), made=made, setup=SETUP, roles=roles)
+    await until_ended(rig)
+
+    need, _ = coder.replies
+    assert need == Reply(word_need_proven(("protoc",), ()))
+    assert [root for root, _ in rig.images_of("setup") if root == FakeTree.path] == []
+    await rig.session.close()
+
+
+async def test_a_setup_failing_on_the_recipes_image_answers_why_and_the_run_goes_on() -> None:
+    made: list[Rig] = []
+    coder = Coder(runs_protoc)
+    runtime = FakeBuildRuntime()
+    steps = SetupBrokenOnSlice(runtime, NEW_SLICE, passing=0)
+    rig = await start_asking(
+        coder, proposes_once(made), made=made, setup=SETUP, runtime=runtime, steps=steps
+    )
+    await until_ended(rig)
+
+    need, command = coder.replies
+    why = "Setting up the coder's tree failed: protoc: not found"
+    assert need == Reply(word_recipe_unset(("protoc",), ("Dockerfile",), why), is_error=True)
+    assert command.text.startswith("Exit status 0.")
+    assert rig.images_of("command") == [(FakeTree.path, NEW_SLICE)]
     await rig.session.close()
 
 

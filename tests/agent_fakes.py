@@ -68,6 +68,7 @@ from orbit.agent.application.ports import (
     Reply,
     Restore,
     ResumeFailed,
+    RunSetup,
     SavedTasks,
     SessionStore,
     SetAside,
@@ -1652,6 +1653,7 @@ class FakeTree:
         self.setups: list[Setup | None] = []
         self.setup: Setup | None = None
         self.setup_runners: SetupRunners | None = None
+        self.set_up_on: tuple[str | None] | None = None
         self.failures: dict[str, Exception] = {}
         self.since: dict[str, list[str]] = {}
         self.asked_since: list[tuple[str, str | None]] = []
@@ -1688,6 +1690,17 @@ class FakeTree:
         if self.broken:
             raise TreeFailed(self.broken)
         return self.path
+
+    async def set_up(self) -> None:
+        self._fail("set_up")
+        runners = self.setup_runners
+        if self.setup is None or runners is None:
+            return
+        if self.set_up_on == (await runners.mark(self.path),):
+            return
+        failure = await runners.tree(self.setup, self.path)
+        if failure is not None:
+            raise TreeFailed(f"Setting up the coder's tree failed: {failure}")
 
     async def commit(self, message: str) -> bool:
         if self.empty:
@@ -1887,7 +1900,16 @@ class FakeTree:
         self.setup = setup
 
     def use_setup_runners(self, runners: SetupRunners) -> None:
-        self.setup_runners = runners
+        self.setup_runners = replace(runners, tree=self._note_set_up(runners))
+
+    def _note_set_up(self, runners: SetupRunners) -> RunSetup:
+        async def run(setup: Setup, path: str) -> str | None:
+            failure = await runners.tree(setup, path)
+            if failure is None and path == self.path:
+                self.set_up_on = (await runners.mark(path),)
+            return failure
+
+        return run
 
     def _fail(self, method: str) -> None:
         failure = self.failures.pop(method, None)

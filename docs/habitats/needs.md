@@ -54,8 +54,13 @@ ways:
   its next `run_command`, its checks and its claim run on the new image, and answers `Orbit proved
   a habitat with protoc for your work and wrote its recipe into your checkout: Dockerfile. Your
   next run_command runs on it, and its recipe lands with your change; leave the recipe's files as
-  they are.` The writing takes turns with the run's checks and commands. Files that can't be
-  written leave the run on the image it had, its reply an error saying why.
+  they are.` The coder's tree is then set up again on the new image (`CoderTree.set_up`), as
+  its setup's record names the image too (see
+  [Where tasks run](../tasks/worktree.md#the-base-and-the-setup-command)); a setup that fails
+  there leaves the run on the new image, its reply an error adding `But setting your checkout up
+  again on it failed, so what the setup installs may be missing: <why>` (`word_recipe_unset`).
+  The writing takes turns with the run's checks and commands. Files that can't be written leave
+  the run on the image it had, its reply an error saying why.
 - **Refused.** The forge smith's task ends without a habitat for the task: it gave up, its last
   proposal failed, it failed, or it was cancelled or removed. The reply, an error, gives its
   reason, `The forge smith couldn't add what you need: <reason>`, then `The habitat stays as it
@@ -150,7 +155,8 @@ Dockerfile is unchanged and the slice is the same, so `orbit habitat build` lets
 again once the builder gave up: the wait keeps when the habitat was last proven as the task asked,
 and a later proof is told from that one; the same record published again changes nothing. The wait is
 dropped once the rerun ends other than cut short (completed, unverified or given up); a rerun
-cancelled or ended in error keeps it, so it runs on its work again.
+cancelled or ended in error keeps it, so it runs on its work again, a recipe proven for the task
+kept with it (see [Recipe images](records.md#recipe-images)).
 
 ## A recipe proven for the coder
 
@@ -165,11 +171,16 @@ has. Keeping it answers the held call of the coder waiting (see
 at once (`HabitatWaits.see_recipe`), as a proof of the habitat would, for the session that asked
 only.
 
-Before the rerun's agent starts (`HabitatWaits.prepare_rerun`, from the work lane), the recipe's
-files are written into the coder's checkout (`WorkRecipes.write_task_recipe`), so its work
-carries them: the Dockerfile and `.dockerignore` as the proposal wrote them, and the config as
+Before the rerun's tree is set up, and again before its agent starts
+(`HabitatWaits.prepare_tree`, armed for the task by the work lane while it holds the tree, and
+`HabitatWaits.prepare_rerun`), the recipe's files are written into the coder's checkout
+(`WorkRecipes.write_task_recipe`), so its setup runs on the image kept for the recipe, its
+proofs read the files and its work carries them: the Dockerfile and `.dockerignore` as the proposal wrote them, and the config as
 the work has it with only `[habitat]`'s `dockerfile`, `target` and `inputs` set as the recipe
-has them (`carry_recipe_files`). Its prompt is the rerun's above. The coder's run then picks its
+has them (`carry_recipe_files`). As the record of the tree's last setup names the image it ran
+on, a setup recorded on the repository's slice runs again on the recipe's; a failure there ends
+the run in error with the wait kept, as one writing the recipe does. Its prompt is the rerun's
+above. The coder's run then picks its
 image from its own files (`choose_work_image`): its check image, its `run_command` Forge pods,
 its claim's checks, fails-before and hidden tests, the proofs it carries and its tree's setup all
 use the recipe's image, and so do the rechecks at its landing, read from the work as it stands
@@ -213,8 +224,8 @@ proven:` and the recipe's files, each fenced or `deleted`, cut to 20,000 charact
 (`MAX_REBASE_CHARACTERS`). Its proven proposal is kept for the task and reruns it as above.
 
 If the coder's change is dropped, its recipe goes with it: a task that ended without its recipe
-landing, given up, cancelled, removed or refused, and with no fix of its chain still to settle,
-has its recipe image deleted and the images no
+landing, given up, cancelled, removed or refused, with no fix of its chain still to settle and
+no wait kept for its rerun, has its recipe image deleted and the images no
 one holds removed, leaving the repository's record and image as they were (see
 [Recipe images](records.md#recipe-images)).
 

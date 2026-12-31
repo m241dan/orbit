@@ -1,6 +1,6 @@
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 
 from orbit.agent.domain.habitat_waits import (
@@ -98,6 +98,7 @@ class HabitatWaits:
         self._held: _Held | None = None
         self._kept: str | None = None
         self._noted_failure: str | None = None
+        self._readying: str | None = None
         self.resume: Callable[[], Awaitable[None]] = ignore_awaited
 
     @property
@@ -165,12 +166,33 @@ class HabitatWaits:
             return None
         return word_rerun_prompt(prompt, wait.needs)
 
-    async def prepare_rerun(self, task_id: str, root: str) -> None:
+    async def prepare_rerun(self, task_id: str, root: str) -> tuple[str, ...]:
         """Write the recipe proven for task ``task_id``, if any, into its checkout at ``root``
-        before it runs again for the habitat. Raises :class:`TreeFailed` when it can't be
-        written, and :class:`ReadFailed` when the recipes kept can't be read."""
-        if self.has_wait(task_id):
-            await self._parts.write_recipe(task_id, root)
+        before it runs again for the habitat, returning the paths written. Raises
+        :class:`TreeFailed` when it can't be written, and :class:`ReadFailed` when the recipes
+        kept can't be read."""
+        if not self.has_wait(task_id):
+            return ()
+        return await self._parts.write_recipe(task_id, root)
+
+    @contextmanager
+    def arm_tree(self, task_id: str) -> Iterator[None]:
+        """Have :meth:`prepare_tree` ready the coder's tree for task ``task_id`` while held; the
+        caller holds the tree, so no other run readies it meanwhile."""
+        self._readying = task_id
+        try:
+            yield
+        finally:
+            self._readying = None
+
+    async def prepare_tree(self, root: str) -> str | None:
+        """Write the recipe proven for the task :meth:`arm_tree` readies the coder's tree for, if
+        any, into the tree at ``root`` before its setup runs, returning that task's id once a
+        recipe is written. Raises as :meth:`prepare_rerun` does."""
+        task_id = self._readying
+        if task_id is None or not await self.prepare_rerun(task_id, root):
+            return None
+        return task_id
 
     async def see_recipe(self, task_id: str) -> None:
         """End the need of the task ``task_id`` a running coder's call holds, or rerun the task

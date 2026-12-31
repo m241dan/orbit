@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import TreeFailed
+from orbit.agent.application.ports import RunSetup, SetupRunners, TreeFailed
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.commits import Commit, commit_message, has_commit_of_any
 from orbit.agent.domain.spec_folder import TrackedFile
@@ -437,14 +437,20 @@ def counting_setup(repo: Path, watch: tuple[str, ...] = ()) -> tuple[Setup, Path
     return Setup(command=command, watch=watch), runs
 
 
-async def set_up(setup: Setup | None, path: Path, stamps: list[str]) -> None:
-    await set_up_tree(
-        setup,
-        path,
-        lambda: stamps[-1] if stamps else None,
-        stamps.append,
-        run_setup_beside_orbit,
-    )
+async def set_up(
+    setup: Setup | None,
+    path: Path,
+    stamps: list[str],
+    run: RunSetup | SetupRunners = run_setup_beside_orbit,
+) -> None:
+    await set_up_tree(setup, path, lambda: stamps[-1] if stamps else None, stamps.append, run)
+
+
+def marking(marks: list[str | None]) -> SetupRunners:
+    async def mark(path: str) -> str | None:
+        return marks.pop(0)
+
+    return SetupRunners(run_setup_beside_orbit, run_setup_beside_orbit, mark)
 
 
 async def test_setup_reruns_only_when_a_watched_file_changes(repo: Path) -> None:
@@ -463,6 +469,17 @@ async def test_setup_reruns_only_when_a_watched_file_changes(repo: Path) -> None
     (repo / "uv.lock").write_text("v2\n")
     await set_up(setup, repo, stamps)
     assert runs.read_text() == "xx"
+
+
+async def test_setup_reruns_when_the_image_it_runs_on_is_marked_differently(repo: Path) -> None:
+    setup, runs = counting_setup(repo)
+    stamps: list[str] = []
+    runners = marking([None, None, "sha256:slice-protoc", "sha256:slice-protoc", None])
+
+    for _ in range(5):
+        await set_up(setup, repo, stamps, runners)
+
+    assert runs.read_text() == "xxx"
 
 
 async def test_any_of_several_watched_files_changing_reruns_setup(repo: Path) -> None:

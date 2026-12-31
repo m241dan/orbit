@@ -279,6 +279,13 @@ def word_need_refused(reason: str) -> str:
     )
 
 
+def word_recipe_unset(needs: tuple[str, ...], paths: Sequence[str], error: str) -> str:
+    return (
+        f"{word_need_proven(needs, paths)} But setting your checkout up again on it failed, so"
+        f" what the setup installs may be missing: {error}"
+    )
+
+
 def word_recipe_unwritten(error: str) -> str:
     return (
         "Orbit proved a habitat for your work but couldn't write its recipe into your checkout,"

@@ -67,8 +67,16 @@ The command runs in the habitat, never beside orbit, whose image holds no projec
 step `setup` in a fresh container from the habitat's slice, the checkout mounted writable, as the
 habitat's proof runs it, so what it installs is there for the agent and the checks
 (`make_setup_runners`, `orbit.agent.application.tree_setup`, which the workspace's host hands the
-tree with `use_setup_runners`). It holds its container's memory and then a check slot of the open
-session, and runs again if the system kills it. The copy a paired task's integration checks is set
+tree with `use_setup_runners`). In a workspace `[habitats] pod_commands` lists, the checkout's
+image is the one its own recipe was proven for (`choose_work_image`), read once the tree is
+readied (`SetupSite.prepare_tree`): a coder's rerun for a recipe Orbit kept has that recipe
+written into it first, and the setup runs on the image kept for it (see
+[Habitat needs](../habitats/needs.md#a-recipe-proven-for-the-coder)). The record of the last
+setup (`set_up_tree`) then holds that image too (`SetupRunners.mark`, `find_setup_mark`), so the
+setup runs again on it even when no watched file changed; on the workspace's own image the
+record is the command and watched files alone, as it always was. A coder whose held `needs_habitat` call is answered with a
+recipe mid-run has its tree set up again the same way (`CoderTree.set_up`). It holds its container's
+memory and then a check slot of the open session, and runs again if the system kills it. The copy a paired task's integration checks is set
 up the same way, under the slot that check already holds, and is dropped after the check; one
 left in `.git/orbit/copies` by an orbit that stopped meanwhile is dropped as the orbit owning the
 repository next starts (`drop_left_copies`), and one that can't be listed or dropped is said

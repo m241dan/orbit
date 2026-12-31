@@ -24,6 +24,7 @@ class Builder:
     anew: list[str] = field(default_factory=list)
     changes: int = 0
     written: list[tuple[str, str]] = field(default_factory=list)
+    recipe: tuple[str, ...] = ("Dockerfile",)
     ended: asyncio.Event = field(default_factory=asyncio.Event)
     reason: str = "blocked"
 
@@ -39,7 +40,7 @@ class Builder:
 
     async def write(self, task_id: str, root: str) -> tuple[str, ...]:
         self.written.append((task_id, root))
-        return ("Dockerfile",)
+        return self.recipe
 
     async def end(self, task_id: str) -> str:
         await self.ended.wait()
@@ -156,3 +157,38 @@ async def test_the_forge_smiths_copy_gets_the_held_tasks_recipe_only_while_held(
         assert await held.write_recipe("/work") == ("Dockerfile",)
 
     assert builder.written == [("1", "/copy-2"), ("1", "/work")]
+
+
+async def test_a_tree_readied_for_the_waiting_task_gets_its_recipe_only_while_armed() -> None:
+    builder = Builder()
+    waits = builder.waits()
+    await waits.ask("1", NEED)
+
+    assert await waits.prepare_tree("/work") is None
+    with waits.arm_tree("1"):
+        assert await waits.prepare_tree("/work") == "1"
+    assert await waits.prepare_tree("/work") is None
+
+    assert builder.written == [("1", "/work")]
+
+
+async def test_a_tree_readied_for_a_waiting_task_with_no_recipe_kept_names_none() -> None:
+    builder = Builder(recipe=())
+    waits = builder.waits()
+    await waits.ask("1", NEED)
+
+    with waits.arm_tree("1"):
+        assert await waits.prepare_tree("/work") is None
+
+    assert builder.written == [("1", "/work")]
+
+
+async def test_a_tree_readied_for_a_task_that_isnt_waiting_gets_no_recipe() -> None:
+    builder = Builder()
+    waits = builder.waits()
+    await waits.ask("1", NEED)
+
+    with waits.arm_tree("2"):
+        assert await waits.prepare_tree("/work") is None
+
+    assert builder.written == []

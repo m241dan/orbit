@@ -1,6 +1,8 @@
 from collections.abc import Collection, Mapping, Sequence
+from pathlib import Path
 
-from orbit.agent.application.ports import Merge
+from orbit.agent.application.ports import Merge, TreeFailed
+from orbit.agent.external.git_tree import set_up_tree
 from tests.agent_fakes import FakeTree
 from tests.habitat_fakes import FakeCheckouts
 
@@ -57,3 +59,45 @@ class CommittingTree(FakeTree):
         moved = f"{self.base}-moved"
         self._hold(moved, {**self.read_at(self.base), **files})
         self.base = moved
+
+
+class SettingUpTree(CommittingTree):
+    """A :class:`CommittingTree` whose ``prepare`` runs its setup through its tree's setup runner,
+    as ``CheckoutCoderTree.prepare`` does, raising :class:`TreeFailed` when it fails."""
+
+    async def prepare(self, keep: bool) -> str:
+        path = await super().prepare(keep)
+        if self.setup is not None and self.setup_runners is not None:
+            failure = await self.setup_runners.tree(self.setup, path)
+            if failure is not None:
+                raise TreeFailed(f"Setting up the coder's tree failed: {failure}")
+        return path
+
+
+class StampedTree(CommittingTree):
+    """A :class:`CommittingTree` whose ``prepare`` sets it up as ``CheckoutCoderTree.prepare``
+    does, and ``set_up`` as ``CheckoutCoderTree.set_up`` does, with its tree's setup runners and
+    a stamp kept in ``stamps``, so a setup whose command, watched files and image mark are
+    unchanged doesn't run again."""
+
+    def __init__(self, checkouts: FakeCheckouts, files: Mapping[str, str]) -> None:
+        super().__init__(checkouts, files)
+        self.stamps: list[str] = []
+
+    async def prepare(self, keep: bool) -> str:
+        path = await super().prepare(keep)
+        await self.set_up()
+        return path
+
+    async def set_up(self) -> None:
+        if self.setup_runners is not None:
+            await set_up_tree(
+                self.setup,
+                Path(self.path),
+                self._read_stamp,
+                self.stamps.append,
+                self.setup_runners,
+            )
+
+    def _read_stamp(self) -> str | None:
+        return self.stamps[-1] if self.stamps else None

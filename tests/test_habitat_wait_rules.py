@@ -23,6 +23,7 @@ from orbit.agent.domain.habitat_waits import (
     word_builder_need,
     word_need_proven,
     word_need_refused,
+    word_recipe_unset,
     word_recipe_unwritten,
     word_rerun_prompt,
     word_waiting_reason,
@@ -232,6 +233,10 @@ def test_a_held_needs_endings_wording() -> None:
         " was: do without it, or give up with the reason."
     )
     assert word_recipe_unwritten("disk full").endswith("stay on the image they had: disk full")
+    assert word_recipe_unset(NEEDS, ("Dockerfile",), "no network") == (
+        f"{word_need_proven(NEEDS, ('Dockerfile',))} But setting your checkout up again on it"
+        " failed, so what the setup installs may be missing: no network"
+    )
 
 
 @pytest.mark.parametrize(
