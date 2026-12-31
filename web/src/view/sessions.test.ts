@@ -235,6 +235,14 @@ test.each([
   ],
   [{ kind: "waiting_for_memory" as const, work: "command" }, "command waiting for memory"],
   [{ kind: "waiting_for_memory" as const, work: "newer" }, "waiting for memory"],
+  [
+    { kind: "waiting_for_memory" as const, free_bytes: 11.7e9, needed_bytes: 4.3e9, pod_places: 1 },
+    "waiting for a Forge pod place (local_pods 1)",
+  ],
+  [
+    { kind: "waiting_for_memory" as const, needed_bytes: 0, pod_places: 2, work: "command" },
+    "command waiting for a Forge pod place (local_pods 2)",
+  ],
 ])("the wait %j reads %s", (wait, text) => {
   expect(describeWait(wait)).toBe(text);
 });

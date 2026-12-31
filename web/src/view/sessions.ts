@@ -305,11 +305,20 @@ function memoryWait(wait: Activity): string {
   return `${nameWaitingWork(wait)}${describeMemoryNeed(wait)}`;
 }
 
+function describeMemoryNeed(wait: Activity): string {
+  const places = wait.pod_places ?? null;
+  return places === null ? describeFreeMemory(wait) : describePodPlace(places);
+}
+
+function describePodPlace(places: number): string {
+  return `waiting for a Forge pod place (local_pods ${places})`;
+}
+
 function nameWaitingWork(wait: Activity): string {
   return WAITING_WORK[wait.work ?? ""] ?? "";
 }
 
-function describeMemoryNeed(wait: Activity): string {
+function describeFreeMemory(wait: Activity): string {
   const { free_bytes: free = null, needed_bytes: needed = null } = wait;
   if (free === null || needed === null) {
     return "waiting for memory";

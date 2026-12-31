@@ -75,10 +75,14 @@ function waitNote(activity: readonly Activity[]): string | null {
     return null;
   }
   if (wait.kind === "waiting_for_memory") {
-    return "waiting: memory";
+    return nameMemoryWait(wait);
   }
   const place = coderPlace(wait.position ?? null);
   return place === null ? "waiting" : `waiting: ${place}`;
+}
+
+function nameMemoryWait(wait: Activity): string {
+  return (wait.pod_places ?? null) === null ? "waiting: memory" : "waiting: pod place";
 }
 
 export function findWait(activity: readonly Activity[]): Activity | null {

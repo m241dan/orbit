@@ -184,7 +184,8 @@ export interface ActivateSession {
  * bytes of memory are free and it needs ``needed_bytes``; both are none otherwise. ``work``
  * names what waits for memory when it's neither an agent's turn nor checks, such as
  * ``command`` for an agent's ``run_command``, an open set a newer peer may extend, and is none
- * otherwise.
+ * otherwise. ``pod_places``, ``[habitats] local_pods``, says the run waits for one of those
+ * places for a Forge pod rather than for memory, and is none for a wait for memory.
  */
 export interface Activity {
   busy?: number | null;
@@ -197,6 +198,7 @@ export interface Activity {
     | "review"
     | "planner";
   needed_bytes?: number | null;
+  pod_places?: number | null;
   position?: number | null;
   task_id?: string | null;
   work?: string | null;

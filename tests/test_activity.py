@@ -260,3 +260,13 @@ def test_a_command_waiting_for_memory_is_reported_as_a_command() -> None:
             work=COMMAND_WORK,
         ),
     )
+
+
+def test_a_run_waiting_for_a_pod_place_is_reported_with_the_places_it_waits_for() -> None:
+    wait = MemoryWait("t1", Memory(bytes=1), Memory(bytes=2), pod_places=1)
+
+    assert reported(Activity(waiting_for_memory=(wait,))) == (
+        Reported(
+            kind="waiting_for_memory", task_id="t1", free_bytes=1, needed_bytes=2, pod_places=1
+        ),
+    )

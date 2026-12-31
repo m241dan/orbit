@@ -80,6 +80,7 @@ test.each<[Activity[], string]>([
     "orbit · today, running · waiting: 3rd",
   ],
   [[{ kind: "waiting_for_memory" }], "orbit · today, running · waiting: memory"],
+  [[{ kind: "waiting_for_memory", pod_places: 1 }], "orbit · today, running · waiting: pod place"],
 ])("the activity %j waits as %s", (activity, label) => {
   expect(workspaceLabel(listed({ path: null, sessions: [{ ...TODAY, activity }] }))).toBe(label);
 });

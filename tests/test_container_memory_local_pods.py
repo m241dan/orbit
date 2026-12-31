@@ -7,10 +7,12 @@ from orbit.agent.application.check_slots import CheckSeat, CheckSlots
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_SIZES
 from orbit.agent.domain.memory import (
+    NO_MEMORY,
     Memory,
     MemoryGate,
     MemoryHolding,
     MemoryLine,
+    MemoryWait,
     convert_megabytes,
 )
 from tests.memory_fakes import as_pod, as_turn
@@ -72,6 +74,34 @@ async def test_with_one_local_pod_two_workspaces_checks_take_turns(line: MemoryL
     await asyncio.wait_for(second.started.wait(), 5)
     assert memory.find_waits("b", "s") == ()
     await second.end()
+
+
+async def test_a_pod_left_without_a_place_waits_for_the_local_pods_places() -> None:
+    memory, slots = gated(1), CheckSlots(2)
+    first = await entered(seat_of(memory, "a", slots).hold("ahead", "t1"))
+    second = Held(seat_of(memory, "b", slots).hold("ahead", "t2"))
+    await eventually(lambda: memory.find_waits("b", "s") != ())
+
+    assert memory.find_waits("b", "s") == (MemoryWait("t2", PLENTY - LIMIT, LIMIT, pod_places=1),)
+    await first.end()
+    await asyncio.wait_for(second.started.wait(), 5)
+    await second.end()
+
+
+async def test_unset_local_pods_leave_a_pods_wait_a_wait_for_memory() -> None:
+    memory = ContainerMemory(MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None), find_tight)
+    first = await entered(memory.hold("a", "s", None, LIMIT, as_pod("ahead")))
+    second = Held(memory.hold("b", "s", "t2", LIMIT, as_pod("ahead")))
+    await eventually(lambda: memory.find_waits("b", "s") != ())
+
+    assert memory.find_waits("b", "s") == (MemoryWait("t2", NO_MEMORY, LIMIT),)
+    await first.end()
+    await asyncio.wait_for(second.started.wait(), 5)
+    await second.end()
+
+
+async def find_tight() -> Memory:
+    return LIMIT
 
 
 async def test_unset_local_pods_let_two_checks_run_at_once_while_memory_allows() -> None:

@@ -105,6 +105,7 @@ class MemoryWait:
     free: Memory
     needed: Memory
     work: WaitingWork | None = None
+    pod_places: int | None = None
 
 
 MemoryRank = Literal["ahead", "behind", "last"]
@@ -504,3 +505,10 @@ def find_placed(
 def _find_pods_by_rank(line: Sequence[MemoryNeed]) -> tuple[int, ...]:
     ranked = (at for rank in MEMORY_RANKS for at in _find_ranked(line, rank))
     return tuple(at for at in ranked if line[at].kind == "pod")
+
+
+def find_places_waited_for(
+    local_pods: int | None, pod_count: int, line: Sequence[MemoryNeed]
+) -> tuple[int | None, ...]:
+    placed = frozenset(find_placed(local_pods, pod_count, line))
+    return tuple(None if at in placed else local_pods for at in range(len(line)))

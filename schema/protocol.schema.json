@@ -43,7 +43,7 @@
       "type": "object"
     },
     "Activity": {
-      "description": "Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs,\nthe task whose checks are ``waiting_for_checks`` (the task verified, or the task of the agent\nwhose ``run_check`` waits), told once per waiting task, or the task whose work a review\nreviews, and none otherwise, such as for a super review;\n``position`` is where a task run ``waiting_for_coder`` or ``waiting_for_checks`` waits in\nline, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it\nwaits for; both are none otherwise. A run ``waiting_for_memory``, the task's agent or its\nchecks, or a check run no task asked for without a ``task_id``, waits while ``free_bytes``\nbytes of memory are free and it needs ``needed_bytes``; both are none otherwise. ``work``\nnames what waits for memory when it's neither an agent's turn nor checks, such as\n``command`` for an agent's ``run_command``, an open set a newer peer may extend, and is none\notherwise.",
+      "description": "Something in progress in a session, of ``kind``; ``task_id`` is the task a task run runs,\nthe task whose checks are ``waiting_for_checks`` (the task verified, or the task of the agent\nwhose ``run_check`` waits), told once per waiting task, or the task whose work a review\nreviews, and none otherwise, such as for a super review;\n``position`` is where a task run ``waiting_for_coder`` or ``waiting_for_checks`` waits in\nline, 1 next, and ``busy`` how many coders, or check runs, run meanwhile, taking the slots it\nwaits for; both are none otherwise. A run ``waiting_for_memory``, the task's agent or its\nchecks, or a check run no task asked for without a ``task_id``, waits while ``free_bytes``\nbytes of memory are free and it needs ``needed_bytes``; both are none otherwise. ``work``\nnames what waits for memory when it's neither an agent's turn nor checks, such as\n``command`` for an agent's ``run_command``, an open set a newer peer may extend, and is none\notherwise. ``pod_places``, ``[habitats] local_pods``, says the run waits for one of those\nplaces for a Forge pod rather than for memory, and is none for a wait for memory.",
       "properties": {
         "busy": {
           "anyOf": [
@@ -95,6 +95,19 @@
           ],
           "default": null,
           "title": "Needed Bytes"
+        },
+        "pod_places": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pod Places"
         },
         "position": {
           "anyOf": [

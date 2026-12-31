@@ -22,6 +22,7 @@ from orbit.agent.domain.memory import (
     choose_lending,
     count_borrowed,
     find_gate_passing,
+    find_places_waited_for,
     is_gate_passing_at_once,
     is_pod_counted,
 )
@@ -90,9 +91,11 @@ class ContainerMemory:
 
     def find_waits(self, group: str, member: str) -> tuple[MemoryWait, ...]:
         free = max((self._capacity or NO_MEMORY) - self._reserved.total, NO_MEMORY)
+        needs = [waiter.need for waiter in self._line]
+        places = find_places_waited_for(self._gate.local_pods, self._reserved.pod_count, needs)
         return tuple(
-            MemoryWait(waiter.asker, free, waiter.limit, waiter.holding.work)
-            for waiter in self._line
+            MemoryWait(waiter.asker, free, waiter.limit, waiter.holding.work, pod_places)
+            for waiter, pod_places in zip(self._line, places, strict=True)
             if (waiter.group, waiter.member) == (group, member)
         )
 

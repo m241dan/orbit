@@ -167,7 +167,8 @@ Each row shows the session's name, when it was last active (local time, `Dec 5 1
 on the workspace's active session, `running` while it runs work, or the wait it's in instead
 (`waiting for a coder: 2nd in line`, `next in line` when it's next, `waiting for checks`,
 `waiting for memory: 1.2 GB free, needs 2 GB`, `command waiting for memory: …` for an agent's
-`run_command`), `run paused: usage limit on claude; starts again
+`run_command`, `waiting for a Forge pod place (local_pods 1)` for a pod waiting for a
+`local_pods` place), `run paused: usage limit on claude; starts again
 at 18:01` while its run waits to start again, `viewed by N` when N other frontends view it, how
 many of its tasks stand at each status, each count beside the task list's `StatusIcon` for that
 status, named by `findStatusLook`'s word (`done`, `running`, `pending`), finished work first and

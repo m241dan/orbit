@@ -185,6 +185,11 @@ came within version 7; an older frontend ignores the field (see [Tasks](tasks.md
 a newer server may extend; an older frontend ignores the field, and shows a command's wait as a
 check's (see [Session state](session-state.md)).
 
+`Activity`'s `pod_places`, the `[habitats] local_pods` places a Forge pod waits for rather than
+memory, defaulting to `null`, came within version 7; an older frontend ignores the field, and
+shows the wait as a memory wait, from the `free_bytes` and `needed_bytes` still sent (see
+[Session state](session-state.md)).
+
 `ReadMemoryUse`, the command asking for a workspace's memory use per role, and `MemoryUse`, its
 answer, came within version 7; an older backend doesn't know the command, and an older frontend
 never gets the event, which goes only to the connection that sent the command (see

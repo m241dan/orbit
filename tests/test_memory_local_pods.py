@@ -25,6 +25,7 @@ from orbit.agent.domain.memory import (
     convert_megabytes,
     find_gate_passing,
     find_placed,
+    find_places_waited_for,
     is_gate_passing_at_once,
     is_pod_counted,
 )
@@ -105,6 +106,31 @@ def test_pods_get_the_free_places_first_come_first_served_by_rank(
     needs = [MemoryNeed(_mb(megabytes), rank, kind) for kind, rank, megabytes in line]
 
     assert find_placed(local_pods, running, needs) == placed
+
+
+@pytest.mark.parametrize(
+    ("local_pods", "running", "line", "places"),
+    [
+        (1, 1, [("pod", "ahead", 4096)], (1,)),
+        (
+            2,
+            0,
+            [("pod", "ahead", 4096), ("pod", "ahead", 4096), ("pod", "ahead", 0)],
+            (None, None, 2),
+        ),
+        (1, 0, [("pod", "ahead", 65536), ("agent", "ahead", 65536)], (None, None)),
+        (None, 5, [("pod", "ahead", 65536), ("pod", "ahead", 4096)], (None, None)),
+    ],
+)
+def test_a_waiter_left_without_a_place_waits_for_the_places_and_a_placed_one_for_memory(
+    local_pods: int | None,
+    running: int,
+    line: list[tuple[HolderKind, MemoryRank, int]],
+    places: tuple[int | None, ...],
+) -> None:
+    needs = [MemoryNeed(_mb(megabytes), rank, kind) for kind, rank, megabytes in line]
+
+    assert find_places_waited_for(local_pods, running, needs) == places
 
 
 POD: Waiting = ("pod", "ahead", 4096, "takes")

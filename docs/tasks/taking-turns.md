@@ -117,9 +117,11 @@ the ranks need no setting of their own. `find_passing` (in `orbit.agent.domain.m
 passes, taking the ranks in order with `count_passing` within each. Each limit given back, as a container is removed
 or a run ends however it does, cancellation included, lets the line try again. A limit above the whole capacity passes alone, once nothing else is held, rather
 than waiting forever. A container a size of `0` leaves unlimited, as `memory_mb = 0` leaves
-every check's, never waits and holds nothing; while the capacity can't be read, as
-when the runner doesn't answer, nothing waits either, an `orbit.habitat.capacity_unread` event is
-recorded on the span current, and the next hold reads it again. A wait cancelled, as when its
+every check's, never waits for memory and holds none; while the capacity can't be read, as
+when the runner doesn't answer, nothing waits for memory either, an
+`orbit.habitat.capacity_unread` event is recorded on the span current, and the next hold reads it
+again. With `local_pods` set, a pod is still counted in both cases and waits for a place (see
+[Forge pods on this machine](#forge-pods-on-this-machine)). A wait cancelled, as when its
 task is stopped, leaves the line holding nothing. A turn's wait in the line doesn't use up its
 role's `timeout_minutes`: the limit pauses while the turn's container waits for its memory and
 counts on once it holds it (see [Roles](../configuration/roles.md)); cancelling the run, the run
@@ -136,7 +138,16 @@ memory: 0 GB free, needs 4.3 GB` and its workspace picker `waiting: memory`. An 
 `run_command` command waiting for memory shows the same way, its `MemoryWait`'s `work`,
 `command`, carried from its `MemoryHolding` (`COMMAND_HOLDING`) into the `Activity`, so it reads
 `command waiting for memory: 0 GB free, needs 4.3 GB` (see
-[A command in a Forge pod](../habitats/runs.md#a-command-in-a-forge-pod)). `ctrl+s`, cancelling
+[A command in a Forge pod](../habitats/runs.md#a-command-in-a-forge-pod)). A pod waiting for one of
+the `local_pods` places rather than for memory (see
+[Forge pods on this machine](#forge-pods-on-this-machine)) shows its own words instead:
+`ContainerMemory.find_waits` gives its `MemoryWait` the `pod_places` it waits for, `local_pods`,
+for each waiter `find_placed` leaves without a place (`find_places_waited_for`, in
+`orbit.agent.domain.memory`), and none for a placed one, which waits for memory; the
+`Activity`'s `pod_places` carries it, so the web app reads `waiting for a Forge pod place
+(local_pods 1)` on its task's row and in the session picker, and `waiting: pod place` in the
+workspace picker, a command's wait prefixed `command` as above. The bytes free and needed are
+still sent, so an app that doesn't know `pod_places` shows a memory wait as before. `ctrl+s`, cancelling
 the task, removing its workspace or switching its session ends the wait, starting nothing and
 holding nothing: `ctrl+s` and cancelling cancel the run waiting, while removing the workspace and
 switching the session drop its waits, `ContainerMemory.drop` ending them cancelled as `Slots.drop`

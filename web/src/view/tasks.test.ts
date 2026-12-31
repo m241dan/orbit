@@ -595,3 +595,17 @@ test("titles list each task by its id and its prompt's title, in order", () => {
     { id: "1", title: "Fix it" },
   ]);
 });
+
+test("a check waiting for a Forge pod place shows the place on its task's row", () => {
+  const activity: Activity[] = [
+    { kind: "waiting_for_memory", task_id: "t5", free_bytes: 0, needed_bytes: 0, pod_places: 1 },
+  ];
+
+  expect(findWaitRows(activity)).toEqual([
+    {
+      taskId: "t5",
+      note: "waiting for a Forge pod place (local_pods 1)",
+      statuses: ["pending", "running", "verifying"],
+    },
+  ]);
+});

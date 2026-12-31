@@ -409,7 +409,8 @@ class Activity(_Message):
     bytes of memory are free and it needs ``needed_bytes``; both are none otherwise. ``work``
     names what waits for memory when it's neither an agent's turn nor checks, such as
     ``command`` for an agent's ``run_command``, an open set a newer peer may extend, and is none
-    otherwise."""
+    otherwise. ``pod_places``, ``[habitats] local_pods``, says the run waits for one of those
+    places for a Forge pod rather than for memory, and is none for a wait for memory."""
 
     kind: ActivityKind
     task_id: str | None = None
@@ -418,6 +419,7 @@ class Activity(_Message):
     free_bytes: int | None = Field(default=None, ge=0)
     needed_bytes: int | None = Field(default=None, ge=0)
     work: WaitingWork | None = None
+    pod_places: int | None = Field(default=None, ge=1)
 
 
 class SessionSummary(_Message):
