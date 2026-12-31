@@ -239,9 +239,13 @@ def choose_need_ask(wait: HabitatWait, need: HabitatNeed) -> NeedAsk:
 
 
 def resume_wait(wait: HabitatWait, record: HabitatRecord) -> HabitatWait | None:
-    if wait.state != "paused" or record.state != "proven" or not _is_renewed(wait, record):
-        return None
-    return replace(wait, state="rerunning")
+    return replace(wait, state="rerunning") if is_proven_anew(wait, record) else None
+
+
+def is_proven_anew(wait: HabitatWait, record: HabitatRecord) -> bool:
+    """Whether ``record`` answers the paused ``wait``: the repository's habitat proven with a
+    slice other than the one the wait asked at, or again since it asked."""
+    return wait.state == "paused" and record.state == "proven" and _is_renewed(wait, record)
 
 
 def resume_for_recipe(wait: HabitatWait, task_id: str) -> HabitatWait | None:
@@ -272,9 +276,11 @@ def word_need_reply() -> str:
 
 
 def word_need_proven(needs: tuple[str, ...], paths: Sequence[str]) -> str:
-    written = f" and wrote its recipe into your checkout: {join_in_words(paths)}" if paths else ""
+    proven = f"Orbit proved a habitat with {join_in_words(needs)} for your work"
+    if not paths:
+        return f"{proven}. Your next run_command runs on it."
     return (
-        f"Orbit proved a habitat with {join_in_words(needs)} for your work{written}. Your next"
+        f"{proven} and wrote its recipe into your checkout: {join_in_words(paths)}. Your next"
         " run_command runs on it, and its recipe lands with your change; leave the recipe's"
         " files as they are."
     )

@@ -16,6 +16,7 @@ from orbit.agent.domain.habitat_waits import (
     choose_need_ask,
     choose_turn_start,
     find_failure,
+    is_proven_anew,
     read_habitat_need,
     resume_for_recipe,
     resume_wait,
@@ -166,6 +167,21 @@ def test_a_wait_stays_as_it_is_until_the_habitat_is_proven_anew(
     assert resume_wait(wait, seen) is None
 
 
+@pytest.mark.parametrize(
+    ("seen", "proven"),
+    [
+        (record("proven", "sha256:slice-2"), True),
+        (record("proven", "sha256:slice-1"), False),
+        (record("broken", "sha256:slice-2"), False),
+    ],
+    ids=["new-slice", "same-slice", "broken"],
+)
+def test_a_held_wait_is_proven_anew_only_by_a_habitat_proven_anew_for_it(
+    seen: HabitatRecord, proven: bool
+) -> None:
+    assert is_proven_anew(WAIT, seen) is proven
+
+
 def test_a_broken_habitat_tells_its_failure_to_a_paused_wait() -> None:
     assert find_failure(WAIT, record("broken", None, "no protoc")) == "no protoc"
     assert find_failure(WAIT, record("broken", None)) == "The habitat's build failed."
@@ -227,8 +243,9 @@ def test_a_held_needs_endings_wording() -> None:
         " your checkout: Dockerfile and .orbit/config.toml. Your next run_command runs on it, and"
         " its recipe lands with your change; leave the recipe's files as they are."
     )
-    assert word_need_proven(NEEDS, ()).startswith(
-        "Orbit proved a habitat with protoc and postgres for your work. Your next"
+    assert word_need_proven(NEEDS, ()) == (
+        "Orbit proved a habitat with protoc and postgres for your work. Your next run_command"
+        " runs on it."
     )
     assert word_need_refused("No apk has it.") == (
         "The forge smith couldn't add what you need: No apk has it.\n\nThe habitat stays as it"

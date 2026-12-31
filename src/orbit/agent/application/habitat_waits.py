@@ -15,6 +15,7 @@ from orbit.agent.domain.habitat_waits import (
     ask_habitat,
     choose_need_ask,
     find_failure,
+    is_proven_anew,
     resume_for_recipe,
     resume_wait,
     word_asked_again,
@@ -259,6 +260,11 @@ class HabitatWaits:
             await self.see(record)
 
     async def see(self, record: HabitatRecord) -> None:
+        """End the need a running coder's call holds as proven once ``record`` is the habitat
+        proven anew for it, and rerun the run's paused wait once it is for that one."""
+        held = self._held
+        if held is not None and is_proven_anew(held.wait, record):
+            held.settle(NeedProven())
         wait = self._wait
         if wait is None:
             return

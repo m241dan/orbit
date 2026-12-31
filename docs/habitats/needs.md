@@ -61,8 +61,17 @@ ways:
   again on it failed, so what the setup installs may be missing: <why>` (`word_recipe_unset`).
   The writing takes turns with the run's checks and commands. Files that can't be written leave
   the run on the image it had, its reply an error saying why.
-- **Refused.** The forge smith's task ends without a habitat for the task: it gave up, its last
-  proposal failed, it failed, or it was cancelled or removed. The reply, an error, gives its
+  The repository's own habitat proven anew while the call is held, with a slice other than the
+  one the call asked at or again since (the same rule `resume_wait` reruns a paused wait by,
+  `is_proven_anew`), proves it too (`HabitatWaits.see`, and `recheck`): as when the habitat was
+  `broken`, `stale` or `none` as the coder asked, or broke while it waited, and the forge smith's
+  proposal landed as the repository's habitat. No recipe is written; the run chooses its image
+  again from the new record, so its next `run_command`, its checks and its claim run on it, and
+  the reply is `Orbit proved a habitat with protoc for your work. Your next run_command runs on
+  it.`
+- **Refused.** The forge smith's task ends without a habitat for the task, none kept for it and
+  the repository's not proven anew meanwhile: it gave up, its last proposal failed, it failed,
+  or it was cancelled or removed. The reply, an error, gives its
   reason, `The forge smith couldn't add what you need: <reason>`, then `The habitat stays as it
   was: do without it, or give up with the reason.` A last proposal failing while a coder's call
   waits leaves the repository's habitat proven, rather than breaking it.

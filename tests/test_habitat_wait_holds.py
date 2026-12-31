@@ -1,5 +1,6 @@
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 
 from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
 from orbit.agent.domain.habitat_waits import (
@@ -9,9 +10,25 @@ from orbit.agent.domain.habitat_waits import (
     NeedProven,
     NeedRefused,
 )
+from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.execution import ignore_change
 
 NEED = HabitatNeed(("protoc",), "It compiles .proto files.")
+
+BROKEN = replace(
+    start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ()),
+    state="broken",
+    slice_digest="sha256:old-slice",
+    proven_at=datetime(2026, 12, 1, 9, 0, tzinfo=UTC),
+    last_failure="the rebuild failed",
+)
+PROVEN_ANEW = replace(
+    BROKEN,
+    state="proven",
+    slice_digest="sha256:new-slice",
+    proven_at=datetime(2026, 12, 31, 9, 0, tzinfo=UTC),
+    last_failure=None,
+)
 
 
 @dataclass
@@ -27,6 +44,10 @@ class Builder:
     recipe: tuple[str, ...] = ("Dockerfile",)
     ended: asyncio.Event = field(default_factory=asyncio.Event)
     reason: str = "blocked"
+    habitat: HabitatRecord | None = None
+
+    def record(self) -> HabitatRecord | None:
+        return self.habitat
 
     async def changed(self) -> None:
         self.changes += 1
@@ -49,7 +70,7 @@ class Builder:
     def waits(self) -> HabitatWaits:
         return HabitatWaits(
             WaitParts(
-                ignore_change,
+                self.record,
                 ignore_change,
                 self.changed,
                 self.ask,
@@ -192,3 +213,26 @@ async def test_a_tree_readied_for_a_task_that_isnt_waiting_gets_no_recipe() -> N
         assert await waits.prepare_tree("/work") is None
 
     assert builder.written == []
+
+
+async def test_a_habitat_proven_anew_while_a_need_is_held_ends_it_proven() -> None:
+    builder = Builder(habitat=BROKEN)
+    builder.ended.set()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        await waits.see(PROVEN_ANEW)
+
+        assert await held.end() == NeedProven()
+
+
+async def test_a_recheck_finding_the_habitat_proven_anew_ends_a_held_need_proven() -> None:
+    builder = Builder(habitat=replace(BROKEN, state="stale"))
+    builder.ended.set()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        builder.habitat = PROVEN_ANEW
+        await waits.recheck()
+
+        assert await held.end() == NeedProven()
