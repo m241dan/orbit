@@ -370,14 +370,14 @@ def find_no_task(task_id: str) -> TaskState | None:
 def test_a_review_whose_findings_a_kept_review_judges_is_kept_with_it() -> None:
     unrelated = replace(SOURCE, findings=())
     groups = {"batch-1": SOURCE, "batch-2": JUDGING, "batch-3": unrelated}
-    assert kept_groups(groups, ("batch-2",), find_no_task) == {
+    assert kept_groups(groups, ("batch-2",), find_no_task, ()) == {
         "batch-1": SOURCE,
         "batch-2": JUDGING,
     }
 
 
 def test_a_judged_review_goes_once_the_review_judging_it_does() -> None:
-    assert kept_groups(GROUPS, (), find_no_task) == {}
+    assert kept_groups(GROUPS, (), find_no_task, ()) == {}
 
 
 LANDED = replace(PROOF, state="landed")

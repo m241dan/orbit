@@ -1374,15 +1374,39 @@ def batched(task_id: str, batch: str | None) -> TaskState:
 
 def test_a_group_is_kept_while_a_task_it_filed_a_finding_into_is_in_an_open_batch() -> None:
     groups = {"batch-1": RAISED}
-    assert kept_groups(groups, ("batch-4",), lookup(batched("5", "batch-4"))) == groups
+    assert kept_groups(groups, ("batch-4",), lookup(batched("5", "batch-4")), ()) == groups
     gone = lookup(batched("5", "batch-1"), batched("6", None))
-    assert kept_groups(groups, ("batch-4",), gone) == {}
+    assert kept_groups(groups, ("batch-4",), gone, ()) == {}
 
 
 def test_the_groups_kept_are_those_whose_batch_is_still_open() -> None:
     groups = {"batch-1": RAISED, "batch-2": ReviewGroup(COMMIT_JOB)}
-    kept = kept_groups(groups, ("batch-2", "batch-3"), lookup())
+    kept = kept_groups(groups, ("batch-2", "batch-3"), lookup(), ())
     assert kept == {"batch-2": ReviewGroup(COMMIT_JOB)}
+
+
+CLOSED = lookup(batched("5", "batch-1"), batched("6", None))
+
+
+@pytest.mark.parametrize(
+    ("held", "find", "kept"),
+    [
+        pytest.param((), CLOSED, False, id="no_hold"),
+        pytest.param(("5",), CLOSED, True, id="a_hold_waits_on_a_fix_it_filed"),
+        pytest.param(("7",), CLOSED, False, id="a_hold_waits_on_another_fix"),
+        pytest.param(
+            ("7",),
+            lookup(fixing("7", "5"), batched("5", "batch-1")),
+            True,
+            id="a_hold_waits_on_a_fix_of_a_fix_it_filed",
+        ),
+    ],
+)
+def test_a_closed_batchs_group_is_kept_while_a_hold_waits_on_a_fix_it_filed_a_finding_into(
+    held: tuple[str, ...], find: Callable[[str], TaskState | None], kept: bool
+) -> None:
+    groups = {"batch-1": RAISED}
+    assert kept_groups(groups, (), find, held) == (groups if kept else {})
 
 
 FIX_JOB = ReviewJob(commits=("c2",), round=1, kind=BatchReview("batch-3", reviewed=("5",)))

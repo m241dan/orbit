@@ -523,10 +523,12 @@ def kept_groups(
     groups: Mapping[str, ReviewGroup],
     open_batches: Collection[str],
     find: Callable[[str], TaskState | None],
+    held: Collection[str],
 ) -> dict[str, ReviewGroup]:
-    """The ``groups`` of a batch still open or with findings filed into one, and those holding a
-    finding one of them gives a verdict on."""
-    kept = _list_live_batches(groups, open_batches, find)
+    """The ``groups`` of a batch still open, with findings filed into one or into a fix a
+    blocking finding's hold still waits on, ``held`` being those holds' fixes, and those holding
+    a finding one of them gives a verdict on."""
+    kept = _list_live_batches(groups, open_batches, find) | _list_held_batches(groups, held, find)
     judged = {own.batch for batch in kept for own in groups[batch].own}
     return {batch: group for batch, group in groups.items() if batch in kept | judged}
 
@@ -548,6 +550,25 @@ def _filed_into(
 ) -> bool:
     found = (find(finding.task) for finding in group.findings if finding.task is not None)
     return any(state is not None and state.batch in open_batches for state in found)
+
+
+def _list_held_batches(
+    groups: Mapping[str, ReviewGroup],
+    held: Collection[str],
+    find: Callable[[str], TaskState | None],
+) -> set[str]:
+    fixes = _list_held_chains(held, find)
+    return {
+        batch
+        for batch, group in groups.items()
+        if any(finding.task in fixes for finding in group.findings)
+    }
+
+
+def _list_held_chains(
+    held: Collection[str], find: Callable[[str], TaskState | None]
+) -> frozenset[str]:
+    return frozenset(task for fix in held for task in list_fixed_chain(fix, find) or (fix,))
 
 
 def runnable_tasks(tasks: Iterable[TaskState]) -> set[str]:

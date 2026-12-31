@@ -682,9 +682,12 @@ class ReviewLane:
         await self._tasks.change_task(task_id, lambda board: board.set_findings(task_id, findings))
 
     def _prune(self) -> None:
-        self._group_by_batch = kept_groups(
-            self._group_by_batch, self.planner.open_batches, self._board.find
-        )
+        holds = self.holds
+        fixes = () if holds is None else holds.fixes
+        if fixes is not None:
+            self._group_by_batch = kept_groups(
+                self._group_by_batch, self.planner.open_batches, self._board.find, fixes
+            )
         filed = self._filed_tasks()
         self._severity_by_task = {t: s for t, s in self._severity_by_task.items() if t in filed}
         self._prune_bookings()

@@ -100,7 +100,8 @@ fix, and none is queued for its set while it waits; but a fix in error because i
 couldn't be checked either runs again only once edited, so it counts as ending without landing
 (see [Work Orbit couldn't check](../tasks/landing.md#work-orbit-couldnt-check)). A blocking finding's hold whose fix ends in
 error is left unchecked instead, and is checked again once that fix runs again and lands (see
-[Blocking findings](../reviews/blocking-findings.md#a-fix-run-again)). A commit of yours that makes the set pass lifts
+[Blocking findings](../reviews/blocking-findings.md#a-fix-run-again)), the review that filed its
+finding kept with it, so a proven finding can still be verified then. A commit of yours that makes the set pass lifts
 its hold too, the next time its trigger runs it. Two sets holding at once each get their own fix,
 and merges wait until both lift.
 

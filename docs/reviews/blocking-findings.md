@@ -91,7 +91,12 @@ found, and a proven one only once its lens verifies every blocking finding it ho
 that fix. A fix that ends in error again leaves the hold unchecked again, with the same notice as
 before, and a fix that's never edited, requeued or run again leaves it unchecked until you release
 it. The hold and the batch are kept as a new fix's are, so a
-restart between the two keeps the check.
+restart between the two keeps the check. So is the review that filed the finding: its findings are
+kept, though its batch and the fix's have closed, while a blocking finding's hold waits on a fix
+they were filed into, or one up that fix's chain of fixes (`kept_groups`, over `MergeHolds.fixes`),
+so the fix's review can brief its lens on its own finding and accept its verdict; while the holds
+saved before a restart are still to be read, no review's findings are let go. Once the hold lifts
+or is released, those findings go with their batches as any closed review's do.
 
 ## A fix whose proofs already pass
 

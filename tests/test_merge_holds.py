@@ -9,7 +9,7 @@ from orbit.agent.application.ports import StoreFailed, TreeFailed
 from orbit.agent.application.set_runs import SetResult
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.merge_holds import Hold
+from orbit.agent.domain.merge_holds import FindingHold, Hold
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.storage_halt import FailedWrite
 from orbit.agent.domain.verification import CheckSet, StepFailure, VerificationStep
@@ -428,6 +428,26 @@ async def test_holds_released_by_hand_though_unread_are_known() -> None:
     assert not holds.holds.is_known
     await holds.holds.release()
     assert holds.holds.is_known and holds.releases == 1
+
+
+async def test_the_fixes_held_findings_wait_on_are_unknown_until_the_holds_kept_are_read() -> None:
+    store = FakeStore()
+    store.holds = (HELD, FindingHold("bugs-reviewer", "c1", "Fix the crash", "7", None))
+    holds = Holds(store)
+    assert holds.holds.fixes is None
+    await holds.holds.restore()
+    assert holds.holds.fixes == ("7",)
+
+
+async def test_holds_released_by_hand_though_unread_wait_on_no_fix() -> None:
+    store = FakeStore()
+    store.holds_load_failure = "disk gone"
+    holds = Holds(store)
+    await holds.holds.restore()
+    await failed(holds)
+    assert holds.holds.fixes is None
+    await holds.holds.release()
+    assert holds.holds.fixes == ()
 
 
 async def test_one_of_two_holding_sets_passing_unread_releases_once_with_the_other() -> None:

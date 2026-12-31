@@ -127,6 +127,14 @@ class MergeHolds:
         return tuple(hold for hold in filter_finding_holds(self._holds) if hold.batch is not None)
 
     @property
+    def fixes(self) -> tuple[str, ...] | None:
+        """The fixes the blocking findings' holds wait on, checked or not; none while the holds
+        the store keeps are still to be read, since one of them may wait on any fix."""
+        if self._read == "unread" and self._lifted_since_read != "every":
+            return None
+        return tuple(hold.task for hold in filter_finding_holds(self._holds))
+
+    @property
     def views(self) -> tuple[MergeHold, ...]:
         return tuple(view_hold(hold) for hold in self._holds)
 
