@@ -475,6 +475,20 @@ def stacked_commits(
     )
 
 
+def find_piece_span(
+    commits: Sequence[Commit], base: str, pieces: Sequence[Sequence[str]], index: int
+) -> tuple[str, str] | None:
+    """The commit the piece at ``index`` of the ``pieces`` stacked among ``commits``, oldest
+    first from ``base``, sits on, and its last commit: none for a piece whose subjects aren't
+    known or none of whose subjects is found."""
+    no_runs: tuple[range, ...] = ()
+    run = reduce(partial(_run_beneath, commits), reversed(pieces), no_runs)[index]
+    if not run:
+        return None
+    start = commits[run.start - 1].id if run.start else base
+    return start, commits[run[-1]].id
+
+
 def _run_beneath(
     commits: Sequence[Commit], found: tuple[range, ...], subjects: Sequence[str]
 ) -> tuple[range, ...]:

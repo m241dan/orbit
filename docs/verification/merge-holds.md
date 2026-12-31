@@ -75,7 +75,8 @@ habitat Dockerfile; ask for what you need with needs_habitat.` (or the spec fold
 `orbit/coder`, so it never lands with later work. A fix landing on such waiting work isn't refused
 for it: the waiting work is set aside and told of as `blocked` the same way, but for a piece
 whose recipe was proven over a base recipe that moved since, whose task goes back to `pending`
-and asks the forge smith again (see
+and asks the forge smith again, its commits brought back onto the tree for its rerun once the
+fix's landing settles (see
 [Landing the recipe](../habitats/needs.md#landing-the-recipe)), and the fix lands
 alone, replayed onto the base and verified again there first, with only its own proofs, so the hold can lift; a fix that
 fails there doesn't merge, and falls back to a fix of its own; a fix that conflicts without the waiting work

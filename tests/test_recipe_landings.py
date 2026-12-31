@@ -1,11 +1,13 @@
 import asyncio
-from collections.abc import Awaitable, Callable, Collection
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import replace
 from typing import Any
 
+from orbit.agent.application.landing import LandingRead
 from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
+from orbit.agent.domain.habitat_waits import word_asked_work_kept
 from orbit.agent.domain.habitats import HABITAT_DOCKERFILE_REFUSAL
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix, Hold
 from orbit.agent.domain.ownership import WorkspaceOwner
@@ -18,6 +20,7 @@ from orbit.protocol import (
     UNSETTLED_STATUSES,
     AddTask,
     Event,
+    Notice,
     RemoveTask,
     RunTasks,
     TaskListChanged,
@@ -714,13 +717,66 @@ async def test_a_holds_fix_over_held_work_whose_base_recipe_moved_lands_and_asks
     await host.close()
 
 
+FIX_REFUSED = "The fix's own change is refused."
+
+
+async def refuse_the_fix(states: Sequence[TaskState], change: LandingRead) -> str | None:
+    return FIX_REFUSED if states[-1].id == "2" else None
+
+
+async def test_held_work_that_cant_come_back_after_a_holds_fix_lands_is_told_of() -> None:
+    store, checkouts, runtime = FakeStore(), WrittenCheckouts(), FakeBuildRuntime()
+    tree = CommittingTree(checkouts, BASE_FILES)
+    scripts = (claims_done, moves_the_base_and_lands(tree), waits_on(asyncio.Event()))
+    host = await held_with_proven_recipe(store, tree, 1, *scripts, runtime=runtime)
+    original = await tree.head()
+    tree.restores.append("refused")
+    await parts_of(host)[1].hold_finding(FIX_THE_CRASH, FindingFix("2", "batch-1", "queued"))
+    told = Notice(message=word_asked_work_kept("1", original))
+
+    await send(host, AddTask(task=CODEC))
+    await send(host, RunTasks())
+    await events_until(host, lambda event: event == told)
+
+    assert host._board.get("2").merge == "merged"
+    assert tree.restored_aside == [("base-moved", original)]
+    await host.close()
+
+
+async def test_a_holds_refused_fix_over_held_work_leaves_its_commits_for_its_rerun() -> None:
+    store, checkouts, runtime = FakeStore(), WrittenCheckouts(), FakeBuildRuntime()
+    tree = CommittingTree(checkouts, BASE_FILES)
+    scripts = (
+        claims_done,
+        moves_the_base_and_lands(tree),
+        rebases(runtime, checkouts),
+        claims_done,
+    )
+    host = await held_with_proven_recipe(store, tree, 1, *scripts, runtime=runtime)
+    original = await tree.head()
+    host._work._refuse_landing = refuse_the_fix  # type: ignore[method-assign]
+    await parts_of(host)[1].hold_finding(FIX_THE_CRASH, FindingFix("2", "batch-1", "queued"))
+
+    await send(host, AddTask(task=CODEC))
+    await send(host, RunTasks())
+    await eventually(lambda: host._board.get("2").reason == FIX_REFUSED)
+    await eventually(lambda: [t.status for t in builder_tasks(host)] == ["completed"])
+    await eventually(lambda: host._work.waiting_to_merge == ("1",))
+
+    assert tree.restored_aside == []
+    assert tree.set_asides == [(original, "c2")]
+    [waiting] = host._work.waiting
+    assert f"Subject of {original}" in waiting.subjects
+    await host.close()
+
+
 async def parked_with_proven_recipe(
-    store: FakeStore, tree: CommittingTree, *scripts: Script
+    store: FakeStore, tree: CommittingTree, *scripts: Script, **options: Any
 ) -> WorkspaceHost:
     """A host whose first task, paired, has its work, carrying the recipe proven for it, parked
     for its pair, its agents and then the forge smith's playing ``scripts``."""
     tree.checkouts.copy_changes[FakeTree.path] = {"Dockerfile": PROTOC}
-    host = listed_host(store, tree, *scripts)
+    host = listed_host(store, tree, *scripts, **options)
     await built(host)
     await counted_on(host)
     host._work._desk.pairs = PairedMail({"1"}, host._board.find)

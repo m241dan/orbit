@@ -144,6 +144,13 @@ def word_parked_work_kept(ref: str) -> str:
     )
 
 
+def word_rebased_work_kept(ref: str) -> str:
+    return (
+        "Its parked work couldn't be brought back onto the coder's tree to run again over the"
+        f" rebased recipe; it stays parked, kept on {ref}."
+    )
+
+
 def word_side_gone(workspace_id: str) -> str:
     return f"{workspace_id} isn't served with the pair's session open."
 

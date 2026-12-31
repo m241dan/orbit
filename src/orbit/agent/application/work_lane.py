@@ -81,8 +81,18 @@ from orbit.agent.domain.endings import (
     end_unverified,
     gave_up,
 )
-from orbit.agent.domain.habitat_waits import HabitatNeed, HabitatWait, word_waiting_reason
-from orbit.agent.domain.merge_holds import Beneath, choose_rechecked, holding_sets
+from orbit.agent.domain.habitat_waits import (
+    HabitatNeed,
+    HabitatWait,
+    word_asked_work_kept,
+    word_waiting_reason,
+)
+from orbit.agent.domain.merge_holds import (
+    Beneath,
+    choose_rechecked,
+    find_piece_span,
+    holding_sets,
+)
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_GONE,
@@ -92,6 +102,7 @@ from orbit.agent.domain.pair_integration import (
     Rebase,
     describe_parked_hold,
     word_parked_work_kept,
+    word_rebased_work_kept,
 )
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.agent.domain.proofs import (
@@ -203,6 +214,26 @@ class Beside:
 type _Landable = SavedWaiting | SavedParked
 
 type RebaseAsk = Literal["unmoved", "deferred", "asked"]
+
+
+@dataclass(frozen=True)
+class _AskedWork:
+    """The commits after ``start`` up to ``tip`` of the held work of task ``task_id``, asked
+    for its recipe's rebase as a hold's fix lands over it."""
+
+    task_id: str
+    start: str
+    tip: str
+
+
+@dataclass(frozen=True)
+class _ParkedRerun:
+    """The ``parked`` work of a task rerunning for its recipe's rebase, brought back onto the
+    coder's tree from ``start`` unless ``restored`` is false."""
+
+    parked: SavedParked
+    start: str
+    restored: bool
 
 
 class WorkLane:
@@ -640,23 +671,58 @@ class WorkLane:
             task = await self._find_run_task(task_id)
             keep = kind == "keeping"
             start = choose_run_start(kind, self._find_verification(task_id), task.proofs)
-            guard = self._guard_workspace(task_id, where)
-            async with guard, place_for(where, self._desk, keep, task=task) as place:
-                self._note_start(task_id, place)
-                return await self._end_emptied(task_id, task) or await self._run_prepared(
-                    task_id, place, start
-                )
+            async with self._guard_workspace(task_id, where) as unrestored:
+                if unrestored is not None:
+                    return ended("gave_up", gave_up(word_rebased_work_kept(unrestored)))
+                async with place_for(where, self._desk, keep, task=task) as place:
+                    self._note_start(task_id, place)
+                    return await self._end_emptied(task_id, task) or await self._run_prepared(
+                        task_id, place, start
+                    )
         finally:
             self._head_at_start.pop(task_id, None)
 
     @asynccontextmanager
-    async def _guard_workspace(self, task_id: str, where: Workspace) -> AsyncIterator[None]:
+    async def _guard_workspace(self, task_id: str, where: Workspace) -> AsyncIterator[str | None]:
+        """Yield the ref of task ``task_id``'s parked work it reruns for its recipe's rebase
+        when that work couldn't be brought back onto the coder's tree, none otherwise. Work
+        brought back that the run doesn't park again is parked again on the way out."""
         if where != "worktree":
-            yield
+            yield None
             return
         async with self._tree_lock:
-            with self._waits.arm_tree(task_id):
-                yield
+            rerun = await self._restore_rebased(task_id)
+            try:
+                with self._waits.arm_tree(task_id):
+                    yield None if rerun is None or rerun.restored else rerun.parked.ref
+            finally:
+                await waited_out(self._take_rerun_off(rerun))
+
+    async def _restore_rebased(self, task_id: str) -> _ParkedRerun | None:
+        parked = self._find_parked_rerun(task_id)
+        if parked is None:
+            return None
+        tree = self._desk.agents.tree
+        assert tree is not None
+        before = await tree.head()
+        return _ParkedRerun(parked, before, await self._restore_commits(parked))
+
+    def _find_parked_rerun(self, task_id: str) -> SavedParked | None:
+        if not self._has_wait(task_id):
+            return None
+        return next(
+            (each for each in self._parked_by_side.values() if each.state.id == task_id), None
+        )
+
+    async def _take_rerun_off(self, rerun: _ParkedRerun | None) -> None:
+        if rerun is None or not rerun.restored:
+            return
+        parked = rerun.parked
+        if self._parked_by_side.get(parked.task_id) != parked:
+            return
+        tree = self._desk.agents.tree
+        assert tree is not None
+        await self._take_off(tree, parked.model_copy(update={"start": rerun.start}))
 
     def _find_run_kind(self, task_id: str) -> RunKind:
         fixing = self._board.get(task_id).fixes is not None
@@ -838,12 +904,16 @@ class WorkLane:
         if pairing is not None:
             await self._hold_for_pair(state, message, pairing)
             return outcome
-        if self._held_back(state) or await self._wait_for_rebase_beneath(place.root):
+        if self._held_back(state) or await self._wait_for_rebase_unheld(place.root):
             await self._commit_waiting(state, message)
             return outcome
-        landing = await self._land_reloading_checks(
-            tree, lambda: self._merge(tree, state, message, place.root)
-        )
+        asked = await self._ask_for_rebase_beneath_fix(tree, place.root)
+        try:
+            landing = await self._land_reloading_checks(
+                tree, lambda: self._merge(tree, state, message, place.root)
+            )
+        finally:
+            await waited_out(self._put_back_asked(tree, asked))
         if landing.failure is not None:
             return _fail_rebased(landing.failure)
         self._landed_fix(state, landing)
@@ -1130,12 +1200,12 @@ class WorkLane:
         rebasing = choose_held_work_step(self._waits.wait) == "wait"
         return bool(waiting) and not held and not rebasing and not self._gate.halted()
 
-    async def _wait_for_rebase_beneath(self, root: str) -> bool:
+    def _is_holding(self) -> bool:
         holds = self._holds
-        if holds is not None and holds.held:
-            await self._ask_for_rebase_beneath(root)
-            return False
-        return await self._wait_for_rebase(root)
+        return holds is not None and holds.held
+
+    async def _wait_for_rebase_unheld(self, root: str) -> bool:
+        return not self._is_holding() and await self._wait_for_rebase(root)
 
     async def _wait_for_rebase(self, root: str) -> bool:
         return await self._ask_for_rebase_beneath(root) != "unmoved"
@@ -1146,12 +1216,39 @@ class WorkLane:
             return "unmoved"
         if not self._can_ask_for_rebase():
             return "deferred"
+        await self._ask_for_held_rebase(*moved)
+        return "asked"
+
+    async def _ask_for_rebase_beneath_fix(self, tree: CoderTree, root: str) -> _AskedWork | None:
+        moved = await self._find_held_recipe_moved(root) if self._is_holding() else None
+        if moved is None or not self._can_ask_for_rebase():
+            return None
         piece, need = moved
+        asked = await self._find_asked_work(tree, piece)
+        await self._ask_for_held_rebase(piece, need)
+        return asked
+
+    async def _find_asked_work(self, tree: CoderTree, piece: SavedWaiting) -> _AskedWork | None:
+        base = await tree.base_commit()
+        commits = await tree.list_commits(base, await tree.head())
+        pieces = [each.subjects for each in self._waiting_in_tree]
+        span = find_piece_span(commits, base, pieces, self._waiting_in_tree.index(piece))
+        return None if span is None else _AskedWork(piece.state.id, *span)
+
+    async def _ask_for_held_rebase(self, piece: SavedWaiting, need: HabitatNeed) -> None:
         await self._finish_for_rebase(piece.state.id, need)
         self._waiting_in_tree = [each for each in self._waiting_in_tree if each != piece]
         await self._waiting_changed()
         await self._waits.ask(piece.state.id, need)
-        return "asked"
+
+    async def _put_back_asked(self, tree: CoderTree, asked: _AskedWork | None) -> None:
+        if asked is None:
+            return
+        commits = await tree.list_commits(await tree.base_commit(), await tree.head())
+        if any(commit.id == asked.tip for commit in commits):
+            return
+        if await tree.restore_aside(asked.start, asked.tip) == "refused":
+            await self._publish(Notice(message=word_asked_work_kept(asked.task_id, asked.tip)))
 
     def _can_ask_for_rebase(self) -> bool:
         return choose_held_work_step(self._waits.wait) == "land_or_rebase"

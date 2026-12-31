@@ -261,8 +261,14 @@ and the work waiting then lands as any would, refused as above while it carries 
 image is proven for. A hold's fix landing on such work still lands alone, so the hold can lift,
 but the work lane first asks `find_moved` of the pieces waiting beneath it: the piece whose proven
 recipe moved goes back to `pending` with the rebase need's reason, its image kept and the forge
-smith asked, rather than being told of as `blocked`, and its commits are set aside with the rest
-of the work beneath, as the fix lands alone (see
+smith asked, rather than being told of as `blocked`. Its commits, found among the work beneath by
+their subjects (`find_piece_span`), are set aside with the rest of that work as the fix lands
+alone, then brought back onto the tree with `restore_aside` once the landing settles, so its
+rerun finds them as the hold-lift path's does and lands them with its own; where the fix's own
+commits are refused instead, they never leave the tree. Commits that can't be brought back are
+told of with `Task 1's held work, waiting for its recipe's rebase, couldn't be brought back onto
+the coder's tree after a hold's fix landed over it; it's kept at <commit>.`
+(`word_asked_work_kept`) (see
 [Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)). While another
 task's wait is kept, that ask waits as above, and the piece is refused, set aside and told of as
 `blocked` with the work beneath.
@@ -274,7 +280,13 @@ its image kept, its task goes back to `pending` with the rebase need's reason an
 is asked, and the pair's landing is refused with `The base's habitat recipe changed since the
 recipe the paired work carries was proven, so the work stays parked while the forge smith rebases
 its recipe.` (`LANDING_REBASING`), which needs no fix: the pair is held until the side parks
-again, as its rerun's work does. While another task's wait is kept, the work is parked again the
+again, as its rerun's work does. The rerun brings the parked work back onto the tree with
+`restore_aside` before its place is made, so it starts with its earlier commits, as
+`word_rerun_prompt` tells it, and parks them again with its own; a rerun that ends without parking
+parks the work again on the way out. Work that can't be brought back ends the rerun given up with
+`Its parked work couldn't be brought back onto the coder's tree to run again over the rebased
+recipe; it stays parked, kept on <ref>.` (`word_rebased_work_kept`), the work staying parked.
+While another task's wait is kept, the work is parked again the
 same way but asks nothing, its task staying `completed`, and once that wait clears the lane's
 release tells the pair again, so its landing tries again and asks then.
 

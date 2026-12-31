@@ -437,8 +437,9 @@ held in this workspace, so the paired work waits.`, `The session is halted, so n
 for work that no longer applies on the base, `The paired work no longer applies cleanly on
 the base, so it stays parked under its ref.`, or, for work carrying a recipe proven over a base
 recipe that moved since, `The base's habitat recipe changed since the recipe the paired work
-carries was proven, so the work stays parked while the forge smith rebases its recipe.` (see
-[Landing the recipe](needs.md#landing-the-recipe)). If the provider didn't land, the consumer stays
+carries was proven, so the work stays parked while the forge smith rebases its recipe.`; the
+side's rerun then starts with that parked work brought back onto the coder's tree and parks it
+again with its own (see [Landing the recipe](needs.md#landing-the-recipe)). If the provider didn't land, the consumer stays
 parked; once the provider has landed it stays landed, as landings in two repositories aren't
 atomic, and the next check after the consumer parks again lands only the consumer.
 `PairLandings` remembers each pair's landed sides, and what its running check and landing

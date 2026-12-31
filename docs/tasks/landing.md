@@ -96,9 +96,11 @@ kept, and nothing of the work waiting lands until the task's rerun lands it, the
 included. While another task's habitat wait is kept, that ask waits, the work staying in the tree,
 until the wait clears. A hold's fix landing over such work still lands alone, but the piece whose
 recipe moved goes back to `pending` the same way, its image kept, rather than being told of as
-`blocked`; its commits are set aside with the work beneath. A paired task's parked work whose
-base's recipe moved is parked again as its pair lands it, and its task waits for the forge smith
-the same way (see [Landing the recipe](../habitats/needs.md#landing-the-recipe)).
+`blocked`; its commits are set aside with the work beneath and brought back onto the tree once
+the fix has landed, so its rerun lands them. A paired task's parked work whose base's recipe moved
+is parked again as its pair lands it, and its task waits for the forge smith the same way; its
+rerun starts with the parked work brought back onto the tree, and parks it again with its own
+(see [Landing the recipe](../habitats/needs.md#landing-the-recipe)).
 
 ## Landing and review
 

@@ -16,6 +16,7 @@ from orbit.agent.domain.merge_holds import (
     find_held_tip,
     find_hold,
     find_own_start,
+    find_piece_span,
     fold_holds,
     held_step,
     holding_sets,
@@ -282,6 +283,26 @@ def test_orbit_vouches_for_its_waiting_works_tip_and_leaves_an_agents_own_commit
     commits: tuple[Commit, ...], pieces: tuple[tuple[str, ...], ...], found: str
 ) -> None:
     assert find_held_tip(commits, "base", pieces) == found
+
+
+PIECE_SPAN_CASES = [
+    (history("A1", "A2", "B1", "F1"), (("A1", "A2"), ("B1",)), 0, ("base", "a2")),
+    (history("A1", "A2", "B1", "F1"), (("A1", "A2"), ("B1",)), 1, ("a2", "b1")),
+    (history("U1", "A1", "F1"), (("A1",),), 0, ("u1", "a1")),
+    (history("B1", "F1"), (("A1",), ("B1",)), 0, None),
+    (history("A1", "F1"), ((), ("A1",)), 0, None),
+    ((), (("A1",),), 0, None),
+]
+
+
+@pytest.mark.parametrize(("commits", "pieces", "index", "found"), PIECE_SPAN_CASES)
+def test_a_held_piece_spans_from_the_commit_it_sits_on_to_its_last_commit(
+    commits: tuple[Commit, ...],
+    pieces: tuple[tuple[str, ...], ...],
+    index: int,
+    found: tuple[str, str] | None,
+) -> None:
+    assert find_piece_span(commits, "base", pieces, index) == found
 
 
 @pytest.mark.parametrize(

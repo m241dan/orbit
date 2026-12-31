@@ -413,6 +413,13 @@ def word_rerun_prompt(prompt: str, needs: tuple[str, ...]) -> str:
     )
 
 
+def word_asked_work_kept(task_id: str, tip: str) -> str:
+    return (
+        f"Task {task_id}'s held work, waiting for its recipe's rebase, couldn't be brought back"
+        f" onto the coder's tree after a hold's fix landed over it; it's kept at {tip}."
+    )
+
+
 def word_waiting_refusal(needs: tuple[str, ...]) -> str:
     return (
         f"The run waits for the habitat to gain {join_in_words(needs)}; remove the task that"
