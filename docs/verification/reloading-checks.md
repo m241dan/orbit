@@ -48,9 +48,10 @@ removes its steps with nothing skipped is taken as it is.
 
 The spec steps, `Spec lint` and `Spec tests` (see
 [Spec lint and Spec tests](../reviews/proofs.md#spec-lint-and-spec-tests)), follow the spec
-folder's marker at the base itself, whatever moved it: the verifier's `SpecSteps` keeps the marker
-it read with the base commit it read it at, and the next verification or listing of a task's steps
-whose base differs reads it again, so a landing that adds the marker makes the next task run its
+folder's marker at the base itself, whatever moved it, or at the work waiting to merge a task is
+stacked on (see [Spec lint and Spec tests](../reviews/proofs.md#spec-lint-and-spec-tests)): the
+verifier's `SpecSteps` keeps the marker it read with the commit it read it at, and the next
+verification or listing of a task's steps whose commit differs reads it again, so a landing that adds the marker makes the next task run its
 steps, even when git can't tell what the landing changed, and a commit you make to the base
 branch counts from the next task on. A marker that doesn't read gives no spec steps and one notice
 saying why, until its text changes; one git holds as a symlink, or whose bytes aren't UTF-8, is no

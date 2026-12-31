@@ -93,6 +93,7 @@ class Book:
     delivered: list[str] = field(default_factory=list)
     posted: list[Event] = field(default_factory=list)
     dismissed: list[tuple[str, str, str]] = field(default_factory=list)
+    starts: dict[str, str] = field(default_factory=dict)
 
 
 def make_book(
@@ -119,6 +120,7 @@ def make_book(
     delivered: list[str] = []
     posted: list[Event] = []
     dismissed: list[tuple[str, str, str]] = []
+    starts: dict[str, str] = {}
     queue = RepairQueue()
 
     def deliver(text: str) -> None:
@@ -145,8 +147,9 @@ def make_book(
         queue,
         lambda: queue.ready,
         lambda stored: f"lens-of-{stored.proof.finding}",
+        starts.get,
     )
-    return Book(Appeals(parts), tasks, store, queue, delivered, posted, dismissed)
+    return Book(Appeals(parts), tasks, store, queue, delivered, posted, dismissed, starts)
 
 
 def tree_with_test() -> FakeTree:
@@ -187,6 +190,35 @@ async def test_an_appeal_of_a_test_git_cant_read_tells_the_planner_why() -> None
     assert isinstance(opened, Appeal)
     [message] = book.delivered
     assert "(Orbit couldn't read it: git cat-file failed)" in message
+
+
+HELD_TEST = "spec/bug-regression/test_held.py"
+HELD_TEXT = "def test_held(): ..."
+
+
+def tree_holding_work() -> FakeTree:
+    tree = tree_with_test()
+    tree.tracked["c3"] = [*tree.tracked[tree.base], HELD_TEST]
+    tree.files |= {("c3", path): text for (_, path), text in tree.files.items()}
+    tree.files["c3", HELD_TEST] = HELD_TEXT
+    return tree
+
+
+async def test_an_appeal_of_a_test_the_held_work_beneath_the_task_holds_reads_it_there() -> None:
+    book = make_book(tree_holding_work())
+    book.starts["1"] = "c3"
+
+    opened = await open_one(book, test=HELD_TEST)
+
+    assert isinstance(opened, Appeal)
+    [message] = book.delivered
+    assert HELD_TEXT in message
+
+
+async def test_an_appeal_of_a_task_not_running_reads_the_spec_folder_at_the_base() -> None:
+    book = make_book(tree_holding_work())
+
+    assert await open_one(book, test=HELD_TEST) == ArgumentsRefused(word_not_spec_test(HELD_TEST))
 
 
 async def test_an_appeal_cancelled_while_saving_is_taken_back_and_may_be_made_again() -> None:

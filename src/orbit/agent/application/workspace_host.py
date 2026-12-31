@@ -828,6 +828,7 @@ class WorkspaceHost:
             self._queue_repair,
             self._is_prover_ready,
             _find_no_lens if lane is None else lane.find_lens,
+            lambda task_id: self._work.find_work_start(task_id),
         )
         appeals = Appeals(appeal_parts)
         if lane is not None:
@@ -973,7 +974,12 @@ class WorkspaceHost:
         )
         verifier.telemetry = parts.telemetry
         verifier.images = self._images
-        verifier.spec_steps = SpecSteps(desk.agents.tree, desk.agents.spec_folder, self._events.put)
+        verifier.spec_steps = SpecSteps(
+            desk.agents.tree,
+            desk.agents.spec_folder,
+            self._events.put,
+            lambda task_id: self._work.find_work_start(task_id),
+        )
         verifier.session_commands = desk.session_commands
         verifier.work_checks = _make_work_check_reader(parts, desk)
         return verifier

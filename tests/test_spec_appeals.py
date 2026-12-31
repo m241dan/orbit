@@ -567,7 +567,7 @@ async def test_a_task_in_a_project_with_a_spec_folder_is_offered_appeals() -> No
     ],
     ids=["the configured folder tracked", "only a default tracked"],
 )
-async def test_an_appeal_reads_its_test_from_the_spec_folder_at_the_base(
+async def test_an_appeal_reads_its_test_from_the_spec_folder_its_work_starts_on(
     configured: str | None, tracked: list[str], test: str
 ) -> None:
     heard = Heard()
@@ -578,7 +578,8 @@ async def test_an_appeal_reads_its_test_from_the_spec_folder_at_the_base(
     await plain_run(tree, heard, test, spec_folder=configured)
 
     assert not heard.appeals[0].is_error
-    assert (tree.base, frozenset(list_spec_candidates(configured))) in tree.asked_under
+    assert tree.commits == []
+    assert (await tree.head(), frozenset(list_spec_candidates(configured))) in tree.asked_under
 
 
 async def test_a_coder_carrying_a_proof_is_offered_appeals() -> None:

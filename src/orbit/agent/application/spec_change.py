@@ -26,6 +26,12 @@ from orbit.agent.domain.spec_folder import (
 )
 
 
+async def find_copy_start(tree: CoderTree, work_start: str | None) -> str:
+    """The commit Orbit's copy for a task starts from: ``work_start``, the commit its running work
+    starts on, held work beneath it included, or else the base's tip."""
+    return work_start or await tree.base_commit()
+
+
 @dataclass(frozen=True)
 class SpecFolderAt:
     """The spec ``folder`` at a commit, and the paths ``listed`` under its candidates there."""

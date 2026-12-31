@@ -187,10 +187,10 @@ file of the project, and tells you of each command a landing adds (see
 
 Every run with a writable checkout, but for the `prover`'s and the `experimenter`'s throwaway
 copies, gets Orbit's copy of the spec folder mounted read-only over the folder in its checkout,
-when the commit it starts from has the folder or its task carries proofs: the base's files under
-the folder (`is_spec_path`), copied as git tracks them, bytes, executables and symlinks alike,
+when the commit it starts from has the folder or its task carries proofs: that commit's files
+under the folder (`is_spec_path`), copied as git tracks them, bytes, executables and symlinks alike,
 with each carried proof's files over them, and Orbit's marker when a carried proof brings a
-subfolder the base's marker lacks: the base's marker with a table added for each, holding the
+subfolder that commit's marker lacks: that marker with a table added for each, holding the
 command `find_spec_commands` knows for it from the session's proofs and the carried ones
 (`find_copy_commands`), as the landing writes it (below, [Landing with the fix](#landing-with-the-fix)), or a new marker when the
 base has none (`build_spec_copy`, `find_base_files`); a base marker that doesn't read is kept as
@@ -211,6 +211,12 @@ run's span records `word_spec_copy_proofs_unread`. Its
 check containers bind it too, so verification and `run_check` run the proofs and the folder's
 files as Orbit keeps them, whatever the agent left in its checkout; the recheck after a rebase
 binds a copy built the same way from the base the work was rebased onto.
+The commit a run's copy starts from is the one its own work starts on, not the base's tip: in the
+coder's checkout, its `HEAD` once caught up, with any [work waiting to
+merge](../verification/merge-holds.md#work-waits-while-merges-are-held) beneath the task, so a
+proof's files or an appeal's agreed change the waiting work committed come with that work to the
+tasks stacked on it, and leave with it when it's set aside; in a checkout of its own, the commit
+it's made at (see [A run's mounts](../habitats/mounts.md)).
 A checkout without the folder gets an empty one for the copy to sit on, and when the base tracks
 nothing under the folder, git there ignores it, whatever it holds
 (see [A run's mounts](../habitats/mounts.md#making-them)).
@@ -417,7 +423,7 @@ that changes files: `Spec lint`, the `lint` subfolder's command, then `Spec test
 `bug-regression` subfolder's, each only when Orbit's copy for the task gives that command
 (`list_spec_steps`, in `orbit.agent.domain.spec_folder`). The commands are exactly those Orbit's
 copy's marker holds, from the one rule that writes it (`find_copy_commands`, through
-`list_task_spec_steps`): the base's marker's, plus, for each subfolder a carried proof brings
+`list_task_spec_steps`): the marker's of the commit the copy starts from, plus, for each subfolder a carried proof brings
 that the marker lacks, the command the session's proofs and the carried ones give for it; so a
 marker with only `[bug-regression]` gives only `Spec tests`, and a task carrying the first proof
 of a new kind gets that kind's step from a folder command though the base's marker lacks it, its
@@ -439,11 +445,14 @@ test step is unchanged.
 
 The `Verifier` asks `SpecSteps` (in `orbit.agent.application.spec_steps`) for a task's spec steps
 as each verification and pass starts, and as `get_task` and `run_check` list the steps.
-`SpecSteps` reads the base's marker, through the coder tree, from the spec folder as
+`SpecSteps` reads the marker at the commit Orbit's copy for the task starts from, the one its own
+work starts on (the work lane's `find_work_start`, given by the task's id, the [work waiting to
+merge](../verification/merge-holds.md#work-waits-while-merges-are-held) beneath it included), or
+at the base for a task not running, through the coder tree, from the spec folder as
 `find_spec_folder` names it with the `[spec]` setting, as Orbit's copy reads it
-(`read_commit_marker`, so a symlink or bytes that aren't UTF-8 are no marker), once per base commit: it keeps the read
-with the commit, and an ask whose base differs, whether a landing or a commit outside Orbit moved
-it, reads it again (see [Checks reloaded on landing](../verification/reloading-checks.md)); two
+(`read_commit_marker`, so a symlink or bytes that aren't UTF-8 are no marker), once per commit: it
+keeps the read with the commit, and an ask whose commit differs, whether a landing, a commit
+outside Orbit or a task stacked on waiting work moved it, reads it again (see [Checks reloaded on landing](../verification/reloading-checks.md)); two
 asks at once read it once. A marker that doesn't read gives no spec steps, even for a task
 carrying proofs, and publishes one notice when its text differs from the last one noticed, so one
 per change of the marker, however often the base moves beside it:

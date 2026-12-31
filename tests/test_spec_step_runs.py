@@ -34,6 +34,7 @@ from tests.agent_fakes import (
     build_desk,
     checking,
     claims_done,
+    find_no_work_start,
     local_step_images,
     read_notices,
     session_for,
@@ -141,7 +142,7 @@ async def run_script(
     verification = Verification(steps, FakeWriteTree(*["tree"] * 20))
     verifier = Verifier(verification, lambda: (LINT,), tasks, publish)
     verifier.images = local_step_images()
-    verifier.spec_steps = SpecSteps(tree, None, publish)
+    verifier.spec_steps = SpecSteps(tree, None, publish, find_no_work_start)
     desk, launcher = build_desk(publish, played.script, task_checks=(LINT,))
     launcher.streams = [stream]
     desk.carried_proofs = carry
@@ -346,7 +347,7 @@ async def check_reusing(steps: Steps, proofs: tuple[StoredProof, ...]) -> list[E
     tasks = Tasks(TaskBoard(), publish)
     verifier = Verifier(Verification(steps, FakeWriteTree("tree")), lambda: (LINT,), tasks, publish)
     verifier.images = local_step_images()
-    verifier.spec_steps = SpecSteps(marked_tree(TESTS_ONLY), None, publish)
+    verifier.spec_steps = SpecSteps(marked_tree(TESTS_ONLY), None, publish, find_no_work_start)
     task_id = tasks.board.add(TaskSpec(prompt="Do it."))
     window = passed_at("tree", VerificationStep(SPEC_TESTS, PYTEST), LINT)
     claim = Claim(reuse=Reuse(window, LOCAL_ENVIRONMENT), proofs=proofs)
@@ -430,7 +431,9 @@ RUFF_GIVER = carried("rule", RUFF)
 def verifier_reading(read: SessionCommands) -> Verifier:
     tasks = Tasks(TaskBoard(), ignore_awaited)
     verifier = Verifier(Verification(Steps()), lambda: (LINT,), tasks, ignore_awaited)
-    verifier.spec_steps = SpecSteps(marked_tree(TESTS_ONLY), None, ignore_awaited)
+    verifier.spec_steps = SpecSteps(
+        marked_tree(TESTS_ONLY), None, ignore_awaited, find_no_work_start
+    )
     verifier.session_commands = read
     return verifier
 
@@ -446,7 +449,7 @@ async def fail_session_read() -> tuple[OfferedCommand, ...]:
 async def test_a_carried_subfolder_gets_its_spec_step_from_a_session_proofs_command() -> None:
     verifier = verifier_reading(list_ruff_giver)
 
-    steps = await verifier.list_steps((COMMANDLESS_RULE,))
+    steps = await verifier.list_steps("1", (COMMANDLESS_RULE,))
 
     assert steps == (VerificationStep(SPEC_LINT, RUFF), VerificationStep(SPEC_TESTS, PYTEST), LINT)
 
@@ -454,7 +457,7 @@ async def test_a_carried_subfolder_gets_its_spec_step_from_a_session_proofs_comm
 async def test_unreadable_session_proofs_leave_the_steps_of_the_carried_proofs_alone() -> None:
     verifier = verifier_reading(fail_session_read)
 
-    steps = await verifier.list_steps((COMMANDLESS_RULE,))
+    steps = await verifier.list_steps("1", (COMMANDLESS_RULE,))
 
     assert steps == (VerificationStep(SPEC_TESTS, PYTEST), LINT)
 
@@ -466,7 +469,7 @@ async def test_a_task_carrying_no_proofs_reads_no_session_proofs() -> None:
         reads.append(None)
         return list_offered_commands((RUFF_GIVER,))
 
-    steps = await verifier_reading(read).list_steps(())
+    steps = await verifier_reading(read).list_steps("1", ())
 
     assert steps == (VerificationStep(SPEC_TESTS, PYTEST), LINT)
     assert reads == []

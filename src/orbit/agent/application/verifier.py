@@ -447,7 +447,7 @@ class Verifier:
         self.seat: CheckSeat = UNCAPPED
         self.images = StepImages()
         self.steps_changed: Callable[[], None] = ignore_change
-        self.spec_steps = SpecSteps(None, None, publish)
+        self.spec_steps = SpecSteps(None, None, publish, ignore_change)
         self.session_commands: SessionCommands = _list_no_session_commands
         self.fails_before: CheckFailsBefore = _skip_fails_before
         self.work_checks: ReadWorkChecks = read_no_work_checks
@@ -461,14 +461,15 @@ class Verifier:
         return tuple(step.name for step in self._checks())
 
     async def list_steps(
-        self, proofs: Sequence[StoredProof], added: Sequence[VerificationStep] = ()
+        self, task_id: str, proofs: Sequence[StoredProof], added: Sequence[VerificationStep] = ()
     ) -> tuple[VerificationStep, ...]:
-        """The steps a task carrying ``proofs`` verifies with: its spec steps, then the task
-        checks, then the checks its work ``added`` or edited, its spec marker's commands known
-        from the session's proofs too, as its copy's are. Raises :class:`TreeFailed` when git
-        can't read the base's spec marker."""
+        """The steps task ``task_id`` carrying ``proofs`` verifies with: its spec steps, then the
+        task checks, then the checks its work ``added`` or edited, its spec marker's commands
+        known from the session's proofs too, as its copy's are. Raises :class:`TreeFailed` when
+        git can't read the spec marker."""
         session = await list_copy_session_commands(self.session_commands, proofs)
-        return (*await self.spec_steps.list_steps(proofs, session), *self._checks(), *added)
+        spec = await self.spec_steps.list_steps(task_id, proofs, session)
+        return (*spec, *self._checks(), *added)
 
     async def read_work_checks(self, root: str) -> WorkChecks:
         """The checks the work at ``root`` adds or edits in its config. Raises
@@ -644,7 +645,7 @@ class Verifier:
         claim: Claim,
     ) -> PickedSteps:
         fixes = self._board.get(task_id).fixes
-        steps = await self.list_steps(claim.proofs, list_added_steps(claim.work_checks))
+        steps = await self.list_steps(task_id, claim.proofs, list_added_steps(claim.work_checks))
         return await self._pick(fixes, steps, root, trees, fixing)
 
     async def run_pass(

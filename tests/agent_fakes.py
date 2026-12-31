@@ -1613,8 +1613,9 @@ def _commit_number(commit: str) -> int:
 class FakeTree:
     """A coder tree that records what it's asked to do in its lists and merges as scripted;
     ``failures`` maps a method's name to what its next call raises. For a commit they don't name,
-    ``changed`` gives ``changes``, ``tracked`` the base's files and ``patches`` a stand-in diff;
-    ``file_patches`` holds each commit's file patches.
+    ``changed`` gives ``changes``, ``tracked`` and ``files`` the base's files, ``files`` only
+    while ``tracked`` doesn't name it either, and ``patches`` a stand-in diff; ``file_patches``
+    holds each commit's file patches.
     Each rebase moves the base to the next of :attr:`rebased_bases`, while there are any. Its work
     sits on ``caught_up``, once set, else on the base. A tracked path in ``unreadable`` isn't a
     file, as a submodule isn't; one in ``raw`` is git's bytes of its kind, such as a symlink's
@@ -1832,10 +1833,14 @@ class FakeTree:
     def _read(self, commit: str, paths: Sequence[str], method: str) -> dict[str, str]:
         self.asked_read.append((commit, tuple(paths)))
         self._fail(method)
-        missing = [path for path in paths if (commit, path) not in self.files]
-        if missing:
-            raise TreeFailed(f"git cat-file failed to read {commit}:{missing[0]}: missing")
-        return {path: self.files[commit, path] for path in paths}
+        return {path: self._read_text(commit, path) for path in paths}
+
+    def _read_text(self, commit: str, path: str) -> str:
+        fallback = None if commit in self.tracked else self.files.get((self.base, path))
+        text = self.files.get((commit, path), fallback)
+        if text is None:
+            raise TreeFailed(f"git cat-file failed to read {commit}:{path}: missing")
+        return text
 
     async def copy(self, commit: str) -> str:
         self.copied.append(commit)
@@ -2140,6 +2145,10 @@ def find_no_lens(stored: StoredProof) -> str | None:
     return None
 
 
+def find_no_work_start(task_id: str) -> str | None:
+    return None
+
+
 def appeals_for(desk: AgentDesk, tasks: Tasks) -> Appeals:
     """The appeals of a work lane a test builds itself: none open, and none a planner answers."""
     parts = AppealParts(
@@ -2157,6 +2166,7 @@ def appeals_for(desk: AgentDesk, tasks: Tasks) -> Appeals:
         queue_no_repair,
         lambda: False,
         find_no_lens,
+        find_no_work_start,
     )
     return Appeals(parts)
 

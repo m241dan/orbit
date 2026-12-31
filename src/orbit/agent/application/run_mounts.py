@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 
@@ -40,6 +40,10 @@ NO_CONTRACTS = "This workspace can't write a pair's contract for its run."
 NO_SPEC_COPIES = "This workspace can't write Orbit's copy of the spec folder for its run."
 
 SPEC_COPY = "spec-copy"
+
+ReadSpecMounts = Callable[[str], Awaitable[tuple[SpecMount, ...]]]
+"""The mounts of Orbit's copy of the spec folder for a run whose checkout starts on the commit
+given. Raises :class:`TreeFailed` when git can't list or read the folder there."""
 
 
 async def _write_no_contract(contract: Contract) -> str:
@@ -90,6 +94,16 @@ class MountSite:
     spec_folder: str | None
 
 
+async def _read_spec_mounts(
+    mounts: Sequence[Mount], site: MountSite, read_spec: ReadSpecMounts
+) -> tuple[SpecMount, ...]:
+    checkout = next((mount for mount in mounts if isinstance(mount, CheckoutMount)), None)
+    if checkout is None:
+        return ()
+    start = await site.tree.head() if checkout.target == CODER else checkout.commit
+    return await read_spec(start)
+
+
 @dataclass(frozen=True)
 class HandedFiles:
     """How the files handed to runs are written: a pair's ``contracts`` and Orbit's
@@ -121,12 +135,14 @@ class RunMounts:
 
     @asynccontextmanager
     async def materialize(
-        self, mounts: Sequence[Mount], site: MountSite, keep: bool
+        self, mounts: Sequence[Mount], site: MountSite, keep: bool, read_spec: ReadSpecMounts
     ) -> AsyncIterator[RunPlace]:
-        """The place a run with ``mounts`` works, made with ``site``; a run's own checkout or
-        workroom is dropped on the way out.
+        """The place a run with ``mounts`` works, made with ``site``, with the mounts of Orbit's
+        copy of the spec folder ``read_spec`` gives for the commit its checkout starts on once
+        made: the coder tree's ``HEAD``, held work included, or the commit of a checkout of its
+        own; a run's own checkout or workroom is dropped on the way out.
 
-        Raises :class:`TreeFailed` when a checkout or a workroom can't be made,
+        Raises :class:`TreeFailed` when a checkout or a workroom can't be made, or the copy read,
         :class:`ContractFilesFailed` when a contract's files can't be written, and
         :class:`SpecCopyFailed` when Orbit's copy of the spec folder can't be written or seated, or
         the lines an earlier copy left in the coder's checkout can't be cleared. A
@@ -142,9 +158,10 @@ class RunMounts:
                 else await stack.enter_async_context(self._enter_workroom(site.publish))
             )
             contract = await self._write_contract_for(mounts)
-            spec = await stack.enter_async_context(self._enter_spec(mounts, checkouts, site))
+            placed = (*mounts, *await _read_spec_mounts(mounts, site, read_spec))
+            spec = await stack.enter_async_context(self._enter_spec(placed, checkouts, site))
             paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract, spec)
-            place = place_mounts(mounts, paths)
+            place = place_mounts(placed, paths)
             root = checkouts[0] if workroom is None else workroom
             yield RunPlace(root, place.workdir, place.binds, uploads)
 

@@ -33,10 +33,12 @@ Orbit refuses an appeal:
   give up.`;
 - with a kind other than `behaviour` or `repair`, or an empty reason (`read_appeal`, in
   `orbit.agent.domain.appeals`);
-- of a path that isn't a file of the task's Orbit copy of the spec folder at the base, built as
-  the coder's mount is (`read_base_spec_copy`): the base's files under the folder and the files
-  Orbit's copy lays over them, less those an earlier appeal deleted (`list_copy_paths`), checked by
-  `read_appeal`;
+- of a path that isn't a file of the task's Orbit copy of the spec folder, built as the coder's
+  mount is (`read_base_spec_copy`) at the commit the task's running work starts on, the work
+  waiting to merge beneath it included, or at the base while it isn't running (the work lane's
+  `find_work_start`, which `AppealParts.work_start` hands on): that commit's files under the
+  folder and the files Orbit's copy lays over them, less those an earlier appeal deleted
+  (`list_copy_paths`), checked by `read_appeal`;
 - of a test the task, or a task its chain fixes, already appealed with the same kind: a task
   appeals each test once per kind, checked by `read_appeal`;
 - of kind `repair` when no prover can repair it: `No prover can repair a spec test; appeal it as
@@ -146,7 +148,13 @@ or `None` for a deletion. The agreed changes of a task's appeals, and of the tas
 leaves a deleted test out and holds a changed one's new text, the claim allows a deletion or the
 base's text, or a changed test's new text, the landing allows them, the proofs run at verification
 run the new text, and the work lane writes them into the worktree just before the task's commit,
-so they land with the coder's work (see [Finding proofs](proofs.md#landing-with-the-fix)).
+so they land with the coder's work (see [Finding proofs](proofs.md#landing-with-the-fix)). Since
+Orbit's copy starts from the commit a task's own work starts on, a task stacked on that commit
+while it waits to merge (see
+[Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)) gets the agreed
+text too, as does every task once it lands, and the test stays repaired rather than being
+appealed again; once the work carrying it is set aside, the next task's copy has the base's text
+(see [A run's mounts](../habitats/mounts.md)).
 
 ## Saved with the session
 

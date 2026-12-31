@@ -41,22 +41,31 @@ pair's contract (`ContractMount`), read-only at `/work/.orbit-contract` (`CONTRA
 with a writable checkout (`worktree` or `copy`, `is_spec_mounted`), but for the `prover`'s and
 the `experimenter`'s, whose throwaway copies stay writable, also mounts Orbit's copy of the
 project's [spec folder](../reviews/proofs.md#the-spec-folder) (`SpecMount`), read-only over
-`<checkout>/<folder>`, when the commit its checkout is made at has the folder or its task
-carries proofs: the base's files under the folder as git tracks them, read with
+`<checkout>/<folder>`, when the commit its checkout starts on has the folder or its task
+carries proofs: that commit's files under the folder as git tracks them, read with
 `read_tracked_under` as bytes with their kind (`TrackedFile`: a file, an executable or a
 symlink; a submodule under the folder is left out), with each carried proof's files over those
 of the same paths, and Orbit's marker `orbit.toml` with a table added for each subfolder a
-carried proof brings that the base's marker lacks, holding the folder command a carried proof or
+carried proof brings that that commit's marker lacks, holding the folder command a carried proof or
 one of the session's confirmed or landed proofs gives for it, as the landing writes it
 (`build_spec_copy`, `find_tracked_marker`, `find_base_files`, in
 `orbit.agent.domain.spec_folder`; the commands the session's proofs offer read through the desk's
 `session_commands`,
-the carried ones' commands alone when that read fails). The folder is found from a listing of the candidate folders
+the carried ones' commands alone when that read fails), and last the changes the task's own
+appeals agreed. The commit is the one the run's own work starts on: for the coder's checkout, its
+`HEAD` once `CoderTree.prepare` has caught it up, the [work waiting to
+merge](../verification/merge-holds.md#work-waits-while-merges-are-held) beneath the task
+included, and for a checkout of its own, the commit it's made at. `RunMounts.materialize` asks
+for the copy once the checkouts are made, handing the `ReadSpecMounts` it's given that commit,
+and `place_for` and `enter_review_place` read the copy there (`choose_spec_mounts`). So a repair
+an appeal agreed, which the waiting work's commit holds, reaches every task stacked on that
+work, while it waits and once it lands, and leaves with the work when it's set aside; a task on
+a base with no work waiting gets the base's copy. The folder is found from a listing of the candidate folders
 alone, `spec` and `orbit-spec`, or the configured one (`list_spec_candidates`,
 `list_tracked_under`), never of the whole tree. The place reads them only for such a run, as `place_for` and `enter_review_place` are told the
 run's task (`RunTask`: its role, its pair's contract and the proofs it carries); a
 conversational role's place, opened once for its conversation, is told `RunTask(<its name>)`, so
-the planner, or a role of your own, on a `worktree` or `copy` workspace gets the base's copy too,
+the planner, or a role of your own, on a `worktree` or `copy` workspace gets that copy too,
 unless it's named `prover` or `experimenter`. A project with
 no spec folder, and a task with no proofs, mount nothing more; a read-only checkout never mounts
 the copy. Each turn's
@@ -161,7 +170,7 @@ runtime, and any other run's own until the run ends (see
   `<checkout>/.orbit-hidden` in the set's sealed step containers alone, never its setup's (see
   [Check sets](../verification/check-sets.md#a-hidden-sets-run)).
 - The recheck after a rebase, when a landing's work was rebased onto a moved base, doesn't use
-  the run's copy, which is built from the base the run started at and is dropped with the run.
+  the run's copy, which is built from the commit the run started on and is dropped with the run.
   `enter_recheck_binds` (in `role_workspace`) builds a copy afresh from the base as it is after the
   rebase, with the proofs every task in the landing carries (each held-back task's, for work
   landed together or stacked beneath a task landing alone, as a hold's fix does, with that

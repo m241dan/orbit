@@ -1,5 +1,5 @@
 import posixpath
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -8,6 +8,7 @@ import pytest
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Merge
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.appeals import Appeal
 from orbit.agent.domain.config import load_config
 from orbit.agent.domain.containers import BindMount, ContainerSpec
 from orbit.agent.domain.merge_holds import Hold, set_fix_prompt
@@ -15,6 +16,7 @@ from orbit.agent.domain.mounts import THROWAWAY_COPY_ROLES, SpecMount, find_spec
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.roles import Role, Workspace
 from orbit.agent.domain.spec_folder import TrackedFile
+from orbit.agent.domain.tools import APPEAL_SPEC
 from orbit.agent.domain.turn_specs import ROLE_LABEL
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.execution import ignore_change
@@ -39,6 +41,7 @@ from tests.agent_fakes import (
     Call,
     FakeStore,
     FakeTree,
+    Script,
     board_of,
     chats,
     checking,
@@ -638,3 +641,161 @@ async def test_a_runs_copy_and_the_landed_copy_carry_the_same_marker_text() -> N
     assert marker is not None
     assert marker == run_copy.files[MARKER]
     assert marker.startswith("\n# Spec commands.")
+
+
+OLD_TEXT = "def test_parse():\n    assert parse_with(OldGate()) == 3\n"
+REPAIRED_TEXT = "def test_parse():\n    assert parse_with(MemoryGate()) == 3\n"
+AGREED_REPAIR = Appeal(
+    "A1",
+    "1",
+    TEST_FILE,
+    "repair",
+    "The test uses the old API.",
+    state="answered",
+    verdict="change",
+    answered_by="prover",
+    agreed={TEST_FILE: REPAIRED_TEXT},
+)
+
+
+class CommittingTree(LandingTree):
+    """A landing tree tracking :attr:`spec`, the spec files its ``HEAD`` holds, from the base's
+    marker and test on: each commit holds them, with the files Orbit put for it since in place,
+    and the base's other files as they are."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.spec: dict[str, str] = {MARKER: "[bug-regression]\n", TEST_FILE: OLD_TEXT}
+        self.staged: dict[str, str | None] = {}
+        self.tracked[self.base] = sorted(self.spec)
+        self.files |= {(self.base, path): text for path, text in self.spec.items()}
+
+    def stage(self, files: Mapping[str, str | None]) -> None:
+        self.staged |= files
+
+    async def commit(self, message: str) -> bool:
+        committed = await super().commit(message)
+        kept = {path: text for path, text in self.spec.items() if path not in self.staged}
+        added = {path: text for path, text in self.staged.items() if text is not None}
+        self.spec, self.staged = kept | added, {}
+        await self._hold(await self.head())
+        return committed
+
+    async def _hold(self, commit: str) -> None:
+        others = [path for path in self.tracked[self.base] if not path.startswith("spec/")]
+        held = {**await self.read_files(self.base, others), **self.spec}
+        self.tracked[commit] = sorted(held)
+        self.files |= {(commit, path): text for path, text in held.items()}
+
+
+class StackedOnRepair:
+    """A session whose merges are held by a failed ``stress`` set, task 1 pending with ``appeal``
+    answered, its repair of :data:`TEST_FILE` agreed unless given, its coder's tasks playing
+    ``scripts``, else completing, and committing what Orbit puts in :attr:`tree`; the steps run are
+    noted in :attr:`steps`."""
+
+    def __init__(self, *scripts: Script, appeal: Appeal = AGREED_REPAIR) -> None:
+        task = TaskState(id="1", task=TaskSpec(prompt="Add A."))
+        self.store = store_with(saved(SESSION, task, appeals=(appeal,), last_appeal=1))
+        self.store.holds = (HOLD,)
+        self.fix, self.tree = Fix(PlacedSteps()), CommittingTree()
+        self.steps = SetSteps(stress=[True])
+        self.session, _, self.launcher = session_for(
+            *(scripts or (claims_done,) * 3),
+            tree=self.tree,
+            habitat_runtime=self.fix.runtime,
+            habitat_checkouts=HabitatCheckouts(self.fix.checkouts, LOCAL_MIRROR),
+            verification=checking((LINT,), UnprovenAtBase(self.steps)),
+            sets=(STRESS,),
+            store=self.store,
+            triggers=NO_REVIEW,
+        )
+        self.fix.copies(self.session).on_put = self.tree.stage
+
+    async def hold_a(self) -> None:
+        await opened(self.session, ActivateSession(session=SESSION))
+        _, holds = parts_of(self.session)
+        await eventually(lambda: holds.held)
+        await send(self.session, RunTasks())
+        await eventually(lambda: list_waiting_to_merge(self.session) == ("1",))
+
+    async def run_next(self, prompt: str) -> SpecMount:
+        """The copy the coder's run of a task added with ``prompt`` mounts, once it completes."""
+        written = self.fix.copies(self.session).written
+        before = len(written)
+        await start(self.session, prompt)
+        await eventually(lambda: board_of(self.session).tasks[-1].status == "completed")
+        _, mount = written[before]
+        return mount
+
+
+def find_test_text(mount: SpecMount) -> str:
+    [held] = [tracked for tracked in mount.base if tracked.path == TEST_FILE]
+    return held.data.decode()
+
+
+async def test_a_task_stacked_on_held_work_mounts_the_repair_that_work_carries() -> None:
+    stacked = StackedOnRepair()
+    await stacked.hold_a()
+
+    mount = await stacked.run_next("Add B.")
+    waiting = list_waiting_to_merge(stacked.session)
+    await stacked.session.close()
+
+    assert waiting == ("1", "2")
+    assert TEST_FILE not in mount.files
+    assert find_test_text(mount) == REPAIRED_TEXT
+
+
+async def test_a_task_after_the_held_repair_lands_mounts_the_repaired_test() -> None:
+    stacked = StackedOnRepair()
+    await stacked.hold_a()
+    parts_of(stacked.session)[0].run("stress", "nightly")
+    await eventually(lambda: board_of(stacked.session).get("1").merge == "merged")
+
+    mount = await stacked.run_next("Add C.")
+    await stacked.session.close()
+
+    assert find_test_text(mount) == REPAIRED_TEXT
+
+
+async def dispute_the_repaired_test(call: Call) -> TurnEndReason:
+    await call("get_task")
+    await call(APPEAL_SPEC, test=TEST_FILE, kind="behaviour", reason="It still reads oddly.")
+    return "completed"
+
+
+async def test_an_appeal_from_a_task_stacked_on_held_work_shows_the_planner_the_held_test() -> None:
+    stacked = StackedOnRepair(claims_done, dispute_the_repaired_test)
+    stacked.launcher.planner_turns = [chats]
+    await stacked.hold_a()
+
+    await start(stacked.session, "Add B.")
+    await eventually(lambda: board_of(stacked.session).get("2").status == "pending")
+    await eventually(
+        lambda: [each for each in stacked.launcher.launches if each.agent.role == PLANNER]
+    )
+    [launch] = [each for each in stacked.launcher.launches if each.agent.role == PLANNER]
+    await stacked.session.close()
+
+    assert REPAIRED_TEXT.strip() in launch.prompt
+    assert OLD_TEXT.strip() not in launch.prompt
+
+
+SPEC_LINT_COMMAND = ("ruff", "check", "spec/lint")
+LINT_MARKER = (
+    '[bug-regression]\ncommand = ["pytest", "spec/bug-regression"]\n\n'
+    '[lint]\ncommand = ["ruff", "check", "spec/lint"]\n'
+)
+
+
+async def test_a_task_stacked_on_held_work_runs_the_spec_steps_of_the_marker_it_holds() -> None:
+    marker_changed = replace(AGREED_REPAIR, agreed={**AGREED_REPAIR.agreed, MARKER: LINT_MARKER})
+    stacked = StackedOnRepair(appeal=marker_changed)
+    await stacked.hold_a()
+    before = stacked.steps.commands.count(SPEC_LINT_COMMAND)
+
+    await stacked.run_next("Add B.")
+    await stacked.session.close()
+
+    assert (before, stacked.steps.commands.count(SPEC_LINT_COMMAND)) == (0, 1)

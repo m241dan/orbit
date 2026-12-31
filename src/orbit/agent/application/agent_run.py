@@ -872,7 +872,8 @@ class AgentRun:
             return _VisibleSteps((), NO_ADDED_CHECKS)
         work = await self._read_work_checks()
         proofs = await self._desk.collect_carried_proofs(self._task_id)
-        return _VisibleSteps(await self._verifier.list_steps(proofs, list_added_steps(work)), work)
+        steps = await self._verifier.list_steps(self._task_id, proofs, list_added_steps(work))
+        return _VisibleSteps(steps, work)
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
         await self._run_window.take_baseline()

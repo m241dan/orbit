@@ -127,14 +127,14 @@ def choose_mounts(
     )
     contract = handed.contract
     contracts = () if contract is None else (ContractMount(contract, CONTRACT_TARGET),)
-    return (*checkouts, *uploads, *contracts, *_choose_spec(kind, handed.spec))
+    return (*checkouts, *uploads, *contracts, *choose_spec_mounts(kind, handed.spec))
 
 
 def is_spec_mounted(kind: Workspace, role: str) -> bool:
     return _CHECKOUT_MODES.get(kind) == "writable" and role not in THROWAWAY_COPY_ROLES
 
 
-def _choose_spec(kind: Workspace, spec: SpecCopy | None) -> tuple[SpecMount, ...]:
+def choose_spec_mounts(kind: Workspace, spec: SpecCopy | None) -> tuple[SpecMount, ...]:
     if spec is None or not is_spec_mounted(kind, spec.role):
         return ()
     files = select_carried_files(spec.folder, spec.files)

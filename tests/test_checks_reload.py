@@ -50,6 +50,7 @@ from tests.agent_fakes import (
     checking,
     claims_done,
     desk_for,
+    find_no_work_start,
     local_step_images,
     read_notices,
     trace_as,
@@ -459,7 +460,7 @@ async def test_a_landing_that_adds_the_spec_marker_makes_the_next_task_run_its_s
     steps = Steps(True, True, True)
     tree = marker_landing_tree(SPEC_TESTS_MARKER)
     lane = reloading(ScriptedChecks(), checking((LINT,), steps), tree)
-    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen, find_no_work_start)
 
     await lane.run()
 
@@ -470,7 +471,7 @@ async def test_a_landing_that_adds_a_malformed_marker_notices_it_once_and_adds_n
     steps = Steps(True, True)
     tree = marker_landing_tree("[bug-regression")
     lane = reloading(ScriptedChecks(), checking((LINT,), steps), tree)
-    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen, find_no_work_start)
 
     await lane.run()
 
@@ -487,7 +488,7 @@ async def test_a_marker_landed_where_git_cannot_diff_still_reaches_the_next_task
     tree.tracked = {"base": [], "c1": [SPEC_MARKER_PATH]}
     tree.files["c1", SPEC_MARKER_PATH] = SPEC_TESTS_MARKER
     lane = reloading(ScriptedChecks(), checking((LINT,), steps), tree)
-    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen, find_no_work_start)
 
     await lane.run()
 
@@ -513,7 +514,7 @@ def unread_notices(lane: Reloading) -> list[str]:
 async def test_a_landing_beside_an_unchanged_malformed_marker_notices_nothing_new() -> None:
     tree = malformed_landing_tree("[bug-regression")
     lane = reloading(ScriptedChecks(), checking((LINT,), Steps(True, True)), tree)
-    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen, find_no_work_start)
 
     await lane.run()
 
@@ -523,7 +524,7 @@ async def test_a_landing_beside_an_unchanged_malformed_marker_notices_nothing_ne
 async def test_a_landing_changing_a_malformed_marker_to_another_notices_it_again() -> None:
     tree = malformed_landing_tree("[lint")
     lane = reloading(ScriptedChecks(), checking((LINT,), Steps(True, True, True)), tree)
-    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen)
+    lane.verifier.spec_steps = SpecSteps(tree, None, lane.seen, find_no_work_start)
 
     await lane.run()
 

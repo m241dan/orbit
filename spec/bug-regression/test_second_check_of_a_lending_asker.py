@@ -11,9 +11,9 @@ CAPACITY = convert_megabytes(2 * 4096)
 
 GATE_AS_TODAY = MemoryGate(line="as_today", sizes=DEFAULT_MEMORY_SIZES, local_pods=None)
 
-AS_TURN = MemoryHolding("ahead", "agent", "lends")
+AS_TURN = MemoryHolding(rank="ahead", kind="agent", lending="lends")
 
-AS_CHECK_OF_A_TURN = MemoryHolding("ahead", "pod", "lends")
+AS_CHECK_OF_A_TURN = MemoryHolding(rank="ahead", kind="pod", lending="lends")
 
 
 async def find_capacity() -> Memory:

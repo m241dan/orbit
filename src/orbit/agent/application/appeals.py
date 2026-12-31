@@ -19,6 +19,7 @@ from orbit.agent.application.ports import (
 )
 from orbit.agent.application.spec_change import (
     CarriedSpec,
+    find_copy_start,
     read_base_spec_copy,
     read_spec_folder,
 )
@@ -106,8 +107,10 @@ class AppealParts:
     offer, ``session_commands``, the coder's ``tree``, if any, the spec folder as configured,
     ``spec_folder``, how to ``deliver`` a message to the planner, ``post`` a notice and save what
     ``changed``, whether a planner can answer, ``planner_ready``, how to ``dismiss`` a finding,
-    ``queue_repair`` a prover task repairing a test, whether a prover can, ``prover_ready``, and
-    ``find_lens`` of a proof."""
+    ``queue_repair`` a prover task repairing a test, whether a prover can, ``prover_ready``,
+    ``find_lens`` of a proof, and the commit a running task's own work starts on, ``work_start``,
+    held work beneath it included, which Orbit's copy for the task starts from, else the base's
+    tip."""
 
     tasks: Tasks
     store: SessionStore
@@ -123,6 +126,7 @@ class AppealParts:
     queue_repair: QueueRepair
     prover_ready: Callable[[], bool]
     find_lens: FindLens
+    work_start: Callable[[str], str | None]
 
 
 @dataclass(frozen=True)
@@ -200,7 +204,7 @@ class Appeals:
         if await self._collect_carried(task_id):
             return True
         try:
-            base = await self._read_base()
+            base = await self._read_base(task_id)
         except TreeFailed as error:
             current_span().event(
                 SpanEventName.PROOFS_UNREAD, {AttributeKey.ERROR_MESSAGE: str(error)}
@@ -299,24 +303,24 @@ class Appeals:
         await self._parts.changed()
         return repairing
 
-    async def _read_base(self) -> _BaseSpec | None:
+    async def _read_base(self, task_id: str) -> _BaseSpec | None:
         tree = self._parts.tree
         if tree is None:
             return None
-        commit = await tree.base_commit()
+        commit = await find_copy_start(tree, self._parts.work_start(task_id))
         at = await read_spec_folder(tree, self._parts.spec_folder, commit)
         return _BaseSpec(tree, commit, at.folder, at.listed)
 
     async def _read_copy(
         self, task_id: str, proofs: Sequence[StoredProof]
     ) -> tuple[_BaseSpec | None, Mapping[str, str | None]]:
-        """The spec folder at the base and Orbit's copy's texts over it for task ``task_id``
-        carrying ``proofs``; neither without a coder's tree. Raises :class:`TreeFailed` when git
-        can't list or read the folder."""
+        """The spec folder at the commit task ``task_id``'s work starts on and Orbit's copy's
+        texts over it for the task carrying ``proofs``; neither without a coder's tree. Raises
+        :class:`TreeFailed` when git can't list or read the folder."""
         tree = self._parts.tree
         if tree is None:
             return None, {}
-        commit = await tree.base_commit()
+        commit = await find_copy_start(tree, self._parts.work_start(task_id))
         session = await list_copy_session_commands(self._parts.session_commands, proofs)
         agreed = find_agreed_changes(self._book.appeals, self._find_chain(task_id))
         carried = CarriedSpec(proofs, session, agreed)
@@ -455,7 +459,7 @@ class Appeals:
     async def _agree(self, appeal: Appeal, answer: AppealAnswer) -> AgreedChanges:
         if answer.verdict != "remove":
             return {}
-        base = await self._read_base()
+        base = await self._read_base(appeal.task)
         held = list_test_proofs(await self._read_held(appeal.task), appeal.test)
         unlanded = list_unlanded_proofs(held)
         reason = word_dismissal_reason(appeal.id, answer.note)

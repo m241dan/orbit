@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from functools import partial
 
 from orbit.agent.application.carried_proofs import list_copy_session_commands
 from orbit.agent.application.desk import AgentDesk
@@ -13,8 +14,10 @@ from orbit.agent.domain.mounts import (
     Handed,
     MountsFor,
     SpecCopy,
+    SpecMount,
     choose_mounts,
     choose_review_checkout,
+    choose_spec_mounts,
     is_spec_mounted,
 )
 from orbit.agent.domain.pairs import Contract
@@ -44,13 +47,15 @@ async def place_for(
     mounts_for: MountsFor = "other-run",
     task: RunTask | None = None,
 ) -> AsyncIterator[RunPlace]:
-    """Raises :class:`TreeFailed` when readying the tree or making a checkout fails, or the
-    workspace isn't a git repository."""
+    """Orbit's copy of the spec folder a run of ``task`` mounts starts from the commit its
+    checkout starts on, held work beneath it included. Raises :class:`TreeFailed` when readying
+    the tree, making a checkout or reading the copy fails, or the workspace isn't a git
+    repository."""
     mounts, site = _find_run_home(desk)
     commit = await site.tree.base_commit()
-    handed = await _read_handed(desk, site, where, commit, task)
-    chosen = choose_mounts(where, commit, mounts.workspace_id, mounts_for, handed)
-    async with mounts.materialize(chosen, site, keep) as place:
+    chosen = choose_mounts(where, commit, mounts.workspace_id, mounts_for, _choose_handed(task))
+    read_spec = partial(_read_spec_mounts, desk, site, where, task)
+    async with mounts.materialize(chosen, site, keep, read_spec) as place:
         yield place
 
 
@@ -62,9 +67,9 @@ async def enter_review_place(
     or the workspace isn't a git repository."""
     mounts, site = _find_run_home(desk)
     kind = choose_review_checkout(workspace)
-    handed = await _read_handed(desk, site, kind, commit, task)
-    chosen = choose_mounts(kind, commit, mounts.workspace_id, "other-run", handed)
-    async with mounts.materialize(chosen, site, False) as place:
+    chosen = choose_mounts(kind, commit, mounts.workspace_id, "other-run", _choose_handed(task))
+    read_spec = partial(_read_spec_mounts, desk, site, kind, task)
+    async with mounts.materialize(chosen, site, False, read_spec) as place:
         yield place
 
 
@@ -83,16 +88,29 @@ async def enter_recheck_binds(
         yield binds
 
 
+def _choose_handed(task: RunTask | None) -> Handed:
+    return NO_HANDED if task is None else Handed(task.contract)
+
+
+async def _read_spec_mounts(
+    desk: AgentDesk, site: MountSite, kind: Workspace, task: RunTask | None, start: str
+) -> tuple[SpecMount, ...]:
+    if task is None or not is_spec_mounted(kind, task.role):
+        return ()
+    return choose_spec_mounts(kind, await _read_task_spec(desk, site, start, task))
+
+
 async def _read_handed(
-    desk: AgentDesk, site: MountSite, kind: Workspace, commit: str, task: RunTask | None
+    desk: AgentDesk, site: MountSite, kind: Workspace, commit: str, task: RunTask
 ) -> Handed:
-    if task is None:
-        return NO_HANDED
     if not is_spec_mounted(kind, task.role):
         return Handed(task.contract)
+    return Handed(task.contract, await _read_task_spec(desk, site, commit, task))
+
+
+async def _read_task_spec(desk: AgentDesk, site: MountSite, commit: str, task: RunTask) -> SpecCopy:
     session = await list_copy_session_commands(desk.session_commands, task.proofs)
-    spec = await _read_spec_copy(site.tree, site.spec_folder, commit, (task, session))
-    return Handed(task.contract, spec)
+    return await _read_spec_copy(site.tree, site.spec_folder, commit, (task, session))
 
 
 async def _read_spec_copy(

@@ -5,7 +5,7 @@ from typing import Any
 
 from orbit.agent.application.planner import PlannerChat
 from orbit.agent.application.ports import MakeUploads
-from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
+from orbit.agent.application.run_mounts import MountSite, ReadSpecMounts, RunMounts, RunPlace
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import BindMount
@@ -38,9 +38,9 @@ class RecordingMounts(RunMounts):
 
     @asynccontextmanager
     async def materialize(
-        self, mounts: Sequence[Mount], site: MountSite, keep: bool
+        self, mounts: Sequence[Mount], site: MountSite, keep: bool, read_spec: ReadSpecMounts
     ) -> AsyncIterator[RunPlace]:
-        async with super().materialize(mounts, site, keep) as place:
+        async with super().materialize(mounts, site, keep, read_spec) as place:
             self.places.append(place)
             yield place
 
