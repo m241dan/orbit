@@ -7,7 +7,7 @@ import pytest
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.outcomes import Outcome
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import KilledForMemory
+from orbit.agent.application.ports import KilledForMemory, ResumeFailed
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.turn_deadlines import DeadlineClock
 from orbit.agent.application.verifier import Verifier
@@ -201,3 +201,31 @@ async def test_a_conversational_turn_waiting_past_its_limit_for_memory_then_comp
     assert await asyncio.wait_for(answering, 5) == "completed"
     assert errors_of(limited.events) == []
     assert limited.sleep.lengths[-1] == timedelta(minutes=1)
+
+
+async def test_a_fresh_conversation_waiting_in_the_line_again_keeps_the_time_it_had_left() -> None:
+    gate = asyncio.Event()
+    limited = Limited()
+
+    async def loses_resume_after_a_while(call: Call) -> TurnEndReason:
+        limited.clock.move_on(timedelta(seconds=30))
+        limited.memory.opened.clear()
+        raise ResumeFailed("No conversation found with session ID: saved-1")
+
+    limited.launcher.planner_turns = [loses_resume_after_a_while, gated_planner(gate)]
+    chat = PlannerChat(limited.desk, Tasks(TaskBoard(), limited.publish), lambda: (), PLANNER)
+    chat.restore("saved-1")
+    limited.memory.opened.set()
+    answering = asyncio.create_task(chat.answer("Carry on.", Settings()))
+    await eventually(lambda: limited.memory.waiting == 1 and limited.memory.holding == 0)
+    limited.clock.move_on(timedelta(hours=1))
+    limited.memory.opened.set()
+    await eventually(lambda: limited.memory.holding == 1)
+
+    await limited.pass_time(timedelta(seconds=30))
+    assert limited.sleep.lengths[-1] == timedelta(minutes=1)
+    gate.set()
+
+    assert await asyncio.wait_for(answering, 5) == "completed"
+    assert errors_of(limited.events) == []
+    assert limited.launcher.resumed == ["saved-1", None]
