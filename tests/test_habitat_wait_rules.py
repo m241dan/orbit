@@ -8,22 +8,30 @@ from orbit.agent.domain.habitat_waits import (
     MAX_NEED_CHARACTERS,
     MAX_NEEDS,
     MAX_REASON_CHARACTERS,
+    CoderAsking,
     HabitatNeed,
     HabitatWait,
     ask_habitat,
+    choose_turn_start,
     find_failure,
     read_habitat_need,
     resume_for_recipe,
     resume_wait,
     word_asked_again,
     word_broken_wait,
+    word_builder_ending,
     word_builder_need,
+    word_need_proven,
+    word_need_refused,
+    word_recipe_unwritten,
     word_rerun_prompt,
     word_waiting_reason,
     word_waiting_refusal,
 )
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.memory import MemoryStart
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.protocol import CODER, HABITAT_BUILDER, TaskSpec, TaskState
 from orbit.protocol.habitats import word_habitat_pause
 
 NEEDS = ("protoc", "postgres")
@@ -208,3 +216,64 @@ def test_a_recipe_proven_for_the_waiting_task_reruns_it(
     wait: HabitatWait, task_id: str, resumed: HabitatWait | None
 ) -> None:
     assert resume_for_recipe(wait, task_id) == resumed
+
+
+def test_a_held_needs_endings_wording() -> None:
+    assert word_need_proven(NEEDS, ("Dockerfile", ".orbit/config.toml")) == (
+        "Orbit proved a habitat with protoc and postgres for your work and wrote its recipe into"
+        " your checkout: Dockerfile and .orbit/config.toml. Your next run_command runs on it, and"
+        " its recipe lands with your change; leave the recipe's files as they are."
+    )
+    assert word_need_proven(NEEDS, ()).startswith(
+        "Orbit proved a habitat with protoc and postgres for your work. Your next"
+    )
+    assert word_need_refused("No apk has it.") == (
+        "The forge smith couldn't add what you need: No apk has it.\n\nThe habitat stays as it"
+        " was: do without it, or give up with the reason."
+    )
+    assert word_recipe_unwritten("disk full").endswith("stay on the image they had: disk full")
+
+
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        (None, "The forge smith's task was removed."),
+        (
+            TaskState(
+                id="2",
+                task=TaskSpec(prompt="p"),
+                status="gave_up",
+                reason="Gave up: blocked",
+                reason_detail="blocked\nfor good",
+            ),
+            "blocked\nfor good",
+        ),
+        (
+            TaskState(id="2", task=TaskSpec(prompt="p"), status="error", reason="Error: x"),
+            "Error: x",
+        ),
+        (
+            TaskState(id="2", task=TaskSpec(prompt="p"), status="completed"),
+            "The forge smith's task ended completed without proving a habitat.",
+        ),
+    ],
+    ids=["removed", "its detail", "its reason", "nothing said"],
+)
+def test_a_forge_smith_ending_without_a_habitat_says_why(
+    state: TaskState | None, reason: str
+) -> None:
+    assert word_builder_ending(state) == reason
+
+
+@pytest.mark.parametrize(
+    ("role", "asking", "start"),
+    [
+        (HABITAT_BUILDER, "asking", "at_once"),
+        (HABITAT_BUILDER, "not_asking", "in_line"),
+        (CODER, "asking", "in_line"),
+    ],
+)
+def test_only_the_forge_smith_a_coder_waits_for_starts_at_once(
+    role: str, asking: CoderAsking, start: MemoryStart
+) -> None:
+    assert choose_turn_start(role, asking) == start

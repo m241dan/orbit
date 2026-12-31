@@ -185,7 +185,7 @@ from orbit.agent.domain.habitat_settings import (
     HabitatSettings,
     find_memory_sizes,
 )
-from orbit.agent.domain.habitat_waits import HabitatWait
+from orbit.agent.domain.habitat_waits import HabitatWait, word_builder_ending
 from orbit.agent.domain.habitats import (
     BuildActivity,
     BuildBlocked,
@@ -247,6 +247,7 @@ from orbit.execution.pending import PendingWrites
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.protocol import (
     APPEAL_ORIGIN,
+    HABITAT_BUILDER,
     HANDLED,
     INTERNAL,
     INVALID,
@@ -757,7 +758,13 @@ class WorkspaceHost:
             self._events.put,
             parts.habitats,
             spec_folder=desk.agents.spec_folder,
-            keeping=RecipeKeeping(self._find_wait, self._recipe_images, self._see_recipe),
+            keeping=RecipeKeeping(
+                self._find_wait,
+                self._recipe_images,
+                self._see_recipe,
+                lambda: self._waits.asking,
+                lambda: self._waits.see_awaiting(),
+            ),
         )
         queue = BuilderQueue(
             self._tasks, lambda: desk.agents.roles, lambda role: self._lanes.kick_for(role)
@@ -776,9 +783,16 @@ class WorkspaceHost:
             self._wait_changed,
             self._ask_builder,
             self._write_recipe,
+            self._ask_builder_anew,
+            self._wait_for_builder,
         )
         waits = HabitatWaits(parts)
         detection.watch = partial(self._see_habitat, waits)
+        desk = self._desk
+        desk.find_coder_asking = lambda: waits.asking
+        if self._work_recipes is not None and self._proposals is not None:
+            desk.hold_need = waits.hold
+            desk.prepare_copy = self._prepare_copy
         return waits
 
     def _make_appeals(self, parts: HostParts) -> Appeals:
@@ -853,9 +867,32 @@ class WorkspaceHost:
         await self._waits.see_recipe(image.task_id)
         self._lanes.kick()
 
-    async def _write_recipe(self, task_id: str, root: str) -> None:
-        if self._work_recipes is not None:
-            await self._work_recipes.write_task_recipe(self._keeper.id, task_id, root)
+    async def _write_recipe(self, task_id: str, root: str) -> tuple[str, ...]:
+        if self._work_recipes is None:
+            return ()
+        return await self._work_recipes.write_task_recipe(self._keeper.id, task_id, root)
+
+    async def _wait_for_builder(self, task_id: str) -> str:
+        """Why the forge smith's task ``task_id`` ended, once it has; never while the host
+        closes, whose stopping of the task is no answer to the coder waiting for it."""
+        while self._closing or self._is_unsettled(task_id):
+            await self._tasks.moved()
+        return word_builder_ending(self._board.find(task_id))
+
+    def _is_unsettled(self, task_id: str) -> bool:
+        state = self._board.find(task_id)
+        return state is not None and state.status in UNSETTLED_STATUSES
+
+    async def _prepare_copy(self, role: str, root: str) -> None:
+        """Write the recipe of the work whose coder waits for the forge smith into the forge
+        smith's copy at ``root``. Raises :class:`TreeFailed` when it can't be written or the
+        recipes kept can't be read."""
+        if role != HABITAT_BUILDER:
+            return
+        try:
+            await self._waits.prepare_builder_copy(root)
+        except ReadFailed as exc:
+            raise TreeFailed(str(exc)) from exc
 
     def _is_habitat_ready(self, role: str | None) -> bool:
         return self._refuse_work(role) is None
@@ -872,6 +909,10 @@ class WorkspaceHost:
     async def _ask_builder(self, need: str) -> None:
         assert self._proposals is not None
         await self._proposals.add_need(need)
+
+    async def _ask_builder_anew(self, need: str) -> str | None:
+        assert self._proposals is not None
+        return await self._proposals.ask_anew(need)
 
     def _make_builder_site(self, parts: HostParts) -> BuilderSite | None:
         run_site, made = self._run_site, parts.habitat_checkouts

@@ -1,6 +1,12 @@
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractContextManager, asynccontextmanager, nullcontext, suppress
+from contextlib import (
+    AbstractContextManager,
+    ExitStack,
+    asynccontextmanager,
+    nullcontext,
+    suppress,
+)
 from dataclasses import dataclass, replace
 from typing import Any, Literal, assert_never
 
@@ -19,13 +25,17 @@ from orbit.agent.application.ports import (
     AgentLaunch,
     AttachProof,
     CheckoutFailed,
+    HeldNeed,
+    HoldNeed,
     JudgeScenario,
     KilledForMemory,
     LaunchPlan,
     ProposalTaken,
+    ReadFailed,
     Reply,
     ResumeFailed,
     Tool,
+    TreeFailed,
 )
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_window import RunWindow
@@ -115,11 +125,21 @@ from orbit.agent.domain.habitat_proposals import (
     word_invalid_proposal,
 )
 from orbit.agent.domain.habitat_waits import (
+    NEED_INTERRUPTED,
+    NEED_RESTARTED,
+    NEED_WAIT_LIMIT,
     HabitatNeed,
     MissingTool,
+    NeedEnding,
+    NeedPaused,
+    NeedProven,
+    NeedRefused,
     make_tool_need,
     read_habitat_need,
+    word_need_proven,
+    word_need_refused,
     word_need_reply,
+    word_recipe_unwritten,
     word_tool_reply,
     word_waiting_reason,
 )
@@ -232,6 +252,10 @@ Wake = Literal["gave_up", "proposed", "habitat", "unproven", "proven", "appealed
 
 StartTurn = Callable[[AgentLaunch], AsyncIterator[Event]]
 
+RunEnding = Literal["running", "ending"]
+
+type _NeedRun = tuple[RunCommands, Verifier]
+
 
 @dataclass(frozen=True)
 class _Claim:
@@ -283,6 +307,10 @@ class _Exit:
 
 async def _wait_out_answer(commands: RunCommands) -> None:
     await commands.sleep(RUN_COMMAND_ANSWER_LIMIT)
+
+
+async def _wait_out_need(commands: RunCommands) -> None:
+    await commands.sleep(NEED_WAIT_LIMIT)
 
 
 def _answer(claim: asyncio.Future[Reply] | None, reply: Reply) -> None:
@@ -358,6 +386,8 @@ class AgentRun:
         self._place = RunPlace(self._root, self._root, ())
         self._image: StepImage = StepsRefused(word_work_refusal(HABITAT_NOT_READY))
         self._commands: RunCommands | None = None
+        self._held_images = ExitStack()
+        self._ending: RunEnding = "running"
         self._tools: dict[str, Tool] = {
             GET_TASK: self._get_task,
             COMPLETE_TASK: self._complete_task,
@@ -422,7 +452,8 @@ class AgentRun:
         self._root = root
         if self._verifier is not None:
             self._image = await self._choose_image(self._verifier.images, root, place)
-        with self._hold_image():
+        with self._held_images:
+            self._held_images.enter_context(self._hold_image())
             self._agent = self._desk.open(self, task.role, self._task_id, task.skills, self._tab)
             try:
                 async with self._enter_commands(place):
@@ -431,6 +462,7 @@ class AgentRun:
                     finally:
                         self._desk.close(self.agent)
                         self._drain()
+                        self._ending = "ending"
                         await self._end_checks()
             finally:
                 await self._desk.remove_run_conversation(self.agent)
@@ -1213,16 +1245,98 @@ class AgentRun:
         need = read_habitat_need(arguments)
         if isinstance(need, ArgumentsRefused):
             return refuse_arguments(need)
+        hold, commands, verifier = self._desk.hold_need, self._commands, self._verifier
+        if hold is None or commands is None or verifier is None:
+            reply = self._pause_for(need)
+            if not reply.is_error:
+                self._span.event(SpanEventName.HABITAT_NEEDED)
+            return reply
+        return await self._hold_need(need, hold, (commands, verifier))
+
+    def _pause_for(self, need: HabitatNeed) -> Reply:
         match self._work.ask_habitat(word_need_reply()):
             case CallRefused(text=refusal):
                 return Reply(refusal, is_error=True)
             case CallAccepted(text=reply):
-                self._habitat_need = need
-                self._span.event(SpanEventName.HABITAT_NEEDED)
-                self._inbox.put_nowait("habitat")
-                return Reply(reply)
+                return self._end_paused(need, reply)
             case unexpected:
                 assert_never(unexpected)
+
+    def _end_paused(self, need: HabitatNeed, reply: str) -> Reply:
+        self._habitat_need = need
+        self._inbox.put_nowait("habitat")
+        return Reply(reply)
+
+    async def _hold_need(self, need: HabitatNeed, hold: HoldNeed, run: _NeedRun) -> Reply:
+        """The answer to ``need``, given once the forge smith settles it, the run ends or its
+        agent restarts first, or :data:`NEED_WAIT_LIMIT` passes."""
+        refusal = self._work.start_need()
+        if refusal is not None:
+            return Reply(refusal, is_error=True)
+        self._span.event(SpanEventName.HABITAT_NEEDED)
+        turn = self._turn
+        try:
+            return await self._checks_in_flight.run(self._settle_need(need, hold, run))
+        except asyncio.CancelledError:
+            if cancelling():
+                raise
+            return Reply(NEED_INTERRUPTED if turn == self._turn else NEED_RESTARTED, is_error=True)
+        finally:
+            self._work.end_need()
+
+    async def _settle_need(self, need: HabitatNeed, hold: HoldNeed, run: _NeedRun) -> Reply:
+        async with hold(self._task_id, need) as held:
+            match await self._end_held(held, run[0]):
+                case NeedProven():
+                    return await self._take_need(need, held, run)
+                case NeedRefused(reason=reason):
+                    return Reply(word_need_refused(reason), is_error=True)
+                case NeedPaused():
+                    return await self._pause_held(need, held)
+                case unexpected:
+                    assert_never(unexpected)
+
+    async def _end_held(self, held: HeldNeed, commands: RunCommands) -> NeedEnding:
+        """How ``held`` ended, or :class:`NeedPaused` once :data:`NEED_WAIT_LIMIT` passes; the
+        run ending meanwhile keeps it as the wait the task pauses for, while its agent restarting
+        or its call cancelled lets go of it."""
+        try:
+            raced = await run_unless(held.end(), _wait_out_need(commands))
+        except asyncio.CancelledError:
+            if self._ending == "ending":
+                await waited_out(held.keep())
+            raise
+        return NeedPaused() if isinstance(raced, Interrupted) else raced.result
+
+    async def _pause_held(self, need: HabitatNeed, held: HeldNeed) -> Reply:
+        """End the run into the pause ``held`` keeps, kept before the run can end."""
+        match self._work.ask_habitat(word_need_reply()):
+            case CallRefused(text=refusal):
+                return Reply(refusal, is_error=True)
+            case CallAccepted(text=reply):
+                await held.keep()
+                return self._end_paused(need, reply)
+            case unexpected:
+                assert_never(unexpected)
+
+    async def _take_need(self, need: HabitatNeed, held: HeldNeed, run: _NeedRun) -> Reply:
+        """Write the recipe proven for ``need`` into the run's checkout and run on its image from
+        now on, taking turns with the run's checks and commands."""
+        async with self._step_lock:
+            try:
+                paths = await held.write_recipe(self._root)
+            except (TreeFailed, ReadFailed) as error:
+                return Reply(word_recipe_unwritten(str(error)), is_error=True)
+            await self._choose_image_again(run)
+        return Reply(word_need_proven(need.needs, paths))
+
+    async def _choose_image_again(self, run: _NeedRun) -> None:
+        commands, verifier = run
+        images = verifier.images
+        image = await self._choose_image(images, self._root, self._place)
+        self._held_images.enter_context(images.hold_image(image))
+        self._image = image
+        commands.commands.use_image(image)
 
     async def _ask_for_appeal(self, arguments: dict[str, Any]) -> Reply:
         appeal = self._desk.appeal_spec

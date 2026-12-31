@@ -3,12 +3,14 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.habitat_waits import NEED_WAIT_LIMIT
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.recipes import RecipeImage
 from orbit.protocol import UNSETTLED_STATUSES, AddTask, RunTasks, Settings, TaskSpec, TurnEndReason
 from tests.agent_fakes import Call, FakeStore, Script, send
 from tests.habitat_fakes import FakeBuildRuntime, PlacedSteps, WrittenCheckouts
 from tests.habitat_hosts import ON, builder_tasks, built, detection_of, opening
+from tests.held_calls import LengthSleep
 from tests.recipe_trees import CommittingTree
 from tests.waiting import eventually
 
@@ -95,8 +97,10 @@ def commands(rig: list[Rig]) -> Script:
 
 
 def make_rig(scripts: tuple[Script, ...], made: list[Rig], **options: Any) -> Rig:
-    checkouts, runtime = WrittenCheckouts(), FakeBuildRuntime()
+    checkouts: WrittenCheckouts = options.pop("checkouts", WrittenCheckouts())
+    runtime = FakeBuildRuntime()
     steps: PlacedSteps = options.pop("steps", PlacedSteps())
+    options.setdefault("sleep", LengthSleep(NEED_WAIT_LIMIT))
     tree = CommittingTree(checkouts, BASE_FILES)
     session, store, _ = opening(
         runtime,
@@ -118,8 +122,9 @@ async def asked_and_proven(
     rerun: Callable[[list[Rig]], Script] = commands,
     **options: Any,
 ) -> Rig:
-    """A host whose coder asks for protoc, whose builder proposes a Dockerfile adding it, and
-    whose coder then reruns as ``rerun`` scripts it, by default running a command and
+    """A host whose coder asks for protoc, its call waiting out its limit at once so the run
+    pauses, whose builder proposes a Dockerfile adding it, and whose coder then reruns as
+    ``rerun`` scripts it, by default running a command and
     completing, followed by the ``later`` scripts' agents; returned once the coder's task has
     ended."""
     made: list[Rig] = []

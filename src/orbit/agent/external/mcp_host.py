@@ -192,9 +192,11 @@ PROPOSE_HABITAT_DESCRIPTION = (
 
 NEEDS_HABITAT_DESCRIPTION = (
     "Say the environment lacks system tools or services the task needs, such as protoc or"
-    " postgres, listing every one at once in needs, with the reason. It ends your task: orbit"
-    " pauses the run until the habitat has them, then a new agent runs the task again with your"
-    " changes kept. Language dependencies go in the project's lockfile instead."
+    " postgres, listing every one at once in needs, with the reason. Where your commands run"
+    " with run_command, orbit holds the call for up to 25 minutes while the forge smith adds"
+    " them, and you carry on with its answer; otherwise, or when that takes longer, it ends your"
+    " task: orbit pauses the run until the habitat has them, then a new agent runs the task again"
+    " with your changes kept. Language dependencies go in the project's lockfile instead."
 )
 
 FETCH_PAGE_DESCRIPTION = (

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Taking turns
-description: The caps on coders, on check runs and on background tests going at once across the workspaces a server serves, the lines they wait in, the gate on containers' memory limits, the room it keeps for a Forge pod and its local_pods cap on Forge pods, and how a wait shows.
+description: The caps on coders, on check runs and on background tests going at once across the workspaces a server serves, the lines they wait in, the gate on containers' memory limits, the room it keeps for a Forge pod and its local_pods cap on Forge pods, the forge smith a waiting coder starts at once, and how a wait shows.
 covers:
   - src/orbit/agent/application/coder_slots.py
   - src/orbit/agent/application/check_slots.py
@@ -205,6 +205,14 @@ Only a turn at the `shell` level lends its memory to its own checks and proofs, 
 at once as above (`choose_turn_lending`); a turn at any other level lends nothing, so its checks
 wait in line as pods, which can't wait forever, since one pod always starts while none runs. On
 the `as_today` line every turn lends, as before (`choose_lending`).
+
+The forge smith's turn starts at once, even past the capacity, while a running coder's
+`needs_habitat` call waits for it (see
+[Habitat needs](../habitats/needs.md#asking-without-ending-the-run)): `choose_turn_start` (in
+`orbit.agent.domain.habitat_waits`) gives its hold the start `at_once` (`MemoryHolding.start`),
+and the gate lets a waiting need of that start pass as one borrowing does, its memory then held as
+an agent's (`is_starting_at_once`, in `orbit.agent.domain.memory`). Every other turn, and the forge
+smith's when no coder waits for it, starts `in_line` and waits as above.
 
 ### Forge pods on this machine
 

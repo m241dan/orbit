@@ -2095,9 +2095,25 @@ def seat_hooks_for(save: Callable[[], Awaitable[None]] = ignore_awaited, **given
     return SeatHooks(**{**made, **given})
 
 
+async def write_no_recipe(task_id: str, root: str) -> tuple[str, ...]:
+    return ()
+
+
+async def end_no_builder(task_id: str) -> str:
+    return ""
+
+
 def waits_for() -> HabitatWaits:
     return HabitatWaits(
-        WaitParts(ignore_change, ignore_change, ignore_awaited, ignore_awaited, ignore_awaited)
+        WaitParts(
+            ignore_change,
+            ignore_change,
+            ignore_awaited,
+            ignore_awaited,
+            write_no_recipe,
+            ignore_awaited,
+            end_no_builder,
+        )
     )
 
 

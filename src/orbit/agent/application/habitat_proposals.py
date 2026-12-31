@@ -52,7 +52,7 @@ from orbit.agent.domain.habitat_proposals import (
     word_unsaved,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
-from orbit.agent.domain.habitat_waits import HabitatWait
+from orbit.agent.domain.habitat_waits import CoderAsking, HabitatWait
 from orbit.agent.domain.habitats import (
     HabitatRecord,
     ProvenBuild,
@@ -74,6 +74,7 @@ from orbit.agent.domain.roles import Role, find_enabled_role, role_task
 from orbit.agent.domain.spec_folder import refuse_spec_change
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
+    ACTIVE_STATUSES,
     HABITAT_BUILDER,
     HABITAT_ORIGIN,
     UNSETTLED_STATUSES,
@@ -90,11 +91,15 @@ NO_RECORD = "The habitat isn't detected, so orbit can't build your proposal yet.
 class RecipeKeeping:
     """How a proven proposal a waiting task asked for is kept rather than landed: ``wait`` gives
     the session's id and its wait for the habitat, ``images`` keeps the image proven, and
-    ``kept`` is told of it once it's kept."""
+    ``kept`` is told of it once it's kept; ``asking`` says whether a running coder's call waits
+    for the proposal, whose last failure then leaves the habitat as it was, and ``awaiting`` is
+    told once a proposal waits for the owner."""
 
     wait: Callable[[], tuple[str, HabitatWait | None]]
     images: RecipeImages
     kept: Callable[[RecipeImage], Awaitable[None]]
+    asking: Callable[[], CoderAsking]
+    awaiting: Callable[[], None]
 
 
 @dataclass(frozen=True)
@@ -216,6 +221,27 @@ class HabitatProposals:
         if found is None:
             await self.queue(need)
             return
+        await self._join(found, need)
+
+    async def ask_anew(self, need: str) -> str | None:
+        """Ask the builder for ``need`` in the prompt of its task still to start, or else of a new
+        one, first in line, which a task running already doesn't read; returns that task's id,
+        none when no builder can be asked."""
+        found = self._find_task()
+        if found is not None and found.status not in ACTIVE_STATUSES:
+            await self._join(found, need)
+            return found.id
+        role = find_enabled_role(self._queue.roles(), HABITAT_BUILDER)
+        if role is None:
+            return None
+        task = role_task(HABITAT_BUILDER, role, need)
+        task_id = await self._queue.tasks.change(
+            lambda board: board.add_first(task, HABITAT_ORIGIN)
+        )
+        self._queue.kick(HABITAT_BUILDER)
+        return task_id
+
+    async def _join(self, found: TaskState, need: str) -> None:
         prompt = add_need(found.task.prompt, need)
         await self._queue.tasks.change(lambda board: board.set_prompt(found.id, prompt))
 
@@ -317,6 +343,9 @@ class HabitatProposals:
     async def _fail(self, last: bool, failure: str) -> ProposalVerdict:
         if not last:
             return ProposalFailed(failure)
+        keeping = self._parts.keeping
+        if keeping is not None and keeping.asking() == "asking":
+            return ProposalBroke(failure)
         record = self._parts.detection.record
         if record is not None:
             await self._change_or_show(break_habitat(record, failure))
@@ -335,6 +364,8 @@ class HabitatProposals:
     async def _hold(self, held: _Held, record: HabitatRecord) -> ProposalVerdict:
         self._held = held
         await self._parts.detection.show(record)
+        if self._parts.keeping is not None:
+            self._parts.keeping.awaiting()
         return ProposalEnded(word_held())
 
     async def _drop_held(self) -> None:

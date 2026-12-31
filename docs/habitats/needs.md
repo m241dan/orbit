@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Habitat needs
-description: The coder's needs_habitat tool, a coder's check failing for want of a program, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew or, in a workspace whose commands run in Forge pods, once a recipe is proven for the coder and written into its work, that recipe landing with the coder's change or asked for again when the base's recipe moved, second asks, a broken habitat, removing the waiting task or retiring its scenario, and the wait kept across a restart.
+description: The coder's needs_habitat tool, its call held in a workspace whose commands run in Forge pods while the forge smith works and how it ends, a coder's check failing for want of a program, the work lane's habitat pause it starts, the builder task it queues, the rerun on the work kept once the habitat is proven anew or, in a workspace whose commands run in Forge pods, once a recipe is proven for the coder and written into its work, that recipe landing with the coder's change or asked for again when the base's recipe moved, second asks, a broken habitat, removing the waiting task or retiring its scenario, and the wait kept across a restart.
 covers:
   - src/orbit/agent/domain/habitat_waits.py
   - src/orbit/agent/application/recipe_landings.py
@@ -25,10 +25,58 @@ names, each 1 to 200 characters once trimmed, each kept once, in order; `reason`
 characters, says why. A call breaking these is refused as a tool error naming the argument, such
 as `needs_habitat refused: needs: Tuple should have at least 1 item after validation, not 0`.
 
-An accepted call ends the agent's work, as `give_up` does, in the phase `habitat`, telling it:
+In a workspace `[habitats] pod_commands` lists, the call is held while the forge smith works,
+and the coder carries on in the same run (see
+[Asking without ending the run](#asking-without-ending-the-run)). Elsewhere, an accepted call
+ends the agent's work, as `give_up` does, in the phase `habitat`, telling it:
 `Orbit pauses the run until the habitat has what you need; a new agent then runs the task again,
 with your changes kept. End your turn now.` A later orbit tool call is refused: `This task waits
 for the habitat. End your turn now.` The task's span gets the event `orbit.task.habitat_needed`.
+
+## Asking without ending the run
+
+In a workspace `pod_commands` lists, a coder's run whose commands run in Forge pods holds its
+`needs_habitat` call (`AgentRun._hold_need`) for up to 25 minutes (`NEED_WAIT_LIMIT`, timed
+through the sleep its commands wait through), rather than ending the run. Holding it, the session
+keeps the wait the run would pause for (`HabitatWaits.hold`; its `wait` is the held one meanwhile,
+saved with the session, though the run isn't paused), and the forge smith is asked for the need
+as above, every time (`HabitatProposals.ask_anew`): the need joins the prompt of a builder task
+still to start, or else is the prompt of a new one, first in line, since a builder already running
+doesn't read its prompt again. The forge smith's copy carries the recipe the coder's work already
+carries, if Orbit proved one for the task (see [The habitat builder](builder.md#the-role)), and its
+turn starts at once, even past the memory capacity (see
+[Taking turns](../tasks/taking-turns.md#room-kept-for-a-forge-pod)). The call ends one of three
+ways:
+
+- **Proven.** The forge smith's proposal is proven and kept for the task as a recipe image (see
+  [below](#a-recipe-proven-for-the-coder)). Orbit writes the recipe's files into the coder's
+  checkout (`WorkRecipes.write_task_recipe`), chooses the run's image again from its files, so
+  its next `run_command`, its checks and its claim run on the new image, and answers `Orbit proved
+  a habitat with protoc for your work and wrote its recipe into your checkout: Dockerfile. Your
+  next run_command runs on it, and its recipe lands with your change; leave the recipe's files as
+  they are.` The writing takes turns with the run's checks and commands. Files that can't be
+  written leave the run on the image it had, its reply an error saying why.
+- **Refused.** The forge smith's task ends without a habitat for the task: it gave up, its last
+  proposal failed, it failed, or it was cancelled or removed. The reply, an error, gives its
+  reason, `The forge smith couldn't add what you need: <reason>`, then `The habitat stays as it
+  was: do without it, or give up with the reason.` A last proposal failing while a coder's call
+  waits leaves the repository's habitat proven, rather than breaking it.
+- **Paused.** The 25 minutes pass, or the proposal waits for the owner to confirm new hosts or
+  verify steps (see [Confirmation](builder.md#confirmation)): the reply is today's,
+  `word_need_reply`, and the run ends into the pause above with the wait the call held, its
+  builder asked already (so the lane's ask doesn't ask it again), and a new agent carries on
+  later with the files kept, as a rerun does.
+
+A second `needs_habitat` while one is held is refused, `Orbit is still asking the forge smith for
+what your last needs_habitat call listed; wait for that reply.`; one after an ending starts a new
+wait, whose copy carries the work's current recipe. The run ending meanwhile answers the held call
+`The run ended before the forge smith answered.` and keeps the wait as the run's pause, which
+the run drops as it ends unless it was cut short: cancelled or shut down, the run is paused for
+it, after a restart too, and the task runs again with its files once a habitat is proven for it,
+while the forge smith's task finishes or is removed as any other. The session closing stops the
+forge smith's task too, which the coder isn't told as a refusal. Its agent restarting after a kill for memory answers `You ran out of memory and were
+restarted before the forge smith answered; call needs_habitat again if you still need it.` and
+lets go of the wait. Unlisted workspaces keep the call ending the run, as above.
 
 ## A missing program
 
@@ -53,8 +101,8 @@ whichever rule it's found: it's a path run as a file, not a command looked up, s
 gone, or its shebang's interpreter missing), or such a step exiting 127 names no program. So is
 a step failing otherwise, such as an assertion that says `user not found`.
 
-The task then ends as a `needs_habitat` call ends it, with the same pause, builder task, rerun
-and second ask, its need `the program protoc, used by Tests` and its reason the step's last
+The task then ends as an unheld `needs_habitat` call ends it, in every workspace, with the same
+pause, builder task, rerun and second ask, its need `the program protoc, used by Tests` and its reason the step's last
 output lines. The coder is told `Verification failed at 'Tests': the habitat lacks the program
 protoc.`, then what `needs_habitat` tells it. For a role that can't ask the habitat, the failure goes back for a fix as before (see
 [Fixing failed checks](../verification/fixes.md)); so does a recheck after a rebase.
@@ -108,12 +156,14 @@ cancelled or ended in error keeps it, so it runs on its work again.
 
 In a workspace `[habitats] pod_commands` lists, while the repository's own habitat is proven
 (not `none`, `broken` or `stale`, whose fix lands as before), the forge smith's recipe for a coder's need isn't landed (`choose_recipe_asker`: the task
-the session's paused wait names). Orbit builds and proves the proposal as any other, with the
+the session's paused wait names, or the held one while a coder's call waits). Orbit builds and proves the proposal as any other, with the
 project's existing checks at the base, then keeps its image for the coder's task, under the
 recipe's own files (see [Recipe images](records.md#recipe-images)), in place of landing it: the
 repository's record and image stay as they were, so every other run goes on with the image it
-has. Keeping it reruns the waiting task at once (`HabitatWaits.see_recipe`), as a proof of the
-habitat would, for the session that asked only.
+has. Keeping it answers the held call of the coder waiting (see
+[Asking without ending the run](#asking-without-ending-the-run)), or else reruns the waiting task
+at once (`HabitatWaits.see_recipe`), as a proof of the habitat would, for the session that asked
+only.
 
 Before the rerun's agent starts (`HabitatWaits.prepare_rerun`, from the work lane), the recipe's
 files are written into the coder's checkout (`WorkRecipes.write_task_recipe`), so its work

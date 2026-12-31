@@ -19,6 +19,7 @@ from orbit.agent.domain.file_patches import FilePatch
 from orbit.agent.domain.finding_list import Landing
 from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitat_proposals import HabitatProposal, ProposalVerdict
+from orbit.agent.domain.habitat_waits import HabitatNeed, NeedEnding
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.listings import FoundDirectory
 from orbit.agent.domain.mcp_proxy import ProxiedTool, UpstreamTool
@@ -240,6 +241,30 @@ class ProposalTaken:
 
 
 TakeProposal = Callable[[ProposalTaken], Awaitable[ProposalVerdict]]
+
+
+class HeldNeed(Protocol):
+    """A running coder's need, asked of the forge smith while its call is held."""
+
+    async def end(self) -> NeedEnding:
+        """How the need ended, waiting till it does; cancelled, the need is left as it is."""
+        ...
+
+    async def keep(self) -> None:
+        """Keep the need as the wait the run pauses for once it ends, without asking the forge
+        smith again."""
+        ...
+
+    async def write_recipe(self, root: str) -> tuple[str, ...]:
+        """Write the recipe proven for the need into the coder's checkout at ``root``, returning
+        the paths written. Raises :class:`TreeFailed` when it can't be written, and
+        :class:`ReadFailed` when the recipes kept can't be read."""
+        ...
+
+
+HoldNeed = Callable[[str, HabitatNeed], AbstractAsyncContextManager[HeldNeed]]
+"""Hold the need of the task given, asking the forge smith for it, for the block; the hold lets
+go on the way out, however the block ends, unless it was kept."""
 
 
 class TreeFailed(Exception):

@@ -1,6 +1,7 @@
 from dataclasses import replace
 
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.habitat_waits import NEED_WAIT_LIMIT
 from orbit.agent.domain.recipes import RecipeImage, name_recipe, read_recipe
 from orbit.protocol import AddTask, RunTasks
 from tests.agent_fakes import FakeTree, gives_up, send, work_lane_of
@@ -12,6 +13,7 @@ from tests.habitat_fakes import (
     WrittenCheckouts,
 )
 from tests.habitat_hosts import ON, TRACKED, builder_tasks, built, opening, tree_tracking
+from tests.held_calls import LengthSleep
 from tests.recipe_hosts import (
     BASE_DOCKERFILE,
     CODEC,
@@ -86,6 +88,7 @@ async def paused() -> WorkspaceHost:
         scripts=(asks(), gives_up),
         checkouts=WrittenCheckouts(),
         habitats=LISTED,
+        sleep=LengthSleep(NEED_WAIT_LIMIT),
     )
     await built(session)
     await send(session, AddTask(task=CODEC))

@@ -1,0 +1,158 @@
+import asyncio
+from dataclasses import dataclass, field
+
+from orbit.agent.application.habitat_waits import HabitatWaits, WaitParts
+from orbit.agent.domain.habitat_waits import (
+    HabitatNeed,
+    HabitatWait,
+    NeedPaused,
+    NeedProven,
+    NeedRefused,
+)
+from orbit.execution import ignore_change
+
+NEED = HabitatNeed(("protoc",), "It compiles .proto files.")
+
+
+@dataclass
+class Builder:
+    """The parts of a wait for the habitat, noting each builder asked and each change, the
+    builder's task ``builder`` ending once :attr:`ended` is set, with :attr:`reason`."""
+
+    builder: str | None = "2"
+    asked: list[str] = field(default_factory=list)
+    anew: list[str] = field(default_factory=list)
+    changes: int = 0
+    written: list[tuple[str, str]] = field(default_factory=list)
+    ended: asyncio.Event = field(default_factory=asyncio.Event)
+    reason: str = "blocked"
+
+    async def changed(self) -> None:
+        self.changes += 1
+
+    async def ask(self, need: str) -> None:
+        self.asked.append(need)
+
+    async def ask_anew(self, need: str) -> str | None:
+        self.anew.append(need)
+        return self.builder
+
+    async def write(self, task_id: str, root: str) -> tuple[str, ...]:
+        self.written.append((task_id, root))
+        return ("Dockerfile",)
+
+    async def end(self, task_id: str) -> str:
+        await self.ended.wait()
+        return self.reason
+
+    def waits(self) -> HabitatWaits:
+        return HabitatWaits(
+            WaitParts(
+                ignore_change,
+                ignore_change,
+                self.changed,
+                self.ask,
+                self.write,
+                self.ask_anew,
+                self.end,
+            )
+        )
+
+
+async def test_a_held_need_is_the_wait_kept_while_the_run_isnt_paused() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED):
+        held = (waits.wait, waits.needs, waits.asking)
+
+    assert held == (HabitatWait("1", ("protoc",), 1), None, "asking")
+    assert (waits.wait, waits.asking, builder.changes) == (None, "not_asking", 2)
+    assert len(builder.anew) == 1 and builder.asked == []
+
+
+async def test_a_held_need_ends_with_its_first_ending_only() -> None:
+    waits = Builder().waits()
+
+    async with waits.hold("1", NEED) as held:
+        waits.see_awaiting()
+        await waits.see_recipe("1")
+
+        assert await held.end() == NeedPaused()
+
+
+async def test_a_recipe_proven_for_the_held_task_ends_it_proven() -> None:
+    waits = Builder().waits()
+
+    async with waits.hold("1", NEED) as held:
+        await waits.see_recipe("9")
+        await waits.see_recipe("1")
+
+        assert await held.end() == NeedProven()
+
+
+async def test_the_forge_smiths_task_ending_ends_it_with_its_reason() -> None:
+    builder = Builder()
+    builder.ended.set()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        assert await held.end() == NeedRefused("blocked")
+
+
+async def test_without_a_forge_smith_a_held_need_pauses_at_once() -> None:
+    waits = Builder(builder=None).waits()
+
+    async with waits.hold("1", NEED) as held:
+        assert await held.end() == NeedPaused()
+
+
+async def test_a_kept_need_is_the_runs_pause_and_the_lanes_ask_doesnt_ask_again() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        await held.keep()
+    await waits.ask("1", NEED)
+
+    assert waits.wait == HabitatWait("1", ("protoc",), 1)
+    assert waits.needs == ("protoc",)
+    assert (len(builder.anew), builder.asked) == (1, [])
+
+
+async def test_a_kept_need_settled_or_cancelled_lets_the_next_ask_ask_again() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    for let_go in (waits.settle, waits.cancel):
+        async with waits.hold("1", NEED) as held:
+            await held.keep()
+        await let_go("1")
+        await waits.ask("1", NEED)
+        await waits.settle("1")
+
+    assert (len(builder.anew), len(builder.asked), waits.wait) == (2, 2, None)
+
+
+async def test_a_restored_wait_forgets_the_kept_need() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        await held.keep()
+    waits.restore(None)
+    await waits.ask("1", NEED)
+
+    assert len(builder.asked) == 1
+
+
+async def test_the_forge_smiths_copy_gets_the_held_tasks_recipe_only_while_held() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    await waits.prepare_builder_copy("/copy-1")
+    async with waits.hold("1", NEED) as held:
+        await waits.prepare_builder_copy("/copy-2")
+        assert await held.write_recipe("/work") == ("Dockerfile",)
+
+    assert builder.written == [("1", "/copy-2"), ("1", "/work")]

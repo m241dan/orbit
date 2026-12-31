@@ -1,5 +1,4 @@
 import asyncio
-from collections import defaultdict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -7,7 +6,7 @@ from datetime import timedelta
 import pytest
 
 from orbit.agent.application.container_memory import ContainerMemory
-from orbit.agent.application.ports import ContainerPlace, KilledForMemory, Reply
+from orbit.agent.application.ports import KilledForMemory, Reply
 from orbit.agent.domain.command_endings import COMMAND_HOLDING
 from orbit.agent.domain.command_places import (
     COMMAND_RESTARTED,
@@ -20,9 +19,6 @@ from orbit.agent.domain.tools import NEEDS_HABITAT
 from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
-    StepOutcome,
-    StepPassed,
-    VerificationStep,
 )
 from orbit.agent.external.claude_cli import tool_rules
 from orbit.agent.external.kiro_agents import (
@@ -43,78 +39,13 @@ from tests.command_scenarios import (
     run_scenario,
     start,
 )
+from tests.held_calls import GatedSteps, HeldCalls, LengthSleep
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
 
-class GatedSteps:
-    """A step runner logging each step's start and end by its program, ``sh`` for a command,
-    waiting first for the gate :attr:`gates` holds for that program, if any, and answering with
-    :attr:`outcomes`' outcome for it, or a pass; :attr:`began` is set per program as it
-    starts."""
-
-    def __init__(self) -> None:
-        self.log: list[str] = []
-        self.gates: dict[str, asyncio.Event] = {}
-        self.outcomes: dict[str, StepOutcome] = {}
-        self.began: defaultdict[str, asyncio.Event] = defaultdict(asyncio.Event)
-
-    async def __call__(
-        self, step: VerificationStep, root: str, place: ContainerPlace
-    ) -> StepOutcome:
-        program = step.command[0]
-        self.log.append(f"start {program}")
-        self.began[program].set()
-        gate = self.gates.get(program)
-        if gate is not None:
-            await gate.wait()
-        self.log.append(f"end {program}")
-        return self.outcomes.get(program, StepPassed("ok"))
-
-
-class GatedSleep:
-    """A sleep noting each length it's asked for in :attr:`asked`, and ending once the gate
-    :attr:`gates` holds for that length opens; a length without one never ends."""
-
-    def __init__(self, *opened: timedelta) -> None:
-        self.asked: list[timedelta] = []
-        self.gates: defaultdict[timedelta, asyncio.Event] = defaultdict(asyncio.Event)
-        for length in opened:
-            self.gates[length].set()
-
-    async def __call__(self, duration: timedelta) -> None:
-        self.asked.append(duration)
-        await self.gates[duration].wait()
-
-
-class HeldCalls:
-    """A coder making each call it's told to through :attr:`calls` and keeping its reply's
-    future in :attr:`replies`, until :attr:`done` is set, when it completes its task."""
-
-    def __init__(self) -> None:
-        self.calls: asyncio.Queue[tuple[str, dict[str, object]]] = asyncio.Queue()
-        self.replies: list[asyncio.Future[Reply]] = []
-        self.done = asyncio.Event()
-        self.ready = asyncio.Event()
-
-    async def play(self, call: Call) -> TurnEndReason:
-        await call("get_task")
-        self.ready.set()
-        while not self.done.is_set():
-            tool, arguments = await self.calls.get()
-            self.replies.append(asyncio.ensure_future(call(tool, **arguments)))
-        await call("complete_task", summary="Add a flag")
-        return "completed"
-
-    async def ask(self, tool: str, **arguments: object) -> asyncio.Future[Reply]:
-        count = len(self.replies)
-        await self.calls.put((tool, arguments))
-        await eventually(lambda: len(self.replies) > count, poll=0)
-        return self.replies[-1]
-
-
 async def start_held(
-    coder: HeldCalls, steps: GatedSteps, sleep: GatedSleep | None = None
+    coder: HeldCalls, steps: GatedSteps, sleep: LengthSleep | None = None
 ) -> Scenario:
     options = {} if sleep is None else {"sleep": sleep}
     scenario = await start(coder.play, steps, LISTED, **options)
@@ -171,7 +102,7 @@ def find_running_pods(scenario: Scenario) -> list[str]:
 
 
 async def test_a_command_still_running_after_the_answer_limit_is_stopped_and_says_so() -> None:
-    coder, steps, sleep = HeldCalls(), GatedSteps(), GatedSleep()
+    coder, steps, sleep = HeldCalls(), GatedSteps(), LengthSleep()
     steps.gates["sh"] = asyncio.Event()
     scenario = await start_held(coder, steps, sleep)
     try:
@@ -187,7 +118,7 @@ async def test_a_command_still_running_after_the_answer_limit_is_stopped_and_say
 
 
 async def test_a_command_unstarted_by_the_answer_limit_says_it_hadnt_started() -> None:
-    coder, steps, sleep = HeldCalls(), GatedSteps(), GatedSleep()
+    coder, steps, sleep = HeldCalls(), GatedSteps(), LengthSleep()
     steps.gates["smoke"] = asyncio.Event()
     scenario = await start_held(coder, steps, sleep)
     try:
@@ -207,7 +138,7 @@ async def test_a_command_unstarted_by_the_answer_limit_says_it_hadnt_started() -
 async def test_a_command_past_its_timeout_is_stopped_and_its_reply_says_so() -> None:
     coder, steps = HeldCalls(), GatedSteps()
     steps.gates["sh"] = asyncio.Event()
-    sleep = GatedSleep(timedelta(minutes=1))
+    sleep = LengthSleep(timedelta(minutes=1))
     scenario = await start_held(coder, steps, sleep)
     try:
         command = await coder.ask("run_command", command="make", timeout_minutes=1)

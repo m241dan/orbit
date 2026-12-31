@@ -46,6 +46,7 @@ async def run_in_role_workspace(task_id: str, tasks: Tasks, desk: AgentDesk) -> 
     run = AgentRun(task_id, tasks, None, desk).run
     task = RunTask(role_name, proofs=await desk.collect_carried_proofs(task_id))
     async with place_for(where, desk, task=task) as place:
+        await desk.prepare_copy(role_name, place.root)
         return await run(NotTaken(), place.root, place=place)
 
 

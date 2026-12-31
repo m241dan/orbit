@@ -272,6 +272,39 @@ async def test_a_need_with_no_builder_task_queues_one_asking_for_it() -> None:
     assert [state.task.prompt for state in setup.tasks.board.tasks] == ["ffmpeg", "Earlier."]
 
 
+async def test_a_held_need_joins_a_builder_task_still_to_start() -> None:
+    setup = set_up()
+    await setup.proposals.queue("Create the habitat.")
+
+    asked = await setup.proposals.ask_anew("ffmpeg")
+
+    [task] = setup.tasks.board.tasks
+    assert (asked, task.task.prompt) == (task.id, "Create the habitat.\n\nAlso needed: ffmpeg")
+
+
+async def test_a_held_need_queues_a_task_of_its_own_first_while_one_runs() -> None:
+    setup = set_up()
+    await setup.proposals.queue("Create the habitat.")
+    setup.tasks.board.set_status("1", "running", datetime(2026, 12, 13, tzinfo=UTC))
+
+    asked = await setup.proposals.ask_anew("ffmpeg")
+
+    assert asked == "2"
+    assert [(state.id, state.task.prompt) for state in setup.tasks.board.tasks] == [
+        ("2", "ffmpeg"),
+        ("1", "Create the habitat."),
+    ]
+    assert setup.kicked == [HABITAT_BUILDER, HABITAT_BUILDER]
+
+
+@pytest.mark.parametrize("roles", [NO_BUILDER, DISABLED_BUILDER], ids=["missing", "disabled"])
+async def test_without_an_enabled_builder_a_held_need_asks_none(roles: Mapping[str, Role]) -> None:
+    setup = set_up("Containerfile", roles=roles)
+
+    assert await setup.proposals.ask_anew("ffmpeg") is None
+    assert (setup.tasks.board.tasks, setup.kicked) == ((), [])
+
+
 async def test_a_proposal_whose_files_cant_be_read_is_tried_again() -> None:
     setup = set_up("Containerfile")
     await setup.detection.detect()

@@ -11,3 +11,7 @@ something, this is how:
   writes is gone when it ends.
 - Search with your own search tool, not `rg` or `grep` in a command: the forge image may have
   no `rg`.
+- If you have `needs_habitat`, a call to it waits while the forge smith adds what you need, up
+  to 25 minutes; once it answers that the habitat has it, your next command runs with it, and
+  the recipe's files it wrote into your checkout land with your change, so leave them as they
+  are.

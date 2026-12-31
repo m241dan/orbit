@@ -19,6 +19,7 @@ from orbit.agent.domain.memory import (
     MemoryNeed,
     MemoryRank,
     MemorySizes,
+    MemoryStart,
     PodRoom,
     TodaysLine,
     WaitingNeed,
@@ -362,3 +363,25 @@ def _held(agents: int, pods: int, rounds: int) -> HeldMemory:
 
 def _mb(megabytes: int) -> Memory:
     return convert_megabytes(megabytes)
+
+
+@pytest.mark.parametrize(
+    ("start", "passing"), [("in_line", ()), ("at_once", (0,))], ids=["in line", "at once"]
+)
+def test_an_agent_starting_at_once_passes_past_the_capacity_while_one_in_line_waits(
+    start: MemoryStart, passing: tuple[int, ...]
+) -> None:
+    rules = GateRules(SMALL, None)
+    held = HeldMemory(agents=convert_megabytes(8192))
+    need = MemoryNeed(convert_megabytes(1024), "ahead", "agent")
+
+    assert find_gate_passing(rules, held, [WaitingNeed(need, "takes", start)]) == passing
+
+
+def test_an_agent_starting_at_once_takes_its_memory_before_those_in_line() -> None:
+    rules = GateRules(SMALL, None)
+    held = HeldMemory(agents=convert_megabytes(1024))
+    need = MemoryNeed(convert_megabytes(4096), "ahead", "agent")
+    line = [WaitingNeed(need, "takes"), WaitingNeed(need, "takes", "at_once")]
+
+    assert find_gate_passing(rules, held, line) == (1,)

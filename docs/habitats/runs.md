@@ -261,7 +261,7 @@ an `agent` lending nothing, scenario-writers and arbiters included.
 the check image the run chose and the workspace's `StepImages`: `AgentDesk.enter_commands` makes
 one for each run whose agent's commands run in a pod, from the image `AgentRun` chose at its start
 (for a run in the coder's tree, the one proven for the work's own recipe, see
-[Recipe images](records.md#recipe-images)), holding it while the run lasts, and closes it once the run's checks and commands have stopped. Its
+[Recipe images](records.md#recipe-images)), holding it while the run lasts, and closes it once the run's checks and commands have stopped. A habitat proven for the run's held `needs_habitat` call has the run choose its image again from its files, which its next commands run from (`PodCommands.use_image`, see [Habitat needs](needs.md#asking-without-ending-the-run)), the run holding that image too till it ends. Its
 `run(command, timeout, on_start)` runs
 the command line with `sh -c` in a fresh container, through the same code as a check step
 (`StepImages.make_runner` and the run's step runner), as a `VerificationStep` whose `command` is

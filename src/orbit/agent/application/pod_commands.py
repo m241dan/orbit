@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
 from typing import assert_never
@@ -126,6 +126,10 @@ class PodCommands:
         self._workroom: _Workroom = _Unmade()
         self._making = asyncio.Lock()
         self._count = 0
+
+    def use_image(self, image: StepImage) -> None:
+        """Run the run's next commands from ``image``, which the run holds till it ends."""
+        self._run = replace(self._run, image=image)
 
     async def run(
         self, command: str, timeout: timedelta, on_start: Callable[[], None] = ignore_change

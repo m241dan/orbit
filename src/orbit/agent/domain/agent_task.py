@@ -7,6 +7,7 @@ from orbit.agent.domain.habitat_proposals import (
     ProposalLanded,
     ProposalLandedUnsaved,
 )
+from orbit.agent.domain.habitat_waits import NEED_PENDING
 from orbit.agent.domain.memory import MEMORY_RESTARTS, AfterMemoryKill
 from orbit.agent.domain.peer_mail import Pairing, word_pair_brief
 from orbit.agent.domain.proofs import Proof, word_carried_proofs
@@ -51,6 +52,8 @@ TaskEnd = Literal["claim", "proposal", "proof", "judgement"]
 SelfCheck = Literal["offered", "withheld"]
 
 ScenarioCheck = Literal["hidden", "none"]
+
+NeedHold = Literal["unasked", "held"]
 
 ExitOutcome = Literal["verify", "crashed", "unfetched", "settled", "unproposed"]
 
@@ -273,6 +276,7 @@ class AgentTask:
         self.attempt = 0
         self.checks = 0
         self.proposals = 0
+        self.need: NeedHold = "unasked"
         self.summaries: list[str] = []
 
     def get_task(
@@ -361,6 +365,19 @@ class AgentTask:
             return CallRefused(REFUSALS[self.phase])
         self.phase = "habitat"
         return CallAccepted(reply)
+
+    def start_need(self) -> str | None:
+        """Hold a ``needs_habitat`` call while orbit asks the forge smith, returning ``None``,
+        unless the agent can't ask now; then why not."""
+        if self.phase != "working":
+            return REFUSALS[self.phase]
+        if self.need == "held":
+            return NEED_PENDING
+        self.need = "held"
+        return None
+
+    def end_need(self) -> None:
+        self.need = "unasked"
 
     def wait_for_tool(self, reply: str) -> str:
         self.phase = "habitat"

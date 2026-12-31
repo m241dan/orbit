@@ -26,6 +26,7 @@ from orbit.agent.domain.agent_task import (
     word_unknown_step,
 )
 from orbit.agent.domain.habitat_proposals import ProposalLanded, ProposalLandedUnsaved
+from orbit.agent.domain.habitat_waits import NEED_PENDING
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.scenarios import (
     Scenario,
@@ -808,3 +809,19 @@ def test_a_brief_no_hidden_scenario_checks_is_as_before() -> None:
     brief = AgentTask(task, Limits()).get_task(("Lint",), scenarios="none")
 
     assert brief == task_brief(task, ("Lint",))
+
+
+def test_a_held_need_refuses_a_second_until_it_ends() -> None:
+    agent_task = working()
+
+    assert agent_task.start_need() is None
+    assert agent_task.start_need() == NEED_PENDING
+    agent_task.end_need()
+    assert agent_task.start_need() is None
+    assert agent_task.phase == "working"
+
+
+def test_a_need_is_refused_once_the_task_isnt_working() -> None:
+    agent_task = AgentTask(TaskSpec(prompt="Add a flag."), Limits())
+
+    assert agent_task.start_need() == REFUSALS["assigned"]

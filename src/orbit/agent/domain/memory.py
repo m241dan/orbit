@@ -129,6 +129,8 @@ MemoryLine = Literal["as_today", "pod_room"]
 
 Borrowing = Literal["borrows", "takes"]
 
+MemoryStart = Literal["in_line", "at_once"]
+
 BEHIND_ROLES = frozenset({SCENARIO_WRITER, ARBITER})
 
 
@@ -145,12 +147,14 @@ class MemoryHolding:
     kind: HolderKind
     lending: Lending
     work: WaitingWork | None = None
+    start: MemoryStart = "in_line"
 
 
 @dataclass(frozen=True)
 class WaitingNeed:
     need: MemoryNeed
     borrowing: Borrowing
+    start: MemoryStart = "in_line"
 
 
 @dataclass(frozen=True)
@@ -442,8 +446,7 @@ def find_gate_passing(
     rules: GateRules, reserved: HeldMemory, line: Sequence[WaitingNeed]
 ) -> tuple[int, ...]:
     placed = find_placed(rules.local_pods, reserved.pod_count, [each.need for each in line])
-    borrowers = _find_borrowing(line, placed, "borrows")
-    takers = _find_borrowing(line, placed, "takes")
+    borrowers, takers = _split_starting(line, placed)
     lent = reduce(
         lambda held, at: held.take(line[at].need.kind, line[at].need.limit), borrowers, reserved
     )
@@ -451,10 +454,17 @@ def find_gate_passing(
     return (*borrowers, *(takers[at] for at in passing))
 
 
-def _find_borrowing(
-    line: Sequence[WaitingNeed], placed: Sequence[int], borrowing: Borrowing
-) -> tuple[int, ...]:
-    return tuple(at for at in placed if line[at].borrowing == borrowing)
+def _split_starting(
+    line: Sequence[WaitingNeed], placed: Sequence[int]
+) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    starting = tuple(at for at in placed if is_starting_at_once(line[at]))
+    return starting, tuple(at for at in placed if at not in starting)
+
+
+def is_starting_at_once(waiting: WaitingNeed) -> bool:
+    """Whether ``waiting`` starts whatever the line holds: it borrows its asker's memory, or its
+    holder says it starts at once, past the capacity."""
+    return waiting.borrowing == "borrows" or waiting.start == "at_once"
 
 
 def is_gate_passing_at_once(

@@ -1,7 +1,7 @@
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -15,10 +15,11 @@ from pydantic import (
 
 from orbit.agent.domain.config_errors import dotted
 from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.memory import MemoryStart
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.usage_limits import Paused
 from orbit.agent.domain.verification import StepFailed, VerificationStep
-from orbit.protocol import output_tail
+from orbit.protocol import HABITAT_BUILDER, TaskState, output_tail
 from orbit.protocol.habitats import word_habitat_pause
 from orbit.wording import CUT_MARK, ELLIPSIS, join_in_words, keep_head
 
@@ -27,6 +28,20 @@ MAX_NEEDS = 20
 MAX_NEED_CHARACTERS = 200
 
 MAX_REASON_CHARACTERS = 2000
+
+NEED_WAIT_LIMIT = timedelta(minutes=25)
+
+NEED_PENDING = (
+    "Orbit is still asking the forge smith for what your last needs_habitat call listed; wait for"
+    " that reply."
+)
+
+NEED_INTERRUPTED = "The run ended before the forge smith answered."
+
+NEED_RESTARTED = (
+    "You ran out of memory and were restarted before the forge smith answered; call"
+    " needs_habitat again if you still need it."
+)
 
 
 WaitState = Literal["paused", "rerunning"]
@@ -68,6 +83,29 @@ class MissingTool:
 
 
 RunPause = Paused | HabitatPaused
+
+CoderAsking = Literal["asking", "not_asking"]
+
+
+@dataclass(frozen=True)
+class NeedProven:
+    pass
+
+
+@dataclass(frozen=True)
+class NeedRefused:
+    reason: str
+
+
+@dataclass(frozen=True)
+class NeedPaused:
+    pass
+
+
+NeedEnding = NeedProven | NeedRefused | NeedPaused
+"""How a need a running coder's call holds for ends: a habitat proven for its work, the forge
+smith ending without one, or the run left to pause for it, as the limit passed or the proposal
+waits for the owner."""
 
 Need = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_NEED_CHARACTERS)
@@ -223,6 +261,44 @@ def word_need_reply() -> str:
         "Orbit pauses the run until the habitat has what you need; a new agent then runs the"
         " task again, with your changes kept. End your turn now."
     )
+
+
+def word_need_proven(needs: tuple[str, ...], paths: Sequence[str]) -> str:
+    written = f" and wrote its recipe into your checkout: {join_in_words(paths)}" if paths else ""
+    return (
+        f"Orbit proved a habitat with {join_in_words(needs)} for your work{written}. Your next"
+        " run_command runs on it, and its recipe lands with your change; leave the recipe's"
+        " files as they are."
+    )
+
+
+def word_need_refused(reason: str) -> str:
+    return (
+        f"The forge smith couldn't add what you need: {reason}\n\nThe habitat stays as it was:"
+        " do without it, or give up with the reason."
+    )
+
+
+def word_recipe_unwritten(error: str) -> str:
+    return (
+        "Orbit proved a habitat for your work but couldn't write its recipe into your checkout,"
+        f" so your commands stay on the image they had: {error}"
+    )
+
+
+def word_builder_ending(state: TaskState | None) -> str:
+    """Why the forge smith's task ended without a habitat proven for a coder's work, ``state``
+    being none once the task was removed."""
+    if state is None:
+        return "The forge smith's task was removed."
+    told = state.reason_detail or state.reason
+    return told or f"The forge smith's task ended {state.status} without proving a habitat."
+
+
+def choose_turn_start(role: str, asking: CoderAsking) -> MemoryStart:
+    """How the turn of an agent in ``role`` waits for memory: at once for the forge smith while a
+    running coder's call waits for it, else in line."""
+    return "at_once" if role == HABITAT_BUILDER and asking == "asking" else "in_line"
 
 
 def word_waiting_reason(need: HabitatNeed) -> tuple[str, str]:

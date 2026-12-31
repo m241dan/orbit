@@ -46,6 +46,7 @@ from orbit.agent.application.ports import (
     ContainerScanner,
     FileNames,
     HeldScenarios,
+    HoldNeed,
     HostFailed,
     JudgeScenario,
     LaunchPlan,
@@ -93,6 +94,7 @@ from orbit.agent.domain.contract_changes import (
     word_contract_change,
 )
 from orbit.agent.domain.finding_verdicts import Verdict
+from orbit.agent.domain.habitat_waits import CoderAsking, choose_turn_start
 from orbit.agent.domain.habitats import HabitatRecord
 from orbit.agent.domain.machine import Machine
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
@@ -131,6 +133,7 @@ from orbit.agent.domain.tools import (
     withhold_prover_tools,
 )
 from orbit.agent.domain.triggers import Trigger
+from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import cancel_and_wait
 from orbit.execution.sleeping import Sleep
 from orbit.protocol import (
@@ -179,6 +182,10 @@ def _refuse_nothing(task_id: str) -> None: ...
 
 def _find_no_record() -> HabitatRecord | None:
     return None
+
+
+def _find_no_asking() -> CoderAsking:
+    return "not_asking"
 
 
 def _agree_nothing(task_id: str) -> Mapping[str, str | None]:
@@ -416,6 +423,9 @@ class AgentDesk:
         self._appealing: set[str] = set()
         self.completion_refusal: Callable[[str], str | None] = _refuse_nothing
         self.take_proposal: TakeProposal | None = None
+        self.hold_need: HoldNeed | None = None
+        self.find_coder_asking: Callable[[], CoderAsking] = _find_no_asking
+        self.prepare_copy: Callable[[str, str], Awaitable[None]] = ignore_awaited
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
         self.run_site: RunSite | None = None
         self.command_site: CommandSite | None = None
@@ -611,6 +621,7 @@ class AgentDesk:
             choose_turn_rank(agent.role),
             "agent",
             choose_turn_lending(launch.settings.workspace_level),
+            start=choose_turn_start(agent.role, self.find_coder_asking()),
         )
         hold = partial(
             memory.hold, launch.workspace_id, launch.session_id, agent.task_id, holding=holding

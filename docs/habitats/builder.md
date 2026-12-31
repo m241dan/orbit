@@ -23,7 +23,11 @@ taken](#how-a-proposal-is-taken)).
 
 The `habitat-builder` (see [Roles](../configuration/roles.md)) runs in its own lane, `habitat`,
 so it can run while the `work` lane waits for it. It works in a `copy`, a throwaway copy of the
-project at the base, rather than the coder's checkout, which may hold a coder's work. It is at
+project at the base, rather than the coder's checkout, which may hold a coder's work; while a
+running coder's `needs_habitat` call waits for it, in a workspace `[habitats] pod_commands`
+lists, the copy also carries the recipe Orbit proved for that coder's task, if any, written into
+it once it's made (`HabitatWaits.prepare_builder_copy`, from `run_in_role_workspace` through
+`AgentDesk.prepare_copy`), so a second need builds on the first. It is at
 the `write` level, reading and editing files with no shell, since its container has no toolchain
 to run, and has the web; it tests its recipe by proposing it, orbit building each proposal,
 running the project's setup and checks on it and telling it what failed. It gets the coder's
@@ -204,12 +208,12 @@ mirror hosts can be allowed while the network is mirrors-only: pypi.org.` (see
    proven at the base, with nothing to land.
 
    In a workspace `[habitats] pod_commands` lists, a proposal made while a coder's run is
-   paused for the habitat, while the repository's own habitat is proven, is kept for that
-   coder instead of landing (see
+   paused for the habitat, or while a running coder's `needs_habitat` call waits for it, while
+   the repository's own habitat is proven, is kept for that coder instead of landing (see
    [A recipe proven for the coder](needs.md#a-recipe-proven-for-the-coder)): its proven digests,
    hosts and proof are stored as a recipe image under the recipe's files, the habitat's record
-   and images are left as they were, the recipe's files are written into the coder's work when it
-   reruns, and the builder's task completes, `Orbit proved your habitat and gave it to task 3,
+   and images are left as they were, the recipe's files are written into the coder's work at once
+   or when it reruns, and the builder's task completes, `Orbit proved your habitat and gave it to task 3,
    which asked for it; it lands with that task's change. End your turn now.` (`ProposalKept`).
    Every other proposal, and every proposal of an unlisted workspace, lands as above.
 
@@ -244,7 +248,8 @@ proposal is built in the background from the files held, then proven and landed 
 held are first carried from the base they were read at onto the base's latest commit
 (`rebase_proposal_files`, as for a fresh proposal) and checked again there
 (`check_proposal_files`, against the files and config the base has now), and the checkout is
-made there. No builder's turn waits for it, so a failure breaks the habitat with its failure at
+made there. A proposal held while a running coder's call waits for it ends that call into the run's pause
+(see [Habitat needs](needs.md#asking-without-ending-the-run)). No builder's turn waits for it, so a failure breaks the habitat with its failure at
 once, as a last attempt does, and queues no fix task: git failing, the base having changed the
 same file or config key since, or its config no longer finding the proposal's Dockerfile or
 target, or no longer tracking a Dockerfile the proposal relied on (each with the refusal's
@@ -262,7 +267,9 @@ its output, then `Fix it, then call propose_habitat again. (Attempt 2 of 3.)`. A
 `habitat_attempts` (default 3, at least 1), beside `fix_attempts` in `.orbit/config.toml`, is
 how many proposals the builder may make for one task (`Limits.max_proposals`). The last failing
 one breaks the habitat with its failure, saved and published (published unsaved when the store
-fails), and the task ends given up.
+fails), and the task ends given up; while a running coder's call waits for the proposal, the
+habitat stays as it was, proven, and the coder is told the failure (see
+[Habitat needs](needs.md#asking-without-ending-the-run)).
 
 ## Builder tasks
 
@@ -278,4 +285,7 @@ kicks its lane:
 
 Never a second while one is queued or running for the workspace, nor while the builder role is
 disabled. `add_need` adds a need to the prompt of the task queued or running, `Also needed:
-<need>`, or queues one asking for it.
+<need>`, or queues one asking for it. A running coder's held need (`ask_anew`) joins only a task
+still to start, since one running doesn't read its prompt again, and otherwise queues a new one
+first in line, behind the one running; with the role disabled it asks none, and the coder's run
+pauses at once.

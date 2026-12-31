@@ -116,22 +116,23 @@ class WorkRecipes:
         chosen = choose_work_image(read_recipe(work_files), read_recipe(base_files), record, images)
         return DigestSteps(chosen) if isinstance(chosen, str) else chosen
 
-    async def write_task_recipe(self, session_id: str, task_id: str, root: str) -> None:
+    async def write_task_recipe(self, session_id: str, task_id: str, root: str) -> tuple[str, ...]:
         """Write the recipe proven for the task ``task_id`` of the session ``session_id``, if
-        any, into its checkout at ``root``. Raises :class:`TreeFailed` when it can't be written,
-        and :class:`ReadFailed` when the images kept can't be read."""
+        any, into the checkout at ``root``, returning the paths written. Raises
+        :class:`TreeFailed` when it can't be written, and :class:`ReadFailed` when the images
+        kept can't be read."""
         image = await self.images.find_task_image(session_id, task_id)
-        if image is not None:
-            await self.write_into(root, image)
+        return () if image is None else await self.write_into(root, image)
 
-    async def write_into(self, root: str, image: RecipeImage) -> None:
+    async def write_into(self, root: str, image: RecipeImage) -> tuple[str, ...]:
         """Write ``image``'s recipe files into the checkout at ``root``, its config keeping the
-        work's own keys but the recipe's. Raises :class:`TreeFailed` when they can't be read or
-        written."""
+        work's own keys but the recipe's, returning the paths written. Raises :class:`TreeFailed`
+        when they can't be read or written."""
         base = await self.tree.base_commit()
         work = await self.read_work_paths(root, base, (CONFIG_PATH,))
         files = carry_recipe_files(image.files, work[CONFIG_PATH])
         await self.checkouts.write_files(root, files)
+        return tuple(sorted(files))
 
     async def read_work_paths(
         self, root: str, base: str, paths: Sequence[str]

@@ -55,7 +55,8 @@ class _Waiter:
 
     @property
     def waiting(self) -> WaitingNeed:
-        return WaitingNeed(self.need, choose_borrowing(self.limit, self.held))
+        borrowing = choose_borrowing(self.limit, self.held)
+        return WaitingNeed(self.need, borrowing, self.holding.start)
 
     def is_at(self, group: str, member: str | None) -> bool:
         return self.group == group and member in (None, self.member)

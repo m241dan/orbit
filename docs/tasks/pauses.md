@@ -40,7 +40,9 @@ is under [Kiro's limits and errors](../runtimes/kiro-errors.md).
 
 ## Waiting for the habitat
 
-A coder's `needs_habitat` ends the work lane's run at its task, which goes back to pending, and
+A coder's `needs_habitat` (in a workspace `[habitats] pod_commands` lists, once its held call
+ends paused, see [Habitat needs](../habitats/needs.md#asking-without-ending-the-run)) ends the
+work lane's run at its task, which goes back to pending, and
 pauses the work lane with the reason `habitat`, with no time to start again and no runtime
 paused: the lanes that start by themselves run on. The run starts again by itself once the
 habitat is proven with a new slice, or, after the task's second ask, proven again with the same
