@@ -79,8 +79,8 @@ ways:
   verify steps (see [Confirmation](builder.md#confirmation)), or its recipe image proven can't be
   kept (see [The habitat builder](builder.md#how-a-proposal-is-taken)): the reply is today's,
   `word_need_reply`, and the run ends into the pause above with the wait the call held, its
-  builder asked already (so the lane's ask doesn't ask it again), and a new agent carries on
-  later with the files kept, as a rerun does.
+  builder asked already (so the lane's ask for that same need doesn't ask it again), and a new
+  agent carries on later with the files kept, as a rerun does.
 
 A second `needs_habitat` while one is held is refused, `Orbit is still asking the forge smith for
 what your last needs_habitat call listed; wait for that reply.`; one after an ending starts a new
@@ -88,7 +88,11 @@ wait, whose copy carries the work's current recipe. The run ending meanwhile ans
 `The run ended before the forge smith answered.` and keeps the wait as the run's pause, which
 the run drops as it ends unless it was cut short: cancelled or shut down, the run is paused for
 it, after a restart too, and the task runs again with its files once a habitat is proven for it,
-while the forge smith's task finishes or is removed as any other. The session closing stops the
+while the forge smith's task finishes or is removed as any other. Only the lane's ask for the
+need kept is skipped, once: an ask for another need, such as a claim the run made meanwhile
+failing for want of a program, pauses the run with that one, and once the kept wait reruns (a
+recipe proven for it, or the habitat proven anew), its rerun's asks count as a second ask, a
+rebase still asking the forge smith. The session closing stops the
 forge smith's task too, which the coder isn't told as a refusal. Its agent restarting after a kill for memory answers `You ran out of memory and were
 restarted before the forge smith answered; call needs_habitat again if you still need it.` and
 lets go of the wait. Unlisted workspaces keep the call ending the run, as above.

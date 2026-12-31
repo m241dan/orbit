@@ -48,8 +48,9 @@ class WaitParts:
 
 
 class _Held:
-    def __init__(self, task_id: str, wait: HabitatWait) -> None:
+    def __init__(self, task_id: str, need: HabitatNeed, wait: HabitatWait) -> None:
         self.task_id = task_id
+        self.need = need
         self.wait = wait
         self.ending: asyncio.Future[NeedEnding] = asyncio.get_running_loop().create_future()
 
@@ -100,7 +101,7 @@ class HabitatWaits:
         self._parts = parts
         self._wait: HabitatWait | None = None
         self._held: _Held | None = None
-        self._kept: str | None = None
+        self._kept: tuple[str, HabitatNeed] | None = None
         self._noted_failure: str | None = None
         self._readying: str | None = None
         self.resume: Callable[[], Awaitable[None]] = ignore_awaited
@@ -119,7 +120,7 @@ class HabitatWaits:
     async def hold(self, task_id: str, need: HabitatNeed) -> AsyncIterator[_HeldNeed]:
         """Hold task ``task_id``'s ``need`` while its running coder's call waits, asking the
         forge smith for it; let go of it on the way out, unless it was kept."""
-        held = _Held(task_id, self._ask_again(task_id, need))
+        held = _Held(task_id, need, self._ask_again(task_id, need))
         self._held = held
         try:
             await self._parts.changed()
@@ -134,7 +135,7 @@ class HabitatWaits:
             await self._parts.changed()
 
     async def _keep(self, held: _Held) -> None:
-        self._wait, self._held, self._kept = held.wait, None, held.task_id
+        self._wait, self._held, self._kept = held.wait, None, (held.task_id, held.need)
         self._noted_failure = None
         await self._parts.changed()
 
@@ -208,13 +209,13 @@ class HabitatWaits:
         resumed = None if wait is None else resume_for_recipe(wait, task_id)
         if resumed is None:
             return
-        self._wait = resumed
+        self._wait, self._kept = resumed, None
         await self._parts.changed()
         await self.resume()
 
     async def ask(self, task_id: str, need: HabitatNeed) -> None:
-        if self._kept == task_id:
-            self._kept = None
+        kept, self._kept = self._kept, None
+        if kept == (task_id, need):
             return
         wait = self._ask_again(task_id, need)
         self._wait, self._noted_failure = wait, None
@@ -251,7 +252,7 @@ class HabitatWaits:
         return wait.state == "paused"
 
     def _forget_kept(self, task_id: str) -> None:
-        if self._kept == task_id:
+        if self._kept is not None and self._kept[0] == task_id:
             self._kept = None
 
     async def recheck(self) -> None:
@@ -270,7 +271,7 @@ class HabitatWaits:
             return
         resumed = resume_wait(wait, record)
         if resumed is not None:
-            self._wait = resumed
+            self._wait, self._kept = resumed, None
             await self._parts.changed()
             await self.resume()
             return

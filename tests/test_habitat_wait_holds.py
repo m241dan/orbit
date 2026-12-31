@@ -9,11 +9,14 @@ from orbit.agent.domain.habitat_waits import (
     NeedPaused,
     NeedProven,
     NeedRefused,
+    word_asked_again,
 )
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.execution import ignore_change
+from orbit.protocol import Event, Notice
 
 NEED = HabitatNeed(("protoc",), "It compiles .proto files.")
+OTHER_NEED = HabitatNeed(("cmake",), "It builds the C++ code.")
+REBASE_NEED = HabitatNeed(("the recipe rebased",), "The base's recipe moved.", "the recipe")
 
 BROKEN = replace(
     start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ()),
@@ -45,12 +48,17 @@ class Builder:
     ended: asyncio.Event = field(default_factory=asyncio.Event)
     reason: str = "blocked"
     habitat: HabitatRecord | None = None
+    notices: list[Notice] = field(default_factory=list)
 
     def record(self) -> HabitatRecord | None:
         return self.habitat
 
     async def changed(self) -> None:
         self.changes += 1
+
+    def post(self, event: Event) -> None:
+        if isinstance(event, Notice):
+            self.notices.append(event)
 
     async def ask(self, need: str) -> None:
         self.asked.append(need)
@@ -71,7 +79,7 @@ class Builder:
         return HabitatWaits(
             WaitParts(
                 self.record,
-                ignore_change,
+                self.post,
                 self.changed,
                 self.ask,
                 self.write,
@@ -140,6 +148,72 @@ async def test_a_kept_need_is_the_runs_pause_and_the_lanes_ask_doesnt_ask_again(
     assert waits.wait == HabitatWait("1", ("protoc",), 1)
     assert waits.needs == ("protoc",)
     assert (len(builder.anew), builder.asked) == (1, [])
+
+
+async def test_a_kept_needs_rerun_asking_a_rebase_asks_the_builder_again() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        await held.keep()
+    await waits.see_recipe("1")
+    await waits.ask("1", REBASE_NEED)
+
+    assert waits.wait == HabitatWait("1", REBASE_NEED.needs, 2)
+    assert len(builder.asked) == 1
+
+
+async def test_a_kept_needs_rerun_asking_a_tool_tells_the_owner_it_asked_again() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        await held.keep()
+    await waits.see_recipe("1")
+    await waits.ask("1", OTHER_NEED)
+
+    assert waits.wait == HabitatWait("1", OTHER_NEED.needs, 2)
+    assert [notice.message for notice in builder.notices] == [
+        word_asked_again("1", OTHER_NEED.needs)
+    ]
+
+
+async def test_a_kept_needs_rerun_for_its_recipe_lets_the_same_need_ask_again() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        await held.keep()
+    await waits.see_recipe("1")
+    await waits.ask("1", NEED)
+
+    assert waits.wait == HabitatWait("1", NEED.needs, 2)
+    assert len(builder.notices) == 1
+
+
+async def test_a_kept_needs_rerun_on_a_habitat_proven_anew_lets_the_same_need_ask_again() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        await held.keep()
+    await waits.see(PROVEN_ANEW)
+    await waits.ask("1", NEED)
+
+    assert waits.wait == HabitatWait("1", NEED.needs, 2)
+    assert len(builder.notices) == 1
+
+
+async def test_a_kept_need_lets_an_ask_for_another_need_ask() -> None:
+    builder = Builder()
+    waits = builder.waits()
+
+    async with waits.hold("1", NEED) as held:
+        await held.keep()
+    await waits.ask("1", OTHER_NEED)
+
+    assert waits.wait == HabitatWait("1", OTHER_NEED.needs, 2)
+    assert len(builder.notices) == 1
 
 
 async def test_a_kept_need_settled_or_cancelled_lets_the_next_ask_ask_again() -> None:
