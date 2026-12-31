@@ -193,6 +193,14 @@ they hold until they end (`HeldImages`), and the images no one holds then go (se
 [Recipe images](records.md#recipe-images)). A failure saving the record leaves the recipe image,
 which the next landing or the next check of ended tasks takes.
 
+A fix carries the recipe of the task it fixes, as it runs on that task's work kept in the tree:
+when the recheck at a recipe-carrying task's landing fails, say for lint, the task settles
+`unverified` and its fix runs on the same work, its claim checks and `run_command` pods on the
+proven image. The recipes a landing may carry, and the one `find_moved` checks, are those proven
+for any task of the landing up its chain of fixes to the root (`list_recipe_carriers`, following
+`TaskState.fixes`), so a fix, or a fix of a fix, lands the root's recipe with its change and the
+record takes its image. A task outside the chain still can't land another task's recipe.
+
 If the base's recipe changed since the proof (the base's `name_recipe` differs from the one the
 image was proven over, `RecipeImage.base_recipe`), the landing doesn't take the image: before it
 puts the spec copy or commits anything, the work lane asks `RecipeLandings.find_moved`, and the
@@ -205,7 +213,8 @@ proven:` and the recipe's files, each fenced or `deleted`, cut to 20,000 charact
 (`MAX_REBASE_CHARACTERS`). Its proven proposal is kept for the task and reruns it as above.
 
 If the coder's change is dropped, its recipe goes with it: a task that ended without its recipe
-landing, given up, cancelled, removed or refused, has its recipe image deleted and the images no
+landing, given up, cancelled, removed or refused, and with no fix of its chain still to settle,
+has its recipe image deleted and the images no
 one holds removed, leaving the repository's record and image as they were (see
 [Recipe images](records.md#recipe-images)).
 

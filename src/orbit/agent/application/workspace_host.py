@@ -209,7 +209,7 @@ from orbit.agent.domain.pair_proposals import (
 )
 from orbit.agent.domain.pairs import Contract
 from orbit.agent.domain.proofs import FindingKey, OfferedCommand, ProofsUnread, StoredProof
-from orbit.agent.domain.recipes import RecipeImage, list_ended_images
+from orbit.agent.domain.recipes import RecipeImage, list_ended_images, list_recipe_carriers
 from orbit.agent.domain.refusals import STOPPING, Refused
 from orbit.agent.domain.reviews import ReviewPlanner
 from orbit.agent.domain.role_lanes import (
@@ -723,6 +723,7 @@ class WorkspaceHost:
             parts.habitat_config,
             lambda: self._keeper.id,
             parts.clock,
+            self._board.find,
         )
         return RecipeLandings(landing)
 
@@ -754,7 +755,7 @@ class WorkspaceHost:
 
     def _list_live_tasks(self) -> frozenset[str]:
         unsettled = (state.id for state in self._board.tasks if state.status in UNSETTLED_STATUSES)
-        return frozenset((*unsettled, *self._work.held_tasks))
+        return list_recipe_carriers((*unsettled, *self._work.held_tasks), self._board.find)
 
     def _make_habitat_proposals(self, parts: HostParts) -> HabitatProposals | None:
         desk, builder, made = self._desk, self._builder, self._habitat_checkouts

@@ -22,6 +22,7 @@ from orbit.agent.domain.recipes import (
     keep_recipe_image,
     list_ended_images,
     list_landable_recipes,
+    list_recipe_carriers,
     list_recipe_digests,
     list_recipe_paths,
     list_task_images,
@@ -32,6 +33,7 @@ from orbit.agent.domain.recipes import (
     word_recipe_files,
 )
 from orbit.agent.domain.step_images import StepsRefused
+from orbit.protocol import TaskSpec, TaskState
 
 CONFIG = ".orbit/config.toml"
 BASE_FILES: dict[str, str | None] = {
@@ -316,6 +318,44 @@ def test_a_carried_config_ends_with_a_newline() -> None:
 
 
 MOVED_BASE: dict[str, str | None] = {**BASE_FILES, "Containerfile": "FROM wolfi-base:2\n"}
+
+
+def board_of(*links: tuple[str, str | None]) -> dict[str, TaskState]:
+    return {
+        task_id: TaskState(id=task_id, task=TaskSpec(prompt="Add protoc."), fixes=fixes)
+        for task_id, fixes in links
+    }
+
+
+@pytest.mark.parametrize(
+    ("task_ids", "tasks", "carriers"),
+    [
+        (("1",), board_of(("1", None)), {"1"}),
+        (("2",), board_of(("1", None), ("2", "1")), {"2", "1"}),
+        (("3",), board_of(("1", None), ("2", "1"), ("3", "2")), {"3", "2", "1"}),
+        (("2", "4"), board_of(("1", None), ("2", "1"), ("4", None)), {"2", "1", "4"}),
+        (("1",), board_of(("1", None), ("2", "1")), {"1"}),
+        (("2",), board_of(("2", "1")), {"2"}),
+        (("5",), board_of(), {"5"}),
+        (("2",), board_of(("1", "2"), ("2", "1")), {"2", "1"}),
+        ((), board_of(("1", None)), set()),
+    ],
+    ids=[
+        "a task alone",
+        "a fix",
+        "a fix of a fix",
+        "a fix beside an unrelated task",
+        "a root not carrying its fix's",
+        "a fix whose root left the board",
+        "a task not on the board",
+        "a cycle",
+        "no tasks",
+    ],
+)
+def test_a_fix_carries_the_images_of_every_task_up_its_chain_to_the_root(
+    task_ids: tuple[str, ...], tasks: dict[str, TaskState], carriers: set[str]
+) -> None:
+    assert list_recipe_carriers(task_ids, tasks.get) == carriers
 
 
 def test_a_tasks_images_are_those_its_session_kept_for_it() -> None:

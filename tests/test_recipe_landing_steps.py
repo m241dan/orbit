@@ -12,6 +12,7 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.recipes import RecipeImage, name_recipe, read_recipe
 from orbit.execution import ignore_awaited, ignore_change
+from orbit.protocol import TaskSpec, TaskState
 from orbit.tracing import NoTelemetry
 from tests.agent_fakes import FakeStore
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps
@@ -22,6 +23,11 @@ from tests.recipe_trees import CommittingTree
 BASE = {"Dockerfile": BASE_DOCKERFILE}
 RECIPE: dict[str, str | None] = {"Dockerfile": PROTOC}
 SESSION = "s1"
+FIXES = {"1": None, "2": None, "3": "1", "4": "3"}
+TASKS = {
+    task_id: TaskState(id=task_id, task=TaskSpec(prompt="Add the codec."), fixes=fixes)
+    for task_id, fixes in FIXES.items()
+}
 PROVEN = replace(
     start_habitat("w1", HabitatOrigin("repository", "Dockerfile", None), ()),
     state="proven",
@@ -90,7 +96,9 @@ async def landings_over(*images: RecipeImage) -> Landings:
         )
     )
     recipes = WorkRecipes(RecipeImages(store), tree, checkouts)
-    parts = RecipeLandingParts(recipes, detection, builder, None, lambda: SESSION, lambda: NOW)
+    parts = RecipeLandingParts(
+        recipes, detection, builder, None, lambda: SESSION, lambda: NOW, TASKS.get
+    )
     return Landings(RecipeLandings(parts), store, tree, checkouts, detection)
 
 
@@ -165,6 +173,21 @@ async def test_a_tasks_landable_recipes_are_those_proven_for_it_over_the_bases()
     assert landable == {image_of("1").name}
 
 
+async def test_a_fix_and_a_fix_of_a_fix_may_land_the_recipe_proven_for_their_root() -> None:
+    made = await landings_over(image_of("1"))
+    made.checkouts.copy_changes[made.tree.path] = dict(RECIPE)
+    await made.tree.prepare(True)
+    await made.tree.commit("Add protoc")
+    head = await made.tree.head()
+
+    assert await made.landings.list_landable(("3",), head) == (
+        image_of("1").name,
+        frozenset({image_of("1").name}),
+    )
+    assert (await made.landings.list_landable(("4",), head))[1] == {image_of("1").name}
+    assert await made.landings.list_landable(("2",), head) == (None, frozenset())
+
+
 async def test_a_task_with_no_proven_recipe_reads_no_recipe() -> None:
     made = await landings_over(image_of("2"))
 
@@ -190,6 +213,8 @@ async def test_a_recipe_proven_over_a_base_recipe_since_changed_has_moved() -> N
     assert moved is not None and moved.rebase is not None
     assert PROTOC.rstrip() in moved.rebase
     assert await made.landings.find_moved("2", made.tree.path) is None
+    fixing = await made.landings.find_moved("4", made.tree.path)
+    assert fixing is not None and fixing.rebase == moved.rebase
 
 
 async def test_recipes_unread_tell_no_move() -> None:

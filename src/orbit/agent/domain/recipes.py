@@ -1,6 +1,6 @@
 import hashlib
 import tomllib
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -8,6 +8,7 @@ import tomlkit
 from tomlkit.exceptions import ParseError
 
 from orbit.agent.domain.checks import CONFIG_PATH
+from orbit.agent.domain.fix_chains import list_fixed_chain
 from orbit.agent.domain.habitat_proposals import DOCKERIGNORE, carry_key
 from orbit.agent.domain.habitat_settings import HabitatTable, read_habitat_table
 from orbit.agent.domain.habitat_waits import HabitatNeed, HabitatWait
@@ -22,6 +23,7 @@ from orbit.agent.domain.habitats import (
 )
 from orbit.agent.domain.step_images import StepsRefused
 from orbit.agent.domain.tools import NEEDS_HABITAT
+from orbit.protocol import TaskState
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.wording import CUT_MARK, keep_head
 
@@ -179,6 +181,16 @@ def keep_recipe_image(
 ) -> tuple[RecipeImage, ...]:
     """``recipe_images`` with ``image`` newest, in place of one proven for the same recipe."""
     return (*(each for each in recipe_images if each.name != image.name), image)
+
+
+def list_recipe_carriers(
+    task_ids: Collection[str], find: Callable[[str], TaskState | None]
+) -> frozenset[str]:
+    """The ids of the tasks whose images the tasks ``task_ids`` carry: each of them, and every
+    task up its chain of fixes to the root, as a fix runs on the work of the task it fixes."""
+    return frozenset(
+        carrier for task_id in task_ids for carrier in (task_id, *list_fixed_chain(task_id, find))
+    )
 
 
 def list_task_images(

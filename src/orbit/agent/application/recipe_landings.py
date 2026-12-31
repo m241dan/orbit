@@ -21,12 +21,14 @@ from orbit.agent.domain.recipes import (
     find_moved_image,
     list_ended_images,
     list_landable_recipes,
+    list_recipe_carriers,
     list_task_images,
     make_rebase_need,
     name_recipe,
     read_recipe,
     take_recipe_image,
 )
+from orbit.protocol import TaskState
 from orbit.tracing import current_span
 
 
@@ -34,7 +36,8 @@ from orbit.tracing import current_span
 class RecipeLandingParts:
     """What landing work with the recipe Orbit proved for its task uses: the work's ``recipes``,
     the habitat's ``detection`` and ``builder``, its ``config``, the id of the session open,
-    ``session``, and the ``clock``."""
+    ``session``, the ``clock``, and ``find_task``, which finds a task of the board by its id, to
+    follow a fix up its chain to the task whose proven recipe it carries."""
 
     recipes: WorkRecipes
     detection: HabitatDetection
@@ -42,6 +45,7 @@ class RecipeLandingParts:
     config: HabitatConfig | None
     session: Callable[[], str]
     clock: Callable[[], datetime]
+    find_task: Callable[[str], TaskState | None]
 
 
 @dataclass(frozen=True)
@@ -51,9 +55,10 @@ class _Base:
 
 
 class RecipeLandings:
-    """Lets work land with the habitat recipe Orbit proved for its task, and takes that recipe's
-    image as the repository's once it has landed. An image is deleted, and the images no one
-    holds removed, once its recipe lands or its task ends without landing."""
+    """Lets work land with the habitat recipe Orbit proved for its task, or for a task up its
+    chain of fixes, and takes that recipe's image as the repository's once it has landed. An
+    image is deleted, and the images no one holds removed, once its recipe lands or its task ends
+    without landing."""
 
     def __init__(self, parts: RecipeLandingParts) -> None:
         self._parts = parts
@@ -67,8 +72,8 @@ class RecipeLandings:
         self, task_ids: Sequence[str], head: str
     ) -> tuple[str | None, frozenset[str]]:
         """The name of the recipe at ``head`` and those the tasks ``task_ids`` may land with:
-        none and no names when Orbit proved none for them, or the images kept can't be read.
-        Raises :class:`TreeFailed` when the recipes can't be read."""
+        none and no names when Orbit proved none for them or the tasks they fix, or the images
+        kept can't be read. Raises :class:`TreeFailed` when the recipes can't be read."""
         images = await self._list_task_images(task_ids)
         if not images:
             return None, frozenset()
@@ -80,8 +85,9 @@ class RecipeLandings:
 
     async def find_moved(self, task_id: str, root: str) -> HabitatNeed | None:
         """What the task ``task_id`` waits for when the work in its checkout at ``root`` carries
-        the recipe Orbit proved for it over a base whose recipe has changed since; none when it
-        doesn't, or its recipes can't be read, the failure recorded on the span current."""
+        the recipe Orbit proved for it, or for a task it fixes, over a base whose recipe has
+        changed since; none when it doesn't, or its recipes can't be read, the failure recorded
+        on the span current."""
         try:
             images = await self._list_task_images((task_id,))
             return await self._find_moved(images, root) if images else None
@@ -107,7 +113,8 @@ class RecipeLandings:
                 current_span().error(str(error), error)
 
     async def clean_up(self, live: Collection[str]) -> None:
-        """Delete the open session's images whose task, not among the ``live`` ones, ended
+        """Delete the open session's images whose task, not among the ``live`` ones, which name
+        each task up a live fix's chain too, ended
         without its recipe landing, taking the one whose recipe did, and remove the images no
         one holds; a failure is recorded on the span current."""
         async with self._turn:
@@ -152,7 +159,8 @@ class RecipeLandings:
         except ReadFailed as error:
             current_span().error(str(error), error)
             return ()
-        return list_task_images(images, self._parts.session(), task_ids)
+        carriers = list_recipe_carriers(task_ids, self._parts.find_task)
+        return list_task_images(images, self._parts.session(), carriers)
 
     async def _read_base(self) -> _Base:
         tree = self._parts.recipes.tree
