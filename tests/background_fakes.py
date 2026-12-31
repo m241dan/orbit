@@ -66,6 +66,19 @@ class FakeClock:
         self.now += length
 
 
+class FakeMonotonicClock:
+    """A monotonic clock standing at :attr:`now` until moved on."""
+
+    def __init__(self, now: timedelta = timedelta(hours=1)) -> None:
+        self.now = now
+
+    def __call__(self) -> timedelta:
+        return self.now
+
+    def move_on(self, length: timedelta) -> None:
+        self.now += length
+
+
 class GatedSleep:
     """A sleep noting each length it's asked for in :attr:`lengths`, ending only on :meth:`wake`
     or when cancelled."""

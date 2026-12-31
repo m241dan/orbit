@@ -100,7 +100,8 @@ allowed with their reasons.
   errno, such as a host lookup's `socket.gaierror`, is kept as it is, so it keeps the resolver's
   reason.
 - `sleeping`: `sleep_for` waits out a length of time, through a port tests replace with a clock
-  of their own.
+  of their own, and `read_monotonic_time` reads the monotonic clock (`MonotonicClock`) as the
+  time since its arbitrary origin, which a wall-clock step leaves be.
 - `threads`: `ThreadedSession` runs a session on its own thread and event loop, as `orbit
   overview` runs an in-process backend.
 

@@ -151,7 +151,9 @@ the turn's start, less every while its turn's container waits in the memory line
 still gets its whole limit once it has its memory, and a turn resumed after a kill for memory that
 waits again keeps the time it had left. `TurnDeadline` (in
 `orbit.agent.application.turn_deadlines`) counts it, on `Agents.deadline_clock`, from the rules
-in `orbit.agent.domain.deadlines`; the turn's container tells it when its wait for memory begins
+in `orbit.agent.domain.deadlines`. That clock is monotonic (`read_monotonic_time`, in
+`orbit.execution.sleeping`), so a step of the wall clock, forward or back, neither uses up nor
+adds to a running limit; the turn's container tells it when its wait for memory begins
 and ends (`MemoryLineWatch`, in `orbit.agent.application.turn_containers`), and `expire_when`
 (in `orbit.execution.racing`) ends the run or turn with today's `… ran out of time (N minutes).`
 once it's used up.

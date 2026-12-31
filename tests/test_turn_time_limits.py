@@ -34,7 +34,7 @@ from tests.agent_fakes import (
     local_step_images,
     verified,
 )
-from tests.background_fakes import FakeClock, GatedSleep
+from tests.background_fakes import FakeMonotonicClock, GatedSleep
 from tests.memory_fakes import GatedMemory
 from tests.waiting import eventually
 
@@ -47,7 +47,7 @@ class Limited:
     :attr:`memory`; what it publishes goes to :attr:`events`."""
 
     def __init__(self, *scripts: Script) -> None:
-        self.clock, self.sleep, self.memory = FakeClock(), GatedSleep(), GatedMemory()
+        self.clock, self.sleep, self.memory = FakeMonotonicClock(), GatedSleep(), GatedMemory()
         self.events: list[Event] = []
         roles = timed(ROLES, 2)
         self.checks = verified(Steps(True))

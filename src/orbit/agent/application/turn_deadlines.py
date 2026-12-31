@@ -3,7 +3,6 @@ from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import timedelta
 
-from orbit.agent.application.keeper import Clock, local_now
 from orbit.agent.domain.deadlines import (
     Deadline,
     find_running_time_left,
@@ -12,7 +11,7 @@ from orbit.agent.domain.deadlines import (
     start_deadline,
 )
 from orbit.execution.racing import run_unless
-from orbit.execution.sleeping import Sleep, sleep_for
+from orbit.execution.sleeping import MonotonicClock, Sleep, read_monotonic_time, sleep_for
 
 
 async def _await(awaitable: Awaitable[None]) -> None:
@@ -21,10 +20,10 @@ async def _await(awaitable: Awaitable[None]) -> None:
 
 @dataclass(frozen=True)
 class DeadlineClock:
-    """The clock a role's time limit is ``read`` off, and the ``sleep`` it's waited out
-    through."""
+    """The monotonic clock a role's time limit is ``read`` off, so a step of the wall clock or a
+    host suspend leaves it be, and the ``sleep`` it's waited out through."""
 
-    read: Clock = local_now
+    read: MonotonicClock = read_monotonic_time
     sleep: Sleep = sleep_for
 
 

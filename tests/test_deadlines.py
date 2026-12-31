@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 
@@ -13,7 +13,7 @@ from orbit.agent.domain.deadlines import (
     start_deadline,
 )
 
-NOW = datetime(2026, 12, 31, 4, 26, tzinfo=UTC)
+NOW = timedelta(hours=5)
 TWO_MINUTES = timedelta(minutes=2)
 
 

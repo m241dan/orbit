@@ -3,15 +3,15 @@ from datetime import timedelta
 
 from orbit.agent.application.turn_deadlines import DeadlineClock, TurnDeadline
 from orbit.execution.cancelling import stop
-from tests.background_fakes import FakeClock, GatedSleep
+from tests.background_fakes import FakeMonotonicClock, GatedSleep
 from tests.loop_quiet import quiet_within
 from tests.waiting import eventually
 
 TWO_MINUTES = timedelta(minutes=2)
 
 
-def deadline_of(minutes: float | None) -> tuple[TurnDeadline, FakeClock, GatedSleep]:
-    clock, sleep = FakeClock(), GatedSleep()
+def deadline_of(minutes: float | None) -> tuple[TurnDeadline, FakeMonotonicClock, GatedSleep]:
+    clock, sleep = FakeMonotonicClock(), GatedSleep()
     return TurnDeadline(minutes, DeadlineClock(clock, sleep)), clock, sleep
 
 

@@ -1,5 +1,8 @@
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
+
+type MonotonicInstant = timedelta
+"""An instant on a monotonic clock, as the time since its fixed but arbitrary origin."""
 
 
 @dataclass(frozen=True)
@@ -14,7 +17,7 @@ class DeadlinePaused:
 
 @dataclass(frozen=True)
 class DeadlineRunning:
-    ends: datetime
+    ends: MonotonicInstant
 
 
 type Deadline = NoDeadline | DeadlinePaused | DeadlineRunning
@@ -28,7 +31,7 @@ def start_deadline(minutes: float | None) -> Deadline:
     return NO_DEADLINE if minutes is None else DeadlinePaused(timedelta(minutes=minutes))
 
 
-def resume_deadline(deadline: Deadline, now: datetime) -> Deadline:
+def resume_deadline(deadline: Deadline, now: MonotonicInstant) -> Deadline:
     match deadline:
         case DeadlinePaused(left):
             return DeadlineRunning(now + left)
@@ -36,7 +39,7 @@ def resume_deadline(deadline: Deadline, now: datetime) -> Deadline:
             return deadline
 
 
-def pause_deadline(deadline: Deadline, now: datetime) -> Deadline:
+def pause_deadline(deadline: Deadline, now: MonotonicInstant) -> Deadline:
     match deadline:
         case DeadlineRunning(ends):
             return DeadlinePaused(max(ends - now, timedelta()))
@@ -44,7 +47,7 @@ def pause_deadline(deadline: Deadline, now: datetime) -> Deadline:
             return deadline
 
 
-def find_running_time_left(deadline: Deadline, now: datetime) -> timedelta | None:
+def find_running_time_left(deadline: Deadline, now: MonotonicInstant) -> timedelta | None:
     """The time ``deadline`` has left as of ``now`` while it runs, never below nothing; none while
     it's paused or there's no deadline."""
     match deadline:
