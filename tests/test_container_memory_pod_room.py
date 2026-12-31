@@ -1,7 +1,9 @@
 import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from orbit.agent.application.check_slots import CheckSeat, CheckSlots
@@ -81,12 +83,28 @@ def machines(draw: st.DrawFn) -> Machine:
     return Machine(_mb(capacity), sizes, max_checks, local_pods, tuple(drawn), tuple(gaps))
 
 
+class PodCount:
+    def __init__(self) -> None:
+        self.running = 0
+        self.peak = 0
+
+    @contextmanager
+    def run(self) -> Iterator[None]:
+        self.running += 1
+        self.peak = max(self.peak, self.running)
+        try:
+            yield
+        finally:
+            self.running -= 1
+
+
 @dataclass(frozen=True)
 class Place:
     memory: ContainerMemory
     seat: CheckSeat
     sizes: MemorySizes
     started: set[int]
+    pods: PodCount
 
 
 async def run_job(place: Place, at: int, job: Job) -> None:
@@ -97,7 +115,8 @@ async def run_job(place: Place, at: int, job: Job) -> None:
             limit = count_pod_memory([place.sizes.pod] * sides)
             async with replace(place.seat, limit=limit).hold(rank):
                 place.started.add(at)
-                await _work()
+                with place.pods.run():
+                    await _work()
         case Round():
             async with place.memory.hold("w", f"round-{at}", None, place.sizes.pod, ROUND):
                 place.started.add(at)
@@ -111,7 +130,8 @@ async def _run_coder(place: Place, at: int, coder: Coder) -> None:
         place.started.add(at)
         for _ in range(coder.checks):
             async with place.seat.hold("ahead", f"t{at}"):
-                await _work()
+                with place.pods.run():
+                    await _work()
 
 
 async def _work() -> None:
@@ -126,13 +146,13 @@ async def _arrive(place: Place, at: int, job: Job, gap: int) -> asyncio.Task[Non
     return task
 
 
-async def run_machine(machine: Machine) -> tuple[set[int], int]:
+async def run_machine(machine: Machine) -> tuple[set[int], int, int]:
     memory = ContainerMemory(
         MemoryGate("pod_room", machine.sizes, machine.local_pods), _capacity_of(machine)
     )
     slots = CheckSlots(machine.max_checks)
     seat = CheckSeat(lambda: slots, "w", lambda: "s", lambda: memory, machine.sizes.pod)
-    place = Place(memory, seat, machine.sizes, set())
+    place = Place(memory, seat, machine.sizes, set(), PodCount())
     running = [
         await _arrive(place, at, job, gap)
         for at, (job, gap) in enumerate(zip(machine.jobs, machine.gaps, strict=True))
@@ -142,17 +162,36 @@ async def run_machine(machine: Machine) -> tuple[set[int], int]:
     for task in running:
         task.cancel()
     await asyncio.gather(*running, return_exceptions=True)
-    return place.started, done
+    return place.started, done, place.pods.peak
 
 
 @given(machines())
 def test_every_coder_pod_pair_and_round_starts_and_finishes_on_the_pod_room_line(
     machine: Machine,
 ) -> None:
-    started, done = asyncio.run(run_machine(machine))
+    started, done, _ = asyncio.run(run_machine(machine))
 
     assert started == set(range(len(machine.jobs)))
     assert done == len(machine.jobs)
+
+
+@given(machines())
+@example(
+    Machine(
+        convert_megabytes(512),
+        MemorySizes(convert_megabytes(1024), convert_megabytes(256), convert_megabytes(256)),
+        2,
+        1,
+        (Coder("shell", "ahead", 1), Pod("ahead", 1)),
+        (0, 0),
+    )
+)
+def test_no_more_pods_than_local_pods_ever_run_at_once_on_the_pod_room_line(
+    machine: Machine,
+) -> None:
+    _, _, peak = asyncio.run(run_machine(machine))
+
+    assert machine.local_pods is None or peak <= machine.local_pods
 
 
 def _capacity_of(machine: Machine) -> FindCapacity:

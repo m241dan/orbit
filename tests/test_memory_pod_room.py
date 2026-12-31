@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from functools import partial, reduce
 
 import pytest
-from hypothesis import given
+from hypothesis import example, given
 from hypothesis import strategies as st
 
 from orbit.agent.domain.habitat_settings import HabitatSettings, find_memory_gate
@@ -263,14 +263,15 @@ class Moment:
     running: tuple[int, ...]
     started: frozenset[int]
     rooms: tuple[bool, ...]
+    pods: tuple[int, ...]
 
 
 def simulate(runner: Runner) -> Moment:
     """Run ``runner`` until every holder has had the chance to leave twice over, noting after each
     admission whether the memory not held by pods still has a pod's room, or one agent runs
-    alone."""
+    alone, and how many pods run."""
     steps = range(3 * len(runner.arrivals))
-    return reduce(partial(_step, runner), steps, Moment((), (), frozenset(), ()))
+    return reduce(partial(_step, runner), steps, Moment((), (), frozenset(), (), ()))
 
 
 def _step(runner: Runner, moment: Moment, step: int) -> Moment:
@@ -288,6 +289,7 @@ def _step(runner: Runner, moment: Moment, step: int) -> Moment:
         now,
         moment.started | frozenset(admitted),
         (*moment.rooms, _keeps_room(runner.room, arrivals, now)),
+        (*moment.pods, _count_pods(arrivals, now)),
     )
 
 
@@ -316,6 +318,21 @@ def test_agents_and_rounds_never_take_the_last_pods_room_unless_one_agent_runs_a
     assert all(simulate(runner).rooms)
 
 
+@given(st.booleans().flatmap(lambda roomy: runners(roomy=roomy)))
+@example(
+    Runner(
+        PodRoom(convert_megabytes(2304), convert_megabytes(1024), convert_megabytes(256)),
+        1,
+        (Arrival("pod", "ahead", 1024), Arrival("pod", "ahead", 1024)),
+        (None, None),
+    )
+)
+def test_no_more_pods_than_local_pods_ever_run_at_once(runner: Runner) -> None:
+    pods = simulate(runner).pods
+
+    assert runner.local_pods is None or max(pods) <= runner.local_pods
+
+
 @given(runners(roomy=False), st.sampled_from(MEMORY_RANKS))
 def test_a_runner_smaller_than_one_of_each_still_runs_one_agent_and_one_pod(
     runner: Runner, rank: MemoryRank
@@ -339,6 +356,10 @@ def _keeps_room(room: PodRoom, arrivals: tuple[Arrival, ...], running: tuple[int
     held = _held_by(arrivals, running)
     agents = sum(1 for at in running if arrivals[at].kind == "agent")
     return room.capacity - held.agents - held.rounds >= room.pod or agents == 1
+
+
+def _count_pods(arrivals: tuple[Arrival, ...], running: tuple[int, ...]) -> int:
+    return sum(1 for at in running if arrivals[at].kind == "pod")
 
 
 def _held_by(arrivals: tuple[Arrival, ...], running: tuple[int, ...]) -> HeldMemory:
