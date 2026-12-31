@@ -1252,8 +1252,7 @@ class WorkLane:
     async def _find_asked_work(self, tree: CoderTree, piece: SavedWaiting) -> _AskedWork | None:
         base = await tree.base_commit()
         commits = await tree.list_commits(base, await tree.head())
-        pieces = [each.subjects for each in self._waiting_in_tree]
-        span = find_piece_span(commits, base, pieces, self._waiting_in_tree.index(piece))
+        span = find_piece_span(commits, base, self.held_pieces, self._waiting_in_tree.index(piece))
         return None if span is None else _AskedWork(piece.state.id, *span)
 
     async def _ask_for_held_rebase(self, piece: SavedWaiting, need: HabitatNeed) -> None:

@@ -476,17 +476,24 @@ def stacked_commits(
 
 
 def find_piece_span(
-    commits: Sequence[Commit], base: str, pieces: Sequence[Sequence[str]], index: int
+    commits: Sequence[Commit], base: str, pieces: Sequence[HeldPiece], index: int
 ) -> tuple[str, str] | None:
-    """The commit the piece at ``index`` of the ``pieces`` stacked among ``commits``, oldest
-    first from ``base``, sits on, and its last commit: none for a piece whose subjects aren't
-    known or none of whose subjects is found."""
-    no_runs: tuple[range, ...] = ()
-    run = reduce(partial(_run_beneath, commits), reversed(pieces), no_runs)[index]
-    if not run:
+    """The commit the piece at ``index`` of the held ``pieces`` sits on among ``commits``, oldest
+    first from ``base``, and its last commit, taken by the pieces' counts within the run
+    :func:`find_held_tip` finds of those whose subjects are known: none for a piece whose
+    subjects aren't known, or when no run matches; commits above that run are left out whatever
+    their subjects."""
+    piece = pieces[index]
+    run = _find_held_run(commits, _list_known(pieces))
+    if run is None or not piece.subjects:
         return None
-    start = commits[run.start - 1].id if run.start else base
-    return start, commits[run[-1]].id
+    first = run.start + sum(each.count for each in _list_known(pieces[:index]))
+    start = commits[first - 1].id if first else base
+    return start, commits[first + piece.count - 1].id
+
+
+def _list_known(pieces: Sequence[HeldPiece]) -> tuple[HeldPiece, ...]:
+    return tuple(piece for piece in pieces if piece.subjects)
 
 
 def _run_beneath(
@@ -533,15 +540,19 @@ def find_held_tip(commits: Sequence[Commit], base: str, pieces: Sequence[HeldPie
     earliest run of as many commits as its waiting ``pieces`` counted whose subjects are the
     pieces', in order, else ``base``; commits above that run, an agent's own, are left out
     whatever their subjects."""
+    run = _find_held_run(commits, pieces)
+    return commits[run[-1]].id if run else base
+
+
+def _find_held_run(commits: Sequence[Commit], pieces: Sequence[HeldPiece]) -> range | None:
     held = _list_held_subjects(pieces)
     size = sum(piece.count for piece in pieces)
-    ends = (
-        start + size
+    runs = (
+        range(start, start + size)
         for start in range(len(commits) - size + 1)
         if _list_subjects(commits[start : start + size]) == held
     )
-    end = next(ends, 0)
-    return commits[end - 1].id if end else base
+    return next(runs, None)
 
 
 def _list_subjects(commits: Sequence[Commit]) -> tuple[str, ...]:

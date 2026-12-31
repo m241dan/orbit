@@ -2,6 +2,7 @@ from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
 from orbit.agent.application.ports import Merge, SetAside, TreeFailed
+from orbit.agent.domain.commits import Commit
 from orbit.agent.external.git_tree import set_up_tree
 from tests.agent_fakes import FakeTree
 from tests.habitat_fakes import FakeCheckouts
@@ -69,6 +70,17 @@ class AsideTree(CommittingTree):
         aside = await super().set_aside(start, end)
         self._hold(await self.head(), self.read_at(self.base))
         return aside
+
+
+class SubjectReusingTree(AsideTree):
+    """An :class:`AsideTree` whose second commit reuses its first's subject, as an agent's commit
+    copying a held piece's subject from ``git log`` would."""
+
+    async def list_commits(self, start: str, end: str) -> list[Commit]:
+        listed = await super().list_commits(start, end)
+        return [
+            Commit(commit.id, "Subject of c1") if commit.id == "c2" else commit for commit in listed
+        ]
 
 
 class SettingUpTree(CommittingTree):

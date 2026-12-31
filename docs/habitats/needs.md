@@ -266,7 +266,9 @@ image is proven for. A hold's fix landing on such work still lands alone, so the
 but the work lane first asks `find_moved` of the pieces waiting beneath it: the piece whose proven
 recipe moved goes back to `pending` with the rebase need's reason, its image kept and the forge
 smith asked, rather than being told of as `blocked`. Its commits, found among the work beneath by
-their subjects (`find_piece_span`), are set aside with the rest of that work as the fix lands
+each waiting piece's commit count and subjects within the earliest run that matches them, as
+`find_held_tip` finds it, pieces without known subjects left out of it (`find_piece_span`), so
+the fix's own commits above are left out even when they reuse a held subject, are set aside with the rest of that work as the fix lands
 alone, then brought back onto the tree with `restore_aside` once the landing settles, so its
 rerun finds them as the hold-lift path's does and lands them with its own; where the fix's own
 commits are refused instead, they never leave the tree. Commits that can't be brought back are

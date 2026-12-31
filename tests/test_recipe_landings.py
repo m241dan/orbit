@@ -69,7 +69,7 @@ from tests.recipe_hosts import (
     make_rig,
     proposes,
 )
-from tests.recipe_trees import AsideTree, CommittingTree
+from tests.recipe_trees import AsideTree, CommittingTree, SubjectReusingTree
 from tests.waiting import eventually
 
 OWN_EDIT = f"{PROTOC}RUN apk add go\n"
@@ -818,6 +818,33 @@ async def test_held_work_that_cant_come_back_after_a_holds_fix_lands_is_told_of(
     await events_until(host, lambda event: event == told)
 
     assert host._board.get("2").merge == "merged"
+    assert tree.restored_aside == [("base-moved", original)]
+    await host.close()
+
+
+def commits_moves_the_base_and_lands(tree: CommittingTree) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        tree.agent_commits += 1
+        tree.move_base({"Dockerfile": MOVED_DOCKERFILE})
+        await call("complete_task", summary="Fix the crash")
+        return "completed"
+
+    return script
+
+
+async def test_held_work_comes_back_alone_after_a_holds_fix_reusing_its_subject_lands() -> None:
+    store, tree = FakeStore(), SubjectReusingTree(WrittenCheckouts(), BASE_FILES)
+    scripts = (claims_done, commits_moves_the_base_and_lands(tree), waits_on(asyncio.Event()))
+    host = await held_with_proven_recipe(store, tree, 1, *scripts)
+    original = await tree.head()
+    await parts_of(host)[1].hold_finding(FIX_THE_CRASH, FindingFix("2", "batch-1", "queued"))
+
+    await send(host, AddTask(task=CODEC))
+    await send(host, RunTasks())
+    await eventually(lambda: host._board.get("2").merge == "merged")
+    await eventually(lambda: tree.restored_aside != [])
+
     assert tree.restored_aside == [("base-moved", original)]
     await host.close()
 

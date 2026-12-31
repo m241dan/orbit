@@ -293,23 +293,83 @@ def test_orbit_vouches_for_the_commits_its_waiting_work_counted_when_their_subje
 
 
 PIECE_SPAN_CASES = [
-    (history("A1", "A2", "B1", "F1"), (("A1", "A2"), ("B1",)), 0, ("base", "a2")),
-    (history("A1", "A2", "B1", "F1"), (("A1", "A2"), ("B1",)), 1, ("a2", "b1")),
-    (history("U1", "A1", "F1"), (("A1",),), 0, ("u1", "a1")),
-    (history("B1", "F1"), (("A1",), ("B1",)), 0, None),
-    (history("A1", "F1"), ((), ("A1",)), 0, None),
-    ((), (("A1",),), 0, None),
+    (
+        history("A1", "A2", "B1", "F1"),
+        (HeldPiece(2, ("A1", "A2")), HeldPiece(1, ("B1",))),
+        0,
+        ("base", "a2"),
+    ),
+    (
+        history("A1", "A2", "B1", "F1"),
+        (HeldPiece(2, ("A1", "A2")), HeldPiece(1, ("B1",))),
+        1,
+        ("a2", "b1"),
+    ),
+    (history("U1", "A1", "F1"), (HeldPiece(1, ("A1",)),), 0, ("u1", "a1")),
+    (history("B1", "F1"), (HeldPiece(1, ("A1",)), HeldPiece(1, ("B1",))), 0, None),
+    (history("A1", "F1"), (HeldPiece(1, ()), HeldPiece(1, ("A1",))), 0, None),
+    (history("A1", "F1"), (HeldPiece(1, ()), HeldPiece(1, ("A1",))), 1, ("base", "a1")),
+    (
+        (Commit("w1", "S"), Commit("f1", "S")),
+        (HeldPiece(1, ()), HeldPiece(1, ("S",))),
+        1,
+        ("base", "w1"),
+    ),
+    (
+        (*history("S"), Commit("s2", "S"), Commit("f1", "S")),
+        (HeldPiece(1, ("S",)), HeldPiece(1, ("S",))),
+        1,
+        ("s", "s2"),
+    ),
+    (history("X1", "A1", "F1"), (HeldPiece(1, ()), HeldPiece(1, ("A1",))), 1, ("x1", "a1")),
+    (
+        (Commit("x1", "X1"), Commit("w1", "S"), Commit("f1", "S")),
+        (HeldPiece(1, ()), HeldPiece(1, ("S",))),
+        1,
+        ("x1", "w1"),
+    ),
+    ((), (HeldPiece(1, ("A1",)),), 0, None),
+    ((Commit("w1", "S"), Commit("f1", "S")), (HeldPiece(1, ("S",)),), 0, ("base", "w1")),
+    (
+        (*history("A1", "B1", "B2"), Commit("f1", "F1"), Commit("f2", "B2")),
+        (HeldPiece(1, ("A1",)), HeldPiece(2, ("B1", "B2"))),
+        1,
+        ("a1", "b2"),
+    ),
+    (
+        (*history("A1", "B1"), Commit("f1", "B1"), Commit("f2", "F2")),
+        (HeldPiece(1, ("A1",)), HeldPiece(1, ("B1",))),
+        1,
+        ("a1", "b1"),
+    ),
 ]
 
 
 @pytest.mark.parametrize(("commits", "pieces", "index", "found"), PIECE_SPAN_CASES)
 def test_a_held_piece_spans_from_the_commit_it_sits_on_to_its_last_commit(
     commits: tuple[Commit, ...],
-    pieces: tuple[tuple[str, ...], ...],
+    pieces: tuple[HeldPiece, ...],
     index: int,
     found: tuple[str, str] | None,
 ) -> None:
     assert find_piece_span(commits, "base", pieces, index) == found
+
+
+def test_a_held_piece_spans_only_its_own_commit_when_a_fix_commit_above_reuses_its_subject() -> (
+    None
+):
+    commits = (Commit("w1", "S"), Commit("f1", "S"))
+
+    assert find_piece_span(commits, "base", (HeldPiece(1, ("S",)),), 0) == ("base", "w1")
+
+
+def test_a_lower_held_piece_spans_only_its_own_commit_when_a_fix_commit_reuses_its_subject() -> (
+    None
+):
+    commits = (Commit("w1", "S"), Commit("w2", "T"), Commit("f1", "S"))
+    pieces = (HeldPiece(1, ("S",)), HeldPiece(1, ("T",)))
+
+    assert find_piece_span(commits, "base", pieces, 0) == ("base", "w1")
 
 
 @pytest.mark.parametrize(
