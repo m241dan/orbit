@@ -414,8 +414,9 @@ sees all it has to fix at once:
    `web/src/protocol/generated.ts` differs from what the schema generates.
 3. Unit tests with 100% coverage: `uv run python tools/affected_tests.py`, with
     `narrows = true`. Without `ORBIT_CHANGED_SINCE` the script runs exactly
-    `pytest -m "not podman" --cov --cov-fail-under=100`; given it, in a coder's `run_check`, it
-    runs only the test modules the changes affect, its output starting `Affected tests only (N of
+    `pytest -m "not podman" --durations=25 --durations-min=0.5 --cov --cov-fail-under=100`;
+    given it, in a coder's `run_check`, it runs only the test modules the changes affect, also
+    showing the slowest tests, its output starting `Affected tests only (N of
     M modules); verification runs the full suite.`, and fails unless each changed source module
     is 100% covered. Either way it leaves out the tests marked `podman`, which "Container tests
     (real Podman)" runs; a narrowed run whose picked tests are all `podman` ones collects none
