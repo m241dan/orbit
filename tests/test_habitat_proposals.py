@@ -22,6 +22,7 @@ from orbit.agent.domain.habitat_proposals import (
     propose_record,
     read_habitat_proposal,
     rebase_proposal_files,
+    restore_unconfirmed,
     show_awaiting,
     word_fix_prompt,
     word_invalid_proposal,
@@ -299,6 +300,12 @@ def test_a_confirmed_proposal_naming_no_steps_keeps_the_records() -> None:
     record = replace(RECORD, verify=(TESTS_STEP,))
     confirmed = confirm_record(record, HabitatProposal("Containerfile", None, (), ("x.org",), ""))
     assert confirmed.verify == (TESTS_STEP,)
+
+
+def test_an_unconfirmed_record_takes_back_its_hosts_and_steps_and_keeps_the_rest() -> None:
+    confirmed = replace(confirm_record(RECORD, WAITING), last_failure="Earlier.")
+    unconfirmed = restore_unconfirmed(confirmed, RECORD)
+    assert unconfirmed == replace(RECORD, last_failure="Earlier.")
 
 
 def test_a_proposed_record_comes_from_the_builder_with_its_dockerfile_and_target() -> None:

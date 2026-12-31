@@ -43,6 +43,7 @@ from orbit.agent.domain.habitat_proposals import (
     confirm_record,
     propose_record,
     rebase_proposal_files,
+    restore_unconfirmed,
     show_awaiting,
     word_blocked,
     word_fix_prompt,
@@ -170,14 +171,14 @@ class HabitatProposals:
         assert held is not None and record is not None
         self._held = None
         await self._change_or_show(confirm_record(record, held.proposal))
-        self._confirmed.start(self._build_confirmed(held))
+        self._confirmed.start(self._build_confirmed(held, record))
 
     async def close(self) -> None:
         """Stop a confirmed proposal's build running in the background, if any, and start none
         from now on."""
         await self._confirmed.close()
 
-    async def _build_confirmed(self, held: _Held) -> None:
+    async def _build_confirmed(self, held: _Held, unconfirmed: HabitatRecord) -> None:
         record = self._parts.detection.record
         assert record is not None
         try:
@@ -185,7 +186,7 @@ class HabitatProposals:
             if isinstance(rebased, ProposalRefused):
                 await self._fail(True, word_refusal(rebased))
                 return
-            verdict = await self._build(rebased, True, record)
+            verdict = await self._build(rebased, True, record, unconfirmed)
         except TreeFailed as exc:
             await self._fail(True, f"Git failed with your proposal: {exc}")
             return
@@ -278,7 +279,7 @@ class HabitatProposals:
 
     async def _build_taken(self, held: _Held, last: bool, record: HabitatRecord) -> ProposalVerdict:
         try:
-            verdict = await self._build(held, last, record)
+            verdict = await self._build(held, last, record, None)
         except TreeFailed as exc:
             return await self._fail(last, f"Git failed with your proposal: {exc}")
         if isinstance(verdict, ProposalLanded | ProposalLandedUnsaved):
@@ -376,9 +377,11 @@ class HabitatProposals:
         assert record is not None
         await self._parts.detection.show(record)
 
-    async def _build(self, held: _Held, last: bool, record: HabitatRecord) -> ProposalVerdict:
+    async def _build(
+        self, held: _Held, last: bool, record: HabitatRecord, unconfirmed: HabitatRecord | None
+    ) -> ProposalVerdict:
         try:
-            verdict = await self._build_in_checkout(held, last, record)
+            verdict = await self._build_in_checkout(held, last, record, unconfirmed)
         except TreeFailed, StoreFailed:
             await self._parts.builder.remove_superseded()
             raise
@@ -387,7 +390,7 @@ class HabitatProposals:
         return verdict
 
     async def _build_in_checkout(
-        self, held: _Held, last: bool, record: HabitatRecord
+        self, held: _Held, last: bool, record: HabitatRecord, unconfirmed: HabitatRecord | None
     ) -> ProposalVerdict:
         proposal, base = held.proposal, held.base
         candidate = propose_record(record, proposal)
@@ -401,9 +404,17 @@ class HabitatProposals:
                 return await self._fail(last, built.failure)
             asker = self._find_asker()
             if asker is not None:
+                await self._restore_unconfirmed(unconfirmed)
                 return await self._keep(asker, held, candidate, built)
             commit = await checkouts.collect(checkout, word_landing(proposal))
             return await self._land(checkout, commit or base, candidate, built)
+
+    async def _restore_unconfirmed(self, unconfirmed: HabitatRecord | None) -> None:
+        if unconfirmed is None:
+            return
+        record = self._parts.detection.record
+        assert record is not None
+        await self._change_or_show(restore_unconfirmed(record, unconfirmed))
 
     def _find_asker(self) -> tuple[RecipeKeeping, RecipeAsker] | None:
         parts, keeping = self._parts, self._parts.keeping

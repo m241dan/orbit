@@ -450,6 +450,10 @@ def confirm_record(record: HabitatRecord, proposal: HabitatProposal) -> HabitatR
     )
 
 
+def restore_unconfirmed(record: HabitatRecord, unconfirmed: HabitatRecord) -> HabitatRecord:
+    return replace(record, allowed_hosts=unconfirmed.allowed_hosts, verify=unconfirmed.verify)
+
+
 def propose_record(record: HabitatRecord, proposal: HabitatProposal) -> HabitatRecord:
     return replace(
         record,

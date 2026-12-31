@@ -244,7 +244,10 @@ The owner confirms it with `ConfirmHabitat`, naming exactly the verify steps and
 (`confirm_record`), saved and published (published unsaved when the store fails), the gateway
 is told the workspace's new list, and the
 proposal is built in the background from the files held, then proven and landed as any other
-(steps 3 and 4 above). Since the owner usually confirms after other work has landed, the files
+(steps 3 and 4 above). The record holds the confirmed hosts while the proposal builds, so its
+build reaches them; a proposal kept as a coder's recipe instead of landing then gives the record
+back the hosts and verify steps it had before the confirmation (`restore_unconfirmed`), saved and
+published, its recipe image carrying the confirmed hosts. Since the owner usually confirms after other work has landed, the files
 held are first carried from the base they were read at onto the base's latest commit
 (`rebase_proposal_files`, as for a fresh proposal) and checked again there
 (`check_proposal_files`, against the files and config the base has now), and the checkout is
