@@ -31,7 +31,7 @@ mirror_hosts = []   # the mirrors runs may reach in mirrors-only
 mirror_env = {}   # variables naming the mirrors, such as PIP_INDEX_URL, for mirrors-only builds
 open_network = []   # workspaces, by id, kept open in allow-list
 fetch_blocked = []   # hosts fetch_page refuses, with every host under them
-pod_commands = []   # workspaces, by id, that run commands in Forge pods
+pod_commands = []   # workspaces, by id, whose shell-level agents use run_command in Forge pods
 local_pods = 2   # the most Forge pods, checks and commands, at once; unset, as memory allows
 ```
 
@@ -95,7 +95,11 @@ project's in-memory `/tmp`, its `[habitat] check_tmp_mb` (see
 [The habitat](../configuration/project-config.md#the-habitat)), is memory too: its files count
 towards `memory_mb`, which it must be below, else the project's config is refused as it's read.
 
-`pod_commands` lists workspaces, by id, that run commands in Forge pods, by default none. While it
+`pod_commands` lists workspaces, by id, that run commands in Forge pods, by default none. Listing
+a workspace changes how every agent there at the `shell` level is launched, of any role: at the
+`write` level, with no shell of its own and with Orbit's `run_command` tool, starting from the
+bootstrap slice and holding `agent_memory_mb` (see
+[What a role's agents may use](../runtimes/role-tools.md#running-commands-in-a-forge-pod)). While it
 lists any workspace, the memory gate keeps room for one Forge pod: an agent's turn starts only if
 `memory_mb` would still be free or held by Forge pods afterwards, waiting agents go before
 waiting checks, and background rounds never take that room (see
