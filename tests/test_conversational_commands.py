@@ -3,13 +3,13 @@ from collections.abc import Mapping
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import ContainerPlace, Reply
+from orbit.agent.application.ports import ContainerPlace, Reply, StepRunner
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.command_places import NO_POD_COMMANDS
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.verification import StepOutcome, VerificationStep
+from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
     EXPERIMENTER,
@@ -52,12 +52,13 @@ async def converse(
     chat: CommandingChat,
     habitats: HabitatSettings = LISTED,
     roles: Mapping[str, Role] = ROLES,
-    checkouts: FakeCheckouts | None = None,
+    run_step: StepRunner | None = None,
 ) -> Scenario:
-    held = checkouts or FakeCheckouts()
+    steps = run_step or RecordedSteps()
+    held = steps.checkouts if isinstance(steps, RecordedSteps) else FakeCheckouts()
     scenario = await start(
         (),
-        RecordedSteps(checkouts=held),
+        steps,
         habitats,
         roles=roles,
         habitat_checkouts=HabitatCheckouts(held, LOCAL_MIRROR),
@@ -82,6 +83,30 @@ async def test_a_listed_shell_experimenters_run_command_returns_the_commands_out
     [reply] = chat.replies
     assert not reply.is_error
     assert reply.text.startswith("Exit status 0.\n\nhi")
+
+
+async def test_a_listed_experimenters_command_reaches_the_step_runner_as_exactly_sh_c() -> None:
+    steps = RecordedSteps()
+
+    await converse(EXPERIMENTER, CommandingChat(), run_step=steps)
+
+    assert [step.command for step in steps.steps] == [("sh", "-c", "echo hi")]
+
+
+async def test_a_listed_experimenters_reply_holds_what_the_step_runner_returned() -> None:
+    chat = CommandingChat()
+    ran: list[VerificationStep] = []
+
+    async def run_step(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
+        ran.append(step)
+        return StepPassed("hello from the pod\n")
+
+    await converse(EXPERIMENTER, chat, run_step=run_step)
+
+    assert [step.command for step in ran] == [("sh", "-c", "echo hi")]
+    [reply] = chat.replies
+    assert not reply.is_error
+    assert reply.text.startswith("Exit status 0.\n\nhello from the pod")
 
 
 async def test_a_listed_planner_set_to_shell_runs_commands_too() -> None:
@@ -117,7 +142,7 @@ async def test_a_listed_experimenters_run_command_without_a_command_is_refused()
 async def test_a_conversations_commands_are_closed_when_its_turn_ends() -> None:
     checkouts = FakeCheckouts()
 
-    await converse(EXPERIMENTER, CommandingChat(), checkouts=checkouts)
+    await converse(EXPERIMENTER, CommandingChat(), run_step=RecordedSteps(checkouts=checkouts))
 
     [workroom] = checkouts.tmp_workrooms
     assert workroom in checkouts.dropped
