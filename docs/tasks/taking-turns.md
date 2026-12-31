@@ -224,10 +224,18 @@ machine: a check run, a habitat's proof, a pair's integration check (its one hol
 so a pair counts once) and, once workspaces run them, commands, all holds of the kind `pod`. It
 applies on both lines, `as_today` and `pod_room`, and unset it changes nothing. `ContainerMemory`
 counts the pods holding memory beside the memory they hold (`HeldMemory.pod_count`), and a pod
-passes only while fewer than `local_pods` hold, counted as memory is, as it's let in:
-`find_placed` (in `orbit.agent.domain.memory`) gives the free places to the waiting pods first
-come, first served within their rank, ranks in order, and the pods left without one wait out of
-the line, so they hold up no agent or round, which are never counted. A pod waits for a place
+passes only while fewer than `local_pods` hold, counted as memory is, as it's let in. A free
+place goes only to a pod that would pass on memory: `find_gate_passing` (in
+`orbit.agent.domain.memory`) first decides memory over the whole line, places and all, then
+`find_placed` gives the free places to the pods that passed, first come, first served within
+their rank, ranks in order, and memory is decided again over the placed pods and everything
+else. The pods left without a place wait out of the line, so they hold up no agent or round,
+which are never counted. So a pod that can't fit, such as a check with no turn to borrow from
+while the turns hold the memory, leaves the place to a check behind it that borrows its turn's
+memory, which starts at once, rather than keeping it while that turn waits on its check and
+never gives its memory back; on the `pod_room` line, a borrowing pod counted first leaves a
+waiting pod no longer alone, so the borrower takes the place there too. A pod that can fit still
+takes the place first by order. A pod waits for a place
 whatever its memory: one that borrows its turn's memory, which would pass at once, still counts
 and still waits for a free place (`find_gate_passing`, `is_gate_passing_at_once`), and one with
 no memory limit, or while the runner's capacity is unknown, is counted too. Memory, with this

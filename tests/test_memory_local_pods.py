@@ -115,6 +115,16 @@ AGENT: Waiting = ("agent", "ahead", 1024, "takes")
 
 ROUND: Waiting = ("round", "last", 4096, "takes")
 
+BEHIND_BORROWER: Waiting = ("pod", "behind", 4096, "borrows")
+
+TIGHT_FULL = HeldMemory(agents=convert_megabytes(4096))
+
+ONE_POD_RUNNING = HeldMemory(pods=convert_megabytes(4096), pod_count=1)
+
+ROOM_FULL = HeldMemory(
+    agents=convert_megabytes(65536 - 4096), pods=convert_megabytes(4096), pod_count=1
+)
+
 
 @pytest.mark.parametrize(
     ("rules", "running", "line", "passing"),
@@ -155,12 +165,32 @@ def test_a_borrowing_pod_passes_at_once_past_the_capacity_while_a_place_is_free(
     assert is_gate_passing_at_once(GateRules(TIGHT, 1), full, [], borrowing)
 
 
-def test_a_borrowing_pod_arriving_waits_behind_an_earlier_pod_for_the_last_place() -> None:
+def test_a_borrowing_pod_arriving_waits_behind_an_earlier_pod_that_fits_for_the_last_place() -> (
+    None
+):
     earlier = _waiting([("pod", "ahead", 4096, "takes")])
     borrowing = WaitingNeed(MemoryNeed(_mb(4096), "ahead", "pod"), "borrows")
-    full = HeldMemory(agents=_mb(65536))
+    roomy = HeldMemory(agents=_mb(4096))
 
-    assert not is_gate_passing_at_once(GateRules(ROOMY, 1), full, earlier, borrowing)
+    assert not is_gate_passing_at_once(GateRules(ROOMY, 1), roomy, earlier, borrowing)
+
+
+@pytest.mark.parametrize(
+    ("rules", "held", "line", "passing"),
+    [
+        (GateRules(TIGHT, 1), TIGHT_FULL, [POD, BORROWER], (1,)),
+        (GateRules(TIGHT, 1), TIGHT_FULL, [POD, BEHIND_BORROWER], (1,)),
+        (GateRules(TIGHT, 1), HeldMemory(), [POD, BORROWER], (0,)),
+        (GateRules(TIGHT, 2), TIGHT_FULL, [POD, BORROWER, BORROWER], (1, 2)),
+        (GateRules(TIGHT, 1), TIGHT_FULL, [POD, AGENT, BORROWER], (2,)),
+        (GateRules(ROOM, 2), ROOM_FULL, [POD, BORROWER], (1,)),
+        (GateRules(ROOM, 2), ONE_POD_RUNNING, [POD, BORROWER], (0,)),
+    ],
+)
+def test_a_free_place_goes_only_to_a_pod_that_can_pass_on_memory(
+    rules: GateRules, held: HeldMemory, line: list[Waiting], passing: tuple[int, ...]
+) -> None:
+    assert find_gate_passing(rules, held, _waiting(line)) == passing
 
 
 @pytest.mark.parametrize(("kind", "rank"), [("agent", "ahead"), ("round", "last")])

@@ -445,12 +445,31 @@ def _is_lone_round_on_small_runner(room: PodRoom, reserved: HeldMemory, needed: 
 def find_gate_passing(
     rules: GateRules, reserved: HeldMemory, line: Sequence[WaitingNeed]
 ) -> tuple[int, ...]:
-    placed = find_placed(rules.local_pods, reserved.pod_count, [each.need for each in line])
+    can_pass = _find_passing_among(rules.line, reserved, line, tuple(range(len(line))))
+    if rules.local_pods is None:
+        return can_pass
+    placed = _place_passing(rules.local_pods, reserved.pod_count, line, can_pass)
+    return _find_passing_among(rules.line, reserved, line, placed)
+
+
+def _place_passing(
+    local_pods: int, pod_count: int, line: Sequence[WaitingNeed], can_pass: Sequence[int]
+) -> tuple[int, ...]:
+    passing = sorted(can_pass)
+    placed = frozenset(
+        passing[at] for at in find_placed(local_pods, pod_count, [line[at].need for at in passing])
+    )
+    return tuple(at for at, each in enumerate(line) if each.need.kind != "pod" or at in placed)
+
+
+def _find_passing_among(
+    rules: LineRules, reserved: HeldMemory, line: Sequence[WaitingNeed], placed: Sequence[int]
+) -> tuple[int, ...]:
     borrowers, takers = _split_starting(line, placed)
     lent = reduce(
         lambda held, at: held.take(line[at].need.kind, line[at].need.limit), borrowers, reserved
     )
-    passing = find_line_passing(rules.line, lent, [line[at].need for at in takers])
+    passing = find_line_passing(rules, lent, [line[at].need for at in takers])
     return (*borrowers, *(takers[at] for at in passing))
 
 
