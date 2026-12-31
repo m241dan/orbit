@@ -81,7 +81,7 @@ from orbit.agent.domain.endings import (
     end_unverified,
     gave_up,
 )
-from orbit.agent.domain.habitat_waits import HabitatWait, word_waiting_reason
+from orbit.agent.domain.habitat_waits import HabitatNeed, HabitatWait, word_waiting_reason
 from orbit.agent.domain.merge_holds import Beneath, choose_rechecked, holding_sets
 from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
@@ -113,6 +113,7 @@ from orbit.agent.domain.proofs import (
     word_landed_since,
     word_landed_unlisted,
 )
+from orbit.agent.domain.recipes import is_waiting_for_rebase
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.scenario_writing import find_interface_changes
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
@@ -404,10 +405,9 @@ class WorkLane:
         tried: set[str] = set()
         try:
             while (task_id := self.next_work(tried)) is not None:
-                if self._gate.halted():
-                    return "cancelled"
-                if held(task_id):
-                    return "finished"
+                stop = self._find_run_stop(task_id, held)
+                if stop is not None:
+                    return stop
                 model = self._model(task_id)
                 with self._tracing.task(self._board, task_id, model, (cause,)):
                     end = await self._seat_and_run(task_id, tried)
@@ -416,6 +416,13 @@ class WorkLane:
             return "finished"
         finally:
             self._unseat()
+
+    def _find_run_stop(self, task_id: str, held: Callable[[str], bool]) -> RunEnd | None:
+        if self._gate.halted():
+            return "cancelled"
+        if self._waits.needs is not None:
+            return "habitat"
+        return "finished" if held(task_id) else None
 
     def _model(self, task_id: str) -> str | None:
         return self._board.get(task_id).task.settings.model
@@ -821,7 +828,7 @@ class WorkLane:
         if pairing is not None:
             await self._hold_for_pair(state, message, pairing)
             return outcome
-        if self._held_back(state):
+        if self._held_back(state) or await self._wait_for_rebase_beneath(place.root):
             await self._commit_waiting(state, message)
             return outcome
         landing = await self._land_reloading_checks(
@@ -1097,17 +1104,49 @@ class WorkLane:
         await self._save()
 
     async def _land_waiting(self) -> None:
+        tree = self._desk.agents.tree
+        assert tree is not None
         async with self._tree_lock:
             waiting = tuple(self._waiting_in_tree)
-            if self._landable(waiting):
-                landing = await self._land_stacked(waiting)
-                await self._report_stacked()
-                await self._report_unmerged(waiting, landing)
+            if not self._landable(waiting) or await self._wait_for_rebase(await tree.prepare(True)):
+                return
+            landing = await self._land_stacked(waiting)
+            await self._report_stacked()
+            await self._report_unmerged(waiting, landing)
 
     def _landable(self, waiting: Sequence[SavedWaiting]) -> bool:
         holds = self._holds
         held = holds is not None and (holds.held or not holds.is_known)
-        return bool(waiting) and not held and not self._gate.halted()
+        rebasing = is_waiting_for_rebase(self._waits.wait)
+        return bool(waiting) and not held and not rebasing and not self._gate.halted()
+
+    async def _wait_for_rebase_beneath(self, root: str) -> bool:
+        holds = self._holds
+        if holds is not None and holds.held:
+            return False
+        return await self._wait_for_rebase(root)
+
+    async def _wait_for_rebase(self, root: str) -> bool:
+        moved = await self._find_held_recipe_moved(root)
+        if moved is None:
+            return False
+        piece, need = moved
+        reason, detail = word_waiting_reason(need)
+        await self._tasks.finish(piece.state.id, "pending", reason, detail)
+        self._waiting_in_tree = [each for each in self._waiting_in_tree if each != piece]
+        await self._waiting_changed()
+        await self._waits.ask(piece.state.id, need)
+        return True
+
+    async def _find_held_recipe_moved(self, root: str) -> tuple[SavedWaiting, HabitatNeed] | None:
+        habitats, waiting = self._habitats, tuple(self._waiting_in_tree)
+        if habitats is None:
+            return None
+        needs = [await habitats.find_recipe_moved(each.state.id, root) for each in waiting]
+        return next(
+            ((each, need) for each, need in zip(waiting, needs, strict=True) if need is not None),
+            None,
+        )
 
     async def _land_stacked(self, waiting: Sequence[_Landable]) -> Landing:
         tree = self._desk.agents.tree

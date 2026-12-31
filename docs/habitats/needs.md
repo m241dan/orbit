@@ -226,6 +226,21 @@ can't land. Rebase it onto the base's new recipe and propose it with propose_hab
 proven:` and the recipe's files, each fenced or `deleted`, cut to 20,000 characters
 (`MAX_REBASE_CHARACTERS`). Its proven proposal is kept for the task and reruns it as above.
 
+Work that waits under a merge hold asks the same once the base's recipe has moved under it: as the
+hold lifts (`WorkLane._land_waiting`), or as another task's work would land on top of it with no
+hold on, the work lane asks `find_moved` of each piece waiting, in the coder's tree, before
+anything lands. The piece
+whose proven recipe moved leaves the work waiting and its task goes back to `pending` with the
+rebase need's reason, its commits left on `orbit/coder` and its image kept, and the forge smith is
+asked to rebase the recipe; the work landing on top waits in the tree. While the run waits for a
+rebase (`is_waiting_for_rebase`), no held work lands, so nothing refuses the recipe meanwhile, and
+a run still going stops before its next task. The task's rerun writes the rebased recipe into the
+tree and lands it with the work waiting above and beneath it. Removing the task lets the wait go,
+and the work waiting then lands as any would, refused as above while it carries the recipe no
+image is proven for. A hold's fix landing on such work still lands alone, the work set aside and
+told of as `blocked`, so the hold can lift (see
+[Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)).
+
 If the coder's change is dropped, its recipe goes with it: a task that ended without its recipe
 landing, given up, cancelled, removed or refused, with no fix of its chain still to settle and
 no wait kept for its rerun, has its recipe image deleted and the images no

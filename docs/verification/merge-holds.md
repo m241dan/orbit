@@ -57,7 +57,10 @@ checkouts its proof and fails-before check run in are made at them (see
 [Mirrors and checkouts](../habitats/mirrors.md#the-mirror)). Once the fix lands, the set runs again
 on the new commit: passing lifts its hold (`Merges resumed: benchmarks passed.`), and once no hold is
 left the waiting work lands, in order, a conflict handled as any merge's (see
-[How work lands](../tasks/landing.md)). Waiting work that doesn't land stays in the tree, and each
+[How work lands](../tasks/landing.md)), unless a piece carries the recipe Orbit proved for its task
+over a base recipe that has moved since: then that task asks the forge smith again and nothing
+lands until its rerun does (see [Landing the recipe](../habitats/needs.md#landing-the-recipe)).
+Waiting work that doesn't land stays in the tree, and each
 piece is told of with a `TaskMerged` before the session's state stops listing it in
 `waiting_to_merge`; if the work, rebased onto your commits, fails its recheck, each piece's
 `TaskMerged` is `rebased`, its detail naming the step that failed (`⚠ Not merged (rebased): Lint

@@ -19,6 +19,7 @@ from orbit.agent.domain.recipes import (
     find_landed_image,
     find_moved_image,
     find_task_image,
+    is_waiting_for_rebase,
     keep_recipe_image,
     list_ended_images,
     list_landable_recipes,
@@ -444,3 +445,18 @@ def test_recipe_files_worded_for_the_builder_are_cut_to_a_bound() -> None:
     worded = word_recipe_files({"Dockerfile": "x" * (MAX_REBASE_CHARACTERS * 2)})
 
     assert len(worded) <= MAX_REBASE_CHARACTERS
+
+
+@pytest.mark.parametrize(
+    ("wait", "rebasing"),
+    [
+        (None, False),
+        (HabitatWait("1", ("protoc",), 1), False),
+        (HabitatWait("1", REBASE_NEEDS, 1), True),
+        (HabitatWait("1", REBASE_NEEDS, 1, state="rerunning"), True),
+    ],
+)
+def test_only_a_wait_for_a_rebased_recipe_waits_for_a_rebase(
+    wait: HabitatWait | None, rebasing: bool
+) -> None:
+    assert is_waiting_for_rebase(wait) is rebasing

@@ -90,7 +90,10 @@ it is (see [Landing the recipe](../habitats/needs.md#landing-the-recipe)): it la
 restart alike, and the repository's habitat record takes the recipe's image once it has merged. If
 the base's recipe moved since the proof, the work doesn't land: it stays in the checkout, and the
 task waits for the forge smith to rebase the recipe, as a need does. Held work whose base's recipe
-moved meanwhile no longer carries a recipe it may land with, so it's refused as above.
+moved meanwhile asks the forge smith again the same way as the hold lifts, or as other work lands
+on top of it: its task goes back to `pending`, its commits stay on `orbit/coder` and its image is
+kept, and nothing of the work waiting lands until the task's rerun lands it, the work above it
+included.
 
 ## Landing and review
 

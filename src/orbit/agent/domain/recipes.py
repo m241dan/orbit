@@ -271,6 +271,12 @@ def drop_recipe_images(
     return tuple(image for image in recipe_images if image.name not in names)
 
 
+def is_waiting_for_rebase(wait: HabitatWait | None) -> bool:
+    """Whether ``wait`` is a task's, waiting for the forge smith to rebase its proven recipe onto
+    the base's new recipe."""
+    return wait is not None and wait.needs == REBASE_NEEDS
+
+
 def make_rebase_need(image: RecipeImage) -> HabitatNeed:
     """What a task whose proven recipe, ``image``'s, can't land over the base's new recipe waits
     for."""
