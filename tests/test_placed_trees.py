@@ -15,6 +15,22 @@ from orbit.cli.backend import Backend, UserConfig, build_habitat_runtime, build_
 
 FLAGS = Backend(None, None, None, False, False, new=False, name=None)
 
+HELPER = """\
+[roles.helper]
+instructions = "roles/helper.md"
+lane = "helper"
+workspace = "snapshot"
+merge = false
+verify = false
+"""
+
+HELPING = """\
+[triggers.helping]
+on = "task_landed"
+role = "helper"
+prompt = "Help."
+"""
+
 
 @pytest.mark.parametrize(
     ("megabytes", "sizes"),
@@ -117,3 +133,24 @@ async def test_the_shipped_run_command_advice_reaches_the_agents(
 
     assert host.agents is not None
     assert host.agents.run_command_advice == read_run_command_advice()
+
+
+async def test_the_agents_load_checks_over_the_user_config(
+    store: SqliteStore, repo: Path, tmp_path: Path
+) -> None:
+    habitats = HabitatSettings(runner=f"unix://{tmp_path}/runner.sock")
+    user = UserConfig(tmp_path / "config", StorageSettings(), habitats)
+    (user.directory / "roles").mkdir(parents=True)
+    (user.directory / "config.toml").write_text(HELPER)
+    (user.directory / "roles" / "helper.md").write_text("You help.\n")
+    make = build_maker(FLAGS, user, build_habitat_runtime(habitats), pick_session=False)
+    configuring = Configuring(user.directory, worktree=True)
+    source = ServedWorkspaces(store, make, Cloner(tmp_path / "clones"), configuring=configuring)
+    with ExitStack() as stack:
+        stack.callback(source.let_go)
+        host = await source.open(str(repo))
+        await host.close()
+
+    assert host.agents is not None
+    checks = host.agents.load_checks(str(repo), HELPING)
+    assert (checks.triggers["helping"].role, checks.skipped) == ("helper", ())

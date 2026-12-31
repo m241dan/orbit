@@ -9,7 +9,7 @@ from orbit.agent.domain.skipped_settings import word_skipped
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
-from orbit.agent.external.config_file import read_checks
+from orbit.agent.external.config_file import load_checks, read_checks
 
 CONFIG = """\
 [[verification.steps]]
@@ -108,3 +108,68 @@ def test_a_file_with_an_unknown_setting_gives_its_warning_among_the_checks(
 ) -> None:
     write(tmp_path, "colour = 1\n" + CONFIG)
     assert read_checks(str(tmp_path), config_dir).skipped == (word_skipped("colour"),)
+
+
+HELPER = """\
+[roles.helper]
+instructions = "roles/helper.md"
+lane = "helper"
+workspace = "snapshot"
+merge = false
+verify = false
+"""
+
+HELPING = """
+[triggers.helping]
+on = "task_landed"
+role = "helper"
+prompt = "Help."
+"""
+
+
+def write_helper(config_dir: Path) -> None:
+    (config_dir / "roles").mkdir(parents=True)
+    (config_dir / "config.toml").write_text(HELPER)
+    (config_dir / "roles" / "helper.md").write_text("You help.\n")
+
+
+def test_loaded_text_gives_the_checks_read_from_the_file_over_the_user_config(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    write_helper(config_dir)
+    root = tmp_path / "project"
+    write(root, CONFIG + HELPING)
+    loaded = load_checks(str(tmp_path / "unwritten"), CONFIG + HELPING, config_dir)
+    assert "helping" in loaded.triggers
+    assert loaded == read_checks(str(root), config_dir)
+
+
+def test_loaded_text_carries_a_runs_runtime_as_the_read_file_does(
+    tmp_path: Path, config_dir: Path
+) -> None:
+    root = tmp_path / "project"
+    write(root, CONFIG)
+    with pytest.raises(ChecksUnreadable) as read:
+        read_checks(str(root), config_dir, "kiro")
+    with pytest.raises(ChecksUnreadable) as loaded:
+        load_checks(str(tmp_path / "unwritten"), CONFIG, config_dir, "kiro")
+    assert str(loaded.value) == str(read.value)
+    assert " with --runtime kiro: " in str(loaded.value)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ['[[verification.steps]]\nname = ""\ncommand = ["ruff"]\n', "fix_attempts = = 3\n"],
+)
+def test_invalid_loaded_text_is_unreadable_naming_the_roots_project_file(
+    tmp_path: Path, config_dir: Path, text: str
+) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    with pytest.raises(ChecksUnreadable) as loaded:
+        load_checks(str(root), text, config_dir)
+    path = write(root, text)
+    with pytest.raises(ChecksUnreadable) as read:
+        read_checks(str(root), config_dir)
+    assert str(loaded.value) == str(read.value)
+    assert str(loaded.value).startswith(f"{path}: ")
