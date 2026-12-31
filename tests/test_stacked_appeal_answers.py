@@ -44,7 +44,6 @@ class Book:
             ignore_change,
             ignore_awaited,
             lambda: True,
-            ignore_awaited,
             self.queue,
             lambda: True,
             find_no_lens,

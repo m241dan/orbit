@@ -34,7 +34,6 @@ from orbit.agent.domain.appeals import (
     list_copy_paths,
     list_repair_files,
     list_test_proofs,
-    list_unlanded_proofs,
     open_appeal,
     read_appeal,
     read_appeal_answer,
@@ -52,7 +51,6 @@ from orbit.agent.domain.appeals import (
     word_appealed_again,
     word_change_asked,
     word_changed_notice,
-    word_dismissal_reason,
     word_held_run,
     word_not_spec_test,
     word_planner_appeal,
@@ -226,11 +224,10 @@ def test_the_copys_paths_are_the_bases_and_carried_files_but_those_deleted() -> 
     assert list_copy_paths("spec", base, copy) == (TEST, "spec/orbit.toml")
 
 
-def test_the_proofs_holding_a_test_and_those_unlanded_are_found() -> None:
+def test_the_proofs_holding_a_test_are_found_whether_landed_or_not() -> None:
     holding, landed = proof({TEST: "a"}), proof({TEST: "a"}, "landed")
     held = list_test_proofs((holding, landed, proof({OTHER: "b"})), TEST)
     assert held == (holding, landed)
-    assert list_unlanded_proofs(held) == (holding,)
 
 
 def test_a_removal_deletes_a_test_the_base_holds_and_nothing_else() -> None:
@@ -251,11 +248,10 @@ def test_the_briefs_of_answered_appeals_follow_the_prompt() -> None:
     assert "The test is removed" in word_answered_brief(REMOVED)
 
 
-def test_a_removal_is_worded_for_the_notice_and_the_dismissal() -> None:
+def test_a_removal_is_worded_for_the_notice() -> None:
     assert word_removed_notice(REMOVED) == (
         f"{TEST} was removed on appeal A1, agreed by the planner: The plan drops it."
     )
-    assert word_dismissal_reason("A1", "Why.") == "Removed on appeal A1: Why."
 
 
 def test_the_planners_message_names_the_appeal_task_test_text_and_reason() -> None:

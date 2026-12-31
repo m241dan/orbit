@@ -2186,7 +2186,6 @@ def appeals_for(desk: AgentDesk, tasks: Tasks) -> Appeals:
         ignore_change,
         ignore_awaited,
         lambda: False,
-        ignore_awaited,
         queue_no_repair,
         lambda: False,
         find_no_lens,

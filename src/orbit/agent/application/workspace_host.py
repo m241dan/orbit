@@ -830,7 +830,6 @@ class WorkspaceHost:
             self._events.put_nowait,
             self._wait_changed,
             self._is_planner_ready,
-            ignore_awaited if lane is None else lane.dismiss_on_appeal,
             self._queue_repair,
             self._is_prover_ready,
             _find_no_lens if lane is None else lane.find_lens,

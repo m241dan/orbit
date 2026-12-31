@@ -332,7 +332,7 @@ async def test_an_answer_carries_on_the_appealing_task_before_a_task_queued_ahea
     await rig.close()
 
 
-async def test_an_appeal_removing_the_only_unlanded_proof_ends_the_task_with_nothing_left() -> None:
+async def test_a_removal_of_the_only_unlanded_proof_ends_the_task_dismissing_nothing() -> None:
     heard = Heard()
     rig = await waiting_rig(heard=heard)
     rig.tree.holding = False
@@ -342,11 +342,7 @@ async def test_an_appeal_removing_the_only_unlanded_proof_ends_the_task_with_not
 
     assert (rig.task().reason, len(heard.tasks)) == (NOTHING_LEFT, 1)
     assert [proof.state for proof in rig.store.finding_proofs.values()] == ["retired"]
-    [finding] = board_of(rig.session).get("2").findings
-    assert (finding.outcome, finding.reason) == (
-        "dismissed",
-        f"Removed on appeal A1: {REMOVE_NOTE}",
-    )
+    assert list_dismissed(rig) == []
     notice = (
         f"{TEST_FILE} was removed on appeal A1, agreed by the planner: {REMOVE_NOTE.rstrip('.')}."
     )
@@ -669,19 +665,4 @@ async def test_retiring_the_scenario_whose_fix_waits_on_its_appeal_starts_the_ru
     assert "batch-2" not in lane_of(rig.session).planner.open_batches
     assert APPEAL_DROPPED_NOTE in rig.seen.notices()
     assert heard.tasks[1].startswith("Add a flag.")
-    await rig.close()
-
-
-async def test_a_dismissal_on_appeal_of_a_finding_the_review_no_longer_holds_changes_nothing() -> (
-    None
-):
-    heard = Heard()
-    rig = await waiting_rig(heard=heard)
-    lane = lane_of(rig.session)
-    before = lane.snapshot()
-
-    await lane.dismiss_on_appeal("batch-9", "F1", "Gone.")
-    await lane.dismiss_on_appeal("batch-1", "F9", "Gone.")
-
-    assert lane.snapshot() == before
     await rig.close()

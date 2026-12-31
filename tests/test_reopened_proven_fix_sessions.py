@@ -1,5 +1,4 @@
 from collections.abc import Awaitable, Callable
-from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -15,11 +14,10 @@ from orbit.agent.domain.merge_holds import (
 )
 from orbit.agent.domain.tools import VERIFY_FINDING
 from orbit.execution import ignore_awaited
-from orbit.protocol import BUGS_REVIEWER, EditTask, RunTasks, TaskState, TurnEndReason
+from orbit.protocol import BUGS_REVIEWER, EditTask, RunTasks, TaskState
 from tests.agent_fakes import (
     Call,
     FakeStore,
-    Script,
     errs,
     holds_of,
     lane_of,
@@ -27,7 +25,16 @@ from tests.agent_fakes import (
     start,
     turns_of,
 )
-from tests.lens_sessions import CRASH, ROLES_WITH_LENSES, Act, Cast, finds, held_session, titled
+from tests.lens_sessions import (
+    CRASH,
+    VERIFYING_ROLES,
+    Act,
+    Cast,
+    files_proven,
+    finds,
+    held_session,
+    titled,
+)
 from tests.merge_hold_helpers import LandingTree, Seen
 from tests.waiting import eventually
 
@@ -61,47 +68,11 @@ async def reruns(session: WorkspaceHost, fix: TaskState) -> None:
     await send(session, RunTasks())
 
 
-VERIFYING_ROLES = {
-    **ROLES_WITH_LENSES,
-    BUGS_REVIEWER: ROLES_WITH_LENSES[BUGS_REVIEWER].model_copy(
-        update={
-            "tools": ROLES_WITH_LENSES[BUGS_REVIEWER].tools.model_copy(
-                update={"orbit": (*ROLES_WITH_LENSES[BUGS_REVIEWER].tools.orbit, VERIFY_FINDING)}
-            )
-        }
-    ),
-}
-
-
 def verifies_crash(replies: list[Reply]) -> Act:
     async def act(call: Call) -> None:
         replies.append(await call(VERIFY_FINDING, id="F1", verdict="resolved", note="Fixed."))
 
     return act
-
-
-def files_proven(sessions: list[WorkspaceHost]) -> Script:
-    async def merge(call: Call) -> TurnEndReason:
-        await call("get_task")
-        lane = lane_of(sessions[0])
-        lane._group_by_batch = {
-            batch: replace(
-                group,
-                findings=tuple(replace(finding, proof="proven") for finding in group.findings),
-            )
-            for batch, group in lane._group_by_batch.items()
-        }
-        await call(
-            "suggest_task",
-            title="Fix the crash",
-            prompt="Please fix the crash.",
-            findings=["F1"],
-            severity="blocking",
-        )
-        await call("complete_task", summary="Merged")
-        return "completed"
-
-    return merge
 
 
 def proven_cast(replies: list[Reply], *fixes: Act) -> Cast:

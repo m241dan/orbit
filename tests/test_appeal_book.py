@@ -23,6 +23,7 @@ from orbit.agent.domain.proofs import (
     CARRIED_STATES,
     OfferedCommand,
     Proof,
+    ProofRecordState,
     StoredProof,
     list_offered_commands,
 )
@@ -84,6 +85,18 @@ class RepairQueue:
         return str(8 + len(self.prompts))
 
 
+class RetiringStore(FakeStore):
+    """A store awaiting ``retiring`` before each change of a proof's state."""
+
+    def __init__(self, retiring: Callable[[], Awaitable[None]]) -> None:
+        super().__init__()
+        self.retiring = retiring
+
+    async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:
+        await self.retiring()
+        return await super().set_proof_state(proof_id, state)
+
+
 @dataclass
 class Book:
     appeals: Appeals
@@ -92,7 +105,6 @@ class Book:
     repairs: RepairQueue
     delivered: list[str] = field(default_factory=list)
     posted: list[Event] = field(default_factory=list)
-    dismissed: list[tuple[str, str, str]] = field(default_factory=list)
     starts: dict[str, str] = field(default_factory=dict)
 
 
@@ -100,12 +112,12 @@ def make_book(
     tree: FakeTree | None,
     proofs: tuple[StoredProof, ...] = (),
     changed: Callable[[], Awaitable[None]] = ignore_awaited,
-    dismissing: Callable[[], Awaitable[None]] = ignore_awaited,
+    retiring: Callable[[], Awaitable[None]] = ignore_awaited,
     refusals: list[Exception] | None = None,
 ) -> Book:
     tasks = Tasks(TaskBoard(), ignore_awaited)
     tasks.board.add(TaskSpec(prompt="Fix the crash."))
-    store = FakeStore()
+    store = RetiringStore(retiring)
 
     async def carry(task_id: str) -> tuple[StoredProof, ...]:
         return tuple(
@@ -119,7 +131,6 @@ def make_book(
 
     delivered: list[str] = []
     posted: list[Event] = []
-    dismissed: list[tuple[str, str, str]] = []
     starts: dict[str, str] = {}
     queue = RepairQueue()
 
@@ -127,10 +138,6 @@ def make_book(
         if refusals:
             raise refusals.pop()
         delivered.append(text)
-
-    async def dismiss(batch: str, finding: str, reason: str) -> None:
-        await dismissing()
-        dismissed.append((batch, finding, reason))
 
     parts = AppealParts(
         tasks,
@@ -143,13 +150,12 @@ def make_book(
         posted.append,
         changed,
         lambda: True,
-        dismiss,
         queue,
         lambda: queue.ready,
         lambda stored: f"lens-of-{stored.proof.finding}",
         starts.get,
     )
-    return Book(Appeals(parts), tasks, store, queue, delivered, posted, dismissed, starts)
+    return Book(Appeals(parts), tasks, store, queue, delivered, posted, starts)
 
 
 def tree_with_test() -> FakeTree:
@@ -418,7 +424,7 @@ async def test_two_answers_at_once_are_taken_one_at_a_time() -> None:
     async def resume(appeal_id: str) -> None:
         resumed.append(appeal_id)
 
-    book = make_book(FakeTree(), (StoredProof(1, PROOF),), dismissing=hold)
+    book = make_book(FakeTree(), (StoredProof(1, PROOF),), retiring=hold)
     book.appeals.resume = resume
     await book.store.save_proof(PROOF)
     await open_one(book)
@@ -436,7 +442,7 @@ async def test_two_answers_at_once_are_taken_one_at_a_time() -> None:
     assert resumed == ["A1"]
 
 
-async def test_a_removal_retires_a_landed_proof_without_dismissing_its_finding() -> None:
+async def test_a_removal_retires_a_landed_proof() -> None:
     landed = replace(PROOF, state="landed")
     book = make_book(FakeTree(), (StoredProof(1, landed),))
     await book.store.save_proof(landed)
@@ -446,7 +452,6 @@ async def test_a_removal_retires_a_landed_proof_without_dismissing_its_finding()
 
     assert not reply.is_error
     assert [proof.state for proof in book.store.finding_proofs.values()] == ["retired"]
-    assert book.dismissed == []
 
 
 async def save_two_unlanded(book: Book) -> None:
@@ -459,11 +464,7 @@ def list_states(book: Book) -> list[str]:
     return [proof.state for proof in book.store.finding_proofs.values()]
 
 
-def list_dismissed_findings(book: Book) -> list[str]:
-    return [finding for _, finding, _ in book.dismissed]
-
-
-async def test_a_removal_failing_partway_then_answered_again_dismisses_each_finding_once() -> None:
+async def test_a_removal_failing_partway_then_answered_again_retires_the_rest() -> None:
     book = make_book(FakeTree(), TWO_UNLANDED)
     await save_two_unlanded(book)
     book.store.proof_state_failures = {2: "disk full"}
@@ -473,24 +474,22 @@ async def test_a_removal_failing_partway_then_answered_again_dismisses_each_find
     assert failed.is_error
     assert book.appeals.find_pending("1") is not None
     assert list_states(book) == ["retired", "confirmed"]
-    assert list_dismissed_findings(book) == ["F1"]
     book.store.proof_state_failures = {}
     retried = await book.appeals.answer(REMOVAL)
 
     assert not retried.is_error
     assert list_states(book) == ["retired", "retired"]
-    assert list_dismissed_findings(book) == ["F1", "F2"]
     assert book.appeals.find_pending("1") is None
 
 
-async def test_a_removal_cancelled_partway_still_retires_and_dismisses_every_proof() -> None:
+async def test_a_removal_cancelled_partway_still_retires_every_proof() -> None:
     entered, gate = asyncio.Event(), asyncio.Event()
 
     async def hold() -> None:
         entered.set()
         await gate.wait()
 
-    book = make_book(FakeTree(), TWO_UNLANDED, dismissing=hold)
+    book = make_book(FakeTree(), TWO_UNLANDED, retiring=hold)
     await save_two_unlanded(book)
     answering = asyncio.ensure_future(book.appeals.answer(REMOVAL))
     await eventually(entered.is_set)
@@ -503,7 +502,6 @@ async def test_a_removal_cancelled_partway_still_retires_and_dismisses_every_pro
 
     assert not retried.is_error
     assert list_states(book) == ["retired", "retired"]
-    assert list_dismissed_findings(book) == ["F1", "F2"]
     assert book.appeals.find_pending("1") is None
 
 

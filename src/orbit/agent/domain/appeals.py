@@ -330,10 +330,6 @@ def list_test_proofs(proofs: Sequence[StoredProof], test: str) -> tuple[StoredPr
     return tuple(stored for stored in proofs if test in stored.proof.files)
 
 
-def list_unlanded_proofs(proofs: Sequence[StoredProof]) -> tuple[StoredProof, ...]:
-    return tuple(stored for stored in proofs if stored.proof.state == "confirmed")
-
-
 def choose_removal(appeal: Appeal, base: Collection[str]) -> AgreedChanges:
     """The change to the spec folder removing ``appeal``'s test: deleting it when the ``base``'s
     folder holds it, and none when only a proof brought it."""
@@ -580,10 +576,6 @@ def word_removed_notice(appeal: Appeal) -> str:
         f"{appeal.test} was removed on appeal {appeal.id}, agreed by the planner:"
         f" {_strip_period(appeal.note)}."
     )
-
-
-def word_dismissal_reason(appeal_id: str, note: str) -> str:
-    return f"Removed on appeal {appeal_id}: {note}"
 
 
 def word_appeal_refusal(appeal_id: str) -> str:

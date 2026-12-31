@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Any
 
 from orbit.agent.application.ports import Reply
@@ -12,6 +13,7 @@ from orbit.agent.domain.tools import (
     GIVE_UP,
     REPORT_PROGRESS,
     SUGGEST_TASK,
+    VERIFY_FINDING,
 )
 from orbit.agent.domain.triggers import Trigger
 from orbit.protocol import BUGS_REVIEWER, REVIEWER, TaskState, TurnEndReason
@@ -24,6 +26,7 @@ from tests.agent_fakes import (
     board_of,
     build_lens,
     checking,
+    lane_of,
     session_for,
     with_orbit_tools,
     work_lane_of,
@@ -39,6 +42,18 @@ ROLES_WITH_LENSES = {
     BUGS_REVIEWER: build_lens(blocking=True),
     TESTS: build_lens(blocking=False),
     REVIEWER: with_orbit_tools(ROLES[REVIEWER], MERGE_TOOLS),
+}
+
+
+VERIFYING_ROLES = {
+    **ROLES_WITH_LENSES,
+    BUGS_REVIEWER: ROLES_WITH_LENSES[BUGS_REVIEWER].model_copy(
+        update={
+            "tools": ROLES_WITH_LENSES[BUGS_REVIEWER].tools.model_copy(
+                update={"orbit": (*ROLES_WITH_LENSES[BUGS_REVIEWER].tools.orbit, VERIFY_FINDING)}
+            )
+        }
+    ),
 }
 
 
@@ -68,14 +83,17 @@ Act = Callable[[Call], Awaitable[TurnEndReason | None]]
 
 class Cast:
     """Agents acting on their tasks by prompt, whichever lane launches them first: each fetches
-    its task and plays the next act of the first cue among ``acts`` its prompt holds with acts
-    left, then claims it done, unless the act ends the turn itself by returning how."""
+    its task, noting it in ``briefs``, and plays the next act of the first cue among ``acts`` its
+    prompt holds with acts left, then claims it done, unless the act ends the turn itself by
+    returning how."""
 
     def __init__(self, acts: dict[str, list[Act]]) -> None:
         self.acts = {cue: list(each) for cue, each in acts.items()}
+        self.briefs: list[str] = []
 
     async def __call__(self, call: Call) -> TurnEndReason:
         brief = (await call("get_task")).text
+        self.briefs.append(brief)
         cue = next(cue for cue, acts in self.acts.items() if cue in brief and acts)
         ended = await self.acts[cue].pop(0)(call)
         if ended is not None:
@@ -109,6 +127,30 @@ def files(*filings: tuple[str, str, str], replies: list[Reply] | None = None) ->
                 replies.append(reply)
                 if reply.is_error:
                     await call("dismiss_finding", finding=finding, reason="Refused.")
+        await call("complete_task", summary="Merged")
+        return "completed"
+
+    return merge
+
+
+def files_proven(sessions: list[WorkspaceHost]) -> Script:
+    async def merge(call: Call) -> TurnEndReason:
+        await call("get_task")
+        lane = lane_of(sessions[0])
+        lane._group_by_batch = {
+            batch: replace(
+                group,
+                findings=tuple(replace(finding, proof="proven") for finding in group.findings),
+            )
+            for batch, group in lane._group_by_batch.items()
+        }
+        await call(
+            "suggest_task",
+            title="Fix the crash",
+            prompt="Please fix the crash.",
+            findings=["F1"],
+            severity="blocking",
+        )
         await call("complete_task", summary="Merged")
         return "completed"
 

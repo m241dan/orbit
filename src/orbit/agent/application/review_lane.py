@@ -886,16 +886,6 @@ class ReviewLane:
         await self._hooks.changed()
         return Reply(f"Dismissed {dismissed.finding}.")
 
-    async def dismiss_on_appeal(self, batch: str, finding: str, reason: str) -> None:
-        """Dismiss ``finding`` of ``batch`` for ``reason``, as an appeal removed its proof, if the
-        review still holds it."""
-        group = self._group_by_batch.get(batch)
-        if group is None or all(each.id != finding for each in group.findings):
-            return
-        self._group_by_batch[batch] = mark_dismissed(group, Dismissal(finding, reason))
-        await self._show_findings((self._group_by_batch[batch],))
-        await self._hooks.changed()
-
     def completion_refusal(self, task_id: str) -> str | None:
         merging = self._merging_in(task_id)
         if merging is not None:

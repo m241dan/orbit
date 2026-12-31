@@ -75,7 +75,7 @@ call still leaves the appeal waiting on it.
 answered, one a prover is repairing (`Appeal <id> waits for a prover's repair.`), an empty note and
 a verdict other than `keep`, `change` or `remove`; answers are taken one at a time. It also refuses an appeal whose task is no longer on the board (`refuse_answer`) with
 `Task <task> was removed, so appeal <id> has nothing left to answer and <test> stands.`: the
-appeal stays open, and nothing is retired, dismissed or posted.
+appeal stays open, and nothing is retired or posted.
 
 An appeal keeps the commit its task's work started on as it opened (`Appeal.start`, from
 `AppealParts.work_start`), held work beneath it included, or none while the task wasn't running
@@ -95,8 +95,12 @@ base's tip.
   carries on only once the change is agreed. With no prover to repair it, the answer is refused
   with `No prover can change the test; answer keep or remove.`, the appeal left open.
 - `remove`: the test is retired. Every proof the task carries holding the test is set `retired`
-  in the store, so no task carries it any more, and the finding of each not yet landed is
-  dismissed in its review with `Removed on appeal <id>: <note>`. A test the base's folder holds is
+  in the store, so no task carries it any more. Removing a test says the test was wrong, not the
+  finding: the finding each proof proves stays `filed`, is recorded `fixed` when its fix lands as
+  any finding is, and its lens is briefed on it at the fix's batch review, its proof worded
+  `Retired: an appeal removed its test, so it no longer runs.`, and decides with
+  `verify_finding` whether it's fixed, a proven finding's hold lifting or staying on that verdict
+  (see [Blocking findings](blocking-findings.md#when-the-hold-lifts)). A test the base's folder holds is
   deleted, as the appeal's agreed change (`choose_removal`), and a `Notice` says `<test> was
   removed on appeal <id>, agreed by the planner: <note>.`. A new agent then carries on the task,
   unless the task now carries no proof, has no agreed change and holds no changes of its own,
@@ -107,12 +111,10 @@ base's tip.
 
 When the task's proofs can't be read, or retiring one fails, the appeal stays open and the planner
 is told why: `Orbit couldn't remove <test>, so appeal <id> stays open: <error>`, where an unread
-store's error is `Orbit couldn't read the proofs task <id> carries: <error>`. Each proof is
-retired before its finding is dismissed, so a failure partway leaves no dismissed finding whose
-proof still holds, and answering again retires and dismisses the rest. Once retiring has
-started, a cancelled answer (the planner disconnecting or the session closing) still runs it to
-the end before the cancellation goes on, so every proof read is retired and each unlanded one's
-finding dismissed, leaving the appeal open for an answer that closes it. Each answer starts the
+store's error is `Orbit couldn't read the proofs task <id> carries: <error>`. Answering again
+retires the rest. Once retiring has started, a cancelled answer (the planner disconnecting or the
+session closing) still runs it to the end before the cancellation goes on, so every proof read is
+retired, leaving the appeal open for an answer that closes it. Each answer starts the
 work lane again, the appealing task first: the task of the latest answered appeal still pending
 (`find_rerun_task`), while the appeal a run waits on is the open one whose task is pending
 (`find_waiting_appeal`).

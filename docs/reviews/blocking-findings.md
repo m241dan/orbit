@@ -51,6 +51,11 @@ keeps the hold: the merge pass filing the `Reopened:` finding as `blocking` make
 as below, and otherwise the hold stays unchecked, as does one whose lens gave no verdict (it
 didn't run, failed or was removed).
 
+A proven finding whose proof's test an appeal removed while its fix ran keeps its hold the same
+way: the appeal retires the proof but leaves the finding filed, so its lens is briefed on it at the
+fix's batch review, the proof worded as retired, and its `verify_finding` decides the hold as for
+any proven finding (see [Appeals](appeals.md#answering)).
+
 For a hold proving didn't run for, when that review ends, the hold lifts (`Merges resumed: the finding from bugs-reviewer is fixed.`)
 unless its merge pass files another blocking task from that lens's findings: a review that found
 nothing, that lens finding nothing blocking, and a merge pass dismissing the finding or filing it

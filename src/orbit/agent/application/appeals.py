@@ -53,7 +53,6 @@ from orbit.agent.domain.appeals import (
     list_repair_files,
     list_task_appeals,
     list_test_proofs,
-    list_unlanded_proofs,
     name_work_ref,
     open_appeal,
     read_appeal,
@@ -66,7 +65,6 @@ from orbit.agent.domain.appeals import (
     start_repair,
     word_answer_reply,
     word_changed_notice,
-    word_dismissal_reason,
     word_planner_appeal,
     word_referral_reply,
     word_removal_failed,
@@ -88,10 +86,6 @@ from orbit.execution.cancelling import shielded, waited_out
 from orbit.protocol import Event, Notice
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
-DismissFinding = Callable[[str, str, str], Awaitable[None]]
-"""Dismiss the finding of a review's batch, given the batch, the finding's id and the reason, if
-the review still holds it."""
-
 QueueRepair = Callable[[str], Awaitable[str | None]]
 """Queue a prover task repairing an appeal's test with the prompt given, returning its id; none
 when no prover can repair it."""
@@ -106,9 +100,9 @@ class AppealParts:
     read the proofs a task carries, ``carried_proofs``, and the commands its session's proofs
     offer, ``session_commands``, the coder's ``tree``, if any, the spec folder as configured,
     ``spec_folder``, how to ``deliver`` a message to the planner, ``post`` a notice and save what
-    ``changed``, whether a planner can answer, ``planner_ready``, how to ``dismiss`` a finding,
-    ``queue_repair`` a prover task repairing a test, whether a prover can, ``prover_ready``,
-    ``find_lens`` of a proof, and the commit a running task's own work starts on, ``work_start``,
+    ``changed``, whether a planner can answer, ``planner_ready``, how to ``queue_repair`` a
+    prover task repairing a test, whether a prover can, ``prover_ready``, ``find_lens`` of a
+    proof, and the commit a running task's own work starts on, ``work_start``,
     held work beneath it included, which Orbit's copy for the task starts from, else the base's
     tip, and which an appeal keeps from its opening for its answers' reads."""
 
@@ -122,7 +116,6 @@ class AppealParts:
     post: Callable[[Event], None]
     changed: Callable[[], Awaitable[None]]
     planner_ready: Callable[[], bool]
-    dismiss: DismissFinding
     queue_repair: QueueRepair
     prover_ready: Callable[[], bool]
     find_lens: FindLens
@@ -464,9 +457,7 @@ class Appeals:
             return {}
         base = await self._read_base(appeal.start)
         held = list_test_proofs(await self._read_held(appeal.task), appeal.test)
-        unlanded = list_unlanded_proofs(held)
-        reason = word_dismissal_reason(appeal.id, answer.note)
-        await waited_out(self._retire(held, unlanded, reason))
+        await waited_out(self._retire(held))
         return choose_removal(appeal, () if base is None else base.listed)
 
     async def _collect_carried(self, task_id: str) -> tuple[StoredProof, ...]:
@@ -478,13 +469,9 @@ class Appeals:
             raise ReadFailed(held.reason)
         return held
 
-    async def _retire(
-        self, held: Collection[StoredProof], unlanded: Collection[StoredProof], reason: str
-    ) -> None:
+    async def _retire(self, held: Collection[StoredProof]) -> None:
         for stored in held:
             await self._parts.store.set_proof_state(stored.id, "retired")
-            if stored in unlanded:
-                await self._parts.dismiss(stored.proof.batch, stored.proof.finding, reason)
 
 
 def _count_answer(appeal: Appeal) -> None:
