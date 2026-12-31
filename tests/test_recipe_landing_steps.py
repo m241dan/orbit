@@ -212,6 +212,16 @@ async def test_the_ended_tasks_images_are_dropped_and_a_landed_one_taken() -> No
     assert made.store.recipe_images == (live, other_session)
 
 
+async def test_a_clean_up_whose_only_ended_image_landed_takes_it_and_leaves_none() -> None:
+    made = await landings_over(image_of("1"))
+    land(made, {"Dockerfile": PROTOC})
+
+    await made.landings.clean_up(())
+
+    assert made.record.slice_digest == NEW_SLICE
+    assert made.store.recipe_images == ()
+
+
 async def test_a_clean_up_with_every_task_live_changes_nothing() -> None:
     made = await landings_over(image_of("1"))
     land(made, {"Dockerfile": PROTOC})

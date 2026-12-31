@@ -156,7 +156,8 @@ ReadChecks = Callable[[str], ConfiguredChecks]
 
 LoadChecks = Callable[[str, str], ConfiguredChecks]
 """Reads the checks a text sets as the config file of the project in a directory, given the
-directory and then the text. Raises :class:`ChecksUnreadable` when it doesn't load."""
+directory and then the text, opening no file in the directory, since the text is the work's
+unreviewed config. Raises :class:`ChecksUnreadable` when it doesn't load."""
 
 FindCapacity = Callable[[], Awaitable[Memory]]
 """Finds the memory the habitat runtime can give containers. Raises :class:`RuntimeFailed` when

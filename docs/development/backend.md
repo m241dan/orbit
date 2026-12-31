@@ -53,7 +53,7 @@ git repository a workspace is in, fingerprints it, and places orbit's directory 
 it, and checking that its `[[skills]]` paths are in the workspace, and for
 `orbit config show` what the configuration is resolved from
 (`read_config_sources`), and the checks it sets again when a landing changes it
-(`read_checks`), or as a coder's work writes it (`load_checks`), and `role_instructions` the instructions files its roles and your
+(`read_checks`), or as a coder's work writes it (`load_checks`, which opens no file in the checkout, leaving instructions and prompts as written and reading no skill), and `role_instructions` the instructions files its roles and your
 personal roles name (`resolve_instructions`);
 `built_in_roles` reads the built-in roles from `instructions/roles.toml` and their
 instructions from the Markdown files it names (`read_instruction_files` names them);

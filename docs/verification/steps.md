@@ -287,7 +287,10 @@ A task's work may add task checks to `.orbit/config.toml`, or edit them, and eac
 the claim that adds it, not only from the next task on. When the work in the coder's checkout
 changes the file since the commit it shares with the base, the claim reads it as the work writes
 it (`WorkCheckReader`, through `Checkouts.read_files` and the `LoadChecks` port, which loads the
-text as `read_checks` would the file, user config and all, into `Agents.load_checks`) and
+text as `read_checks` would the file, user config and all, into `Agents.load_checks`, but opens
+no file in the checkout: the roles' instructions and the triggers' prompts stay as the text
+writes them, a `.md` name unread, and no project skill is read, so the work's config can't make
+orbit read a file outside the checkout, a symlink or a FIFO) and
 compares its steps with those configured now (`find_added_checks`): a step that's new, or whose
 command, paths, narrows or set differ from the configured step of the same name, is added. The
 claim then runs every configured step as before, one the work removes included, and after them

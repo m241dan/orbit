@@ -47,10 +47,11 @@ def read_checks(root: str, config_dir: Path, runtime: str | None = None) -> Conf
 def load_checks(
     root: str, text: str, config_dir: Path, runtime: str | None = None
 ) -> ConfiguredChecks:
-    """The checks :func:`read_checks` would read in ``root`` were its project file ``text``.
-    Raises :class:`ChecksUnreadable`, naming the file, if a file can't be read or is invalid."""
-    project = partial(_load_project, text)
-    return _take_checks(lambda: _read_layered(root, config_dir, runtime, project).config)
+    """The checks :func:`read_checks` would read in ``root`` were its project file ``text``,
+    opening no file under ``root``: the roles' instructions and the triggers' prompts stay as
+    ``text`` writes them, and no skill is read. Raises :class:`ChecksUnreadable`, naming the
+    file, if the user config can't be read or ``text`` is invalid."""
+    return _take_checks(lambda: _load_unopened(root, text, config_dir, runtime))
 
 
 def _take_checks(read: Callable[[], OrbitConfig]) -> ConfiguredChecks:
@@ -59,6 +60,12 @@ def _take_checks(read: Callable[[], OrbitConfig]) -> ConfiguredChecks:
     except (ConfigError, OSError) as exc:
         raise ChecksUnreadable(str(exc)) from exc
     return config.checks
+
+
+def _load_unopened(root: str, text: str, config_dir: Path, runtime: str | None) -> OrbitConfig:
+    config = _read_files(root, config_dir, runtime, partial(_load_project, text)).config
+    _check_tmp_size(root, config_dir, config)
+    return config
 
 
 def read_config_sources(root: str, config_dir: Path) -> ConfigSources:
@@ -97,7 +104,7 @@ def _read_project(path: Path) -> _Project:
 
 
 def _load_project(text: str, path: Path) -> _Project:
-    return _Project(load_toml(text, str(path), lambda t: _with_texts(t, path.parent)), str(path))
+    return _Project(load_toml(text, str(path), dict), str(path))
 
 
 def _read_layered(
