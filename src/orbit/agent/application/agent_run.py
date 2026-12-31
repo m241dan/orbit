@@ -56,6 +56,7 @@ from orbit.agent.application.verifier import (
 from orbit.agent.domain.added_checks import (
     NO_ADDED_CHECKS,
     WorkChecks,
+    add_unloadable_note,
     add_unrun_note,
     list_added_steps,
     list_unrun_set_steps,
@@ -902,7 +903,7 @@ class AgentRun:
         self._span.set_attributes({AttributeKey.CHECK_RUNS: self._check_runs})
         if asks_pass:
             return await self._answer_pass(ticket, visible.work)
-        return await self._checked(steps[step_name], ticket)
+        return await self._checked(steps[step_name], ticket, visible.work)
 
     async def _find_ticketed_steps(self, ticket: CheckTicket) -> _VisibleSteps:
         """The steps visible to the ``run_check`` call with ``ticket``, retiring it when listing
@@ -945,7 +946,7 @@ class AgentRun:
             for step, checked in zip(passed.steps, passed.checked, strict=False)
         )
         self._run_window.record_pass(ticket, runs)
-        return Reply(word_pass_reply(passed.steps, passed.outcomes))
+        return Reply(add_unloadable_note(word_pass_reply(passed.steps, passed.outcomes), work))
 
     async def _run_pass(self, request: Span, work: WorkChecks) -> PassRun:
         assert self._verifier is not None
@@ -963,8 +964,11 @@ class AgentRun:
                 ),
             )
 
-    async def _checked(self, step: VerificationStep, ticket: CheckTicket) -> Reply:
-        """The result of running ``step``, in a task the run stops if it ends first."""
+    async def _checked(
+        self, step: VerificationStep, ticket: CheckTicket, work: WorkChecks
+    ) -> Reply:
+        """The result of running ``step``, in a task the run stops if it ends first, noting when
+        the ``work``'s config doesn't load."""
         turn = self._turn
         try:
             checked = await self._checks_in_flight.run(self._run_one(step, current_span()))
@@ -974,7 +978,7 @@ class AgentRun:
             self._run_window.retire(ticket)
             return Reply(word_not_called_for(step))
         self._run_window.record(ticket, _check_run(step, checked, self._image))
-        return Reply(word_step_reply(step, checked.outcome))
+        return Reply(add_unloadable_note(word_step_reply(step, checked.outcome), work))
 
     def _answer_interrupted(
         self, ticket: CheckTicket, cancelled: asyncio.CancelledError, turn: int

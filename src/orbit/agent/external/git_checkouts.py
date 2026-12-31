@@ -38,6 +38,8 @@ CHECKOUTS_DIR = "checkouts"
 CHECKOUT_REFS = "refs/orbit/checkouts/"
 RUN_REFS = "refs/orbit/runs/"
 ALTERNATES = Path(".git") / "objects" / "info" / "alternates"
+SYMLINK_MODE = "120000"
+_LITERAL_PATHS = {"GIT_LITERAL_PATHSPECS": "1"}
 
 _MAKE_LOCK_BY_CHECKOUT_PATH: weakref.WeakValueDictionary[Path, asyncio.Lock] = (
     weakref.WeakValueDictionary()
@@ -214,6 +216,24 @@ class GitCheckouts:
         wanted = [found for found in changed if found in asked]
         return await asyncio.to_thread(_read_bounded, tree, start, wanted, max_bytes)
 
+    async def read_committed_file(
+        self, path: str, commit: str, name: str, max_bytes: int
+    ) -> str | FilesTooLarge | None:
+        """The file ``name`` as ``commit``, which the mirror of the checkout at ``path`` already
+        holds, has it, its size checked in the listing before its blob is read."""
+        workspace_id, _ = self._split_path(path)
+        if not is_repository_path(name):
+            return None
+        mirror = self._mirrors(workspace_id).path
+        listing = ("ls-tree", "-l", "-z", "--full-tree", commit, "--", name)
+        entry = _parse_tree_entry(await read_git(mirror, *listing, env=_LITERAL_PATHS))
+        if entry is None:
+            return None
+        blob, size = entry
+        if size > max_bytes:
+            return FilesTooLarge(size)
+        return await read_git(mirror, "cat-file", "blob", blob)
+
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         workspace_id, name = self._split_path(path)
         tree = self._build_path(workspace_id, name)
@@ -255,6 +275,14 @@ class GitCheckouts:
         if tree.parent.parent != self._root.resolve():
             raise TreeFailed(f"{path} isn't a checkout in {self._root}.")
         return tree.parent.name, tree.name
+
+
+def _parse_tree_entry(listed: str) -> tuple[str, int] | None:
+    meta, _, path = listed.partition("\t")
+    if not path:
+        return None
+    mode, kind, blob, size = meta.split()
+    return (blob, int(size)) if kind == "blob" and mode != SYMLINK_MODE else None
 
 
 @contextlib.contextmanager

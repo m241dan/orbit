@@ -9,6 +9,8 @@ from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.added_checks import (
     MAX_CONFIG_BYTES,
+    word_checks_unloadable,
+    word_config_unread,
     word_set_step_unchecked,
     word_unrun_set_steps,
 )
@@ -35,11 +37,16 @@ LISTED = LOCAL_HABITATS.model_copy(update={"pod_commands": ("w1",)})
 def host_for(
     checkouts: FakeCheckouts, steps: NamedSteps, *scripts: Any, **options: Any
 ) -> WorkspaceHost:
+    """A host whose base, and every commit the work shares with it, configures the task checks
+    in ``options``, ``Smoke`` alone unless they name others."""
+    configured = {"task_checks": (SMOKE,), **options}
+    config = write_config(*configured["task_checks"])
+    checkouts.commit_files = lambda commit: {CONFIG_PATH: config}
     host, _, _ = session_for(
         *scripts,
         habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR),
         verification=Verification(steps),
-        **{"task_checks": (SMOKE,), **options},
+        **configured,
     )
     return host
 
@@ -75,6 +82,7 @@ async def test_a_claim_adding_a_passing_check_lands_and_the_next_task_runs_it_as
 
     script = writes_config(checkouts, write_config(SMOKE, TYPES), replies)
     host = host_for(checkouts, steps, script, claims_done, tree=tree, read_checks=read_checks)
+    checkouts.commit_files = tree.read_at
     events = await asyncio.wait_for(run(host), 5)
     assert merged(events) == ["1"]
     assert steps.names == ["Smoke", "Types"]
@@ -171,3 +179,58 @@ async def test_work_leaving_the_config_alone_is_verified_as_configured() -> None
 
     assert steps.names == ["Smoke", "Smoke"]
     assert merged(events) == ["1"]
+
+
+async def test_a_step_the_base_dropped_since_the_work_started_isnt_added_by_the_work() -> None:
+    checkouts, steps, replies = FakeCheckouts(), NamedSteps({TYPES.command}), Replies()
+    script = writes_config(checkouts, write_config(SMOKE, TYPES), replies)
+    host = host_for(checkouts, steps, script)
+    started = write_config(SMOKE, TYPES)
+    checkouts.commit_files = lambda commit: {CONFIG_PATH: started}
+    events = await asyncio.wait_for(run(host), 5)
+
+    assert "Types" not in steps.names
+    assert merged(events) == ["1"]
+
+
+async def test_the_claim_and_the_recheck_compare_with_the_base_each_reads_then() -> None:
+    checkouts, steps, replies = FakeCheckouts(), NamedSteps(), Replies()
+    tree = FakeTree(Merge("rebased"), Merge("merged"))
+    tree.rebased_bases = ["base-2"]
+    script = writes_config(checkouts, write_config(SMOKE, TYPES), replies)
+    host = host_for(checkouts, steps, script, tree=tree)
+    events = await asyncio.wait_for(run(host), 5)
+
+    assert merged(events) == ["1"]
+    assert checkouts.read_bases == [FakeTree.base, FakeTree.base, "base-2"]
+    assert checkouts.committed_reads == [FakeTree.base, "base-2"]
+    assert steps.names == ["Smoke", "Types", "Smoke", "Types"]
+
+
+async def test_a_claim_on_work_git_cant_read_fails_naming_gits_failure() -> None:
+    checkouts, steps, replies = FakeCheckouts(), NamedSteps(), Replies()
+    script = writes_config(checkouts, write_config(SMOKE, TYPES), replies)
+    checkouts.read_failure = "fatal: bad object"
+    host = host_for(checkouts, steps, script)
+    events = await asyncio.wait_for(run(host), 5)
+
+    [reply] = replies.of("complete_task")
+    assert reply.startswith(f"Fix the failed verification step: {CONFIG_PATH}\n")
+    assert word_config_unread("fatal: bad object") in reply
+    assert merged(events) == []
+
+
+async def test_run_check_on_work_git_cant_read_runs_the_configured_step_naming_gits_failure() -> (
+    None
+):
+    checkouts, steps, replies = FakeCheckouts(), NamedSteps(), Replies()
+    script = writes_config(checkouts, write_config(SMOKE, TYPES), replies, ("Smoke", None))
+    checkouts.read_failure = "fatal: bad object"
+    host = host_for(checkouts, steps, script)
+    await asyncio.wait_for(run(host), 5)
+
+    unread = word_checks_unloadable(word_config_unread("fatal: bad object"))
+    one, whole = replies.of("run_check")
+    assert "Smoke" in one and one.endswith(f"\n\n{unread}")
+    assert whole.endswith(f"\n\n{unread}")
+    assert steps.names[:2] == ["Smoke", "Smoke"]

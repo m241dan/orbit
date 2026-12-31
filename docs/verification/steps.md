@@ -292,16 +292,23 @@ text as `read_checks` would the file, user config and all, into `Agents.load_che
 no file in the checkout: the roles' instructions and the triggers' prompts stay as the text
 writes them, a `.md` name unread, and no project skill is read, so the work's config can't make
 orbit read a file outside the checkout, a symlink or a FIFO) and
-compares its steps with those configured now (`find_added_checks`): a step that's new, or whose
-command, paths, narrows or set differ from the configured step of the same name, is added. The
+compares its steps with those of the config at that shared commit (`find_added_checks`), read
+through `Checkouts.read_committed_file` and loaded the same way, an absent file as an empty one:
+a step that's new, or whose command, paths, narrows or set differ from the shared commit's step of
+the same name, is added. So a base that dropped or edited steps since the work started adds
+nothing to the work's claim; only the work's own changes count. When the shared commit's config
+doesn't load or is past the cap, the work's steps are compared with those configured now. The
 claim then runs every configured step as before, one the work removes included, and after them
 each added task check as the work writes it, its `paths` picking it as any step's do, in the same
 image and check slot; a failure fails the claim as any step's does, naming the step. An added or
 edited step that names a set isn't run this way, and the claim's reply ends saying so (``Not run:
 `Soak`, added or edited in .orbit/config.toml, name a set; …``). A file that doesn't load, or
 holds more than 1,000,000 bytes (`MAX_CONFIG_BYTES`), fails the claim before any step runs, as a
-failed step named `.orbit/config.toml` whose output is the load error. The recheck after a rebase
-at landing reads the work's checks the same way. `run_check` lists and runs the added steps by
+failed step named `.orbit/config.toml` whose output is the load error; so does a file git can't
+read, the work's or the shared commit's (`git couldn't read it: <git's message>`), and a
+`run_check` meanwhile runs the configured steps with that same note at the end of its reply. The
+recheck after a rebase at landing reads the work's checks the same way, against the commit the
+work shares with the base it was rebased onto. `run_check` lists and runs the added steps by
 their names beside the configured ones (the work's own when it edits one), and naming an added
 set step replies that `run_check` doesn't run set steps. Work that leaves the file alone is
 verified as before, and once the work lands its checks are reloaded and the next task runs them

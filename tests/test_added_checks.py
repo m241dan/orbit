@@ -5,6 +5,7 @@ from orbit.agent.domain.added_checks import (
     NO_ADDED_CHECKS,
     AddedChecks,
     ChecksUnloadable,
+    add_unloadable_note,
     add_unrun_note,
     find_added_checks,
     list_added_steps,
@@ -93,3 +94,13 @@ def test_the_reply_names_the_set_steps_that_werent_run() -> None:
 
 def test_the_reply_is_unchanged_without_set_steps() -> None:
     assert add_unrun_note("Done.", AddedChecks((TYPES,))) == "Done."
+
+
+def test_the_reply_names_a_config_that_doesnt_load() -> None:
+    reply = add_unloadable_note("Done.", ChecksUnloadable("bad"))
+
+    assert reply == f"Done.\n\n{word_checks_unloadable('bad')}"
+
+
+def test_the_reply_is_unchanged_when_the_config_loads() -> None:
+    assert add_unloadable_note("Done.", AddedChecks((TYPES,))) == "Done."

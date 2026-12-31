@@ -458,14 +458,20 @@ def check_run_segments(run: RunKey) -> None:
 CHECKOUTS = "/state/checkouts"
 
 
+def hold_no_files(commit: str) -> Mapping[str, str]:
+    return {}
+
+
 class FakeCheckouts:
     """Checkouts that are only paths, ``/state/checkouts/<workspace>/<name>``, noting each made,
     dropped and written in its lists; those in :attr:`left` are found as left from earlier. A
     ``make_failure``, ``drop_failure`` or ``read_failure`` has making, dropping (once it's noted) or
     reading changes raise :class:`TreeFailed`, a checkout's make :class:`CheckoutFailed`, as
     :attr:`keep_failure` has keeping a directory and :attr:`ends_failure` reading a file's ends;
-    :attr:`asked` notes the names each read of files asked for, :attr:`starts` the commit each
-    checkout shares with the base by path, the base itself for one it doesn't name, and
+    :attr:`asked` notes the names each read of files asked for and :attr:`read_bases` the base
+    it was given, :attr:`starts` the commit each checkout shares with the base by path, the base
+    itself for one it doesn't name, :attr:`commit_files` gives the files each commit holds, by
+    path, :attr:`committed_reads` notes the commit each read of one of them asked for, and
     :attr:`files` holds the bytes of the files written by path, as :meth:`write_in_tmp` writes
     them."""
 
@@ -484,6 +490,9 @@ class FakeCheckouts:
         self.read_failure: str | None = None
         self.keep_failure: str | None = None
         self.asked: list[tuple[str, tuple[str, ...]]] = []
+        self.read_bases: list[str] = []
+        self.commit_files: Callable[[str], Mapping[str, str]] = hold_no_files
+        self.committed_reads: list[str] = []
         self.files: dict[str, bytes] = {}
         self.ends_failure: str | None = None
 
@@ -530,10 +539,23 @@ class FakeCheckouts:
         self, path: str, base: str, names: Collection[str], max_bytes: int
     ) -> CopyChanges | FilesTooLarge:
         self.asked.append((path, tuple(names)))
+        self.read_bases.append(base)
         changes = await self.read_changes(path, base)
         files = {name: text for name, text in changes.files.items() if name in names}
         size = sum(len(text.encode()) for text in files.values() if text is not None)
         return FilesTooLarge(size) if size > max_bytes else CopyChanges(changes.start, files)
+
+    async def read_committed_file(
+        self, path: str, commit: str, name: str, max_bytes: int
+    ) -> str | FilesTooLarge | None:
+        if self.read_failure is not None:
+            raise TreeFailed(self.read_failure)
+        self.committed_reads.append(commit)
+        text = self.commit_files(commit).get(name)
+        if text is None:
+            return None
+        size = len(text.encode())
+        return FilesTooLarge(size) if size > max_bytes else text.strip()
 
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         self.written.append((path, dict(files)))

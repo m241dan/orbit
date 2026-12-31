@@ -472,8 +472,7 @@ class Verifier:
         return (*spec, *self._checks(), *added)
 
     async def read_work_checks(self, root: str) -> WorkChecks:
-        """The checks the work at ``root`` adds or edits in its config. Raises
-        :class:`TreeFailed` when git can't read it."""
+        """The checks the work at ``root`` adds or edits in its config."""
         return await self.work_checks(root)
 
     @property

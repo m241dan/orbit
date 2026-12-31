@@ -1042,6 +1042,15 @@ class Checkouts(Protocol):
         any is read whole."""
         ...
 
+    async def read_committed_file(
+        self, path: str, commit: str, name: str, max_bytes: int
+    ) -> str | FilesTooLarge | None:
+        """The text of the file ``name`` as ``commit``, such as the ``start`` of
+        :meth:`read_files`, has it in the repository of the checkout at ``path``, its ends
+        stripped; none when ``commit`` doesn't hold it as a regular file, or its size when it
+        holds more than ``max_bytes``, found before it's read."""
+        ...
+
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         """Write ``files`` into the checkout by their paths from its root, deleting those mapped
         to ``None``."""

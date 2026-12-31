@@ -76,6 +76,10 @@ def word_config_too_large(size: int) -> str:
     return f"it holds {size} bytes, past {MAX_CONFIG_BYTES}"
 
 
+def word_config_unread(error: str) -> str:
+    return f"git couldn't read it: {error}"
+
+
 def word_unrun_set_steps(names: Sequence[str]) -> str:
     return (
         f"Not run: {step_list(names)}, added or edited in {CONFIG_PATH}, name a set; only"
@@ -93,3 +97,9 @@ def word_set_step_unchecked(name: str) -> str:
 def add_unrun_note(reply: str, work: WorkChecks) -> str:
     names = list_unrun_set_steps(work)
     return f"{reply}\n\n{word_unrun_set_steps(names)}" if names else reply
+
+
+def add_unloadable_note(reply: str, work: WorkChecks) -> str:
+    if isinstance(work, AddedChecks):
+        return reply
+    return f"{reply}\n\n{word_checks_unloadable(work.error)}"

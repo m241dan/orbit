@@ -14,6 +14,7 @@ pytestmark = pytest.mark.usefixtures("git_identity")
 
 PROOF = "spec/bug-regression/test_parse.py"
 OTHER = "notes.txt"
+COMMITTED = "a.txt"
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,7 @@ def fake_copy() -> Copy:
     checkouts = FakeCheckouts()
     path = f"{CHECKOUTS}/ws1/copy-1"
     checkouts.copy_changes[path] = {}
+    checkouts.commit_files = lambda commit: {COMMITTED: "one\n"} if commit == "c0ffee" else {}
 
     def write(name: str, text: str) -> None:
         checkouts.copy_changes[path][name] = text
@@ -101,3 +103,28 @@ async def test_files_at_the_cap_are_read(copy: Copy) -> None:
     read = await copy.checkouts.read_files(copy.path, copy.base, [PROOF], 100)
 
     assert read == CopyChanges(copy.base, {PROOF: "a" * 100})
+
+
+async def test_reading_a_committed_file_gives_its_text_as_the_commit_has_it(copy: Copy) -> None:
+    copy.write(COMMITTED, "changed\n")
+    await copy.checkouts.read_files(copy.path, copy.base, [COMMITTED], 100)
+
+    read = await copy.checkouts.read_committed_file(copy.path, copy.base, COMMITTED, 100)
+
+    assert read == "one"
+
+
+async def test_reading_a_file_the_commit_doesnt_hold_gives_none(copy: Copy) -> None:
+    await copy.checkouts.read_files(copy.path, copy.base, [OTHER], 100)
+
+    read = await copy.checkouts.read_committed_file(copy.path, copy.base, OTHER, 100)
+
+    assert read is None
+
+
+async def test_reading_a_committed_file_past_the_cap_gives_its_size(copy: Copy) -> None:
+    await copy.checkouts.read_files(copy.path, copy.base, [COMMITTED], 100)
+
+    read = await copy.checkouts.read_committed_file(copy.path, copy.base, COMMITTED, 3)
+
+    assert read == FilesTooLarge(4)

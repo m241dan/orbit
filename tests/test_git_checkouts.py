@@ -1623,3 +1623,19 @@ async def test_a_named_file_that_isnt_its_own_text_fails_to_read(
 
     with pytest.raises(TreeFailed, match=message):
         await checkouts.read_files(str(path), "main", ["x"], 100)
+
+
+@pytest.mark.parametrize("name", ["docs", "link.txt", "../a.txt", "/a.txt"])
+async def test_reading_a_committed_name_that_isnt_a_regular_file_inside_gives_none(
+    repo: Path, tmp_path: Path, name: str
+) -> None:
+    (repo / "docs").mkdir()
+    (repo / "docs" / "index.md").write_text("docs\n")
+    (repo / "link.txt").symlink_to("a.txt")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "docs and a link")
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = await checkouts.make("ws1", "main", "copy-1")
+    commit = git(repo, "rev-parse", "HEAD")
+
+    assert await checkouts.read_committed_file(path, commit, name, 100) is None

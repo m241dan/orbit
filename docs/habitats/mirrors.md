@@ -229,6 +229,12 @@ off the event loop without following a symlink or making anything, so a symlink 
 or isn't a path inside the repository, so git can't walk what's under it and the name comes back
 unchanged; each file's size is found before it's opened, and nothing is read past its byte
 cap in all: past it, it returns the size (`FilesTooLarge`) instead of the files.
+`read_committed_file(path, commit, name, max_bytes)` reads one file as a commit the mirror
+already holds has it, such as the shared commit `read_files` returns as `start`, without touching
+the checkout: `git ls-tree -l` in the mirror, its path literal, gives the file's kind and size, a
+name that isn't a regular file there (absent, a directory, a symlink, a path outside the
+repository) reads as `None`, one past `max_bytes` as its size (`FilesTooLarge`), and only then is
+its blob read.
 
 The coder's checkout also distrusts the files orbit reads and writes under its `.git`:
 `ignore` and the spec folder's seating, unseating and clearing (`ignore_in`, `drop_ignores_in`), with
