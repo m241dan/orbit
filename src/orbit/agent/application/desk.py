@@ -72,10 +72,12 @@ from orbit.agent.application.tool_call_approvals import ToolCallApprovals
 from orbit.agent.application.tool_proxy import Caller, McpProxying, ToolProxy
 from orbit.agent.application.turn_containers import (
     ContainedTurn,
+    MemoryLineWatch,
     TurnContainers,
     TurnSite,
     enter_turn_container,
 )
+from orbit.agent.application.turn_deadlines import DeadlineClock
 from orbit.agent.application.turn_memory import TurnMemoryLog
 from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, WorkspacePairs
 from orbit.agent.domain.agent_task import Limits, read_progress_note
@@ -301,6 +303,7 @@ class Agents:
     mounts: RunMounts | None = field(default=None, kw_only=True)
     gateway: GatewayLink | None = field(default=None, kw_only=True)
     containers: TurnContainers | None = field(default=None, kw_only=True)
+    deadline_clock: DeadlineClock = field(default_factory=DeadlineClock, kw_only=True)
 
     @property
     def triggers(self) -> Mapping[str, Trigger]:
@@ -608,12 +611,12 @@ class AgentDesk:
 
     @asynccontextmanager
     async def enter_container(
-        self, launch: LaunchPlan, place: RunPlace, turn_id: str
+        self, launch: LaunchPlan, place: RunPlace, turn_id: str, line: MemoryLineWatch
     ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer]]:
         """``launch`` for turn ``turn_id`` as it runs in a fresh container of its own, removed on
         the way out however the turn ends, its memory held as an agent's while it lives and lent to
-        its own checks, on the ``pod_room`` line only at the ``shell`` level. Raises as
-        :func:`enter_turn_container` does."""
+        its own checks, on the ``pod_room`` line only at the ``shell`` level, ``line`` told of its
+        wait there. Raises as :func:`enter_turn_container` does."""
         containers, run_site = self.agents.containers, self.run_site
         assert containers is not None and run_site is not None
         agent = launch.agent
@@ -638,7 +641,8 @@ class AgentDesk:
             self._turn_memory,
         )
         keeping = find_conversation_keeping(role)
-        turn = ContainedTurn(launch, place, turn_id, role.runtime, self.habitat_record(), keeping)
+        record = self.habitat_record()
+        turn = ContainedTurn(launch, place, turn_id, role.runtime, record, keeping, line)
         async with enter_turn_container(turn, site) as (contained, container):
             self._launches[agent.id] = contained
             self._containers[agent.id] = container

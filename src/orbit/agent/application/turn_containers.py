@@ -1,7 +1,7 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, fields, replace
-from typing import assert_never
+from typing import Protocol, assert_never
 
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
 from orbit.agent.application.cleanups import enter_container
@@ -18,7 +18,7 @@ from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.turn_memory import TurnMemoryLog, WatchedTurn, watch_turn_memory
 from orbit.agent.domain.habitats import HabitatRecord
-from orbit.agent.domain.memory import choose_turn_memory
+from orbit.agent.domain.memory import Memory, choose_turn_memory
 from orbit.agent.domain.mounts import (
     AGENT_IDENTITY,
     ConversationKeeping,
@@ -37,6 +37,15 @@ class TurnRefused(Exception):
     pass
 
 
+class MemoryLineWatch(Protocol):
+    """Told when a turn begins waiting in the memory line and when that wait ends, whether its
+    memory was held or the wait was given up."""
+
+    def begin_wait(self) -> None: ...
+
+    def end_wait(self) -> None: ...
+
+
 @dataclass(frozen=True)
 class TurnContainers:
     identities: IdentityStates
@@ -52,6 +61,7 @@ class ContainedTurn:
     runtime: str
     record: HabitatRecord | None
     conversation: ConversationKeeping
+    line: MemoryLineWatch
 
 
 @dataclass(frozen=True)
@@ -70,7 +80,8 @@ async def enter_turn_container(
 ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer]]:
     """``turn``'s launch running in a fresh container from ``site``, and that container, removed on
     the way out however the body ends, a failure to remove it recorded on the current span, and
-    the memory the turn used recorded in ``site``'s turn memory just before.
+    the memory the turn used recorded in ``site``'s turn memory just before; ``turn``'s line watch
+    is told when the turn begins waiting for its memory, and when it holds it or stops waiting.
 
     Raises :class:`TurnRefused` before the repository's habitat is proven, for a role that needs
     one; as the bootstrap slice's build, the identity's state, the gateway or the container's start
@@ -95,7 +106,7 @@ async def enter_turn_container(
         parts = TurnSpecParts(image, binds, home_files, facts, memory, env)
         spec = build_turn_spec(parts)
         async with (
-            site.hold_memory(memory),
+            _hold_watched(site.hold_memory, memory, turn.line),
             enter_container(run, spec) as container_id,
             watch_turn_memory(
                 WatchedTurn(launch.workspace_id, agent.role, memory, container_id, run.runtime),
@@ -106,6 +117,19 @@ async def enter_turn_container(
             place = ContainerPlace(container_id, turn.place.workdir, folders)
             container = AgentContainer(container_id=container_id, digest=image)
             yield place_launch(launch, place), container
+
+
+@asynccontextmanager
+async def _hold_watched(
+    hold: HoldMemory, memory: Memory | None, line: MemoryLineWatch
+) -> AsyncIterator[None]:
+    line.begin_wait()
+    try:
+        async with hold(memory):
+            line.end_wait()
+            yield
+    finally:
+        line.end_wait()
 
 
 def place_launch(plan: LaunchPlan, place: ContainerPlace) -> AgentLaunch:

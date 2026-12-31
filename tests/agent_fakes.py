@@ -3534,3 +3534,16 @@ def strip_sizes(events: Sequence[SizedEvent]) -> list[EventEnvelope]:
 
 def strip_page_sizes(page: LogPage[SizedEvent]) -> LogPage:
     return LogPage(tuple(strip_sizes(page.events)), page.resume_seq)
+
+
+class SeenLine:
+    """A memory line watch noting in :attr:`seen` each wait's ``"begun"`` and ``"ended"``."""
+
+    def __init__(self) -> None:
+        self.seen: list[str] = []
+
+    def begin_wait(self) -> None:
+        self.seen.append("begun")
+
+    def end_wait(self) -> None:
+        self.seen.append("ended")

@@ -11,6 +11,8 @@ from orbit.agent.application.role_workspace import RunTask, place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.scenario_tools import ScenarioProposals
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id
+from orbit.agent.application.turn_containers import MemoryLineWatch
+from orbit.agent.application.turn_deadlines import TurnDeadline
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.appeals import NO_APPEALS
 from orbit.agent.domain.autopilot import read_goal_summary, refuse_finish_goal
@@ -67,6 +69,7 @@ from orbit.agent.domain.tools import (
 from orbit.agent.domain.uploads import AttachedPath, move_attached, word_attached_note
 from orbit.agent.domain.usage_limits import RuntimeStop, outage_note
 from orbit.agent.domain.verification import steps_note
+from orbit.execution.racing import expire_when
 from orbit.protocol import (
     AGENT_FAILED,
     CODER,
@@ -256,10 +259,13 @@ class PlannerChat:
     async def _answer(self, text: str, settings: Settings) -> TurnEndReason:
         turn_id = self._new_id()
         finished: TurnEndReason | None = None
-        role = self._desk.agents.roles[self._role]
+        agents = self._desk.agents
+        role = agents.roles[self._role]
+        limit = TurnDeadline(role.timeout_minutes, agents.deadline_clock)
+        limit.start()
         try:
-            async with asyncio.timeout(role.timeout_seconds) as deadline:
-                async for event in self.run_turn(turn_id, text, settings):
+            async with expire_when(limit.wait_out()) as deadline:
+                async for event in self.run_turn(turn_id, text, settings, limit):
                     finished = await self._publish(event, finished)
         except asyncio.CancelledError:
             return await self._end(turn_id, finished, "cancelled")
@@ -320,19 +326,22 @@ class PlannerChat:
         )
         return reason
 
-    async def run_turn(self, turn_id: str, prompt: str, settings: Settings) -> AsyncIterator[Event]:
-        """Tell the planner ``prompt`` and yield what it does; if it can't resume a saved
-        conversation, the prompt goes to a fresh one, with a Notice."""
+    async def run_turn(
+        self, turn_id: str, prompt: str, settings: Settings, line: MemoryLineWatch
+    ) -> AsyncIterator[Event]:
+        """Tell the planner ``prompt`` and yield what it does, ``line`` told of its turns' waits
+        for memory; if it can't resume a saved conversation, the prompt goes to a fresh one, with
+        a Notice."""
         await self._open()
         saved, self._saved_conversation = self._saved_conversation, None
         unheard = self._depth_notes
         try:
-            async for event in self._converse(turn_id, prompt, settings):
+            async for event in self._converse(turn_id, prompt, settings, line):
                 yield event
         except ResumeFailed:
             if saved is None:
                 raise
-            async for event in self._start_fresh(turn_id, prompt, settings, unheard):
+            async for event in self._start_fresh(turn_id, prompt, settings, unheard, line):
                 yield event
         except asyncio.CancelledError:
             self._saved_conversation = saved
@@ -351,7 +360,12 @@ class PlannerChat:
         )
 
     async def _start_fresh(
-        self, turn_id: str, prompt: str, settings: Settings, unheard: DepthNotes
+        self,
+        turn_id: str,
+        prompt: str,
+        settings: Settings,
+        unheard: DepthNotes,
+        line: MemoryLineWatch,
     ) -> AsyncIterator[Event]:
         assert self._agent is not None
         self._desk.agents.launcher(self._role).set_conversation(self._agent.id, None)
@@ -361,7 +375,7 @@ class PlannerChat:
         )
         self._depth_notes = NOTHING_HEARD
         yield Notice(message=resume_failed_note(self._role))
-        async for event in self._converse(turn_id, prompt, settings):
+        async for event in self._converse(turn_id, prompt, settings, line):
             if not isinstance(event, TurnStarted):
                 yield event
             else:
@@ -369,7 +383,7 @@ class PlannerChat:
                 self._process.start_turn(event.turn_id)
 
     async def _converse(
-        self, turn_id: str, prompt: str, settings: Settings
+        self, turn_id: str, prompt: str, settings: Settings, line: MemoryLineWatch
     ) -> AsyncIterator[Event]:
         assert self._agent is not None
         place = await self._enter_place()
@@ -386,7 +400,7 @@ class PlannerChat:
             self._agent, self._compose_prompt(prompt, steps, notes, place), own, place.root
         )
         launcher = self._desk.agents.launcher(self._role)
-        async with self._desk.enter_container(launch, place, turn_id) as (
+        async with self._desk.enter_container(launch, place, turn_id, line) as (
             contained,
             container,
         ):

@@ -27,7 +27,7 @@ while it answers). While the planner answers, its tab shows `●` and the prompt
 `Prompt · planner · busy`; you can still type in the prompt, but `enter` only says `Planner is
 busy` and keeps your text, to send with `enter` once the planner is free. `ctrl+x` stops only the
 planner's turn and leaves the task run going, as does `[roles.planner] timeout_minutes`, if set,
-once a turn runs that long (the turn ends in error); `ctrl+s` stops the task run, whichever tab is
+once a turn runs that long, not counting its wait for memory (the turn ends in error); `ctrl+s` stops the task run, whichever tab is
 shown. The task list beside it fills with drafts as the planner proposes them (see
 [The planner's drafts](drafts.md)); when it says something while you're on another tab, the
 planner tab gets a `*`.

@@ -6,6 +6,8 @@ covers:
   - src/orbit/agent/domain/roles.py
   - src/orbit/agent/external/built_in_roles.py
   - src/orbit/agent/external/instructions/roles.toml
+  - src/orbit/agent/domain/deadlines.py
+  - src/orbit/agent/application/turn_deadlines.py
 ---
 
 # Roles
@@ -142,7 +144,16 @@ the base commit, in conversation; all are enabled and run on `claude`, and none 
 
 An agent still working when its role's time runs out (`timeout_minutes`) is stopped and the task
 fails. The planner's limit applies to each of its turns: one that runs out of time is stopped and
-ends in error, and the next prompt carries on the conversation.
+ends in error, and the next prompt carries on the conversation. The time counts from the run's or
+the turn's start, less every while its turn's container waits in the memory line (see
+[Taking turns](../tasks/taking-turns.md)), so an agent kept waiting for memory past its limit
+still gets its whole limit once it has its memory, and a turn resumed after a kill for memory that
+waits again keeps the time it had left. `TurnDeadline` (in
+`orbit.agent.application.turn_deadlines`) counts it, on `Agents.deadline_clock`, from the rules
+in `orbit.agent.domain.deadlines`; the turn's container tells it when its wait for memory begins
+and ends (`MemoryLineWatch`, in `orbit.agent.application.turn_containers`), and `expire_when`
+(in `orbit.execution.racing`) ends the run or turn with today's `… ran out of time (N minutes).`
+once it's used up.
 
 A project changes the built-in roles and adds its own in `.orbit/config.toml` (see
 [A project's own roles](project-roles.md)), and your own `config.toml` sets their model, effort

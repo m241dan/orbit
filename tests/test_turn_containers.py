@@ -92,6 +92,7 @@ from tests.agent_fakes import (
     FakeHost,
     FakeTree,
     ScriptedLauncher,
+    SeenLine,
     agents_for,
     chats,
     claims_done,
@@ -845,7 +846,7 @@ def make_reentering_script(
         launch = contained.desk.launched("agent-1")
         assert launch is not None
         place = RunPlace(FakeTree.path, FakeTree.path, (CODER_BIND, MIRROR_BIND))
-        async with contained.desk.enter_container(launch, place, "agent-1-again"):
+        async with contained.desk.enter_container(launch, place, "agent-1-again", SeenLine()):
             seen.append((find_conversation_source(contained.specs[1]) / "turn").exists())
         return await claims_done(call)
 

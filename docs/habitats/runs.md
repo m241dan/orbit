@@ -181,7 +181,8 @@ its turn. A resumed Claude Code turn killed for memory is no failure to resume.
 
 A task's run (`AgentRun`) starts a turn killed for memory again once, at the same size, in the
 same run: the same agent, token, task, conversation, files and checks so far, its role's timeout
-still counting. First it stops what the agent was waiting for, so nothing still changes its
+still counting, but for its wait in the memory line again, which, like the first turn's, isn't
+counted (see [Roles](../configuration/roles.md)). First it stops what the agent was waiting for, so nothing still changes its
 files: each `run_check` in flight is stopped, its held call answered `You ran out of memory and
 were restarted before the check finished; …` (`CHECK_RESTARTED`), and a claim being verified is
 stopped and taken back (`AgentTask.drop_claim`), the task working again so the resumed agent can

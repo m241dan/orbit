@@ -41,6 +41,7 @@ from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_window import RunWindow
 from orbit.agent.application.scenario_tools import ScenarioProposals, refuse_scenario_call
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.turn_deadlines import TurnDeadline
 from orbit.agent.application.verifier import (
     CheckedStep,
     Claim,
@@ -238,7 +239,7 @@ from orbit.agent.domain.verification import (
 )
 from orbit.execution.cancelling import cancelling, stop, waited_out
 from orbit.execution.crew import Crew
-from orbit.execution.racing import Interrupted, run_unless
+from orbit.execution.racing import Interrupted, expire_when, run_unless
 from orbit.protocol import (
     AGENT_FAILED,
     NOT_CONFIGURED,
@@ -382,6 +383,8 @@ class AgentRun:
         self._scenario_proposals = ScenarioProposals()
         state = self._board.get(task_id)
         self._role: Role | None = desk.agents.roles.get(state.task.role)
+        minutes = None if self._role is None else self._role.timeout_minutes
+        self._deadline = TurnDeadline(minutes, desk.agents.deadline_clock)
         self._job = choose_prover_job(state)
         withheld = withhold_prover_tools(self._job)
         offered = () if self._role is None else self._role.granted_tools
@@ -543,6 +546,7 @@ class AgentRun:
         await self._desk.publish(event)
 
     async def _see_through(self, before: Tree) -> None:
+        self._deadline.start()
         stream = self._stream_task = await self._launch()
         try:
             await self._serve_in_time(before)
@@ -562,7 +566,7 @@ class AgentRun:
     async def _serve_in_time(self, before: Tree) -> None:
         minutes = self.role.timeout_minutes
         try:
-            async with asyncio.timeout(self.role.timeout_seconds) as deadline:
+            async with expire_when(self._deadline.wait_out()) as deadline:
                 await self._serve(before)
         except TimeoutError as exc:
             failure = timeout_ending(deadline.expired(), minutes, self.agent.id, exc)
@@ -633,7 +637,9 @@ class AgentRun:
     async def _follow_turn(self, launch: LaunchPlan, start: StartTurn) -> AgentExitReason:
         """Run the agent's process in a container of its own, removed once the process ends,
         however it ends."""
-        async with self._desk.enter_container(launch, self._place, self.agent.id) as (
+        async with self._desk.enter_container(
+            launch, self._place, self.agent.id, self._deadline
+        ) as (
             contained,
             container,
         ):

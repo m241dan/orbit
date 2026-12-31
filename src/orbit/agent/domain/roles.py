@@ -321,10 +321,6 @@ class Role(_Config):
         return PROPOSE_TASK in self.tools.orbit
 
     @property
-    def timeout_seconds(self) -> float | None:
-        return None if self.timeout_minutes is None else self.timeout_minutes * 60
-
-    @property
     def workspace_level(self) -> WorkspaceLevel:
         return self.tools.workspace
 

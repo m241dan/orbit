@@ -29,6 +29,7 @@ from tests.agent_fakes import (
     STEP,
     Call,
     Script,
+    SeenLine,
     plan,
     run,
     served,
@@ -168,7 +169,7 @@ async def test_a_planner_whose_desk_no_host_serves_is_refused_as_when_turned_off
     replies: list[Reply] = []
     chat, _, _ = steps_chat(asks(replies, sets=["fuzz"]))
 
-    async for _ in chat.run_turn("turn", "Fuzz it.", Settings()):
+    async for _ in chat.run_turn("turn", "Fuzz it.", Settings(), SeenLine()):
         pass
 
     assert replies == [Reply(BACKGROUND_TESTS_OFF, is_error=True)]
@@ -180,7 +181,7 @@ async def test_another_conversational_role_granted_the_tool_cant_use_it() -> Non
     roles = {**ROLES, "experimenter": experimenter}
     chat, _, _ = steps_chat(asks(replies, sets=["fuzz"]), roles=roles, role="experimenter")
 
-    async for _ in chat.run_turn("turn", "Fuzz it.", Settings()):
+    async for _ in chat.run_turn("turn", "Fuzz it.", Settings(), SeenLine()):
         pass
 
     assert replies == [

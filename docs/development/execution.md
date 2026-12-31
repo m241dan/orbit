@@ -79,6 +79,10 @@ allowed with their reasons.
   and gives `Finished(result)` when `work` ends first, or in the same step, and `Interrupted()`
   when `interrupt` does, stopping the other; cancelled, it stops both and is cancelled once they
   have ended. The egress proxy streams a response this way, racing the client's disconnect.
+  `expire_when(interrupt)` is a block under an `asyncio.Timeout` that expires once `interrupt`
+  ends, the block raising `TimeoutError` with the timeout `expired()` as `asyncio.timeout`'s
+  does, and `interrupt` stopped however the block ends; a task run and a conversational turn end
+  this way once their role's time limit (`TurnDeadline.wait_out`) is used up.
 - `slots`: `Slots` hands out a capped number of slots (0 for no cap), first come, first served:
   one asked for while every slot is taken, or while others wait, waits in line, each place
   belonging to a group's member and naming who asked, if anyone. A place dropped ends its wait

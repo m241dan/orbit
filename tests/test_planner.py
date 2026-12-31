@@ -56,6 +56,7 @@ from tests.agent_fakes import (
     Call,
     FakeHost,
     ScriptedLauncher,
+    SeenLine,
     board,
     build_desk,
     chats,
@@ -351,7 +352,7 @@ async def planner_launch(role: dict[str, Any], picked: Settings) -> Settings:
     desk, launcher = build_desk(ignore_awaited, roles=roles)
     launcher.planner_turns = [chats]
     chat = PlannerChat(desk, Tasks(TaskBoard(), ignore_awaited), lambda: ())
-    async for _ in chat.run_turn("turn", "Plan.", picked):
+    async for _ in chat.run_turn("turn", "Plan.", picked, SeenLine()):
         pass
     return launcher.launches[-1].settings
 
@@ -393,7 +394,7 @@ async def test_the_planner_has_no_effort_when_neither_sets_one() -> None:
 
 
 async def turn(chat: PlannerChat, launcher: ScriptedLauncher, text: str) -> str:
-    async for _ in chat.run_turn("turn", text, Settings()):
+    async for _ in chat.run_turn("turn", text, Settings(), SeenLine()):
         pass
     return launcher.launches[-1].prompt
 

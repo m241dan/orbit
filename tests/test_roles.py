@@ -445,13 +445,6 @@ def test_an_agent_whose_settings_set_no_effort_runs_with_its_roles(effort: Effor
     assert launched == Settings(model="opus", workspace_level="none", web=False, effort=effort)
 
 
-@pytest.mark.parametrize(("minutes", "seconds"), [(2, 120), (0.5, 30), (None, None)])
-def test_a_roles_timeout_in_seconds_is_its_minutes_or_no_limit(
-    minutes: float | None, seconds: float | None
-) -> None:
-    assert Role(instructions="Do it.", timeout_minutes=minutes).timeout_seconds == seconds
-
-
 def test_a_role_task_runs_in_the_role_with_its_settings() -> None:
     reviewer = BUILT_IN_ROLES["drift-reviewer"]
     assert role_task("drift-reviewer", reviewer, "Review.") == TaskSpec(

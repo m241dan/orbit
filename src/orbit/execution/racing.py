@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator, Coroutine
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -53,3 +54,21 @@ async def run_unless[T](
         finally:
             await stop(working)
     return Interrupted() if working.cancelled() else Finished(working.result())
+
+
+async def _expire_after(timeout: asyncio.Timeout, interrupt: Coroutine[Any, Any, Any]) -> None:
+    await interrupt
+    timeout.reschedule(asyncio.get_running_loop().time())
+
+
+@asynccontextmanager
+async def expire_when(interrupt: Coroutine[Any, Any, Any]) -> AsyncIterator[asyncio.Timeout]:
+    """A timeout around the block that expires once ``interrupt`` ends, the block then raising
+    :class:`TimeoutError` as :func:`asyncio.timeout`'s does; ``interrupt`` is stopped once the
+    block ends, however it ends."""
+    async with asyncio.timeout(None) as timeout:
+        expiring = asyncio.create_task(_expire_after(timeout, interrupt), eager_start=True)
+        try:
+            yield timeout
+        finally:
+            await stop(expiring)

@@ -23,8 +23,8 @@ suggestions:
 - `model`: its tasks' model, an alias such as `opus` or a full id; left out, your `config.toml`'s,
   else the CLI's (see [Models and their aliases](models.md)).
 - `verify`: whether its agents' claims of being done are verified, `true` by default.
-- `timeout_minutes`: how long its agents may take, in minutes; left out, no limit (see
-  [Roles](roles.md)).
+- `timeout_minutes`: how long its agents may take, in minutes, not counting time their turns spend
+  waiting for memory; left out, no limit (see [Roles](roles.md)).
 - `tools`: what its agents may use, a `[roles.<name>.tools]` table (see
   [What a role's agents may use](../runtimes/role-tools.md)).
 - `lane`: the lane that runs the role's agents, but for the `prover`'s, which run in the review lane

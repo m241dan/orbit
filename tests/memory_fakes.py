@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -48,3 +49,34 @@ class RankedMemory(ContainerMemory):
         self.holdings.append(holding)
         async with super().hold(group, member, asker, limit, holding):
             yield
+
+
+class GatedMemory(ContainerMemory):
+    """Containers' memory, held only once :attr:`opened` is set, with :attr:`waiting` holds in
+    line for it and :attr:`holding` holding it."""
+
+    def __init__(self) -> None:
+        super().__init__(TODAYS_GATE)
+        self.opened = asyncio.Event()
+        self.waiting = 0
+        self.holding = 0
+
+    @asynccontextmanager
+    async def hold(
+        self,
+        group: str,
+        member: str,
+        asker: str | None,
+        limit: Memory | None,
+        holding: MemoryHolding,
+    ) -> AsyncIterator[None]:
+        self.waiting += 1
+        try:
+            await self.opened.wait()
+        finally:
+            self.waiting -= 1
+        self.holding += 1
+        try:
+            yield
+        finally:
+            self.holding -= 1

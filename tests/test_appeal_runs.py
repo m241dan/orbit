@@ -23,7 +23,7 @@ from orbit.agent.domain.trees import NotTaken
 from orbit.execution import ignore_awaited
 from orbit.protocol import Settings, TaskSpec, TurnEndReason
 from orbit.tracing import AttributeKey, NoSpan, SpanEventName, use_span
-from tests.agent_fakes import RUN_PLACE, Call, Script, build_desk, steps_chat
+from tests.agent_fakes import RUN_PLACE, Call, Script, SeenLine, build_desk, steps_chat
 from tests.waiting import eventually
 
 TEST = "spec/bug-regression/test_parse.py"
@@ -181,7 +181,7 @@ async def test_a_planner_answering_with_orbit_taking_no_appeals_is_refused() -> 
         return "completed"
 
     chat, _, _ = steps_chat(answers)
-    async for _ in chat.run_turn("turn", "Answer it.", Settings()):
+    async for _ in chat.run_turn("turn", "Answer it.", Settings(), SeenLine()):
         pass
 
     assert replies == [Reply(NO_APPEALS, is_error=True)]

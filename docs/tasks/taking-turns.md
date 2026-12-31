@@ -92,7 +92,7 @@ giving the memory back if that wait ends.
 A limit is held while what the runner can give containers (its `capacity`, read once, the first
 time a limit is held, see [The runner](../habitats/runner.md#the-wire)) less the limits already
 held is at least it; otherwise it waits in one line across every workspace served, with no
-timeout, at one of three ranks (`MemoryRank`, in `orbit.agent.domain.memory`, in order
+timeout of its own, at one of three ranks (`MemoryRank`, in `orbit.agent.domain.memory`, in order
 `ahead`, `behind`, `last`), so coders go first when memory is short. Containers ranked `ahead`
 pass first come, first served, before any ranked `behind` or `last`, whenever those arrived;
 those ranked `behind` pass first come, first served among themselves, and only while no `ahead`
@@ -120,7 +120,10 @@ than waiting forever. A container a size of `0` leaves unlimited, as `memory_mb 
 every check's, never waits and holds nothing; while the capacity can't be read, as
 when the runner doesn't answer, nothing waits either, an `orbit.habitat.capacity_unread` event is
 recorded on the span current, and the next hold reads it again. A wait cancelled, as when its
-task is stopped, leaves the line holding nothing.
+task is stopped, leaves the line holding nothing. A turn's wait in the line doesn't use up its
+role's `timeout_minutes`: the limit pauses while the turn's container waits for its memory and
+counts on once it holds it (see [Roles](../configuration/roles.md)); cancelling the run, the run
+ending or Orbit shutting down still ends the wait.
 
 While a run waits, the session's state says so (`waiting_for_memory`, with its task, if a task
 asked for it, and the bytes free and needed): the memory free is what the limits held leave of

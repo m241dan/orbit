@@ -4,7 +4,13 @@ from typing import Any
 
 import pytest
 
-from orbit.execution.racing import Finished, Interrupted, read_next_before, run_unless
+from orbit.execution.racing import (
+    Finished,
+    Interrupted,
+    expire_when,
+    read_next_before,
+    run_unless,
+)
 
 
 class Items:
@@ -29,6 +35,10 @@ class Items:
 
 def never() -> asyncio.Future[Any]:
     return asyncio.get_running_loop().create_future()
+
+
+async def wait_forever() -> None:
+    await never()
 
 
 def only_this_task_runs() -> bool:
@@ -173,4 +183,44 @@ async def test_an_error_from_the_interrupt_goes_on_to_the_caller() -> None:
     with pytest.raises(ValueError, match="broken"):
         await run_unless(work(), fail())
     assert work.stopped
+    assert only_this_task_runs()
+
+
+async def test_a_block_expiring_when_its_interrupt_ends_raises_timeout_error() -> None:
+    interrupt = asyncio.Event()
+    with pytest.raises(TimeoutError):
+        async with expire_when(interrupt.wait()) as timeout:
+            interrupt.set()
+            await never()
+    assert timeout.expired()
+    assert only_this_task_runs()
+
+
+async def test_a_block_ending_before_its_interrupt_stops_the_interrupt() -> None:
+    async with expire_when(wait_forever()) as timeout:
+        await asyncio.sleep(0)
+    assert not timeout.expired()
+    assert only_this_task_runs()
+
+
+async def test_a_timeout_error_of_the_blocks_own_is_not_an_expiry() -> None:
+    with pytest.raises(TimeoutError):
+        async with expire_when(wait_forever()) as timeout:
+            raise TimeoutError
+    assert not timeout.expired()
+
+
+async def test_a_block_expiring_when_cancelled_is_cancelled_with_its_interrupt_stopped() -> None:
+    entered = asyncio.Event()
+
+    async def blocked() -> None:
+        async with expire_when(wait_forever()):
+            entered.set()
+            await never()
+
+    running = asyncio.create_task(blocked())
+    await entered.wait()
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await running
     assert only_this_task_runs()
