@@ -9,6 +9,7 @@ from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.domain.habitats import HABITAT_DOCKERFILE_REFUSAL
 from orbit.agent.domain.merge_holds import BlockingTask, FindingFix, Hold
 from orbit.agent.domain.ownership import WorkspaceOwner
+from orbit.agent.domain.pair_integration import LANDING_REBASING
 from orbit.agent.domain.recipes import REBASE_NEEDS, RecipeImage, name_recipe, read_recipe
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
 from orbit.protocol import (
@@ -16,9 +17,12 @@ from orbit.protocol import (
     PROVER,
     UNSETTLED_STATUSES,
     AddTask,
+    Event,
     RemoveTask,
     RunTasks,
+    TaskListChanged,
     TaskSpec,
+    TaskState,
     TurnEndReason,
 )
 from orbit.protocol.habitats import word_habitat_pause
@@ -29,6 +33,7 @@ from tests.agent_fakes import (
     Script,
     claims_done,
     counted_on,
+    events_until,
     gives_up,
     send,
     snapshot_of,
@@ -45,6 +50,7 @@ from tests.habitat_fakes import (
 from tests.habitat_hosts import builder_tasks, built, detection_of, opening
 from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import NO_REVIEW, STRESS, parts_of
+from tests.pair_pods import PairedMail
 from tests.recipe_hosts import (
     BASE_FILES,
     CODEC,
@@ -60,7 +66,7 @@ from tests.recipe_hosts import (
     make_rig,
     proposes,
 )
-from tests.recipe_trees import CommittingTree
+from tests.recipe_trees import AsideTree, CommittingTree
 from tests.waiting import eventually
 
 OWN_EDIT = f"{PROTOC}RUN apk add go\n"
@@ -656,20 +662,106 @@ def moves_the_base_and_lands(tree: CommittingTree) -> Script:
     return script
 
 
-async def test_a_holds_fix_over_held_work_whose_base_recipe_moved_still_lands_alone() -> None:
-    store, tree = FakeStore(), CommittingTree(WrittenCheckouts(), BASE_FILES)
-    host = await held_with_proven_recipe(
-        store, tree, 1, claims_done, moves_the_base_and_lands(tree)
+def waits_on(gate: asyncio.Event) -> Script:
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await gate.wait()
+        return "completed"
+
+    return script
+
+
+def find_waiting_for_rebase(event: Event, task_id: str) -> TaskState | None:
+    changed = event.changed if isinstance(event, TaskListChanged) else ()
+    return next(
+        (
+            state
+            for state in changed
+            if (state.id, state.status, state.reason)
+            == (task_id, "pending", word_habitat_pause(REBASE_NEEDS))
+        ),
+        None,
     )
+
+
+async def test_a_holds_fix_over_held_work_whose_base_recipe_moved_lands_and_asks_the_smith() -> (
+    None
+):
+    store, tree, gate = FakeStore(), AsideTree(WrittenCheckouts(), BASE_FILES), asyncio.Event()
+    scripts = (claims_done, moves_the_base_and_lands(tree), waits_on(gate), waits_on(gate))
+    host = await held_with_proven_recipe(store, tree, 1, *scripts)
+    kept = store.recipe_images
     await parts_of(host)[1].hold_finding(FIX_THE_CRASH, FindingFix("2", "batch-1", "queued"))
 
     await send(host, AddTask(task=CODEC))
     await send(host, RunTasks())
+    events = await events_until(host, lambda event: find_waiting_for_rebase(event, "1") is not None)
     await eventually(lambda: host._board.get("2").merge == "merged")
-    await eventually(lambda: host._work.waiting_to_merge == ())
+    await eventually(lambda: [t.status for t in builder_tasks(host)] == ["running"])
 
-    assert host._board.get("1").merge == "blocked"
-    assert tree.set_asides != []
+    held = find_waiting_for_rebase(events[-1], "1")
+    assert held is not None
+    assert held.merge is None
+    assert host._board.get("1").merge is None
+    wait = host._waits.wait
+    assert wait is not None
+    assert (wait.task_id, wait.needs) == ("1", REBASE_NEEDS)
+    assert host._work.waiting_to_merge == ()
+    assert store.recipe_images == kept
+    [smith] = builder_tasks(host)
+    assert smith.task.prompt.startswith("Task 1's habitat recipe was proven over an earlier base")
+    gate.set()
+    await host.close()
+
+
+async def parked_with_proven_recipe(
+    store: FakeStore, tree: CommittingTree, *scripts: Script
+) -> WorkspaceHost:
+    """A host whose first task, paired, has its work, carrying the recipe proven for it, parked
+    for its pair, its agents and then the forge smith's playing ``scripts``."""
+    tree.checkouts.copy_changes[FakeTree.path] = {"Dockerfile": PROTOC}
+    host = listed_host(store, tree, *scripts)
+    await built(host)
+    await counted_on(host)
+    host._work._desk.pairs = PairedMail({"1"}, host._board.find)
+    await send(host, AddTask(task=CODEC))
+    await host._recipe_images.keep(proven_for(host._keeper.id, "1"))
+    await send(host, RunTasks())
+    await eventually(lambda: host._work.is_parked("1"))
+    await eventually(lambda: not host._turns.running)
+    return host
+
+
+async def test_parked_work_whose_base_recipe_moved_stays_parked_and_asks_the_smith() -> None:
+    store, tree = FakeStore(), CommittingTree(WrittenCheckouts(), BASE_FILES)
+    host = await parked_with_proven_recipe(store, tree, claims_done, gives_up)
+    kept = store.recipe_images
+    tree.move_base({"Dockerfile": MOVED_DOCKERFILE})
+
+    assert await host._work.land_parked("1") == LANDING_REBASING
+    await eventually(lambda: [t.status for t in builder_tasks(host)] == ["gave_up"])
+
+    parked = host._board.get("1")
+    assert parked.status == "pending"
+    assert parked.reason == word_habitat_pause(REBASE_NEEDS)
+    assert parked.merge is None
+    assert host._work.is_parked("1")
+    assert store.recipe_images == kept
+    [smith] = builder_tasks(host)
+    assert smith.task.prompt.startswith("Task 1's habitat recipe was proven over an earlier base")
+    assert tree.read_at(tree.base)["Dockerfile"] == MOVED_DOCKERFILE
+    await host.close()
+
+
+async def test_parked_work_carrying_its_proven_recipe_over_the_base_recipe_lands() -> None:
+    store, tree = FakeStore(), CommittingTree(WrittenCheckouts(), BASE_FILES)
+    host = await parked_with_proven_recipe(store, tree, claims_done)
+
+    assert await host._work.land_parked("1") is None
+
+    assert host._board.get("1").merge == "merged"
+    assert not host._work.is_parked("1")
+    assert tree.read_at(tree.base)["Dockerfile"] == PROTOC
     assert builder_tasks(host) == []
     await host.close()
 

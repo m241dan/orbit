@@ -94,7 +94,11 @@ moved meanwhile asks the forge smith again the same way as the hold lifts, or as
 on top of it: its task goes back to `pending`, its commits stay on `orbit/coder` and its image is
 kept, and nothing of the work waiting lands until the task's rerun lands it, the work above it
 included. While another task's habitat wait is kept, that ask waits, the work staying in the tree,
-until the wait clears.
+until the wait clears. A hold's fix landing over such work still lands alone, but the piece whose
+recipe moved goes back to `pending` the same way, its image kept, rather than being told of as
+`blocked`; its commits are set aside with the work beneath. A paired task's parked work whose
+base's recipe moved is parked again as its pair lands it, and its task waits for the forge smith
+the same way (see [Landing the recipe](../habitats/needs.md#landing-the-recipe)).
 
 ## Landing and review
 

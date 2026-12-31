@@ -88,6 +88,7 @@ from orbit.agent.domain.pair_integration import (
     LANDING_GONE,
     LANDING_HALTED,
     LANDING_HELD,
+    LANDING_REBASING,
     Rebase,
     describe_parked_hold,
     word_parked_work_kept,
@@ -200,6 +201,8 @@ class Beside:
 
 
 type _Landable = SavedWaiting | SavedParked
+
+type RebaseAsk = Literal["unmoved", "deferred", "asked"]
 
 
 class WorkLane:
@@ -1130,22 +1133,32 @@ class WorkLane:
     async def _wait_for_rebase_beneath(self, root: str) -> bool:
         holds = self._holds
         if holds is not None and holds.held:
+            await self._ask_for_rebase_beneath(root)
             return False
         return await self._wait_for_rebase(root)
 
     async def _wait_for_rebase(self, root: str) -> bool:
+        return await self._ask_for_rebase_beneath(root) != "unmoved"
+
+    async def _ask_for_rebase_beneath(self, root: str) -> RebaseAsk:
         moved = await self._find_held_recipe_moved(root)
         if moved is None:
-            return False
-        if choose_held_work_step(self._waits.wait) != "land_or_rebase":
-            return True
+            return "unmoved"
+        if not self._can_ask_for_rebase():
+            return "deferred"
         piece, need = moved
-        reason, detail = word_waiting_reason(need)
-        await self._tasks.finish(piece.state.id, "pending", reason, detail)
+        await self._finish_for_rebase(piece.state.id, need)
         self._waiting_in_tree = [each for each in self._waiting_in_tree if each != piece]
         await self._waiting_changed()
         await self._waits.ask(piece.state.id, need)
-        return True
+        return "asked"
+
+    def _can_ask_for_rebase(self) -> bool:
+        return choose_held_work_step(self._waits.wait) == "land_or_rebase"
+
+    async def _finish_for_rebase(self, task_id: str, need: HabitatNeed) -> None:
+        reason, detail = word_waiting_reason(need)
+        await self._tasks.finish(task_id, "pending", reason, detail)
 
     async def _find_held_recipe_moved(self, root: str) -> tuple[SavedWaiting, HabitatNeed] | None:
         habitats, waiting = self._habitats, tuple(self._waiting_in_tree)
@@ -1340,7 +1353,8 @@ class WorkLane:
     async def land_parked(self, task_id: str) -> str | None:
         """Land the work parked for the paired task ``task_id`` once no task works in the tree;
         returns why it didn't, none once it did. Work that doesn't merge is parked again, but for
-        work whose changes are refused, which is set aside."""
+        work whose changes are refused, which is set aside. Work carrying a recipe proven over a
+        base recipe that moved since is parked again too, its task waiting for the forge smith."""
         async with self._tree_lock:
             if task_id not in self._parked_by_side:
                 return LANDING_GONE
@@ -1361,10 +1375,20 @@ class WorkLane:
         tree = self._desk.agents.tree
         assert tree is not None
         parked = self._parked_by_side[task_id]
-        await tree.prepare(True)
+        root = await tree.prepare(True)
         before = await tree.head()
         if not await self._replay_parked(parked):
             return LANDING_CONFLICT
+        reparked = parked.model_copy(update={"start": before})
+        need = await self._find_parked_recipe_moved(parked, root)
+        if need is not None:
+            return await self._hold_for_rebase(tree, reparked, need)
+        return await self._land_replayed(tree, parked, reparked)
+
+    async def _land_replayed(
+        self, tree: CoderTree, parked: SavedParked, reparked: SavedParked
+    ) -> str | None:
+        task_id = parked.task_id
         del self._parked_by_side[task_id]
         try:
             landing = await self._land_stacked([parked])
@@ -1376,8 +1400,21 @@ class WorkLane:
         if merged or isinstance(landing.failure, Refusal):
             await self._save_parked()
         else:
-            await self._take_off(tree, parked.model_copy(update={"start": before}))
+            await self._take_off(tree, reparked)
         return None if merged else _unmerged(landing)[1]
+
+    async def _find_parked_recipe_moved(self, parked: SavedParked, root: str) -> HabitatNeed | None:
+        habitats = self._habitats
+        return None if habitats is None else await habitats.find_recipe_moved(parked.state.id, root)
+
+    async def _hold_for_rebase(
+        self, tree: CoderTree, parked: SavedParked, need: HabitatNeed
+    ) -> str:
+        await self._take_off(tree, parked)
+        if self._can_ask_for_rebase():
+            await self._finish_for_rebase(parked.state.id, need)
+            await self._waits.ask(parked.state.id, need)
+        return LANDING_REBASING
 
     async def queue_pair_fix(self, task_id: str, prompt: str) -> None:
         parked = self._parked_by_side[task_id]

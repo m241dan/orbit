@@ -434,8 +434,11 @@ A side that doesn't land sends the pair back to `working`, and both workspaces g
 `The paired work in api didn't land, so the pair works on: <reason>`. The reason is the merge's
 (its work parked again), a landing refused (its work set aside, as refused work is), `Merges are
 held in this workspace, so the paired work waits.`, `The session is halted, so nothing lands.`,
-or, for work that no longer applies on the base, `The paired work no longer applies cleanly on
-the base, so it stays parked under its ref.` If the provider didn't land, the consumer stays
+for work that no longer applies on the base, `The paired work no longer applies cleanly on
+the base, so it stays parked under its ref.`, or, for work carrying a recipe proven over a base
+recipe that moved since, `The base's habitat recipe changed since the recipe the paired work
+carries was proven, so the work stays parked while the forge smith rebases its recipe.` (see
+[Landing the recipe](needs.md#landing-the-recipe)). If the provider didn't land, the consumer stays
 parked; once the provider has landed it stays landed, as landings in two repositories aren't
 atomic, and the next check after the consumer parks again lands only the consumer.
 `PairLandings` remembers each pair's landed sides, and what its running check and landing
@@ -449,9 +452,10 @@ stopped moving.
 
 What re-arms a refused landing depends on its reason (`is_mended_by_fix`):
 
-- A hold on merges or a halt needs no fix. When the side's lane is released, as the last hold
-  on merges lifts or the session's halt does (`WorkLane.release`), and its work may land, it
-  tells the pair again of each paired task whose work is parked, while the pair works
+- A hold on merges, a halt or a recipe to rebase needs no fix. When the side's lane is released,
+  as the last hold on merges lifts, the session's halt does or its habitat wait clears
+  (`WorkLane.release`), and its work may land, it tells the pair again of each paired task
+  whose work is parked, while the pair works
   (`WorkspacePairs.note_parked`), so the check runs again and the pair lands. A pair whose
   check and landing still run when it's told so is left as it is, as one job runs per pair;
   the job remembers it, and if its landing was refused for a hold or a halt, however late it

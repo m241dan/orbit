@@ -254,9 +254,25 @@ wait isn't replaced, and once that wait clears, as its task reruns, is removed o
 the work lane tries the work waiting again and asks then. The task's rerun writes the rebased recipe into the
 tree and lands it with the work waiting above and beneath it. Removing the task lets the wait go,
 and the work waiting then lands as any would, refused as above while it carries the recipe no
-image is proven for. A hold's fix landing on such work still lands alone, the work set aside and
-told of as `blocked`, so the hold can lift (see
-[Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)).
+image is proven for. A hold's fix landing on such work still lands alone, so the hold can lift,
+but the work lane first asks `find_moved` of the pieces waiting beneath it: the piece whose proven
+recipe moved goes back to `pending` with the rebase need's reason, its image kept and the forge
+smith asked, rather than being told of as `blocked`, and its commits are set aside with the rest
+of the work beneath, as the fix lands alone (see
+[Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)). While another
+task's wait is kept, that ask waits as above, and the piece is refused, set aside and told of as
+`blocked` with the work beneath.
+
+A [paired task](pairs.md#landing)'s parked work asks the same as its pair lands it: once
+`WorkLane.land_parked` has brought the work back onto the tree, it asks `find_moved`, and if the
+base's recipe moved since the proof the work doesn't land. It's parked again under a new ref,
+its image kept, its task goes back to `pending` with the rebase need's reason and the forge smith
+is asked, and the pair's landing is refused with `The base's habitat recipe changed since the
+recipe the paired work carries was proven, so the work stays parked while the forge smith rebases
+its recipe.` (`LANDING_REBASING`), which needs no fix: the pair is held until the side parks
+again, as its rerun's work does. While another task's wait is kept, the work is parked again the
+same way but asks nothing, its task staying `completed`, and once that wait clears the lane's
+release tells the pair again, so its landing tries again and asks then.
 
 If the coder's change is dropped, its recipe goes with it: a task that ended without its recipe
 landing, given up, cancelled, removed or refused, with no fix of its chain still to settle and

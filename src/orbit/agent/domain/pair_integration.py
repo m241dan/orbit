@@ -26,6 +26,11 @@ LANDING_HELD = "Merges are held in this workspace, so the paired work waits."
 
 LANDING_GONE = "The paired work is no longer parked here, as its session was switched."
 
+LANDING_REBASING = (
+    "The base's habitat recipe changed since the recipe the paired work carries was proven, so"
+    " the work stays parked while the forge smith rebases its recipe."
+)
+
 LANDING_CONFLICT = (
     "The paired work no longer applies cleanly on the base, so it stays parked under its ref."
 )
@@ -102,7 +107,7 @@ def word_landing_failed(workspace_id: str, reason: str) -> str:
 
 
 def is_mended_by_fix(reason: str) -> bool:
-    return reason not in (LANDING_HALTED, LANDING_HELD)
+    return reason not in (LANDING_HALTED, LANDING_HELD, LANDING_REBASING)
 
 
 def word_pair_job_failed(error: str) -> str:

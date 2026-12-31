@@ -1,7 +1,7 @@
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 
-from orbit.agent.application.ports import Merge, TreeFailed
+from orbit.agent.application.ports import Merge, SetAside, TreeFailed
 from orbit.agent.external.git_tree import set_up_tree
 from tests.agent_fakes import FakeTree
 from tests.habitat_fakes import FakeCheckouts
@@ -59,6 +59,16 @@ class CommittingTree(FakeTree):
         moved = f"{self.base}-moved"
         self._hold(moved, {**self.read_at(self.base), **files})
         self.base = moved
+
+
+class AsideTree(CommittingTree):
+    """A :class:`CommittingTree` whose ``set_aside`` leaves the head holding the base's files, as
+    setting aside the work beneath a task that changes no file of its own would."""
+
+    async def set_aside(self, start: str, end: str) -> SetAside:
+        aside = await super().set_aside(start, end)
+        self._hold(await self.head(), self.read_at(self.base))
+        return aside
 
 
 class SettingUpTree(CommittingTree):

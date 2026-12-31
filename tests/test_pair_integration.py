@@ -46,6 +46,7 @@ from orbit.agent.domain.pair_integration import (
     LANDING_CONFLICT,
     LANDING_HALTED,
     LANDING_HELD,
+    LANDING_REBASING,
     PAIR_JOB_RETRY_DELAYS,
     POD_START,
     IntegrationFailed,
@@ -262,9 +263,10 @@ def test_a_side_not_served_and_one_without_contained_steps_say_which() -> None:
     )
 
 
-def test_only_a_landing_refused_for_neither_a_halt_nor_a_hold_needs_a_fix() -> None:
+def test_only_a_landing_refused_for_no_halt_hold_or_recipe_rebase_needs_a_fix() -> None:
     assert not is_mended_by_fix(LANDING_HALTED)
     assert not is_mended_by_fix(LANDING_HELD)
+    assert not is_mended_by_fix(LANDING_REBASING)
     assert is_mended_by_fix(LANDING_CONFLICT)
     assert word_landing_fix("conflict").startswith("The paired work didn't land: conflict\n\n")
 

@@ -73,7 +73,10 @@ is refused instead: each piece's `TaskMerged` is `blocked`, `Only the habitat bu
 habitat Dockerfile; ask for what you need with needs_habitat.` (or the spec folder's refusal, see
 [Finding proofs](../reviews/proofs.md#at-the-landing)), and the work is set aside, off
 `orbit/coder`, so it never lands with later work. A fix landing on such waiting work isn't refused
-for it: the waiting work is set aside and told of as `blocked` the same way, and the fix lands
+for it: the waiting work is set aside and told of as `blocked` the same way, but for a piece
+whose recipe was proven over a base recipe that moved since, whose task goes back to `pending`
+and asks the forge smith again (see
+[Landing the recipe](../habitats/needs.md#landing-the-recipe)), and the fix lands
 alone, replayed onto the base and verified again there first, with only its own proofs, so the hold can lift; a fix that
 fails there doesn't merge, and falls back to a fix of its own; a fix that conflicts without the waiting work
 is set aside with it, its merge `conflict`, and the next fix starts from the base (see
