@@ -214,7 +214,12 @@ class Role(_Config):
         default=True, description="Whether its agents' claims of being done are verified."
     )
     timeout_minutes: float | None = Field(
-        default=None, gt=0, description="How long its agents may take, in minutes; unset, no limit."
+        default=None,
+        gt=0,
+        description=(
+            "How long its agents may take, in minutes, not counting their turns' waits for"
+            " memory; unset, no limit."
+        ),
     )
     lane: str = Field(
         default="work",

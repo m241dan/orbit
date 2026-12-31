@@ -112,7 +112,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -163,7 +164,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes = 30.0
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -212,7 +214,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = true
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -261,7 +264,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -310,7 +314,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -359,7 +364,8 @@
 # provable = true
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -408,7 +414,8 @@
 # provable = true
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -457,7 +464,8 @@
 # provable = true
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -506,7 +514,8 @@
 # provable = true
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -555,7 +564,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -604,7 +614,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -653,7 +664,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -702,7 +714,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -751,7 +764,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -800,7 +814,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes = 30.0
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -849,7 +864,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -898,7 +914,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = true
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -947,7 +964,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes: unset
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -996,7 +1014,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes = 60.0
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
@@ -1045,7 +1064,8 @@
 # provable = false
 # Whether its agents' claims of being done are verified.
 # verify = false
-# How long its agents may take, in minutes; unset, no limit.
+# How long its agents may take, in minutes, not counting their turns' waits for memory; unset, no
+# limit.
 # timeout_minutes = 30.0
 # The lane that runs its agents, a plain name; a lane runs one task at a time, but the review and
 # scenario lanes run as many as their slots allow.
