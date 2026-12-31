@@ -60,12 +60,12 @@ from tests.agent_fakes import (
     FakeStore,
     FakeTree,
     RecheckBinds,
-    board_of,
     claims_done,
     host_verifier_of,
     local_step_images,
     session_for,
     start,
+    wait_until_settled,
     work_lane_of,
 )
 from tests.git_repo import commit_file, git, git_identity, repo
@@ -694,7 +694,7 @@ async def test_the_host_checks_a_running_tasks_new_tests_from_where_its_run_star
     verifier = host_verifier_of(session)
     session._desk.use_checks(ConfiguredChecks(test_paths=(ENTRY,)))
     await start(session, "Fix parsing.")
-    await eventually(lambda: board_of(session).get("1").status == "completed")
+    await wait_until_settled(session, "1", "completed")
     lane = work_lane_of(session)
     await session.close()
 

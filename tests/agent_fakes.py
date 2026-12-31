@@ -20,11 +20,13 @@ from pathlib import Path
 from typing import Any, Literal, cast, get_args
 from weakref import WeakKeyDictionary
 
+from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.appeals import AppealParts, Appeals
 from orbit.agent.application.bootstrap_slices import BootstrapSlices
-from orbit.agent.application.check_slots import UNCAPPED
+from orbit.agent.application.check_slots import UNCAPPED, CheckSlots
 from orbit.agent.application.coder_slots import CoderSeat, CoderSlots
 from orbit.agent.application.connection import SessionConnection
+from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.desk import AgentDesk, Agents, DeskWorkspace
@@ -231,6 +233,7 @@ from orbit.protocol import (
     AddTask,
     AgentExited,
     AgentReply,
+    AgentRequest,
     AssistantMessage,
     Attach,
     BusyChanged,
@@ -265,6 +268,7 @@ from orbit.protocol import (
     TaskListChanged,
     TaskSpec,
     TaskState,
+    TaskStatus,
     ToolCallStarted,
     TurnEndReason,
     TurnFinished,
@@ -2629,9 +2633,11 @@ async def events_until(
     *,
     skip: tuple[type, ...] = (),
     timeout: float = 5,
+    describe: Callable[[list[Event]], str] | None = None,
 ) -> list[Event]:
     """The session's events up to and including the first that's ``done``, leaving out those of the
-    ``skip`` types; fails if none comes within ``timeout`` seconds."""
+    ``skip`` types; fails if none comes within ``timeout`` seconds, saying what ``describe`` makes
+    of the events seen, if given."""
     events: list[Event] = []
 
     async def collect() -> None:
@@ -2645,8 +2651,101 @@ async def events_until(
     try:
         await asyncio.wait_for(collect(), timeout)
     except TimeoutError:
-        raise AssertionError(f"no event matched {done!r} within {timeout}s") from None
+        described = "" if describe is None else f"\n{describe(events)}"
+        raise AssertionError(f"no event matched {done!r} within {timeout}s{described}") from None
     return events
+
+
+DESCRIBED_EVENTS = 10
+DESCRIBED_EVENT_LENGTH = 200
+
+
+def task_settled(task_id: str) -> Stop:
+    return Stop(f"task_settled({task_id!r})", lambda e: _find_settled(e, task_id) is not None)
+
+
+def _find_settled(event: Event, task_id: str) -> TaskState | None:
+    return next(
+        (t for t in _list_states(event) if t.id == task_id and t.status in FINAL_STATUSES),
+        None,
+    )
+
+
+def _list_states(event: Event) -> tuple[TaskState, ...]:
+    match event:
+        case TaskChanged(task=task):
+            return (task,)
+        case TaskListChanged(changed=changed):
+            return changed
+        case _:
+            return ()
+
+
+async def wait_until_settled(
+    session: WorkspaceHost, task_id: str, status: TaskStatus, *, timeout: float = 5
+) -> list[Event]:
+    """The session's events up to task ``task_id``'s settling as ``status``; fails at once when
+    it settles otherwise, and when it doesn't settle within ``timeout`` seconds, either way
+    saying what the session was doing."""
+    describe = functools.partial(describe_session, session, task_id)
+    events = await events_until(session, task_settled(task_id), timeout=timeout, describe=describe)
+    settled = _find_settled(events[-1], task_id)
+    assert settled is not None
+    assert settled.status == status, describe(events)
+    return events
+
+
+def describe_session(session: WorkspaceHost, task_id: str, events: list[Event]) -> str:
+    """What ``session`` is doing about task ``task_id``, having published ``events``: the task's
+    status, each run's phase, the agents' calls not yet answered, what waits in the memory line
+    and for check slots, and the last events."""
+    task = session._board.find(task_id)
+    return "\n".join(
+        (
+            f"task {task_id}: {'missing' if task is None else task.status}",
+            *_describe_runs(session),
+            *_describe_unanswered(events),
+            *_describe_memory_line(session.container_memory),
+            *_describe_check_slots(session.check_slots),
+            f"last {DESCRIBED_EVENTS} of {len(events)} events:",
+            *(f"  {_describe_event(e)}" for e in events[-DESCRIBED_EVENTS:]),
+        )
+    )
+
+
+def _describe_runs(session: WorkspaceHost) -> list[str]:
+    runs = session._desk._runs.items()
+    return [
+        f"run {agent_id}: {run._work.phase if isinstance(run, AgentRun) else type(run).__name__}"
+        for agent_id, run in runs
+    ] or ["no runs"]
+
+
+def _describe_unanswered(events: list[Event]) -> list[str]:
+    answered = {e.request_id for e in events if isinstance(e, AgentReply)}
+    return [
+        f"unanswered: {e.tool} from {e.agent_id}"
+        for e in events
+        if isinstance(e, AgentRequest) and e.request_id not in answered
+    ]
+
+
+def _describe_memory_line(memory: ContainerMemory) -> list[str]:
+    return [
+        f"memory line: {each.group}/{each.member} for {each.asker} at {each.rank}"
+        for each in memory._line
+    ]
+
+
+def _describe_check_slots(slots: CheckSlots) -> list[str]:
+    return [
+        f"check slots: {slots.taken} taken",
+        *(f"check slot line: {each.group}/{each.member} for {each.asker}" for each in slots._line),
+    ]
+
+
+def _describe_event(event: Event) -> str:
+    return f"{type(event).__name__} {event!r}"[:DESCRIBED_EVENT_LENGTH]
 
 
 MARK_ID = "mark"
