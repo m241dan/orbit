@@ -1281,11 +1281,11 @@ class WorkLane:
         habitats, waiting = self._habitats, tuple(self._waiting_in_tree)
         if habitats is None:
             return None
-        needs = [await habitats.find_recipe_moved(each.state.id, root) for each in waiting]
-        return next(
-            ((each, need) for each, need in zip(waiting, needs, strict=True) if need is not None),
-            None,
-        )
+        moved = await habitats.find_first_recipe_moved([each.state.id for each in waiting], root)
+        if moved is None:
+            return None
+        task_id, need = moved
+        return next((each, need) for each in waiting if each.state.id == task_id)
 
     async def _land_stacked(self, waiting: Sequence[_Landable]) -> Landing:
         tree = self._desk.agents.tree

@@ -59,6 +59,12 @@ class HabitatRebuilds:
         recipes = self._parts.recipes
         return None if recipes is None else await recipes.find_moved(task_id, root)
 
+    async def find_first_recipe_moved(
+        self, task_ids: Sequence[str], root: str
+    ) -> tuple[str, HabitatNeed] | None:
+        recipes = self._parts.recipes
+        return None if recipes is None else await recipes.find_first_moved(task_ids, root)
+
     async def take_landed_recipe(self) -> None:
         if self._parts.recipes is not None:
             await self._parts.recipes.take()

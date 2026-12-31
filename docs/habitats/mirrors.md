@@ -232,6 +232,13 @@ cap in all: past it, it returns the size (`FilesTooLarge`) instead of the files.
 look at, or a changed file it can't read, fails with `CopyFileReadFailed`, a `TreeFailed` kept
 apart from git failing to sync the mirror or list the changes, so a caller can tell the work's
 file from Orbit's own failure.
+`read_files_since(path, start, names, max_bytes)` reads and bounds the same way against a
+`start` the mirror already holds, such as the `start` of a `read_files` just made, without
+syncing the mirror or finding the merge base again; a `start` the mirror lacks fails with
+`TreeFailed`. `WorkRecipes.read_work_recipe` reads a work's recipe so: its config with
+`read_files`, which syncs the mirror once, then the recipe paths that config names since the
+start that read found, so choosing a work's image, or checking whether its recipe moved, costs one
+fetch.
 `read_committed_file(path, commit, name, max_bytes)` reads one file as a commit the mirror
 already holds has it, such as the shared commit `read_files` returns as `start`, without touching
 the checkout: `git ls-tree -l` in the mirror, its path literal, gives the file's kind and size, a

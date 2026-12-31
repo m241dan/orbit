@@ -104,6 +104,18 @@ async def test_work_carrying_a_proven_recipe_runs_on_its_image() -> None:
     assert checkouts.asked[-1] == (ROOT, (".dockerignore", CONFIG, "Containerfile", "Dockerfile"))
 
 
+async def test_choosing_the_works_image_catches_the_mirror_up_once() -> None:
+    store, checkouts = FakeStore(), FakeCheckouts()
+    store.recipe_images = (IMAGE,)
+    checkouts.starts[ROOT] = "start"
+    checkouts.copy_changes[ROOT] = {"Dockerfile": PROTOC}
+
+    await recipes_over(store, checkouts=checkouts).choose(ROOT, PROVEN)
+
+    assert checkouts.syncs == [ROOT]
+    assert checkouts.read_starts == ["start"]
+
+
 async def test_work_reads_the_files_it_didnt_change_as_its_start_has_them() -> None:
     store = FakeStore()
     tree = based_tree(**{CONFIG: '[habitat]\ndockerfile = "docker/dev"\n', "docker/dev": PROTOC})

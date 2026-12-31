@@ -110,7 +110,7 @@ class WorkRecipes:
         image; refused, saying why, when its files or the images kept can't be read."""
         try:
             base = await self.tree.base_commit()
-            start, work_files = await self._read_work_recipe(root, base)
+            start, work_files = await self.read_work_recipe(root, base)
             base_files = await read_recipe_files(partial(read_commit_paths, self.tree, start))
             images = await self.images.list()
         except (TreeFailed, ReadFailed) as error:
@@ -142,26 +142,35 @@ class WorkRecipes:
         """The text of each of ``paths`` in the checkout at ``root``, committed or not, as the
         commit it shares with ``base`` has those it didn't change. Raises :class:`TreeFailed`
         when they can't be read, or hold more than :data:`MAX_RECIPE_BYTES`."""
-        _, files = await self._read_work_files(root, base, paths)
-        return files
+        changes = _check_recipe_size(
+            await self.checkouts.read_files(root, base, paths, MAX_RECIPE_BYTES)
+        )
+        return await self._keep_unchanged(changes, paths)
 
-    async def _read_work_recipe(self, root: str, base: str) -> tuple[str, Mapping[str, str | None]]:
-        config = await self.read_work_paths(root, base, (CONFIG_PATH,))
-        return await self._read_work_files(root, base, list_recipe_paths(config[CONFIG_PATH]))
+    async def read_work_recipe(self, root: str, base: str) -> tuple[str, Mapping[str, str | None]]:
+        """The commit the work in the checkout at ``root`` shares with ``base``, and the files its
+        recipe is read from, as :meth:`read_work_paths` reads them, the mirror caught up once.
+        Raises :class:`TreeFailed` when they can't be read."""
+        changes = _check_recipe_size(
+            await self.checkouts.read_files(root, base, (CONFIG_PATH,), MAX_RECIPE_BYTES)
+        )
+        config = await self._keep_unchanged(changes, (CONFIG_PATH,))
+        paths = list_recipe_paths(config[CONFIG_PATH])
+        recipe = _check_recipe_size(
+            await self.checkouts.read_files_since(root, changes.start, paths, MAX_RECIPE_BYTES)
+        )
+        return changes.start, await self._keep_unchanged(recipe, paths)
 
-    async def _read_work_files(
-        self, root: str, base: str, paths: Sequence[str]
-    ) -> tuple[str, Mapping[str, str | None]]:
-        changes = await self._read_changes(root, base, paths)
+    async def _keep_unchanged(
+        self, changes: CopyChanges, paths: Sequence[str]
+    ) -> Mapping[str, str | None]:
         changed = {path: changes.files[path] for path in paths if path in changes.files}
         unchanged = [path for path in paths if path not in changed]
         kept = await read_commit_paths(self.tree, changes.start, unchanged) if unchanged else {}
-        return changes.start, {**kept, **changed}
+        return {**kept, **changed}
 
-    async def _read_changes(self, root: str, base: str, paths: Sequence[str]) -> CopyChanges:
-        changes = await self.checkouts.read_files(root, base, paths, MAX_RECIPE_BYTES)
-        if isinstance(changes, FilesTooLarge):
-            raise TreeFailed(
-                f"the recipe's files hold {changes.size} bytes, past {MAX_RECIPE_BYTES}"
-            )
-        return changes
+
+def _check_recipe_size(changes: CopyChanges | FilesTooLarge) -> CopyChanges:
+    if isinstance(changes, FilesTooLarge):
+        raise TreeFailed(f"the recipe's files hold {changes.size} bytes, past {MAX_RECIPE_BYTES}")
+    return changes

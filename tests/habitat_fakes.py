@@ -471,7 +471,9 @@ class FakeCheckouts:
     :attr:`keep_failure` has keeping a directory and :attr:`ends_failure` reading a file's ends;
     a ``copy_read_failure`` has reading files that changed raise :class:`CopyFileReadFailed`;
     :attr:`asked` notes the names each read of files asked for and :attr:`read_bases` the base
-    it was given, :attr:`starts` the commit each checkout shares with the base by path, the base
+    it was given, :attr:`syncs` the checkout of each read that catches the mirror up and
+    :attr:`read_starts` the start each read since a start was given, :attr:`starts` the
+    commit each checkout shares with the base by path, the base
     itself for one it doesn't name, :attr:`commit_files` gives the files each commit holds, by
     path, :attr:`committed_reads` notes the commit each read of one of them asked for, and
     :attr:`files` holds the bytes of the files written by path, as :meth:`write_in_tmp` writes
@@ -494,6 +496,8 @@ class FakeCheckouts:
         self.keep_failure: str | None = None
         self.asked: list[tuple[str, tuple[str, ...]]] = []
         self.read_bases: list[str] = []
+        self.syncs: list[str] = []
+        self.read_starts: list[str] = []
         self.commit_files: Callable[[str], Mapping[str, str]] = hold_no_files
         self.committed_reads: list[str] = []
         self.files: dict[str, bytes] = {}
@@ -533,17 +537,32 @@ class FakeCheckouts:
         return None
 
     async def read_changes(self, path: str, base: str) -> CopyChanges:
+        self.syncs.append(path)
+        return self._read_changes(path, self.starts.get(path, base))
+
+    def _read_changes(self, path: str, start: str) -> CopyChanges:
         if self.read_failure is not None:
             raise TreeFailed(self.read_failure)
-        start = self.starts.get(path, base)
         return CopyChanges(start, dict(self.copy_changes.get(path, {})))
 
     async def read_files(
         self, path: str, base: str, names: Collection[str], max_bytes: int
     ) -> CopyChanges | FilesTooLarge:
-        self.asked.append((path, tuple(names)))
         self.read_bases.append(base)
-        changes = await self.read_changes(path, base)
+        self.syncs.append(path)
+        return self._read_named(path, self.starts.get(path, base), names, max_bytes)
+
+    async def read_files_since(
+        self, path: str, start: str, names: Collection[str], max_bytes: int
+    ) -> CopyChanges | FilesTooLarge:
+        self.read_starts.append(start)
+        return self._read_named(path, start, names, max_bytes)
+
+    def _read_named(
+        self, path: str, start: str, names: Collection[str], max_bytes: int
+    ) -> CopyChanges | FilesTooLarge:
+        self.asked.append((path, tuple(names)))
+        changes = self._read_changes(path, start)
         files = {name: text for name, text in changes.files.items() if name in names}
         self._fail_copy_read(files)
         size = sum(len(text.encode()) for text in files.values() if text is not None)

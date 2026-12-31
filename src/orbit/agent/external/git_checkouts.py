@@ -219,8 +219,21 @@ class GitCheckouts:
                 tree, head, base, _build_read_env(mirror, tree, index)
             )
             changed = await _list_changes(tree, start, env, asked) if asked else []
-        wanted = [found for found in changed if found in asked]
-        return await _read_copy_files(_read_bounded, tree, start, wanted, max_bytes)
+        return await _read_asked(tree, start, asked, changed, max_bytes)
+
+    async def read_files_since(
+        self, path: str, start: str, names: Collection[str], max_bytes: int
+    ) -> CopyChanges | FilesTooLarge:
+        """The files among ``names`` the checkout at ``path`` changed since ``start``, as
+        :meth:`read_files` reads them, against the mirror as it was last caught up."""
+        workspace_id, name = self._split_path(path)
+        tree = self._build_path(workspace_id, name)
+        mirror = self._mirrors(workspace_id).path
+        asked = await _read_copy_files(_keep_file_names, tree, sorted(set(names)))
+        with _make_index(tree) as index:
+            env = await _start_reading_at(tree, start, _build_read_env(mirror, tree, index))
+            changed = await _list_changes(tree, start, env, asked) if asked else []
+        return await _read_asked(tree, start, asked, changed, max_bytes)
 
     async def read_committed_file(
         self, path: str, commit: str, name: str, max_bytes: int
@@ -314,11 +327,21 @@ def _build_read_env(mirror: Path, tree: Path, index: Path) -> dict[str, str]:
 async def _start_reading(
     tree: Path, head: str, base: str, located: Mapping[str, str]
 ) -> tuple[dict[str, str], str]:
-    drivers = await list_filter_drivers(tree, {**located, **write_pinned_env()})
-    env = {**located, **write_pinned_env(drivers), "GIT_LITERAL_PATHSPECS": "1"}
+    env = await _pin_read_env(tree, located)
     start = await read_git(tree, "merge-base", head, base, env=env)
     await read_git(tree, "read-tree", start, env=env)
     return env, start
+
+
+async def _start_reading_at(tree: Path, start: str, located: Mapping[str, str]) -> dict[str, str]:
+    env = await _pin_read_env(tree, located)
+    await read_git(tree, "read-tree", start, env=env)
+    return env
+
+
+async def _pin_read_env(tree: Path, located: Mapping[str, str]) -> dict[str, str]:
+    drivers = await list_filter_drivers(tree, {**located, **write_pinned_env()})
+    return {**located, **write_pinned_env(drivers), "GIT_LITERAL_PATHSPECS": "1"}
 
 
 async def _list_changes(
@@ -329,6 +352,13 @@ async def _list_changes(
     others = ("ls-files", "--others", "--exclude-standard", "-z", "--", *paths)
     untracked = await read_git(tree, *others, env=env)
     return sorted({name for name in f"{changed}\0{untracked}".split("\0") if name})
+
+
+async def _read_asked(
+    tree: Path, start: str, asked: Sequence[str], changed: Sequence[str], max_bytes: int
+) -> CopyChanges | FilesTooLarge:
+    wanted = [found for found in changed if found in asked]
+    return await _read_copy_files(_read_bounded, tree, start, wanted, max_bytes)
 
 
 async def _read_copy_files[**P, R](read: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> R:

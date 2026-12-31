@@ -1638,6 +1638,38 @@ async def test_reading_files_against_a_base_git_cant_find_fails_before_any_file_
     assert not isinstance(failed.value, CopyFileReadFailed)
 
 
+async def test_reading_since_the_start_of_a_synced_read_sees_a_base_pushed_just_before_it(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    commit_file(repo, "Dockerfile", "FROM wolfi-base:2\n", "Move the base's recipe")
+    pushed = git(repo, "rev-parse", "HEAD")
+    git(path, "pull", "-q", "--ff-only", str(repo), "main")
+    (path / ".dockerignore").write_text(".venv\n")
+
+    config = await checkouts.read_files(str(path), pushed, [".orbit/config.toml"], 100)
+    assert isinstance(config, CopyChanges)
+    recipe = await checkouts.read_files_since(
+        str(path), config.start, [".dockerignore", "Dockerfile"], 100
+    )
+
+    assert config.start == pushed
+    assert recipe == CopyChanges(pushed, {".dockerignore": ".venv\n"})
+
+
+async def test_reading_since_a_start_the_mirror_doesnt_hold_fails_before_any_file_is_read(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    (path / "x").write_bytes(b"\xff\xfe")
+
+    with pytest.raises(TreeFailed) as failed:
+        await checkouts.read_files_since(str(path), "0" * 40, ["x"], 100)
+    assert not isinstance(failed.value, CopyFileReadFailed)
+
+
 @pytest.mark.parametrize("name", ["docs", "link.txt", "../a.txt", "/a.txt"])
 async def test_reading_a_committed_name_that_isnt_a_regular_file_inside_gives_none(
     repo: Path, tmp_path: Path, name: str

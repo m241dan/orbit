@@ -147,8 +147,9 @@ slice while the work's recipe is the one it shares with the base, else the newes
 for that recipe; a recipe that differs and has none is refused, `Orbit has proven no habitat for
 the recipe this work carries: …; ask for what you need with needs_habitat …` (`UNPROVEN_RECIPE`).
 In a listed workspace `WorkRecipes` reads the work's recipe from its checkout, the files it
-changed since the commit it shares with the base (`Checkouts.read_files`) and the rest as that
-commit has them, and compares it with the recipe that same commit has, never the base tip's: so
+changed since the commit it shares with the base (`Checkouts.read_files` for its config, which
+syncs the mirror, then `Checkouts.read_files_since` that commit for the paths the config names,
+so one read is one fetch) and the rest as that commit has them, and compares it with the recipe that same commit has, never the base tip's: so
 work that didn't change its recipe runs on the repository's slice even after the base's
 Dockerfile, `.dockerignore` or `[habitat]` keys moved past it, on a first run, a fix or a recheck
 after a rebase alike, as each reads the commit its checkout shares with the base then. Work that

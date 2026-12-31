@@ -217,6 +217,38 @@ async def test_a_recipe_proven_over_a_base_recipe_since_changed_has_moved() -> N
     assert fixing is not None and fixing.rebase == moved.rebase
 
 
+async def test_the_first_held_piece_whose_recipe_moved_is_found_reading_the_work_once() -> None:
+    made = await landings_over(image_of("1"), image_of("4"))
+    made.checkouts.copy_changes[made.tree.path] = dict(RECIPE)
+    land(made, {"Dockerfile": "FROM wolfi-base:2\n"})
+
+    moved = await made.landings.find_first_moved(("2", "4", "1"), made.tree.path)
+
+    assert moved is not None
+    assert moved[0] == "4"
+    assert moved[1].rebase is not None and PROTOC.rstrip() in moved[1].rebase
+    assert made.checkouts.syncs == [made.tree.path]
+    assert len(made.checkouts.asked) == 2
+
+
+async def test_held_pieces_without_a_recipe_image_read_nothing() -> None:
+    made = await landings_over(image_of("1"))
+    land(made, {"Dockerfile": "FROM wolfi-base:2\n"})
+
+    assert await made.landings.find_first_moved(("2",), made.tree.path) is None
+    assert made.checkouts.syncs == []
+    assert made.checkouts.asked == []
+    assert made.tree.asked_read == []
+
+
+async def test_held_pieces_none_of_whose_recipes_moved_tell_no_move() -> None:
+    made = await landings_over(image_of("1"))
+    made.checkouts.copy_changes[made.tree.path] = dict(RECIPE)
+
+    assert await made.landings.find_first_moved(("2", "1", "3"), made.tree.path) is None
+    assert made.checkouts.syncs == [made.tree.path]
+
+
 async def test_recipes_unread_tell_no_move() -> None:
     made = await landings_over(image_of("1"))
     made.tree.failures["base_commit"] = TreeFailed("git failed")

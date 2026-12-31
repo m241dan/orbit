@@ -1052,6 +1052,15 @@ class Checkouts(Protocol):
         listed."""
         ...
 
+    async def read_files_since(
+        self, path: str, start: str, names: Collection[str], max_bytes: int
+    ) -> CopyChanges | FilesTooLarge:
+        """The files among ``names`` the checkout at ``path`` changed since ``start``, a commit
+        its mirror already holds, such as the ``start`` of :meth:`read_files`, as
+        :meth:`read_files` tells and bounds them, without catching the mirror up first. Raises
+        as :meth:`read_files` does."""
+        ...
+
     async def read_committed_file(
         self, path: str, commit: str, name: str, max_bytes: int
     ) -> str | FilesTooLarge | None:

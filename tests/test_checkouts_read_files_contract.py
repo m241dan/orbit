@@ -105,6 +105,30 @@ async def test_files_at_the_cap_are_read(copy: Copy) -> None:
     assert read == CopyChanges(copy.base, {PROOF: "a" * 100})
 
 
+async def test_reading_since_a_start_gives_the_named_files_the_copy_changed_since_it(
+    copy: Copy,
+) -> None:
+    copy.write(PROOF, "assert False\n")
+    copy.write(OTHER, "other\n")
+    read = await copy.checkouts.read_files(copy.path, copy.base, [], 100)
+    assert isinstance(read, CopyChanges)
+
+    since = await copy.checkouts.read_files_since(
+        copy.path, read.start, [PROOF, "spec/gone.py"], 100
+    )
+
+    assert since == CopyChanges(copy.base, {PROOF: "assert False\n"})
+
+
+async def test_files_past_the_cap_read_since_a_start_give_their_size(copy: Copy) -> None:
+    copy.write(PROOF, "a" * 60)
+    copy.write(OTHER, "b" * 50)
+
+    since = await copy.checkouts.read_files_since(copy.path, copy.base, [PROOF, OTHER], 100)
+
+    assert since == FilesTooLarge(110)
+
+
 async def test_reading_a_committed_file_gives_its_text_as_the_commit_has_it(copy: Copy) -> None:
     copy.write(COMMITTED, "changed\n")
     await copy.checkouts.read_files(copy.path, copy.base, [COMMITTED], 100)

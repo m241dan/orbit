@@ -88,19 +88,34 @@ class RecipeLandings:
         the recipe Orbit proved for it, or for a task it fixes, over a base whose recipe has
         changed since; none when it doesn't, or its recipes can't be read, the failure recorded
         on the span current."""
+        moved = await self.find_first_moved((task_id,), root)
+        return None if moved is None else moved[1]
+
+    async def find_first_moved(
+        self, task_ids: Sequence[str], root: str
+    ) -> tuple[str, HabitatNeed] | None:
+        """The first of the tasks ``task_ids``, all held in the checkout at ``root``, whose work
+        carries a recipe Orbit proved for it over a base whose recipe has changed since, and what
+        it waits for, as :meth:`find_moved` tells it; the work is read once, and not at all when
+        none of them has a recipe image."""
         try:
-            images = await self._list_task_images((task_id,))
-            return await self._find_moved(images, root) if images else None
+            held = await self._list_held_images(task_ids)
+            return await self._find_first_moved(held, root) if held else None
         except TreeFailed as error:
             current_span().error(str(error), error)
             return None
 
-    async def _find_moved(self, images: Sequence[RecipeImage], root: str) -> HabitatNeed | None:
+    async def _find_first_moved(
+        self, held: Sequence[tuple[str, tuple[RecipeImage, ...]]], root: str
+    ) -> tuple[str, HabitatNeed] | None:
         base = await self._read_base()
-        read_work = partial(self._parts.recipes.read_work_paths, root, base.commit)
-        work = read_recipe(await read_recipe_files(read_work))
-        moved = find_moved_image(images, work, base.recipe)
-        return None if moved is None else make_rebase_need(moved)
+        _, files = await self._parts.recipes.read_work_recipe(root, base.commit)
+        work = read_recipe(files)
+        moved = ((task_id, find_moved_image(images, work, base.recipe)) for task_id, images in held)
+        return next(
+            ((task_id, make_rebase_need(image)) for task_id, image in moved if image is not None),
+            None,
+        )
 
     async def take(self) -> None:
         """Take the image proven for the recipe the base now has, if any, as the repository's,
@@ -154,13 +169,27 @@ class RecipeLandings:
         await parts.builder.remove_superseded()
 
     async def _list_task_images(self, task_ids: Collection[str]) -> tuple[RecipeImage, ...]:
+        return self._pick_task_images(await self._list_images(), task_ids)
+
+    async def _list_held_images(
+        self, task_ids: Sequence[str]
+    ) -> tuple[tuple[str, tuple[RecipeImage, ...]], ...]:
+        images = await self._list_images()
+        held = ((task_id, self._pick_task_images(images, (task_id,))) for task_id in task_ids)
+        return tuple((task_id, picked) for task_id, picked in held if picked)
+
+    def _pick_task_images(
+        self, images: Sequence[RecipeImage], task_ids: Collection[str]
+    ) -> tuple[RecipeImage, ...]:
+        carriers = list_recipe_carriers(task_ids, self._parts.find_task)
+        return list_task_images(images, self._parts.session(), carriers)
+
+    async def _list_images(self) -> tuple[RecipeImage, ...]:
         try:
-            images = await self._parts.recipes.images.list()
+            return await self._parts.recipes.images.list()
         except ReadFailed as error:
             current_span().error(str(error), error)
             return ()
-        carriers = list_recipe_carriers(task_ids, self._parts.find_task)
-        return list_task_images(images, self._parts.session(), carriers)
 
     async def _read_base(self) -> _Base:
         tree = self._parts.recipes.tree

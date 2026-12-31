@@ -249,8 +249,11 @@ proven:` and the recipe's files, each fenced or `deleted`, cut to 20,000 charact
 
 Work that waits under a merge hold asks the same once the base's recipe has moved under it: as the
 hold lifts (`WorkLane._land_waiting`), or as another task's work would land on top of it with no
-hold on, the work lane asks `find_moved` of each piece waiting, in the coder's tree, before
-anything lands. The piece
+hold on, the work lane asks `RecipeLandings.find_first_moved` of the pieces waiting, in the
+coder's tree, before anything lands: pieces with no recipe image proven for them, or a task up
+their chain, are passed over without reading anything, and the work's recipe and the base's are
+read once for the rest, one mirror sync for the whole landing attempt, the first piece in order
+whose recipe moved being the one asked for. The piece
 whose proven recipe moved leaves the work waiting and its task goes back to `pending` with the
 rebase need's reason, its commits left on `orbit/coder` and its image kept, and the forge smith is
 asked to rebase the recipe; the work landing on top waits in the tree. While the run waits for a
@@ -263,7 +266,7 @@ the work lane tries the work waiting again and asks then. The task's rerun write
 tree and lands it with the work waiting above and beneath it. Removing the task lets the wait go,
 and the work waiting then lands as any would, refused as above while it carries the recipe no
 image is proven for. A hold's fix landing on such work still lands alone, so the hold can lift,
-but the work lane first asks `find_moved` of the pieces waiting beneath it: the piece whose proven
+but the work lane first asks `find_first_moved` of the pieces waiting beneath it: the piece whose proven
 recipe moved goes back to `pending` with the rebase need's reason, its image kept and the forge
 smith asked, rather than being told of as `blocked`. Its commits, found among the work beneath by
 each waiting piece's commit count and subjects within the earliest run that matches them, as
