@@ -34,7 +34,13 @@ from orbit.agent.domain.command_endings import (
 from orbit.agent.domain.containers import BindMount, MountMode, RunNetwork
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_SIZES
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
-from orbit.agent.domain.memory import Memory, MemoryGate, MemoryHolding, convert_megabytes
+from orbit.agent.domain.memory import (
+    Memory,
+    MemoryGate,
+    MemoryHolding,
+    MemorySizes,
+    convert_megabytes,
+)
 from orbit.agent.domain.mounts import AGENT_HOME, CONTRACT_TARGET, UPLOADS_TARGET
 from orbit.agent.domain.verification import (
     MAX_OUTPUT_CHARACTERS,
@@ -99,6 +105,7 @@ class Rig:
     start_failure: str | None = None
     clock: Clock = field(default_factory=TickingClock)
     sleep: GatedSleep = field(default_factory=GatedSleep)
+    memory: MemorySizes = DEFAULT_MEMORY_SIZES
 
     def __post_init__(self) -> None:
         self.runtime = LoggedRuntime(self.log, self.start_failure)
@@ -107,7 +114,7 @@ class Rig:
         record = self.record
         self.images = StepImages(
             ContainerSite(
-                RunSite(self.runtime, addresses=RunAddresses()),
+                RunSite(self.runtime, memory=self.memory, addresses=RunAddresses()),
                 "w1",
                 MIRROR,
                 lambda: record,
@@ -318,6 +325,16 @@ async def test_a_command_holds_the_pod_size_only_while_its_container_lives() -> 
         "stop container-1",
         "released",
     ]
+
+
+async def test_a_command_holds_and_gives_its_container_the_sites_pod_size() -> None:
+    rig = Rig(memory=replace(DEFAULT_MEMORY_SIZES, pod=convert_megabytes(1536)))
+
+    await rig.commands().run("ls", TEN_MINUTES)
+
+    [(_, spec)] = rig.runtime.started
+    assert rig.log[0] == "waiting for 1536"
+    assert spec.memory == convert_megabytes(1536)
 
 
 async def test_a_commands_timeout_doesnt_count_while_it_waits_for_memory() -> None:
