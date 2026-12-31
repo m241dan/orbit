@@ -10,9 +10,10 @@
 # - node: Node.js alone (node:24-bookworm-slim), which web-assets builds on.
 # - orbit-tools: the tools orbit brings to any habitat, pinned and checked: the Claude Code and
 #   Kiro CLIs its roles run on, and uv.
-# - bootstrap: the image the planner runs in before its repository's habitat is proven, and the
-#   habitat builder always, once the agent slice is added: Wolfi with git, CA certificates, shadow
-#   and posix-libc-utils, nothing else. Build it with --target bootstrap, tagged as
+# - bootstrap: once the agent slice is added, the image every role at the none, read or write
+#   workspace level runs in, and every habitat-builder run, and the planner and any other exempt
+#   shell-level role before the repository's habitat is proven: Wolfi with git, CA certificates,
+#   shadow and posix-libc-utils, nothing else. Build it with --target bootstrap, tagged as
 #   [habitats] bootstrap_image names it:
 #     podman build --target bootstrap -t localhost/orbit-bootstrap:latest deploy
 # - orbit-bundle: orbit and its own Python, built with orbit's pinned uv into a self-contained
