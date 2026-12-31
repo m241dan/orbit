@@ -14,6 +14,7 @@ from orbit.agent.domain.appeals import (
     Appeal,
     AppealAnswer,
     AppealRequest,
+    RepairScope,
     SpecBase,
     TreeChanges,
     add_answered_briefs,
@@ -24,6 +25,7 @@ from orbit.agent.domain.appeals import (
     find_agreed_changes,
     find_pending_appeal,
     find_repair,
+    find_repair_scope,
     find_rerun_task,
     find_stale_work_refs,
     find_waiting_appeal,
@@ -506,15 +508,33 @@ def test_a_lint_file_a_test_proof_holds_is_repaired_alone() -> None:
 
 
 def test_the_repair_prompt_names_the_appeal_test_text_reason_and_what_may_change() -> None:
-    prompt = word_repair_prompt(REPAIRING, "def test_parse(): ...", (TEST,))
+    prompt = word_repair_prompt(REPAIRING, "def test_parse(): ...", RepairScope((TEST,), "none"))
     for said in ("A1", "task 5", TEST, "def test_parse(): ...", REASON, "repair_proof"):
         assert said in prompt
     assert f"You may edit only {TEST}." in prompt
     assert "refer_appeal" in prompt
+    assert "hidden" not in prompt
+
+
+def test_the_repair_prompt_asks_for_a_new_variant_when_the_tests_proof_has_one() -> None:
+    plain = proof({TEST: "t"})
+    hidden = {"spec/bug-regression/test_edge.py": "secret"}
+    held = replace(plain, proof=replace(plain.proof, hidden=hidden))
+    scope = find_repair_scope(TEST, (held,), SpecBase("spec", ()))
+    prompt = word_repair_prompt(REPAIRING, "def test_parse(): ...", scope)
+    assert scope == RepairScope((TEST,), "held")
+    assert "give its files to repair_proof as hidden" in prompt
+    assert "the old variant is dropped" in prompt
+    assert "test_edge" not in prompt and "secret" not in prompt
+
+
+def test_a_test_whose_proof_has_no_variant_has_no_variant_to_repair() -> None:
+    assert find_repair_scope(TEST, (proof({TEST: "t"}),), SpecBase("spec", ())).variant == "none"
 
 
 def test_a_change_prompt_carries_the_planners_note_and_offers_no_referral() -> None:
-    prompt = word_repair_prompt(CHANGING, "text", ("spec/lint/rule.py", "spec/lint/flag.py"))
+    scope = RepairScope(("spec/lint/rule.py", "spec/lint/flag.py"), "none")
+    prompt = word_repair_prompt(CHANGING, "text", scope)
     assert "The planner answered change: Assert the error instead." in prompt
     assert "only this rule's files: spec/lint/rule.py, spec/lint/flag.py" in prompt
     assert "refer_appeal" not in prompt

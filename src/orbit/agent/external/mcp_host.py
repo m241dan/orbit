@@ -243,8 +243,13 @@ REPAIR_PROOF_DESCRIPTION = (
     " test's; and note, what you changed and why. Orbit reads them from your copy and confirms"
     " the new version: a proof not yet landed must still fail three times at its reviewed"
     " commit, a test already in the spec folder must pass or fail on an assertion on the coder's"
-    " work, and a rule must still flag its flag example and accept its accept example. Your task"
-    " is done once it's confirmed."
+    " work, and a rule must still flag its flag example and accept its accept example. When the"
+    " test's proof has a hidden variant, write a new variant of the same case beside the repaired"
+    " test, in its folder under new names, and give its files as hidden, as attach_proof takes"
+    " them: Orbit checks it as it checks a new proof's variant, but it must run as the repaired"
+    " test must, and it replaces the old variant once both are confirmed. Given no hidden, or one"
+    " Orbit refuses, the old variant is dropped; you're told why it was refused and may hand the"
+    " repair in again. Your task is done once it's confirmed."
 )
 
 REFER_APPEAL_DESCRIPTION = (
@@ -535,8 +540,17 @@ def _add_appeal_tools(server: MCPServer, call: ToolCall) -> None:
         return await call(ctx, RUN_BACKGROUND_TESTS, {"sets": sets, "hours": hours})
 
     @server.tool(name=REPAIR_PROOF, structured_output=False, description=REPAIR_PROOF_DESCRIPTION)
-    async def repair_proof(appeal: str, files: list[str], note: str, ctx: Context) -> str:
-        return await call(ctx, REPAIR_PROOF, {"appeal": appeal, "files": files, "note": note})
+    async def repair_proof(
+        # #lizard forgives(parameter_count): the SDK takes each of the tool's arguments.
+        appeal: str,
+        files: list[str],
+        note: str,
+        ctx: Context,
+        hidden: list[str] | None = None,
+    ) -> str:
+        given = {"appeal": appeal, "files": files, "note": note}
+        arguments = given if hidden is None else {**given, "hidden": hidden}
+        return await call(ctx, REPAIR_PROOF, arguments)
 
     @server.tool(name=REFER_APPEAL, structured_output=False, description=REFER_APPEAL_DESCRIPTION)
     async def refer_appeal(appeal: str, reason: str, ctx: Context) -> str:

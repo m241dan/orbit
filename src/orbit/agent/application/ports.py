@@ -1633,6 +1633,12 @@ class SessionStore(EventLog, TurnMemoryStore, RecipeImageStore, Protocol):
         it can't."""
         ...
 
+    async def set_proof_hidden(self, proof_id: int, hidden: Mapping[str, str]) -> bool:
+        """Give the workspace's proof ``proof_id`` the hidden variant of ``hidden``'s files, none
+        to drop it, its old one deleted; returns whether the workspace had it. Raises
+        :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't."""
+        ...
+
     async def add_scenario(self, scenario: Scenario) -> int:
         """Store ``scenario``, numbered after the highest id the workspace ever gave, so no id is
         given twice; returns its id. Raises :class:`StoreFailed`, a :class:`StorageFailed` when

@@ -696,6 +696,11 @@ class WorkspaceStore:
         function = self._bind(sqlite_proofs.set_state)
         return await self._run(message, function, proof_id, state, write=True)
 
+    async def set_proof_hidden(self, proof_id: int, hidden: Mapping[str, str]) -> bool:
+        message = f"Couldn't set the hidden variant of the finding proof {proof_id} in"
+        function = self._bind(sqlite_proofs.set_hidden)
+        return await self._run(message, function, proof_id, hidden, write=True)
+
     async def give_proofs_task(self, filing: ProofFiling) -> int:
         message = f"Couldn't give the finding proofs of batch {filing.batch} their task in"
         function = self._bind(sqlite_proofs.give_task)

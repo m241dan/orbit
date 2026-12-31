@@ -55,6 +55,7 @@ from orbit.agent.domain.proving import (
     SetupFailed,
     check_proof,
     check_rule_runs,
+    check_test_ran,
     check_test_runs,
     find_hidden_files,
     find_rule_examples,
@@ -67,7 +68,9 @@ from orbit.agent.domain.proving import (
     word_copy_size,
     word_hidden_refusal,
     word_proof_unstarted,
+    word_variant_run_refusal,
 )
+from orbit.agent.domain.repairs import VariantPlace
 from orbit.agent.domain.spec_folder import find_spec_commands
 from orbit.agent.domain.step_images import StepImage, StepsRefused
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
@@ -77,6 +80,7 @@ HIDDEN_PREFIX = "hidden-"
 REPAIR_PREFIX = "repair-"
 LANDED_PREFIX = "landed-"
 REPAIR_RUN = "Repair run on the coder's work"
+VARIANT_REPAIR_RUN = "Hidden variant run on the coder's work"
 
 Hold = Callable[[], AbstractAsyncContextManager[None]]
 
@@ -94,6 +98,16 @@ class _Holding:
 
     hold: Hold
     variant: HiddenVariant | None = None
+
+
+@dataclass(frozen=True)
+class VariantWork:
+    """The coder's work a repaired test's hidden variant runs on: a fresh checkout at ``commit``
+    holding ``files``, the variant run by ``command``."""
+
+    commit: str
+    files: Mapping[str, str]
+    command: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -193,7 +207,7 @@ class ProofRuns:
             return verdict
         hidden = read_proof_files(find_hidden_files(attachment), read.copy)
         variant = HiddenVariant(attachment.finding, read.spec_folder, hidden)
-        unfailed = await self._check_variant(task_id, commit, attachment.command, variant)
+        unfailed = await self.check_variant(task_id, commit, attachment.command, variant)
         if unfailed is not None:
             return unfailed
         return ConfirmedProof(attachment, commit, files, verdict.output, hidden)
@@ -215,9 +229,11 @@ class ProofRuns:
         refusal = check_proof(attachment, copy)
         return _CheckedRead(spec_folder, copy) if refusal is None else ProofRefused(refusal)
 
-    async def _check_variant(
+    async def check_variant(
         self, task_id: str, commit: str, command: tuple[str, ...], variant: HiddenVariant
     ) -> ProofRefused | None:
+        """Why ``variant`` doesn't fail as a proof must at ``commit``, run by ``command`` as
+        :meth:`run_variant` runs it; none when it does, or has no files."""
         if not variant.files:
             return None
         try:
@@ -231,6 +247,39 @@ class ProofRuns:
         if isinstance(verdict, ProofRefused):
             return ProofRefused(word_hidden_refusal(verdict.reason))
         return None
+
+    async def check_variant_ran(
+        self, task_id: str, work: VariantWork, variant: HiddenVariant
+    ) -> ProofRefused | None:
+        """Why ``variant``, run once on the coder's ``work`` in a container sealed with it,
+        doesn't pass or fail on an assertion, as a repaired test there must; none when it does."""
+        try:
+            checkout = AskedCheckout(name_hidden_checkout(task_id), task_id)
+            step = VerificationStep(VARIANT_REPAIR_RUN, work.command)
+            holding = self._hold_for(checkout.asker, variant)
+            ran = _refuse_unstarted(
+                await self._run_chosen(checkout.name, work.commit, work.files, (step,), holding)
+            )
+        except SpecCopyFailed as error:
+            return ProofRefused(str(error))
+        if isinstance(ran, ProofRefused):
+            return ProofRefused(word_variant_run_refusal(ran.reason))
+        verdict = check_test_ran(work.command, ran.outcomes[0])
+        if isinstance(verdict, ProofRefused):
+            return ProofRefused(word_variant_run_refusal(verdict.reason))
+        return None
+
+    async def read_variant_place(self, commit: str) -> VariantPlace | ProofRefused:
+        """Where a repair's new hidden variant is judged at ``commit``: its spec folder, the files
+        tracked there and the paths the session's proofs keep, or why they can't be read. Raises
+        :class:`TreeFailed` when git fails reading the commit."""
+        site = self._site
+        spec_folder = (await read_spec_folder(site.tree, site.spec_folder, commit)).folder
+        tracked = await site.tree.tracked_files(commit)
+        kept = await read_session_proofs(site.kept_paths, word_prover_proofs_unread)
+        if isinstance(kept, ProofsUnread):
+            return ProofRefused(kept.reason)
+        return VariantPlace(spec_folder, tracked, kept)
 
     async def run_variant(
         self, checkout: AskedCheckout, commit: str, command: tuple[str, ...], variant: HiddenVariant

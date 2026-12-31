@@ -74,7 +74,8 @@ state, holding a file at the path given, oldest first), `list_offered_commands` 
 `landed` proofs gives, its id, kind, state and folder command, oldest first, read without the
 proofs' files, output or hidden variants), `list_newest_proofs` (the newest of a session's
 proofs, whatever its state, of each `(batch, finding)` pair given, oldest first, found by SQL on
-the batch and finding; nothing for a pair without one), `set_proof_state`, `give_proofs_task` (in one write, a session's `confirmed`
+the batch and finding; nothing for a pair without one), `set_proof_state`, `set_proof_hidden` (a proof's hidden variant replaced, or dropped when given
+none), `give_proofs_task` (in one write, a session's `confirmed`
 proofs of the findings a `ProofFiling` names in one `batch` given its task, returning how many) and
 `list_task_proofs` (a session's proofs whose task is one of those given and whose state is
 `confirmed` or `landed`, oldest first) read and write only their own workspace's rows: another
@@ -340,6 +341,12 @@ variant of <finding>'s proof fails: your fix may only handle the proof's own cas
 output, and a kill is a kill (`hide_variant_outcome`); a copy Orbit couldn't write fails the step
 unstarted, saying only that it couldn't prepare the variant. A variant never lands: the landing
 writes only the proof's own files into the folder.
+
+When a prover repairs an appealed test a proof holds, the variant doesn't stay in its old form:
+a new variant handed in with the repair, confirmed as the repaired test is, replaces it in the
+store, the old one deleted (`set_proof_hidden`); a repair with no new variant, or one Orbit
+refuses, drops it, and the proof runs with no variant from then on (see
+[Provers](provers.md#repairing-an-appeal)).
 
 ### New tests fail before the fix
 

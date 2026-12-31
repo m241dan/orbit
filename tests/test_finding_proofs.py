@@ -169,6 +169,59 @@ async def test_a_sessions_kept_paths_are_its_confirmed_and_landed_proofs_files_o
     assert await store.list_kept_proof_paths("s3") == []
 
 
+EDGE = {"spec/bug-regression/test_edge.py": "def test_edge(): ...\n"}
+NEW_EDGE = {"spec/bug-regression/test_new_edge.py": "def test_new_edge(): ...\n"}
+
+
+async def test_setting_a_proofs_hidden_variant_replaces_its_old_one_alone(stores: Stores) -> None:
+    first = await stores.store.save_proof(replace(TEST_PROOF, hidden=EDGE))
+    second = await stores.store.save_proof(replace(TEST_PROOF, finding="F4", hidden=EDGE))
+
+    assert await stores.store.set_proof_hidden(first, NEW_EDGE) is True
+
+    replaced = await stores.store.load_proof(first)
+    untouched = await stores.store.load_proof(second)
+    assert replaced is not None and replaced.proof == replace(TEST_PROOF, hidden=NEW_EDGE)
+    assert untouched is not None and untouched.proof.hidden == EDGE
+
+
+async def test_setting_no_hidden_variant_drops_a_proofs_old_one(stores: Stores) -> None:
+    proof_id = await stores.store.save_proof(replace(TEST_PROOF, hidden=EDGE))
+
+    assert await stores.store.set_proof_hidden(proof_id, {}) is True
+
+    assert await stores.store.load_proof(proof_id) == StoredProof(id=proof_id, proof=TEST_PROOF)
+
+
+async def test_setting_the_hidden_variant_of_another_workspaces_proof_returns_false(
+    stores: Stores,
+) -> None:
+    proof_id = await stores.store.save_proof(replace(TEST_PROOF, hidden=EDGE))
+
+    assert await stores.other.set_proof_hidden(proof_id, NEW_EDGE) is False
+
+    loaded = await stores.store.load_proof(proof_id)
+    assert loaded is not None and loaded.proof.hidden == EDGE
+
+
+async def test_a_replaced_or_dropped_hidden_variant_survives_closing(
+    open_store: Opener, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    replaced = await store.save_proof(replace(TEST_PROOF, hidden=EDGE))
+    dropped = await store.save_proof(replace(TEST_PROOF, finding="F4", hidden=EDGE))
+    await store.set_proof_hidden(replaced, NEW_EDGE)
+    await store.set_proof_hidden(dropped, {})
+    await store.close()
+
+    reopened = await open_store(workspace)
+
+    kept = await reopened.load_proof(replaced)
+    gone = await reopened.load_proof(dropped)
+    assert kept is not None and kept.proof.hidden == NEW_EDGE
+    assert gone is not None and gone.proof.hidden == {}
+
+
 async def test_setting_a_proofs_state_changes_only_that_proof(stores: Stores) -> None:
     first = await stores.store.save_proof(PROOF)
     second = await stores.store.save_proof(TEST_PROOF)
@@ -445,6 +498,10 @@ async def test_a_proof_saved_once_the_store_is_closed_fails_as_storage(
         await view.save_proof(PROOF)
     with pytest.raises(StorageFailed, match="Couldn't set the state of the finding proof 1 in"):
         await view.set_proof_state(1, "landed")
+    with pytest.raises(
+        StorageFailed, match="Couldn't set the hidden variant of the finding proof 1 in"
+    ):
+        await view.set_proof_hidden(1, NEW_EDGE)
     with pytest.raises(
         StorageFailed, match="Couldn't give the finding proofs of batch b3 their task in"
     ):

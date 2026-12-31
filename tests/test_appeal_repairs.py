@@ -1,4 +1,5 @@
 import asyncio
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -9,8 +10,8 @@ import pytest
 from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import ContainerPlace, FindCapacity, Reply
-from orbit.agent.application.proof_runs import REPAIR_RUN
+from orbit.agent.application.ports import ContainerPlace, FindCapacity, Reply, StoreFailed
+from orbit.agent.application.proof_runs import REPAIR_RUN, VARIANT_REPAIR_RUN
 from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.workspace_host import UNREGISTERED_WORKSPACE, WorkspaceHost
 from orbit.agent.domain.appeals import (
@@ -28,7 +29,12 @@ from orbit.agent.domain.memory import Memory
 from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import MAX_PROOF_BYTES
-from orbit.agent.domain.repairs import word_no_rule_command, word_repair_proofs_unread
+from orbit.agent.domain.repairs import (
+    word_no_rule_command,
+    word_repair_proofs_unread,
+    word_variant_dropped,
+    word_variant_unsaved,
+)
 from orbit.agent.domain.reviews import (
     BatchSnapshot,
     CommitReview,
@@ -149,6 +155,13 @@ CHANGE_NOTE = "Import parse from app, where the task moves it."
 REPAIR_NOTE = "Imported parse from app."
 ASSERTED = StepFailed("E   assert 2 == 3\n1 failed", 1)
 LATE_FILE = "src/late.py"
+VARIANT_STEP = "Hidden variant of F1"
+OLD_VARIANT_FILE = "spec/bug-regression/test_parse_unverified.py"
+OLD_VARIANT_TEXT = "def test_parse_unverified():\n    assert root() == 'unverified'\n"
+NEW_VARIANT_FILE = "spec/bug-regression/test_parse_verified.py"
+NEW_VARIANT_TEXT = (
+    "from app import parse\n\n\ndef test_parse_verified():\n    assert parse('\\n') == 3\n"
+)
 LATE_TEXT = "LATE = True\n"
 
 
@@ -166,6 +179,8 @@ class RepairSteps(PlacedSteps):
         self.repair_outcomes: list[StepOutcome] = []
         self.repair_commands: list[tuple[str, ...]] = []
         self.commands: list[tuple[str, tuple[str, ...]]] = []
+        self.variant_outcomes: list[StepOutcome] = []
+        self.copies: FakeSpecCopies | None = None
 
     async def __call__(
         self, step: VerificationStep, root: str, place: ContainerPlace
@@ -175,12 +190,29 @@ class RepairSteps(PlacedSteps):
         if step.name in self.failing:
             self.failing.remove(step.name)
             return StepFailed("1 failed", 1)
+        return self._run_confirmation(step) or self._run_variant(step.name) or outcome
+
+    def _run_confirmation(self, step: VerificationStep) -> StepOutcome | None:
         if step.name.startswith("Proof run"):
             return self.proof_outcomes.pop(0) if self.proof_outcomes else ASSERTED
         if step.name == REPAIR_RUN:
             self.repair_commands.append(step.command)
             return self.repair_outcomes.pop(0) if self.repair_outcomes else StepPassed("1 passed")
-        return outcome
+        return None
+
+    def _run_variant(self, name: str) -> StepOutcome | None:
+        """A variant's run: at the reviewed commit as :attr:`variant_outcomes` say, failing on an
+        assertion once they run out; on the coder's work passing; and in a coder's check failing
+        while the variant laid out is the old one, which asserts the old behaviour."""
+        if name.startswith("Hidden variant run ") and name != VARIANT_REPAIR_RUN:
+            return self.variant_outcomes.pop(0) if self.variant_outcomes else ASSERTED
+        if name == VARIANT_STEP and self._is_old_variant_laid_out():
+            return StepFailed(f"FAILED {OLD_VARIANT_FILE} - assert 2 == 3", 1)
+        return None
+
+    def _is_old_variant_laid_out(self) -> bool:
+        variants = [] if self.copies is None else self.copies.variants
+        return bool(variants) and OLD_VARIANT_FILE in variants[-1][2].files
 
 
 def list_rule_commands(steps: RepairSteps) -> list[tuple[str, tuple[str, ...]]]:
@@ -354,13 +386,14 @@ async def place_rig(
     tree = tree or FakeTree()
     tree.since["c1"] = ["Add feature 1"]
     heard, checkouts, copies, steps = Heard(), FakeCheckouts(), FakeSpecCopies(), RepairSteps()
+    steps.copies = copies
     handed = HandedFiles(place_contract, copies)
     mounts = RunMounts(UNREGISTERED_WORKSPACE, checkouts, LOCAL_MIRROR, find_no_uploads, handed)
     session, _, launcher = session_for(
         *cast(heard, checkouts),
         tree=tree,
         habitat_runtime=FakeBuildRuntime(),
-        habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR),
+        habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR, copies),
         mounts=mounts,
         verification=checking((LINT,), steps),
         store=store,
@@ -1274,4 +1307,246 @@ async def test_an_appeal_of_a_proof_keeps_the_lens_that_raised_its_finding() -> 
     await eventually(lambda: len(rig.heard.planner) == 1)
 
     assert rig.appeal().lens == BUGS_REVIEWER
+    await rig.close()
+
+
+VARIANT_PROOF = replace(PROOF, hidden={OLD_VARIANT_FILE: OLD_VARIANT_TEXT})
+VARIANT_EDITS: dict[str, str | None] = {TEST_FILE: NEW_TEXT, NEW_VARIANT_FILE: NEW_VARIANT_TEXT}
+VARIANT_SECRETS = (OLD_VARIANT_FILE, OLD_VARIANT_TEXT, NEW_VARIANT_FILE, NEW_VARIANT_TEXT)
+
+
+def with_variant(*hidden: str) -> dict[str, Any]:
+    return repairing() | {"hidden": list(hidden)}
+
+
+async def read_stored_variant(rig: Rig) -> dict[str, str]:
+    stored = await rig.store.load_proof(1)
+    assert stored is not None
+    return dict(stored.proof.hidden)
+
+
+def list_variant_runs_after_the_repair(rig: Rig) -> list[str]:
+    names = [run.name for run in rig.steps.runs]
+    last_confirmation = max(
+        index for index, name in enumerate(names) if name.startswith(("Proof run", REPAIR_RUN))
+    )
+    return [name for name in names[last_confirmation:] if name == VARIANT_STEP]
+
+
+def assert_no_variant_told(rig: Rig) -> None:
+    told = [*rig.heard.tasks, *(reply.text for reply in rig.heard.appeals), *rig.seen.notices()]
+    for text in told:
+        assert all(secret not in text for secret in VARIANT_SECRETS), text
+
+
+async def test_a_fix_for_the_new_behaviour_passes_once_a_repair_replaces_its_old_variant() -> None:
+    rig = await start_rig(
+        repair_appealed(VARIANT_EDITS, with_variant(NEW_VARIANT_FILE)), VARIANT_PROOF
+    )
+
+    await eventually(lambda: rig.task().status == "completed")
+
+    assert not rig.heard.repaired[0].is_error
+    assert await read_stored_variant(rig) == {NEW_VARIANT_FILE: NEW_VARIANT_TEXT}
+    *_, (_, _, laid_out) = rig.copies.variants
+    assert (dict(laid_out.files), laid_out.replaced) == (
+        {NEW_VARIANT_FILE: NEW_VARIANT_TEXT},
+        (TEST_FILE,),
+    )
+    assert list_variant_runs_after_the_repair(rig)
+    assert rig.appeal().agreed == {TEST_FILE: NEW_TEXT}
+    await rig.close()
+
+
+async def test_a_repairs_new_variant_must_fail_three_times_at_the_reviewed_commit() -> None:
+    rig = await start_rig(
+        repair_appealed(VARIANT_EDITS, with_variant(NEW_VARIANT_FILE)), VARIANT_PROOF
+    )
+
+    await eventually(lambda: rig.task().status == "completed")
+
+    runs = [run.name for run in rig.steps.runs if run.name.startswith("Hidden variant run ")]
+    assert runs == [f"Hidden variant run {number} of 3" for number in (1, 2, 3)]
+    [(_, commit)] = [made for made in rig.checkouts.made if "/hidden-" in made[0]]
+    assert commit == "c1"
+    await rig.close()
+
+
+async def test_a_repair_and_its_new_variant_tell_the_coder_nothing_of_either_variant() -> None:
+    rig = await start_rig(
+        repair_appealed(VARIANT_EDITS, with_variant(NEW_VARIANT_FILE)), VARIANT_PROOF
+    )
+
+    await eventually(lambda: rig.task().status == "completed")
+
+    assert len(rig.heard.tasks) == 2
+    assert_no_variant_told(rig)
+    for spec in rig.mounted():
+        assert all(secret not in json.dumps(dict(spec.files)) for secret in VARIANT_SECRETS)
+    await rig.close()
+
+
+async def test_a_repair_without_a_variant_drops_the_old_one_and_the_check_runs_none() -> None:
+    rig = await start_rig(repair_appealed({TEST_FILE: NEW_TEXT}, repairing()), VARIANT_PROOF)
+
+    await eventually(lambda: rig.task().status == "completed")
+
+    assert await read_stored_variant(rig) == {}
+    assert list_variant_runs_after_the_repair(rig) == []
+    assert_no_variant_told(rig)
+    await rig.close()
+
+
+async def test_a_repairs_variant_passing_at_the_reviewed_commit_drops_the_old_and_is_refused() -> (
+    None
+):
+    rig, reply = await refused_variant(with_variant(NEW_VARIANT_FILE))
+
+    assert reply.is_error
+    assert reply.text.startswith(
+        "Your hidden variant doesn't fail as your proof must: The test passed at c1"
+    )
+    assert "The test's old hidden variant is dropped" in reply.text
+    assert await read_stored_variant(rig) == {}
+    assert_left_to_the_planner(rig)
+    await rig.close()
+
+
+async def refused_variant(*calls: dict[str, Any]) -> tuple[Rig, Reply]:
+    """A repair of the variant proof's test handing in each of ``calls``, its new variant passing
+    at the reviewed commit on its first runs; returned once the planner heard the appeal."""
+    rig = await start_rig(repair_appealed(VARIANT_EDITS, *calls), VARIANT_PROOF)
+    rig.steps.variant_outcomes = [StepPassed("1 passed")] * 3
+    await eventually(lambda: len(rig.heard.planner) == 1)
+    return rig, rig.heard.repaired[0]
+
+
+async def test_a_repair_handed_in_again_with_a_fixed_variant_then_replaces_it() -> None:
+    cast = repair_appealed(
+        VARIANT_EDITS, with_variant(NEW_VARIANT_FILE), with_variant(NEW_VARIANT_FILE)
+    )
+    rig = await start_rig(cast, VARIANT_PROOF)
+    rig.steps.variant_outcomes = [StepPassed("1 passed")] * 3
+
+    await eventually(lambda: rig.task().status == "completed")
+
+    refused, agreed = rig.heard.repaired
+    assert refused.is_error and "old hidden variant is dropped" in refused.text
+    assert not agreed.is_error
+    assert await read_stored_variant(rig) == {NEW_VARIANT_FILE: NEW_VARIANT_TEXT}
+    await rig.close()
+
+
+async def test_a_repairs_variant_outside_the_test_folder_drops_the_old_and_runs_nothing() -> None:
+    outside = "spec/lint/test_parse_verified.py"
+    cast = repair_appealed({**VARIANT_EDITS, outside: NEW_VARIANT_TEXT}, with_variant(outside))
+    rig = await start_rig(cast, VARIANT_PROOF)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    [reply] = rig.heard.repaired
+    assert reply == Reply(
+        word_variant_dropped(f"{outside} isn't in spec/bug-regression/, where a test's files go."),
+        is_error=True,
+    )
+    assert not any("/repair-" in path for path, _ in rig.checkouts.made)
+    assert await read_stored_variant(rig) == {}
+    await rig.close()
+
+
+async def test_a_refused_variant_of_a_proof_without_one_mentions_no_old_one() -> None:
+    cast = repair_appealed(VARIANT_EDITS, with_variant(NEW_VARIANT_FILE), test=TEST_FILE)
+    rig = await start_rig(cast, PROOF)
+    rig.steps.variant_outcomes = [StepPassed("1 passed")] * 3
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    [reply] = rig.heard.repaired
+    assert reply.is_error and "old hidden variant" not in reply.text
+    assert await read_stored_variant(rig) == {}
+    await rig.close()
+
+
+async def test_a_landed_tests_new_variant_runs_once_on_the_coders_work_and_replaces_it() -> None:
+    landed = replace(VARIANT_PROOF, state="landed")
+    rig = await start_rig(repair_appealed(VARIANT_EDITS, with_variant(NEW_VARIANT_FILE)), landed)
+
+    await eventually(lambda: rig.task().status == "completed")
+
+    assert [run.name for run in rig.steps.runs].count(VARIANT_REPAIR_RUN) == 1
+    [(checkout, commit)] = [made for made in rig.checkouts.made if "/hidden-" in made[0]]
+    assert commit == "base+kept1"
+    assert (checkout, {TEST_FILE: NEW_TEXT}) in rig.checkouts.written
+    [(_, _, ran)] = [each for each in rig.copies.variants if NEW_VARIANT_FILE in each[2].files][:1]
+    assert ran.replaced == (TEST_FILE,)
+    assert await read_stored_variant(rig) == {NEW_VARIANT_FILE: NEW_VARIANT_TEXT}
+    await rig.close()
+
+
+async def test_a_landed_tests_new_variant_failing_to_start_on_the_coders_work_is_refused() -> None:
+    landed = replace(VARIANT_PROOF, state="landed")
+    rig = await start_rig(repair_appealed(VARIANT_EDITS, with_variant(NEW_VARIANT_FILE)), landed)
+    rig.steps.outcomes = {VARIANT_REPAIR_RUN: StepFailed("ImportError: cannot import name", 2)}
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    [reply] = rig.heard.repaired
+    assert reply.is_error
+    assert reply.text.startswith(
+        "Your hidden variant doesn't pass or fail on an assertion on the coder's work"
+    )
+    assert await read_stored_variant(rig) == {}
+    await rig.close()
+
+
+async def test_a_confirmed_repair_whose_variant_cant_be_stored_is_refused_unagreed() -> None:
+    placed = await place_rig(
+        repair_appealed(VARIANT_EDITS, with_variant(NEW_VARIANT_FILE)), VARIANT_PROOF
+    )
+    placed.store.proof_hidden_failure = "disk full"
+    rig = await open_rig(placed)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    [reply] = rig.heard.repaired
+    assert reply == Reply(word_variant_unsaved(StoreFailed("disk full")), is_error=True)
+    assert rig.appeal().agreed == {}
+    assert await read_stored_variant(rig) == {OLD_VARIANT_FILE: OLD_VARIANT_TEXT}
+    await rig.close()
+
+
+async def test_a_refused_variant_whose_drop_cant_be_stored_is_refused_saying_so() -> None:
+    placed = await place_rig(
+        repair_appealed(VARIANT_EDITS, with_variant("spec/lint/x.py")), VARIANT_PROOF
+    )
+    placed.store.proof_hidden_failure = "disk full"
+    rig = await open_rig(placed)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+
+    [reply] = rig.heard.repaired
+    assert reply == Reply(word_variant_unsaved(StoreFailed("disk full")), is_error=True)
+    assert await read_stored_variant(rig) == {OLD_VARIANT_FILE: OLD_VARIANT_TEXT}
+    await rig.close()
+
+
+async def test_a_variant_whose_sessions_proofs_cant_be_read_is_refused_dropping_the_old() -> None:
+    stores: list[FakeStore] = []
+
+    def cast(heard: Heard, checkouts: FakeCheckouts) -> tuple[Script, ...]:
+        repair = repairs(heard, checkouts, VARIANT_EDITS, with_variant(NEW_VARIANT_FILE))
+
+        async def unreadable_then_repairs(call: Call) -> TurnEndReason:
+            stores[0].proofs_read_failure = "disk gone"
+            return await repair(call)
+
+        return appeals(heard, "repair"), unreadable_then_repairs, completes(heard)
+
+    placed = await place_rig(cast, VARIANT_PROOF)
+    stores.append(placed.store)
+    rig = await open_rig(placed)
+    await eventually(lambda: len(rig.heard.planner) == 1)
+    placed.store.proofs_read_failure = None
+
+    [reply] = rig.heard.repaired
+    assert reply == Reply(
+        word_variant_dropped("Orbit couldn't read the session's other proofs: disk gone"),
+        is_error=True,
+    )
+    assert await read_stored_variant(rig) == {}
     await rig.close()

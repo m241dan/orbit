@@ -926,6 +926,7 @@ class FakeStore:
         self.proof_task_failure: str | None = None
         self.proof_state_failure: str | None = None
         self.proof_state_failures: dict[int, str] = {}
+        self.proof_hidden_failure: str | None = None
         self.proof_task_gate: asyncio.Event | None = None
         self.proof_task_writes = 0
         self.proof_task_read_failure: str | None = None
@@ -1402,6 +1403,16 @@ class FakeStore:
         if kept is None:
             return False
         self.finding_proofs[proof_id] = replace(kept, state=state)
+        return True
+
+    async def set_proof_hidden(self, proof_id: int, hidden: Mapping[str, str]) -> bool:
+        await take_a_while()
+        if self.proof_hidden_failure is not None:
+            raise StoreFailed(self.proof_hidden_failure)
+        kept = self.finding_proofs.get(proof_id)
+        if kept is None:
+            return False
+        self.finding_proofs[proof_id] = replace(kept, hidden=dict(hidden))
         return True
 
     async def give_proofs_task(self, filing: ProofFiling) -> int:

@@ -343,7 +343,7 @@ carried proofs and agreed changes, written into it. A run that finds its appeal 
 on it ends at once, completed, with `Nothing to repair: the appeal no longer waits for this task's
 repair.`
 
-`repair_proof(appeal, files, note)` takes the appeal's id, the files the prover edited, by their
+`repair_proof(appeal, files, note, hidden)` takes the appeal's id, the files the prover edited, by their
 paths from the repository's root, at most 20, and a note, which may not be empty
 (`read_repair_request`, in `orbit.agent.domain.repairs`). It's refused unless the task repairs that
 appeal and the appealing task is still on the board (`refuse_repair`), for a file other than
@@ -384,6 +384,33 @@ own, or the task's own proofs' alone when those can't be read:
   (`check_rule_examples`), its command run with each example's path appended, at the reviewed
   commit while its proof hasn't landed and on the coder's work, at the commit Orbit kept, once it
   has or when it's in the base's `lint/` folder.
+
+When a carried proof holding the test has a hidden variant, the repair task's prompt says so
+(`find_repair_scope`, `word_repair_prompt`), with nothing of the variant, and asks for a new one.
+`repair_proof` then takes an optional `hidden`, the files of a new variant of the same case, in
+the form `attach_proof` takes them: beside the repaired test, in `bug-regression/`, under new
+names, a non-empty list of repository paths. It's refused as a new proof's variant is
+(`refuse_repair_variant`, `refuse_variant_paths`): for a rule (`A rule has no hidden variant;
+leave hidden out.`), for a test no proof holds (`No proof holds <test>, so it has no hidden
+variant; leave hidden out.`), for a file that isn't new at the commit Orbit kept, isn't in
+`bug-regression/`, is one of the proof's own or another proof's, or isn't among the copy's
+changes, the proof's and the variant's files counted in the same 20 files and 256 KB. Once the
+repaired test confirms, the variant runs as the test did (`ProofRuns.check_variant`,
+`check_variant_ran`), in a fresh checkout named `hidden-<task>`, sealed as a proof's variant runs:
+three times at the reviewed commit, failing on an assertion each time, for a proof not yet landed;
+once on the coder's work, at the commit Orbit kept, with the repaired files written, passing or
+failing on an assertion, for a test already in the folder, a refusal there saying `Your hidden
+variant doesn't pass or fail on an assertion on the coder's work, as a repaired test there must:`
+and why. Once both are confirmed, the new variant replaces the proof's old one in the store
+(`choose_variant_change`, `Appeals.change_variant`, the store's `set_proof_hidden`), before the
+appeal is answered, so a restart keeps it. A repair given no `hidden` drops the old variant as it's
+agreed, and the repaired test stands without one. A variant refused drops the old one too and
+refuses the repair, its reason followed by `The test's old hidden variant is dropped; fix the
+variant and try again.` when there was one (`word_variant_dropped`); the prover may hand the
+repair in again. When the store can't change the variant, the repair is refused with `Orbit
+couldn't change the test's hidden variant; try repair_proof again: <error>`
+(`word_variant_unsaved`) and isn't agreed. No variant, old or new, reaches the coder: the agreed
+change holds only the repaired test's files.
 
 A refused repair is answered with why, and the prover may hand one in again. A confirmed one is
 the appeal's agreed change (see [Appeals](appeals.md#repairs)), and the reply is `Orbit confirmed

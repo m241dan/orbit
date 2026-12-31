@@ -13,6 +13,9 @@ from orbit.agent.domain.proofs import (
     StoredProof,
 )
 from orbit.agent.domain.proving import (
+    NO_HIDDEN,
+    RULE_HIDDEN,
+    TOO_MANY_FILES,
     ProofConfirmed,
     ProofRefused,
     check_rule_examples,
@@ -29,14 +32,19 @@ from orbit.agent.domain.repairs import (
     RepairCopy,
     RepairRequest,
     RepairSubject,
+    VariantChange,
+    VariantPlace,
     check_repair_texts,
     choose_repair_subject,
+    choose_variant_change,
     read_referral,
     read_repair_request,
     refuse_repair_files,
+    refuse_repair_variant,
     word_no_command,
     word_no_examples,
     word_no_rule_command,
+    word_no_variant_proof,
     word_repair_proofs_unread,
 )
 from orbit.agent.domain.verification import (
@@ -51,6 +59,9 @@ FLAG = "spec/lint/flag.py"
 ACCEPT = "spec/lint/accept.py"
 RULE = "spec/lint/rule.py"
 PYTEST = ("uv", "run", "pytest", TEST)
+VARIANT = "spec/bug-regression/test_parse_edge.py"
+OLD = "spec/bug-regression/test_parse_old_edge.py"
+KEPT = "spec/bug-regression/test_other.py"
 
 
 def stored(
@@ -100,6 +111,106 @@ def test_a_repair_is_refused_for_its_arguments(arguments: dict[str, Any], refusa
     assert read_repair_request(arguments) == ArgumentsRefused(refusal)
 
 
+def test_a_repair_reads_its_new_variants_files_once_each() -> None:
+    arguments = repairing(hidden=[VARIANT, VARIANT])
+    assert read_repair_request(arguments) == RepairRequest(
+        "A1", (TEST,), "Imported parse.", (VARIANT,)
+    )
+
+
+def test_a_repair_without_hidden_gives_no_variant() -> None:
+    request = read_repair_request(repairing(hidden=None))
+    assert isinstance(request, RepairRequest) and request.hidden == ()
+
+
+@pytest.mark.parametrize(
+    ("hidden", "refusal"),
+    [([], NO_HIDDEN), (["/abs.py"], "'/abs.py' isn't a relative path inside the repository.")],
+    ids=["empty", "outside"],
+)
+def test_a_repairs_variant_is_refused_for_its_paths(hidden: list[str], refusal: str) -> None:
+    assert read_repair_request(repairing(hidden=hidden)) == ArgumentsRefused(refusal)
+
+
+def held_subject(proof: StoredProof | None, kind: ProofKind = "test") -> RepairSubject:
+    return RepairSubject(TEST, kind, (TEST,), PYTEST, {}, "c1", proof)
+
+
+PLACE = VariantPlace("spec", (TEST,), (TEST,))
+
+
+def test_a_new_variant_of_a_proofs_test_in_its_folder_is_taken() -> None:
+    assert refuse_repair_variant((VARIANT,), held_subject(stored({TEST: "t"})), PLACE) is None
+
+
+@pytest.mark.parametrize(
+    ("hidden", "subject", "refusal"),
+    [
+        ((VARIANT,), held_subject(stored({TEST: "t"}), "rule"), RULE_HIDDEN),
+        ((VARIANT,), held_subject(None), word_no_variant_proof(TEST)),
+        (
+            ("spec/lint/edge.py",),
+            held_subject(stored({TEST: "t"})),
+            "spec/lint/edge.py isn't in spec/bug-regression/, where a test's files go.",
+        ),
+        (
+            (TEST,),
+            held_subject(stored({TEST: "t"})),
+            f"{TEST} is already in the repository at the reviewed commit; a proof adds new files.",
+        ),
+        (
+            (KEPT,),
+            held_subject(stored({TEST: "t"})),
+            f"{KEPT} is another proof's; pick another name.",
+        ),
+        (
+            tuple(f"spec/bug-regression/v{n}.py" for n in range(20)),
+            held_subject(stored({TEST: "t"})),
+            TOO_MANY_FILES,
+        ),
+    ],
+    ids=["rule", "no-proof", "outside", "tracked", "kept", "too-many"],
+)
+def test_a_new_variant_is_refused_as_a_new_proofs_variant_is(
+    hidden: tuple[str, ...], subject: RepairSubject, refusal: str
+) -> None:
+    place = VariantPlace("spec", (TEST,), (KEPT,))
+    assert refuse_repair_variant(hidden, subject, place) == refusal
+
+
+def test_a_variant_sharing_the_proofs_unlanded_file_is_refused() -> None:
+    subject = held_subject(stored({TEST: "t"}))
+    refusal = refuse_repair_variant((TEST,), subject, VariantPlace("spec", (), ()))
+    assert (
+        refusal == f"{TEST} is one of your proof's own files; a hidden variant's files are its own."
+    )
+
+
+def test_no_variant_given_is_never_refused() -> None:
+    assert refuse_repair_variant((), held_subject(None, "rule"), PLACE) is None
+
+
+def with_hidden(proof: StoredProof, hidden: dict[str, str]) -> StoredProof:
+    return replace(proof, proof=replace(proof.proof, hidden=hidden))
+
+
+def test_a_new_variant_replaces_the_proofs_variant() -> None:
+    subject = held_subject(with_hidden(stored({TEST: "t"}), {OLD: "old"}))
+    assert choose_variant_change(subject, {VARIANT: "new"}) == VariantChange(1, {VARIANT: "new"})
+
+
+def test_no_new_variant_drops_the_proofs_old_one() -> None:
+    subject = held_subject(with_hidden(stored({TEST: "t"}), {OLD: "old"}))
+    assert choose_variant_change(subject, {}) == VariantChange(1, {})
+
+
+@pytest.mark.parametrize(
+    "subject", [held_subject(None), held_subject(stored({TEST: "t"}))], ids=["no-proof", "none"]
+)
+def test_nothing_changes_without_a_variant_to_replace_or_drop(subject: RepairSubject) -> None:
+    assert choose_variant_change(subject, {}) is None
+
+
 def test_a_referral_reads_as_its_appeal_and_reason() -> None:
     arguments = {"appeal": "A1", "reason": " It would assert another value. "}
     assert read_referral(arguments) == Referral("A1", "It would assert another value.")
@@ -120,7 +231,7 @@ def test_an_unlanded_test_proof_is_repaired_alone_and_confirmed_at_its_reviewed_
 
     subject = choose_repair_subject(TEST, SpecBase("spec", ()), (proof,), RepairCopy(texts, {}), ())
 
-    assert subject == RepairSubject(TEST, "test", (TEST,), PYTEST, texts, "c1")
+    assert subject == RepairSubject(TEST, "test", (TEST,), PYTEST, texts, "c1", proof)
 
 
 def test_a_landed_proof_is_confirmed_on_the_coders_work() -> None:

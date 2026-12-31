@@ -455,6 +455,18 @@ class SpecBase:
     listed: Collection[str]
 
 
+VariantHeld = Literal["held", "none"]
+
+
+@dataclass(frozen=True)
+class RepairScope:
+    """What a repair of a test may edit, ``files``, and whether its proof has a hidden
+    ``variant``."""
+
+    files: tuple[str, ...]
+    variant: VariantHeld
+
+
 def list_repair_files(test: str, proofs: Sequence[StoredProof], base: SpecBase) -> tuple[str, ...]:
     """The files a repair of ``test`` may edit: every file of the rule among the carried
     ``proofs`` that holds it, or else, for a test no proof holds, the files of the rule in the
@@ -477,9 +489,19 @@ def list_folder_rule_files(test: str, base: SpecBase) -> tuple[str, ...]:
     return files if test in files and has_rule_examples(files) else ()
 
 
-def word_repair_prompt(appeal: Appeal, text: str, files: Sequence[str]) -> str:
+def find_repair_scope(test: str, proofs: Sequence[StoredProof], base: SpecBase) -> RepairScope:
+    """What a repair of ``test`` may edit, as :func:`list_repair_files` says, and whether a
+    carried proof of ``proofs`` holding it has a hidden variant."""
+    held = list_test_proofs(proofs, test)
+    variant: VariantHeld = "held" if any(stored.proof.hidden for stored in held) else "none"
+    return RepairScope(list_repair_files(test, proofs, base), variant)
+
+
+def word_repair_prompt(appeal: Appeal, text: str, scope: RepairScope) -> str:
     """The repair task's prompt for ``appeal`` of the test of ``text``, which may edit only
-    ``files``."""
+    ``scope``'s files, asking for a new hidden variant when the test's proof has one, with
+    nothing of the old one."""
+    files = scope.files
     shown = keep_head(text, MAX_TEST_CHARACTERS, CUT_MARK)
     asked = (
         f"The planner answered change: {appeal.note}"
@@ -504,7 +526,19 @@ def word_repair_prompt(appeal: Appeal, text: str, files: Sequence[str]) -> str:
         f" test in Orbit's copy of the spec folder:\n\n{shown}\n\nYour copy holds the coder's"
         f" work so far. {may} When the test is repaired, call repair_proof with the appeal, the"
         " files you edited and a note saying what you changed and why; Orbit confirms the new"
-        f" version before it's agreed.{refer}"
+        f" version before it's agreed.{refer}{_word_variant_ask(scope.variant)}"
+    )
+
+
+def _word_variant_ask(variant: VariantHeld) -> str:
+    if variant == "none":
+        return ""
+    return (
+        "\n\nThe test's proof has a hidden variant, checking the same case another way, which"
+        " no agent sees. Write a new variant of the case beside the repaired test, in its folder"
+        " under new names, and give its files to repair_proof as hidden, in the form attach_proof"
+        " takes them: it replaces the old variant once Orbit confirms both. Without one, or with"
+        " one Orbit refuses, the old variant is dropped."
     )
 
 

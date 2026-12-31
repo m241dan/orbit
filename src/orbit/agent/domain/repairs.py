@@ -17,9 +17,21 @@ from orbit.agent.domain.proofs import (
     build_kind_folder,
     is_spec_path,
 )
-from orbit.agent.domain.proving import MAX_PROOF_FILES, is_repository_path
+from orbit.agent.domain.proving import (
+    MAX_PROOF_FILES,
+    NO_HIDDEN,
+    RULE_HIDDEN,
+    is_repository_path,
+    refuse_proof_reuse,
+    refuse_variant_paths,
+)
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.agent.domain.tool_arguments import read_strings, read_text, read_words
+from orbit.agent.domain.tool_arguments import (
+    read_optional_strings,
+    read_strings,
+    read_text,
+    read_words,
+)
 from orbit.wording import CUT_MARK, keep_head
 
 MAX_REPAIR_NOTE_CHARACTERS = 2000
@@ -39,9 +51,22 @@ REPAIRING_ONLY = (
 
 @dataclass(frozen=True)
 class RepairRequest:
+    """A prover's repair of ``appeal``'s test: the ``files`` it edited, its ``note``, and the
+    files of the test's new hidden variant, ``hidden``, none to give it none."""
+
     appeal: str
     files: tuple[str, ...]
     note: str
+    hidden: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VariantChange:
+    """The hidden variant a repair leaves the stored proof ``proof``: ``hidden``'s files, in place
+    of its old one, or none, dropping it."""
+
+    proof: int
+    hidden: Mapping[str, str]
 
 
 @dataclass(frozen=True)
@@ -63,6 +88,17 @@ class RepairSubject:
     command: tuple[str, ...]
     texts: Mapping[str, str]
     commit: str | None = None
+    proof: StoredProof | None = None
+
+
+@dataclass(frozen=True)
+class VariantPlace:
+    """Where a repair's new hidden variant is judged: the ``spec_folder``, the ``tracked`` files
+    of the commit the repair's copy holds and the paths the session's proofs ``kept``."""
+
+    spec_folder: str
+    tracked: Collection[str]
+    kept: Collection[str]
 
 
 @dataclass(frozen=True)
@@ -78,8 +114,16 @@ def read_repair_request(arguments: Mapping[str, Any]) -> RepairRequest | Argumen
     appeal = read_words(arguments, "appeal")
     files = tuple(dict.fromkeys(read_strings(arguments, "files")))
     note = keep_head(read_text(arguments, "note").strip(), MAX_REPAIR_NOTE_CHARACTERS, CUT_MARK)
-    refusal = _refuse_appeal(appeal) or _refuse_repair_files(files) or _refuse_unnoted(note)
-    return ArgumentsRefused(refusal) if refusal is not None else RepairRequest(appeal, files, note)
+    hidden = read_optional_strings(arguments, "hidden")
+    refusal = (
+        _refuse_appeal(appeal)
+        or _refuse_repair_files(files)
+        or _refuse_unnoted(note)
+        or _refuse_hidden_paths(hidden)
+    )
+    if refusal is not None:
+        return ArgumentsRefused(refusal)
+    return RepairRequest(appeal, files, note, tuple(dict.fromkeys(hidden or ())))
 
 
 def read_referral(arguments: Mapping[str, Any]) -> Referral | ArgumentsRefused:
@@ -102,7 +146,17 @@ def _refuse_repair_files(files: tuple[str, ...]) -> str | None:
         return NO_REPAIR_FILES
     if len(files) > MAX_PROOF_FILES:
         return TOO_MANY_REPAIR_FILES
-    outside = next((path for path in files if not is_repository_path(path)), None)
+    return _refuse_outside_paths(files)
+
+
+def _refuse_hidden_paths(hidden: tuple[str, ...] | None) -> str | None:
+    if hidden is None:
+        return None
+    return _refuse_outside_paths(hidden) if hidden else NO_HIDDEN
+
+
+def _refuse_outside_paths(paths: tuple[str, ...]) -> str | None:
+    outside = next((path for path in paths if not is_repository_path(path)), None)
     return None if outside is None else f"{outside!r} isn't a relative path inside the repository."
 
 
@@ -125,7 +179,7 @@ def choose_repair_subject(
         files = list_repair_files(test, proofs, base)
         commit = proof.commit if proof.state == "confirmed" else None
         known = _select_texts(tuple(proof.files), copy.texts)
-        return RepairSubject(test, proof.kind, files, proof.command, known, commit)
+        return RepairSubject(test, proof.kind, files, proof.command, known, commit, held[0])
     subfolder = _find_subfolder(test, base.folder)
     if subfolder == LINT_FOLDER:
         return _choose_rule_subject(test, base, session, copy.texts)
@@ -189,6 +243,35 @@ def check_repair_texts(
     return {path: text for path in files if (text := changed.get(path)) is not None}
 
 
+def refuse_repair_variant(
+    hidden: Sequence[str], subject: RepairSubject, place: VariantPlace
+) -> str | None:
+    """Why ``hidden`` can't be the new hidden variant of ``subject``'s test, refused as a new
+    proof's variant is at ``place``; none when no variant is given."""
+    if not hidden:
+        return None
+    if subject.kind == "rule":
+        return RULE_HIDDEN
+    if subject.proof is None:
+        return word_no_variant_proof(subject.test)
+    files = tuple(subject.proof.proof.files)
+    return refuse_variant_paths(
+        hidden, files, place.spec_folder, place.tracked
+    ) or refuse_proof_reuse(hidden, place.kept)
+
+
+def choose_variant_change(
+    subject: RepairSubject, hidden: Mapping[str, str]
+) -> VariantChange | None:
+    """The change a repair of ``subject`` makes to its proof's hidden variant: ``hidden`` in place
+    of the old one, the old one dropped when ``hidden`` is empty; none when no proof holds the
+    test or it has no variant to replace or drop."""
+    proof = subject.proof
+    if proof is None or not (hidden or proof.proof.hidden):
+        return None
+    return VariantChange(proof.id, dict(hidden))
+
+
 def word_not_appealed(path: str, subject: RepairSubject) -> str:
     return f"{path} isn't the appealed test's; a repair may edit only {', '.join(subject.files)}."
 
@@ -215,11 +298,23 @@ def word_no_rule_command(test: str) -> str:
     )
 
 
+def word_no_variant_proof(test: str) -> str:
+    return f"No proof holds {test}, so it has no hidden variant; leave hidden out."
+
+
+def word_variant_dropped(reason: str) -> str:
+    return f"{reason} The test's old hidden variant is dropped; fix the variant and try again."
+
+
 def word_repair_proofs_unread(error: str) -> str:
     return (
         "Orbit couldn't read the session's proofs, so it doesn't know the command running only"
         f" this rule and can't confirm your repair now; try repair_proof again: {error}"
     )
+
+
+def word_variant_unsaved(error: Exception) -> str:
+    return f"Orbit couldn't change the test's hidden variant; try repair_proof again: {error}"
 
 
 def word_repair_unread(error: Exception) -> str:

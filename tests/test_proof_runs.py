@@ -13,7 +13,7 @@ from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.ports import ContainerPlace, TreeFailed
-from orbit.agent.application.proof_runs import AskedCheckout, ProofRuns, ProofSite
+from orbit.agent.application.proof_runs import AskedCheckout, ProofRuns, ProofSite, VariantWork
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.containers import ContainerSpec, RunNetwork
@@ -29,6 +29,7 @@ from orbit.agent.domain.proving import (
     RuleExamples,
     word_copy_size,
 )
+from orbit.agent.domain.repairs import VariantPlace
 from orbit.agent.domain.spec_folder import TrackedFile
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -791,3 +792,80 @@ async def test_landed_proofs_borrow_from_no_agent_and_wait_for_memory_holding_no
     await turn.__aexit__(None, None, None)
     await asyncio.wait_for(landing, 5)
     assert proving.steps.commands == [confirmed_proof().command]
+
+
+ON_WORK = VariantWork(COMMIT, {TEST_FILE: "def test_parse(): ..."}, PYTEST)
+WORK_VARIANT = HiddenVariant("F1", "spec", {VARIANT_FILE: VARIANT_TEXT}, (TEST_FILE,))
+
+
+async def check_on_work(variant: VariantProving) -> ProofRefused | None:
+    return await variant.proving.runs.check_variant_ran("7", ON_WORK, WORK_VARIANT)
+
+
+@pytest.mark.parametrize(
+    "outcome", [StepPassed("1 passed"), ASSERTED], ids=["passing", "failing-on-an-assertion"]
+)
+async def test_a_variant_on_the_coders_work_runs_once_sealed_holding_the_work(
+    outcome: StepOutcome,
+) -> None:
+    variant = VariantProving(ScriptedSteps(outcome))
+
+    assert await check_on_work(variant) is None
+
+    assert variant.steps.commands == [PYTEST]
+    assert variant.checkouts.made == [(HIDDEN_CHECKOUT, COMMIT)]
+    assert (HIDDEN_CHECKOUT, dict(ON_WORK.files)) in variant.proving.checkouts.written
+    [(_, _, laid_out)] = variant.spec_copies.variants
+    assert laid_out == WORK_VARIANT
+    [copy] = variant.checkouts.workrooms
+    assert len(variant.specs_binding(copy)) == 1
+
+
+async def test_a_variant_failing_before_a_test_body_on_the_coders_work_is_refused() -> None:
+    variant = VariantProving(ScriptedSteps(StepFailed("ImportError: no parse", 2)))
+
+    assert await check_on_work(variant) == ProofRefused(
+        "Your hidden variant doesn't pass or fail on an assertion on the coder's work, as a"
+        " repaired test there must: The test failed before any test body ran: ImportError."
+    )
+
+
+async def test_a_variant_whose_setup_fails_on_the_coders_work_is_refused_as_the_variants() -> None:
+    variant = VariantProving(ScriptedSteps(StepFailed("npm ERR! gone", 1)))
+    variant.proving.tree.setup = Setup(command=("npm", "ci"))
+
+    refused = await check_on_work(variant)
+
+    assert refused == ProofRefused(
+        "Your hidden variant doesn't pass or fail on an assertion on the coder's work, as a"
+        " repaired test there must: The project's setup failed, so your proof couldn't run:"
+        "\n\nnpm ERR! gone"
+    )
+
+
+async def test_a_variant_whose_copy_cant_be_written_on_the_coders_work_is_refused_with_why() -> (
+    None
+):
+    variant = VariantProving(ScriptedSteps())
+    variant.spec_copies.variant_failure = "disk full"
+
+    assert await check_on_work(variant) == ProofRefused("disk full")
+    assert HIDDEN_CHECKOUT in variant.checkouts.dropped
+
+
+async def test_a_variants_place_is_the_spec_folder_tracked_files_and_kept_paths() -> None:
+    proving = Proving(ScriptedSteps())
+    await proving.store.save_proof(replace(confirmed_proof(), files={VARIANT_FILE: ""}))
+
+    place = await proving.runs.read_variant_place(COMMIT)
+
+    assert place == VariantPlace("spec", ["src/app.py", MARKER], [VARIANT_FILE])
+
+
+async def test_a_variants_place_is_refused_when_the_sessions_proofs_cant_be_read() -> None:
+    proving = Proving(ScriptedSteps())
+    proving.store.proofs_read_failure = "disk gone"
+
+    assert await proving.runs.read_variant_place(COMMIT) == ProofRefused(
+        "Orbit couldn't read the session's other proofs: disk gone"
+    )

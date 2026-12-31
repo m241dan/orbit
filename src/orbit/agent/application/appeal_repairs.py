@@ -11,8 +11,13 @@ from orbit.agent.application.carried_proofs import (
 )
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.outcomes import Outcome
-from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
-from orbit.agent.application.proof_runs import AskedCheckout, ProofRuns, name_repair_checkout
+from orbit.agent.application.ports import CoderTree, Reply, StoreFailed, TreeFailed
+from orbit.agent.application.proof_runs import (
+    AskedCheckout,
+    ProofRuns,
+    VariantWork,
+    name_repair_checkout,
+)
 from orbit.agent.application.role_workspace import enter_review_place
 from orbit.agent.application.spec_change import CarriedSpec, read_base_spec_copy
 from orbit.agent.application.tasks import Tasks
@@ -27,12 +32,14 @@ from orbit.agent.domain.appeals import (
     word_repair_ending,
 )
 from orbit.agent.domain.proofs import (
+    HiddenVariant,
     OfferedCommand,
     ProofsUnread,
     StoredProof,
 )
 from orbit.agent.domain.proving import (
     TEST_RUNS,
+    CopyFilesRefused,
     ProofRefused,
     ProofVerdict,
     RuleCommands,
@@ -40,16 +47,22 @@ from orbit.agent.domain.proving import (
     check_test_ran,
     check_test_runs,
     find_rule_examples,
+    pick_copy_files,
 )
 from orbit.agent.domain.repairs import (
     RepairCopy,
     RepairRequest,
     RepairSubject,
+    VariantChange,
     check_repair_texts,
     choose_repair_subject,
+    choose_variant_change,
     refuse_repair_files,
+    refuse_repair_variant,
     word_repair_proofs_unread,
     word_repair_unread,
+    word_variant_dropped,
+    word_variant_unsaved,
 )
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.spec_folder import (
@@ -83,6 +96,21 @@ class _Copy:
     base: SpecBase
     proofs: tuple[StoredProof, ...]
     spec: RepairCopy
+
+
+@dataclass(frozen=True)
+class _VariantRun:
+    """A repaired test's new hidden variant, its files ``hidden``, as it runs: in the spec
+    ``folder``, on the coder's work at ``commit`` once its proof has landed."""
+
+    commit: str
+    folder: str
+    hidden: Mapping[str, str]
+
+
+type _Judged = tuple[dict[str, str], VariantChange | None]
+"""A confirmed repair's new texts of the test's files, and the change it makes to the test's
+proof's hidden variant, if any."""
 
 
 @dataclass(frozen=True)
@@ -185,7 +213,9 @@ class AppealRepairs:
     async def repair(self, task_id: str, request: RepairRequest, copy_root: str) -> Reply:
         """Confirm repair task ``task_id``'s repair, its files read from its copy at
         ``copy_root``, and answer its appeal with it; refused unless it repairs that appeal, the
-        files are the appealed test's, and the new version passes Orbit's runs."""
+        files are the appealed test's, and the new version passes Orbit's runs. A new hidden
+        variant given with it replaces the test's proof's old one once both are confirmed; with
+        none, or one refused, the old one is dropped."""
         found = self._find_repairing(task_id, request.appeal)
         if isinstance(found, str):
             return Reply(found, is_error=True)
@@ -194,9 +224,13 @@ class AppealRepairs:
             judged = await self._judge(task_id, appeal, request, _RepairPlace(commit, copy_root))
         except TreeFailed as error:
             return Reply(word_repair_unread(error), is_error=True)
+        except StoreFailed as error:
+            return Reply(word_variant_unsaved(error), is_error=True)
         if isinstance(judged, ProofRefused):
             return Reply(judged.reason, is_error=True)
-        return await self._site.appeals.agree_repair(task_id, request.appeal, judged, request.note)
+        texts, variant = judged
+        appeals = self._site.appeals
+        return await appeals.agree_repair(task_id, request.appeal, texts, request.note, variant)
 
     def _find_repairing(self, task_id: str, appeal_id: str) -> tuple[Appeal, str] | str:
         """The appeal ``appeal_id`` repair task ``task_id`` repairs and the commit of the work its
@@ -210,23 +244,91 @@ class AppealRepairs:
 
     async def _judge(
         self, task_id: str, appeal: Appeal, request: RepairRequest, where: _RepairPlace
-    ) -> dict[str, str] | ProofRefused:
+    ) -> _Judged | ProofRefused:
         commit = where.commit
         copy, session = await self._read_judged_copy(appeal, commit)
         subject = choose_repair_subject(appeal.test, copy.base, copy.proofs, copy.spec, session)
         if isinstance(subject, str):
             return ProofRefused(subject)
+        read = await self._read_repair(request, subject, where)
+        if isinstance(read, ProofRefused):
+            return read
+        texts, changed = read
+        hidden = await self._read_variant(request.hidden, subject, changed, commit)
+        if isinstance(hidden, ProofRefused):
+            return await self._drop_variant(subject, hidden)
+        verdict = await self._confirm(task_id, subject, texts, commit)
+        if isinstance(verdict, ProofRefused):
+            return verdict
+        unfailed = await self._check_variant(
+            task_id, subject, texts, _VariantRun(commit, copy.base.folder, hidden)
+        )
+        if unfailed is not None:
+            return await self._drop_variant(subject, unfailed)
+        return texts, choose_variant_change(subject, hidden)
+
+    async def _read_repair(
+        self, request: RepairRequest, subject: RepairSubject, where: _RepairPlace
+    ) -> tuple[dict[str, str], Mapping[str, str | None]] | ProofRefused:
+        """The new texts of ``request``'s files, and the copy's changed files among them and its
+        variant's; refused for a file other than ``subject``'s or one the copy didn't change."""
         stray = refuse_repair_files(request.files, subject)
         if stray is not None:
             return ProofRefused(stray)
-        changed = await self._site.runs.read_copy(where.copy_root, commit, request.files)
+        names = (*request.files, *request.hidden)
+        changed = await self._site.runs.read_copy(where.copy_root, where.commit, names)
         if isinstance(changed, ProofRefused):
             return changed
         texts = check_repair_texts(request.files, changed)
-        if isinstance(texts, str):
-            return ProofRefused(texts)
-        verdict = await self._confirm(task_id, subject, texts, commit)
-        return verdict if isinstance(verdict, ProofRefused) else texts
+        return ProofRefused(texts) if isinstance(texts, str) else (texts, changed)
+
+    async def _read_variant(
+        self,
+        hidden: tuple[str, ...],
+        subject: RepairSubject,
+        changed: Mapping[str, str | None],
+        commit: str,
+    ) -> dict[str, str] | ProofRefused:
+        """The texts of the new hidden variant's files ``hidden``, read from the copy's
+        ``changed`` files, refused as a new proof's variant is, its paths judged at ``commit``;
+        none when no variant is given."""
+        if not hidden:
+            return {}
+        place = await self._site.runs.read_variant_place(commit)
+        if isinstance(place, ProofRefused):
+            return place
+        refusal = refuse_repair_variant(hidden, subject, place)
+        if refusal is not None:
+            return ProofRefused(refusal)
+        picked = pick_copy_files(hidden, changed, "proof")
+        return ProofRefused(picked.reason) if isinstance(picked, CopyFilesRefused) else picked
+
+    async def _check_variant(
+        self, task_id: str, subject: RepairSubject, texts: Mapping[str, str], run: _VariantRun
+    ) -> ProofRefused | None:
+        """Why the repaired test's new hidden variant doesn't run as its proof must: failing at
+        the reviewed commit while the proof hasn't landed, and else passing or failing on an
+        assertion on the coder's work; none when it does, or there's none."""
+        proof = subject.proof
+        if proof is None or not run.hidden:
+            return None
+        found = proof.proof
+        variant = HiddenVariant(found.finding, run.folder, run.hidden, tuple(found.files))
+        runs = self._site.runs
+        if subject.commit is not None:
+            return await runs.check_variant(task_id, subject.commit, subject.command, variant)
+        work = VariantWork(run.commit, {**subject.texts, **texts}, subject.command)
+        return await runs.check_variant_ran(task_id, work, variant)
+
+    async def _drop_variant(self, subject: RepairSubject, refused: ProofRefused) -> ProofRefused:
+        """``refused``, the repair's new hidden variant's refusal, once the test's proof's old
+        variant is dropped, saying so when it had one. Raises :class:`StoreFailed` when the proof
+        can't be changed."""
+        dropped = choose_variant_change(subject, {})
+        if dropped is None:
+            return refused
+        await self._site.appeals.change_variant(dropped)
+        return ProofRefused(word_variant_dropped(refused.reason))
 
     async def _confirm(
         self, task_id: str, subject: RepairSubject, texts: Mapping[str, str], commit: str

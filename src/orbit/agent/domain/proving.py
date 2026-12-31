@@ -474,13 +474,31 @@ def refuse_proof_paths(
 
 
 def _refuse_shared(attachment: ProofAttachment) -> str | None:
-    shared = next(
-        (path for path in find_hidden_files(attachment) if path in attachment.files), None
-    )
+    return _refuse_shared_paths(find_hidden_files(attachment), attachment.files)
+
+
+def _refuse_shared_paths(hidden: Sequence[str], files: Collection[str]) -> str | None:
+    shared = next((path for path in hidden if path in files), None)
     return (
         None
         if shared is None
         else f"{shared} is one of your proof's own files; a hidden variant's files are its own."
+    )
+
+
+def refuse_variant_paths(
+    hidden: Sequence[str], files: Collection[str], spec_folder: str, tracked: Collection[str]
+) -> str | None:
+    """Why ``hidden`` can't be the files of a hidden variant of the proof of ``files``, as
+    :func:`refuse_proof_paths` refuses a new proof's variant: each must be new, not among the
+    ``tracked`` files, sit in ``spec_folder``'s test folder, and be none of the proof's own;
+    and together they're at most :data:`MAX_PROOF_FILES`, the proof's own counted."""
+    folder = build_kind_folder(spec_folder, "test")
+    return (
+        _refuse_files((*files, *hidden))
+        or _refuse_outside(hidden, folder, "test")
+        or _refuse_tracked(hidden, tracked)
+        or _refuse_shared_paths(hidden, files)
     )
 
 
@@ -968,6 +986,13 @@ def word_proof_unstarted(unstarted: RunsUnstarted) -> str:
 
 def word_hidden_refusal(reason: str) -> str:
     return f"Your hidden variant doesn't fail as your proof must: {reason}"
+
+
+def word_variant_run_refusal(reason: str) -> str:
+    return (
+        "Your hidden variant doesn't pass or fail on an assertion on the coder's work, as a"
+        f" repaired test there must: {reason}"
+    )
 
 
 def word_proof_note(attachment: ProofAttachment, output: str) -> str:

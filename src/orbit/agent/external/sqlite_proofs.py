@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
@@ -151,6 +151,17 @@ def set_state(
     return cursor.rowcount > 0
 
 
+def set_hidden(
+    connection: sqlite3.Connection, workspace: str, proof_id: int, hidden: Mapping[str, str]
+) -> bool:
+    with transaction(connection):
+        cursor = connection.execute(
+            "UPDATE finding_proofs SET hidden = ? WHERE workspace_id = ? AND id = ?",
+            (_encode_hidden(hidden), workspace, proof_id),
+        )
+    return cursor.rowcount > 0
+
+
 def give_task(connection: sqlite3.Connection, workspace: str, filing: ProofFiling) -> int:
     """Give the workspace ``workspace``'s confirmed proofs of ``filing``'s findings their task;
     returns how many it gave it."""
@@ -198,8 +209,12 @@ def _encode(proof: Proof) -> tuple[str | None, ...]:
         stored_time(proof.at),
         proof.task,
         None if proof.folder_command is None else json.dumps(list(proof.folder_command)),
-        json.dumps(dict(proof.hidden)) if proof.hidden else None,
+        _encode_hidden(proof.hidden),
     )
+
+
+def _encode_hidden(hidden: Mapping[str, str]) -> str | None:
+    return json.dumps(dict(hidden)) if hidden else None
 
 
 def _decode(row: tuple[Any, ...]) -> StoredProof:

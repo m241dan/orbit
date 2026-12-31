@@ -35,6 +35,7 @@ from orbit.agent.domain.appeals import (
     AppealAnswer,
     AppealBook,
     AppealRequest,
+    RepairScope,
     SpecBase,
     add_answered_briefs,
     agree_repair,
@@ -45,12 +46,12 @@ from orbit.agent.domain.appeals import (
     find_appeal,
     find_pending_appeal,
     find_repair,
+    find_repair_scope,
     find_rerun_task,
     find_stale_work_refs,
     find_waiting_appeal,
     has_removal,
     list_copy_paths,
-    list_repair_files,
     list_task_appeals,
     list_test_proofs,
     name_work_ref,
@@ -79,7 +80,7 @@ from orbit.agent.domain.appeals import (
 )
 from orbit.agent.domain.proofs import ProofsUnread, StoredProof, find_carrying_tasks
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.agent.domain.repairs import Referral
+from orbit.agent.domain.repairs import Referral, VariantChange, word_variant_unsaved
 from orbit.agent.domain.spec_folder import choose_guarded_folder
 from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import shielded, waited_out
@@ -272,8 +273,8 @@ class Appeals:
         assert base is not None
         if appeal.kind == "repair":
             text = await _find_text(base, texts, appeal.test)
-            files = _list_repair_files(appeal, proofs, base)
-            return await shielded(asyncio.ensure_future(self._repair(appeal, text, files, None)))
+            scope = _find_repair_scope(appeal, proofs, base)
+            return await shielded(asyncio.ensure_future(self._repair(appeal, text, scope, None)))
         await self._parts.changed()
         text = await _find_text(base, texts, appeal.test)
         self._parts.deliver(word_planner_appeal(appeal, text))
@@ -283,14 +284,14 @@ class Appeals:
         self,
         appeal: Appeal,
         text: str,
-        files: Sequence[str],
+        scope: RepairScope,
         answer: AppealAnswer | None,
     ) -> Appeal | None:
-        """Queue a prover task repairing ``appeal``'s test, which may edit only ``files``, as the
+        """Queue a prover task repairing ``appeal``'s test, within ``scope``, as the
         planner's ``answer``, if any, asks, and save ``appeal`` waiting for it; none, the book as
         it was, when no prover can."""
         asked = appeal if answer is None else replace(appeal, verdict="change", note=answer.note)
-        repairer = await self._parts.queue_repair(word_repair_prompt(asked, text, files))
+        repairer = await self._parts.queue_repair(word_repair_prompt(asked, text, scope))
         if repairer is None:
             return None
         repairing = start_repair(appeal, repairer, answer)
@@ -374,27 +375,43 @@ class Appeals:
             base, text = await self._read_held_copy(appeal, proofs)
         except TreeFailed as error:
             return Reply(word_spec_unread(error), is_error=True)
-        repair = self._repair(appeal, text, _list_repair_files(appeal, proofs, base), answer)
+        repair = self._repair(appeal, text, _find_repair_scope(appeal, proofs, base), answer)
         repairing = await shielded(asyncio.ensure_future(repair))
         if repairing is None:
             return Reply(NO_CHANGER, is_error=True)
         return Reply(word_answer_reply(repairing))
 
     async def agree_repair(
-        self, task_id: str, appeal_id: str, agreed: AgreedChanges, note: str
+        self,
+        task_id: str,
+        appeal_id: str,
+        agreed: AgreedChanges,
+        note: str,
+        variant: VariantChange | None,
     ) -> Reply:
         """Answer appeal ``appeal_id`` with the ``agreed`` change prover task ``task_id``'s repair
-        made, Orbit having confirmed it, then delete the ref keeping the coder's work for the
-        repair; refused when it no longer waits for that repair or its task is gone."""
+        made, Orbit having confirmed it, its proof's hidden ``variant`` changed first, if given,
+        then delete the ref keeping the coder's work for the repair; refused when it no longer
+        waits for that repair or its task is gone, or the variant can't be changed."""
         appeal = self.find_repair(task_id)
         refusal = refuse_repair(appeal, appeal_id, self._parts.tasks.board.find)
         if refusal is not None:
             return Reply(refusal, is_error=True)
         assert appeal is not None
+        if variant is not None:
+            try:
+                await self.change_variant(variant)
+            except StoreFailed as error:
+                return Reply(word_variant_unsaved(error), is_error=True)
         answered = agree_repair(appeal, agreed, note)
         reply = await self._close(answered, word_repair_reply(answered))
         await self._drop_work(name_work_ref(appeal.id))
         return reply
+
+    async def change_variant(self, variant: VariantChange) -> None:
+        """Give the stored proof ``variant`` names its hidden variant, the old one deleted.
+        Raises :class:`StoreFailed` when it can't be stored."""
+        await self._parts.store.set_proof_hidden(variant.proof, variant.hidden)
 
     async def refer(self, task_id: str, referral: Referral) -> Reply:
         """Pass the ``repair`` appeal prover task ``task_id`` repairs to the planner for
@@ -487,10 +504,10 @@ def _count_answer(appeal: Appeal) -> None:
     )
 
 
-def _list_repair_files(
+def _find_repair_scope(
     appeal: Appeal, proofs: Sequence[StoredProof], base: _BaseSpec
-) -> tuple[str, ...]:
-    return list_repair_files(appeal.test, proofs, SpecBase(base.folder, base.listed))
+) -> RepairScope:
+    return find_repair_scope(appeal.test, proofs, SpecBase(base.folder, base.listed))
 
 
 async def _find_text(base: _BaseSpec, texts: Mapping[str, str | None], test: str) -> str:

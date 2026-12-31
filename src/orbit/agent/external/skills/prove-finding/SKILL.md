@@ -118,5 +118,15 @@ change, then confirms the new version in a fresh checkout:
   never fail before a test body runs, be killed or fail to start;
 - a rule must still flag its flag example and accept its accept example.
 
+When the test's proof has a hidden variant, the task says so; you can't see it. Write a new
+variant of the same case with the repair, in the same form as a proof's (see "A hidden variant"):
+its files beside the repaired test in `bug-regression/`, under new names, given to `repair_proof`
+as `hidden`. Orbit refuses and checks it as it does a new proof's variant, and runs it as the
+repaired test runs: three times at the reviewed commit, failing on an assertion each time, for a
+proof not yet landed, or once on the coder's work, passing or failing on an assertion, for a test
+already in the spec folder. Once both are confirmed, the new variant replaces the old one. With
+no `hidden`, or a variant Orbit refuses, the old variant is dropped and the repaired test stands
+without one; Orbit says why it refused the variant, and you may hand the repair in again.
+
 When the repair would change what the test means, call `refer_appeal` with the appeal's id and
 why instead, and the planner answers it; a `change` the planner asked for can't be referred.

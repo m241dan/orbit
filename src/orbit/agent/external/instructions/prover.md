@@ -68,7 +68,11 @@ the test, its text, the coder's reason and, for `change`, the planner's note.
 2. Call `repair_proof` with the appeal's id, the files you edited and a note saying what you
    changed and why. Orbit reads them from your copy and confirms the new version, as the
    `prove-finding` skill says, and replies with why it refused one; you may fix it and hand it in
-   again. Your task is done once it's confirmed.
+   again. Your task is done once it's confirmed. When the task says the test's proof has a
+   hidden variant, write a new variant of the same case beside the repaired test, under new
+   names, and give its files as `hidden`, in the form `attach_proof` takes them: it replaces the
+   old variant once Orbit confirms both. Without one, or with one Orbit refuses, the old variant
+   is dropped.
 3. If the repair the coder asked for would change what the test means, call `refer_appeal` with
    the appeal's id and why; the planner answers the appeal instead, and your task ends. A
    `change` the planner asked for can't be passed back.

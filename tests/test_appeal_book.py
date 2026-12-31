@@ -642,7 +642,7 @@ async def test_an_agreed_repair_answers_the_appeal_posts_its_notice_and_resumes_
     span = EventSpan("appeal")
 
     with use_span(span):
-        reply = await book.appeals.agree_repair("9", "A1", {TEST: "new"}, "Imported it.")
+        reply = await book.appeals.agree_repair("9", "A1", {TEST: "new"}, "Imported it.", None)
 
     assert not reply.is_error
     [appeal] = book.appeals.book.appeals
@@ -688,7 +688,7 @@ async def test_a_repair_answer_from_another_task_is_refused() -> None:
     book = make_book(tree_with_test())
     await book.appeals.open("1", REPAIRING)
 
-    reply = await book.appeals.agree_repair("8", "A1", {TEST: "new"}, "Imported it.")
+    reply = await book.appeals.agree_repair("8", "A1", {TEST: "new"}, "Imported it.", None)
 
     assert reply == Reply(NOT_THE_REPAIRER, is_error=True)
     assert book.appeals.book.appeals[0].state == "repairing"
@@ -795,7 +795,7 @@ async def test_an_agreed_repair_drops_the_ref_keeping_the_coders_work() -> None:
     book = make_book(tree)
     await book.appeals.open("1", REPAIRING)
 
-    await book.appeals.agree_repair("9", "A1", {TEST: "new"}, "Imported it.")
+    await book.appeals.agree_repair("9", "A1", {TEST: "new"}, "Imported it.", None)
 
     assert (tree.dropped_work, tree.work_refs) == ([WORK_REF], {})
 
@@ -813,7 +813,7 @@ async def test_a_ref_git_cant_drop_keeps_the_repairs_answer_and_is_recorded() ->
     span = ErrorSpan("appeal")
 
     with use_span(span):
-        reply = await book.appeals.agree_repair("9", "A1", {TEST: "new"}, "Imported it.")
+        reply = await book.appeals.agree_repair("9", "A1", {TEST: "new"}, "Imported it.", None)
 
     assert not reply.is_error
     assert book.appeals.book.appeals[0].state == "answered"
