@@ -12,7 +12,7 @@ import {
   readRule,
   readTaskCard,
 } from "./timeline";
-import type { ToolCall } from "./toolCalls";
+import type { CallResult, ToolCall } from "./toolCalls";
 import type { EntryParts } from "./transcript";
 
 test.each([
@@ -281,6 +281,37 @@ test("a request's line names its asker, its tool and how orbit's reply stands", 
     asker: "agent-3",
     words: "agent-3 asked orbit",
     tool: "get_task",
+    form: "reply",
     reply: { tone: "err", words: "No" },
+  });
+});
+
+const RUNNING: ToolCall = {
+  ...ASKING,
+  callId: "q2",
+  name: "run_command",
+  summary: "run_command make test",
+  args: { command: "make test\nmake lint" },
+};
+
+test.each<[Partial<ToolCall>, CallResult]>([
+  [
+    { status: "failed", output: "Exit status 2.\n\nboom" },
+    { tone: "err", words: "exit 2" },
+  ],
+  [
+    { status: "passed", output: "ok" },
+    { tone: "ok", words: "" },
+  ],
+  [{ status: "running" }, { tone: "running" }],
+])("a run_command request %j is drawn as its command line and result", (change, result) => {
+  const entry = { kind: "request", speaker: "agent-3", agent: "agent-3" } as const;
+  expect(readRequestLine(entry, { ...RUNNING, ...change })).toEqual({
+    asker: "agent-3",
+    words: "agent-3 asked orbit",
+    tool: "run_command",
+    form: "shell",
+    command: "make test",
+    result,
   });
 });

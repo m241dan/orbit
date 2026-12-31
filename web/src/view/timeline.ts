@@ -2,7 +2,15 @@ import type { TaskState } from "../protocol";
 import { findById } from "../state/ids";
 import type { ShownStatus } from "./status";
 import { findRole, findStatus } from "./tasks";
-import { type RequestReply, readRequestReply, type ToolCall } from "./toolCalls";
+import {
+  type CallResult,
+  describeCallArgument,
+  findShell,
+  type RequestReply,
+  readCallResult,
+  readRequestReply,
+  type ToolCall,
+} from "./toolCalls";
 import {
   type EntryAction,
   type EntryKind,
@@ -75,11 +83,24 @@ export function nameHeadingsById(
   return new Map(entries.map((entry, index) => [entry.id, headings[index] ?? null]));
 }
 
-interface RequestLine {
+type RequestAnswer =
+  | { readonly form: "reply"; readonly reply: RequestReply }
+  | { readonly form: "shell"; readonly command: string; readonly result: CallResult };
+
+type RequestLine = {
   readonly asker: string;
   readonly words: string;
   readonly tool: string;
-  readonly reply: RequestReply;
+} & RequestAnswer;
+
+function readRequestAnswer(call: ToolCall): RequestAnswer {
+  return findShell(call) === null
+    ? { form: "reply", reply: readRequestReply(call) }
+    : {
+        form: "shell",
+        command: describeCallArgument(call.name, call.args, call.name),
+        result: readCallResult(call),
+      };
 }
 
 export function readRequestLine(entry: Voiced, call: ToolCall): RequestLine {
@@ -88,7 +109,7 @@ export function readRequestLine(entry: Voiced, call: ToolCall): RequestLine {
     asker,
     words: `${asker} asked orbit`,
     tool: call.name,
-    reply: readRequestReply(call),
+    ...readRequestAnswer(call),
   };
 }
 

@@ -218,6 +218,34 @@
   color: var(--error);
 }
 
+.request .arg {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.request .result {
+  font-size: var(--text-xs);
+  color: var(--fg-faint);
+  white-space: nowrap;
+}
+
+.request .result.ok::before {
+  content: "✓ ";
+  color: var(--ok);
+}
+
+.request .result.err {
+  color: var(--error);
+}
+
+.request .result.err::before {
+  content: "✗ ";
+}
+
 .tool .status,
 .request .status {
   width: 12px;

@@ -142,7 +142,11 @@ box. Each is worded by `readRequestLine` in
 speaker, so the planner's requests read `Planner asked orbit`, the tool as `.orbit-tool` (`complete_task`), then `waiting…` behind a running
 `StatusIcon` while the agent waits, and then the first line of orbit's reply, clipped to 60
 characters, in the error colour if it failed; one still waiting when its agent exits shows
-`no reply` (`readRequestReply`). A reply to no request shown gets an entry of its own
+`no reply` (`readRequestReply`). A `run_command` request is a shell command as its call is
+(`findShell`): past the tool, its command line's first line in monospace (`.arg`) and the result
+`readCallResult` gives its call, `✓` alone, `✗ exit 2` when the reply opens `Exit status 2.`, or
+the running `StatusIcon`, in place of the reply's line (`agent-3 asked orbit run_command make
+test ✗ exit 2`). A reply to no request shown gets an entry of its own
 (`orbit → agent-3: …`).
 
 A group starts expanded while any call in it runs, and collapsed to its head once all have

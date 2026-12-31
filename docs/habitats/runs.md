@@ -315,9 +315,10 @@ never a login, the agent's token or home folder, the test Podman or a hidden tes
   size, never the command or its output (see
   [Agent spans](../telemetry/agent-spans.md#orbitpod_command)).
 - **What the session shows.** The call shows in the conversation as a shell command does: the
-  web app draws a `run_command` call, the runtime's call to it and the request to orbit alike,
-  as it draws a `Bash` call, with the command line as the command and the reply, its exit status
-  and output, as the result, `✗ exit 1` for a command exiting 1 (see
+  web app draws the runtime's `run_command` call as it draws a `Bash` call, `run_command make
+  test ✗ exit 1` for a command exiting 1, and the request to orbit on its request line,
+  `agent-3 asked orbit run_command make test ✗ exit 1`, the command line's first line in place
+  of the reply's, with the exit status the reply opens with as the result (see
   [Conversation](../web/conversation.md#tool-calls-and-requests-to-orbit) and
   [Detail pane](../web/detail-pane.md)). While it waits for memory, its wait is the session's as
   a check's is, on the same path, member and asker, with the `Activity`'s `work` set to

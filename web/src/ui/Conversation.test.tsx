@@ -876,6 +876,22 @@ test("the planner's request to orbit names the planner, as its heading does", ()
   expect(screen.getByRole("option").textContent).toBe("Planner asked orbit get_task no reply");
 });
 
+test("a failed run_command request is drawn as its command line and exit status", () => {
+  const request = callEntry(4, "run_command", "failed", {}, "request");
+  const call = {
+    ...(request.call as ToolCall),
+    args: { command: "make test" },
+    output: "Exit status 2.\n\nboom",
+  };
+
+  const { container } = render(<Conversation name="today" entries={[{ ...request, call }]} />);
+
+  expect(screen.getByRole("option").textContent).toBe(
+    "agent-3 asked orbit run_command make test exit 2",
+  );
+  expect(container.querySelector(".request .result.err")?.textContent).toBe("exit 2");
+});
+
 test("a collapsed group still shows its waiting request under its box, not counted in its head", () => {
   const entries = [
     ...[4, 5, 6, 7, 8].map((id) => callEntry(id, "Read", "passed")),

@@ -5,6 +5,7 @@ import { findHeadingRole, REQUESTS_LABEL, readRequestLine } from "../view/timeli
 import {
   type CallResult,
   describeCallArgument,
+  type RequestReply,
   readCallResult,
   type ToolCall,
 } from "../view/toolCalls";
@@ -113,7 +114,6 @@ const CallRow = memo(function CallRow({ entry, call, marked, role }: RowProps) {
 
 function RequestRow({ entry, call, marked, role }: RowProps) {
   const line = readRequestLine(entry, call);
-  const reply = line.reply;
   return (
     <div
       role="option"
@@ -124,9 +124,23 @@ function RequestRow({ entry, call, marked, role }: RowProps) {
     >
       <Avatar role={role} />
       {line.words} <span className="orbit-tool">{line.tool}</span>{" "}
+      {line.form === "shell" ? (
+        <>
+          <span className="arg">{line.command}</span> <Result result={line.result} />
+        </>
+      ) : (
+        <Reply reply={line.reply} />
+      )}
+    </div>
+  );
+}
+
+function Reply({ reply }: { readonly reply: RequestReply }) {
+  return (
+    <>
       {reply.tone === "running" ? <StatusIcon status="running" /> : null}
       <span className={reply.tone === "err" ? "reply err" : "reply"}>{reply.words}</span>
-    </div>
+    </>
   );
 }
 
