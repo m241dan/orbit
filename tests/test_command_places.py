@@ -4,6 +4,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.domain.command_endings import (
+    MAX_COMMAND_OUTPUT_BYTES,
     CommandEnding,
     CommandExited,
     CommandKilledForMemory,
@@ -11,10 +12,10 @@ from orbit.agent.domain.command_endings import (
     CommandTimedOut,
     CommandTimes,
     CommandUnstarted,
+    OutputFile,
 )
 from orbit.agent.domain.command_places import (
     MAX_COMMAND_CHARACTERS,
-    MAX_COMMAND_OUTPUT_BYTES,
     CommandAnswer,
     CommandPlace,
     CommandRequest,
@@ -30,7 +31,7 @@ from orbit.protocol import WorkspaceLevel
 LISTED = ("w1", "w2")
 NO_TIME = timedelta()
 TIMES = CommandTimes(NO_TIME, NO_TIME, NO_TIME)
-OUTPUT_FILE = "/tmp/orbit-output-1.txt"
+OUTPUT_FILE = OutputFile("/tmp/orbit-output-1.txt", 12)
 REQUEST = CommandRequest("make test", timedelta(minutes=10))
 
 
@@ -104,7 +105,7 @@ def test_a_timeout_outside_one_to_twenty_five_whole_minutes_is_refused(minutes: 
     assert refused == ArgumentsRefused("timeout_minutes must be a whole number from 1 to 25.")
 
 
-def answer(ending: CommandEnding, output_file: str | None = OUTPUT_FILE) -> CommandAnswer:
+def answer(ending: CommandEnding, output_file: OutputFile | None = OUTPUT_FILE) -> CommandAnswer:
     return word_command_answer(CommandRun(ending, TIMES, output_file), REQUEST, "granted")
 
 
@@ -132,21 +133,12 @@ def test_an_answer_without_an_output_file_names_none() -> None:
     assert "/tmp" not in answer(CommandExited(0, "hi"), None).text
 
 
-def test_output_over_the_limit_keeps_both_ends_and_names_the_whole_outputs_file() -> None:
+def test_output_the_run_cut_is_answered_as_it_is_with_the_whole_outputs_file() -> None:
     output = "HEAD" + "x" * MAX_COMMAND_OUTPUT_BYTES + "TAIL"
 
     text = answer(CommandExited(0, output)).text
 
-    assert "\nHEAD" in text and "TAIL\n" in text
-    assert "cut by orbit's run_command output limit" in text
-    assert len(text.encode()) < MAX_COMMAND_OUTPUT_BYTES + 200
-    assert text.endswith("The whole output is in /tmp/orbit-output-1.txt.")
-
-
-def test_output_at_the_limit_is_kept_whole() -> None:
-    output = "x" * MAX_COMMAND_OUTPUT_BYTES
-
-    assert output in answer(CommandExited(0, output)).text
+    assert text == f"Exit status 0.\n\n{output}\n\nThe whole output is in /tmp/orbit-output-1.txt."
 
 
 def test_a_command_killed_for_memory_says_so_and_names_memory_mb() -> None:

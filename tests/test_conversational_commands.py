@@ -57,7 +57,7 @@ async def converse(
     held = checkouts or FakeCheckouts()
     scenario = await start(
         (),
-        RecordedSteps(),
+        RecordedSteps(checkouts=held),
         habitats,
         roles=roles,
         habitat_checkouts=HabitatCheckouts(held, LOCAL_MIRROR),

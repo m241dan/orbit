@@ -106,7 +106,8 @@ runner a check goes through (see
 [How a turn runs in a container](../habitats/runs.md#a-command-in-a-forge-pod)), holding the
 run's step lock, so a command and a check called at once take turns. The reply gives the exit
 status and the output, cut to 30,000 bytes (`MAX_COMMAND_OUTPUT_BYTES`) with both ends kept, and
-names the file under `/tmp` holding the whole output. It's an error reply when the command
+names the file under `/tmp` holding the whole output, which the container writes and orbit reads
+back only those ends of. It's an error reply when the command
 exited non-zero, ran out of memory (it says so, naming `memory_mb`), passed its timeout, or
 couldn't start. When a program wasn't found (exit status 127, or the shell saying `not found`),
 the reply names `needs_habitat`, if the role has it. Waiting for memory, or for a check, doesn't

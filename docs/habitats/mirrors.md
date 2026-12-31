@@ -103,6 +103,13 @@ an id or name that can't name one, and purging asks them rather than rebuilding 
 - `make_tmp_workroom(workspace_id, name)` makes a workroom as `make_workroom` does, then gives
   it a /tmp's mode, `TMP_DIRECTORY` (`0o1777`), for a run's commands to share as `/tmp` (see
   [A run's mounts](mounts.md#a-commands-forge-pod)); a mode that can't be set raises `TreeFailed`.
+- `read_file_ends(path, name, end_bytes)` reads at most `end_bytes` from the start of the file
+  `name` in the directory at `path` and at most `end_bytes` after them from its end, with its
+  size, never more, as a command's output file is read back from its `/tmp` workroom (see
+  [How a turn runs in a container](runs.md#a-command-in-a-forge-pod)); a file that isn't there
+  reads as `None`. It opens the file as the alternates file is opened (below, through
+  `confined_files`' `read_confined_ends`), so one a command swapped for a symlink or a FIFO is
+  refused with `TreeFailed` without being followed or waited on, as is one that can't be read.
 - `collect(path, message)` stages everything (`git add -A`); with nothing staged it returns
   `None`, and otherwise commits as the coder's tree commits and fetches the commit into the
   mirror as `refs/orbit/runs/<name>`, returning it.

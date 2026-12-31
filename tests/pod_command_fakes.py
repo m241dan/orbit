@@ -1,13 +1,23 @@
 import asyncio
-from collections.abc import AsyncIterator, Mapping
+import signal
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import assert_never
 
-from orbit.agent.application.ports import ContainerPlace, StartedContainer, TreeFailed
+from orbit.agent.application.ports import ContainerPlace, StartedContainer
 from orbit.agent.domain.containers import ContainerSpec
 from orbit.agent.domain.memory import Memory
-from orbit.agent.domain.verification import StepOutcome, StepPassed, VerificationStep
+from orbit.agent.domain.verification import (
+    StepFailed,
+    StepKilled,
+    StepOutcome,
+    StepPassed,
+    VerificationStep,
+    classify_step_exit,
+    find_printed,
+)
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts
 
 COMMANDS_START = datetime(2026, 12, 30, 9, 0, tzinfo=UTC)
@@ -51,6 +61,28 @@ class LoggedRuntime(FakeBuildRuntime):
         self.log.append(f"stop {container_id}")
 
 
+def redirect_output(
+    step: VerificationStep, outcome: StepOutcome, checkouts: FakeCheckouts
+) -> StepOutcome:
+    """What a command's ``step`` comes to once what ``outcome`` says it printed is written, as its
+    container writes it, to the file its line names in the last tmp workroom of ``checkouts``; a
+    step that didn't start writes nothing."""
+    match outcome:
+        case StepPassed(output=output):
+            checkouts.write_in_tmp(step.command[-1], output.encode())
+            return StepPassed("")
+        case StepFailed(exit_status=int() as status):
+            checkouts.write_in_tmp(step.command[-1], find_printed(outcome).encode())
+            return classify_step_exit(status, "")
+        case StepFailed():
+            return outcome
+        case StepKilled():
+            checkouts.write_in_tmp(step.command[-1], find_printed(outcome).encode())
+            return classify_step_exit(-signal.SIGKILL, "")
+        case unexpected:
+            assert_never(unexpected)
+
+
 @dataclass(frozen=True)
 class RanStep:
     step: VerificationStep
@@ -59,24 +91,28 @@ class RanStep:
 
 
 class RecordedSteps:
-    """A step runner noting each run in :attr:`runs` and the shared :attr:`log`, passing with
-    ``ok`` unless :attr:`outcome` says otherwise; while :attr:`gate` is set, each run waits for it
-    first."""
+    """A command runner noting each run in :attr:`runs` and the shared :attr:`log`, passing with
+    ``ok`` unless :attr:`outcome` says otherwise, its output written to its file in ``checkouts``
+    as :func:`redirect_output` writes it; while :attr:`gate` is set, each run waits for it after
+    writing :attr:`printed_first` to the file."""
 
-    def __init__(self, log: list[str]) -> None:
+    def __init__(self, log: list[str], checkouts: FakeCheckouts) -> None:
         self.log = log
+        self.checkouts = checkouts
         self.outcome: StepOutcome = StepPassed("ok")
         self.runs: list[RanStep] = []
         self.gate: asyncio.Event | None = None
+        self.printed_first = b""
 
     async def __call__(
         self, step: VerificationStep, root: str, place: ContainerPlace
     ) -> StepOutcome:
         self.runs.append(RanStep(step, root, place))
-        self.log.append(f"run {step.command[-1]}")
+        self.log.append(f"run {step.command[-2]}")
         if self.gate is not None:
+            self.checkouts.write_in_tmp(step.command[-1], self.printed_first)
             await self.gate.wait()
-        return self.outcome
+        return redirect_output(step, self.outcome, self.checkouts)
 
 
 class NotedHold:
@@ -110,8 +146,3 @@ class GatedSleep:
     async def __call__(self, duration: timedelta) -> None:
         self.asked.append(duration)
         await self.gate.wait()
-
-
-class UnwrittenCheckouts(FakeCheckouts):
-    async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
-        raise TreeFailed("disk full")

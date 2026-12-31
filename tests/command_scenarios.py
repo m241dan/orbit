@@ -30,6 +30,7 @@ from tests.agent_fakes import (
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.local_runtime import LocalRuntime
+from tests.pod_command_fakes import redirect_output
 
 WORKSPACE = "w1"
 SMOKE = VerificationStep("Smoke", ("smoke",))
@@ -42,17 +43,21 @@ UNLISTED = LOCAL_HABITATS.model_copy(update={"memory_mb": 3000, "agent_memory_mb
 
 @dataclass
 class RecordedSteps:
-    """A step runner recording each step, answering a command's with :attr:`command_outcome`
+    """A step runner recording each step, answering a command's with :attr:`command_outcome`,
+    its output written to its file in :attr:`checkouts` as :func:`redirect_output` writes it,
     and every other with a pass."""
 
     command_outcome: StepOutcome = field(default_factory=lambda: StepPassed("hi\n"))
     steps: list[VerificationStep] = field(default_factory=list)
+    checkouts: FakeCheckouts = field(default_factory=FakeCheckouts)
 
     async def __call__(
         self, step: VerificationStep, root: str, place: ContainerPlace
     ) -> StepOutcome:
         self.steps.append(step)
-        return self.command_outcome if step.command[0] == "sh" else StepPassed("ok")
+        if step.command[0] != "sh":
+            return StepPassed("ok")
+        return redirect_output(step, self.command_outcome, self.checkouts)
 
 
 @dataclass
@@ -116,7 +121,12 @@ async def run_scenario(
     task: TaskSpec = SHELL_TASK,
     **options: Any,
 ) -> Scenario:
-    scenario = await start(coder.play, steps, habitats, **options)
+    scenario = await start(
+        coder.play,
+        steps,
+        habitats,
+        **{"habitat_checkouts": HabitatCheckouts(steps.checkouts, LOCAL_MIRROR), **options},
+    )
     try:
         await asyncio.wait_for(run(scenario.host, task), 10)
     finally:

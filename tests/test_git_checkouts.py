@@ -18,6 +18,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.domain.coder_tree import word_not_own_file
+from orbit.agent.domain.command_endings import FileEnds
 from orbit.agent.external import confined_files, git_checkouts, git_tree
 from orbit.agent.external.git import GitResult
 from orbit.agent.external.git import git as real_git
@@ -1063,6 +1064,99 @@ async def test_make_tmp_workroom_raises_tree_failed_when_its_mode_cant_be_set(
 
     target = state / "checkouts" / "ws1" / "command-tmp-a1"
     assert str(raised.value) == f"Couldn't open the workroom {target}: {DENIED}"
+
+
+async def make_output_file(repo: Path, tmp_path: Path, data: bytes) -> tuple[GitCheckouts, str]:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    workroom = await checkouts.make_tmp_workroom("ws1", "command-tmp-a1")
+    (Path(workroom) / "out.txt").write_bytes(data)
+    return checkouts, workroom
+
+
+async def test_a_small_workroom_file_is_read_whole_as_its_head(repo: Path, tmp_path: Path) -> None:
+    checkouts, workroom = await make_output_file(repo, tmp_path, b"hello\n")
+
+    ends = await checkouts.read_file_ends(workroom, "out.txt", 10)
+
+    assert ends == FileEnds(b"hello\n", b"", 6)
+
+
+async def test_a_file_just_over_two_ends_is_read_without_overlap(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts, workroom = await make_output_file(repo, tmp_path, b"0123456789AB")
+
+    ends = await checkouts.read_file_ends(workroom, "out.txt", 5)
+
+    assert ends == FileEnds(b"01234", b"789AB", 12)
+
+
+async def test_a_big_workroom_file_is_read_only_at_its_ends(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = b"HEAD" + b"x" * (8 * 1024 * 1024) + b"TAIL"
+    checkouts, workroom = await make_output_file(repo, tmp_path, data)
+    reads: list[int] = []
+    pread = os.pread
+
+    def noted_pread(descriptor: int, length: int, offset: int) -> bytes:
+        reads.append(length)
+        return pread(descriptor, length, offset)
+
+    monkeypatch.setattr(os, "pread", noted_pread)
+
+    ends = await checkouts.read_file_ends(workroom, "out.txt", 16)
+
+    assert ends == FileEnds(data[:16], data[-16:], len(data))
+    assert reads == [16]
+
+
+async def test_a_workroom_file_thats_not_there_reads_as_none(repo: Path, tmp_path: Path) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    workroom = await checkouts.make_tmp_workroom("ws1", "command-tmp-a1")
+
+    assert await checkouts.read_file_ends(workroom, "out.txt", 16) is None
+
+
+async def test_a_symlinked_workroom_file_is_refused_without_reading_its_target(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    workroom = await checkouts.make_tmp_workroom("ws1", "command-tmp-a1")
+    secret = tmp_path / "secret"
+    secret.write_text("hunter2")
+    (Path(workroom) / "out.txt").symlink_to(secret)
+
+    with pytest.raises(TreeFailed) as raised:
+        await checkouts.read_file_ends(workroom, "out.txt", 16)
+
+    assert str(raised.value) == word_not_own_file(workroom, "out.txt")
+
+
+async def test_a_fifo_workroom_file_is_refused_without_waiting_on_it(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    workroom = await checkouts.make_tmp_workroom("ws1", "command-tmp-a1")
+    os.mkfifo(Path(workroom) / "out.txt")
+
+    with pytest.raises(TreeFailed, match="isn't a file of its own"):
+        await asyncio.wait_for(checkouts.read_file_ends(workroom, "out.txt", 16), 10)
+
+
+async def test_a_workroom_file_that_cant_be_read_fails_naming_it_with_the_bare_reason(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    checkouts, workroom = await make_output_file(repo, tmp_path, b"hello")
+
+    def refuse(root: Path, relative: Path, end_bytes: int) -> None:
+        raise deny(root / relative)
+
+    monkeypatch.setattr(git_checkouts, "read_confined_ends", refuse)
+
+    with pytest.raises(TreeFailed) as failed:
+        await checkouts.read_file_ends(workroom, "out.txt", 16)
+    assert str(failed.value) == f"Couldn't read out.txt in {workroom}: {DENIED}"
 
 
 async def test_drop_deletes_a_workroom_and_everything_in_it(repo: Path, tmp_path: Path) -> None:

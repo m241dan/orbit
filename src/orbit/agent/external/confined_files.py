@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterator, Sequence
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
+from orbit.agent.domain.command_endings import FileEnds
 from orbit.agent.external.whole_files import choose_creation_mode
 
 _ROOT = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC
@@ -117,6 +118,22 @@ def read_confined_head(root: Path, relative: Path, max_bytes: int) -> bytes | No
             return None
         with os.fdopen(descriptor, "rb") as file:
             return file.read(max_bytes)
+
+
+def read_confined_ends(root: Path, relative: Path, end_bytes: int) -> FileEnds | None:
+    """At most ``end_bytes`` from each end of the regular file ``relative`` under ``root``, the
+    tail starting after the head, if it's there. Raises :class:`NotOwnFile` as
+    :func:`read_confined` does."""
+    with open_dir(root, relative.parent.parts) as directory:
+        descriptor = _open_regular(directory, relative.name)
+        if descriptor is None:
+            return None
+        with os.fdopen(descriptor, "rb") as file:
+            size = os.fstat(file.fileno()).st_size
+            head = file.read(end_bytes)
+            tail_start = max(len(head), size - end_bytes)
+            tail = os.pread(file.fileno(), end_bytes, tail_start)
+            return FileEnds(head, tail, max(size, tail_start + len(tail)))
 
 
 def write_confined(root: Path, relative: Path, text: str) -> None:

@@ -289,7 +289,7 @@ def describe_command_run(run: CommandRun) -> dict[str, AttributeValue]:
         AttributeKey.POD_COMMAND_RUN_SECONDS: run.times.running.total_seconds(),
         AttributeKey.POD_COMMAND_ENDING: ending,
         AttributeKey.POD_COMMAND_EXIT_STATUS: status,
-        AttributeKey.POD_COMMAND_OUTPUT_BYTES: count_output_bytes(run.ending),
+        AttributeKey.POD_COMMAND_OUTPUT_BYTES: count_output_bytes(run),
     }
     return drop_unknown(known)
 

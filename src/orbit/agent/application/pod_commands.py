@@ -23,15 +23,18 @@ from orbit.agent.domain.command_endings import (
     COMMAND_TMP,
     COMMAND_VARIABLES,
     COMMANDS_CLOSED,
+    OUTPUT_END_BYTES,
     CommandEnding,
     CommandRun,
     CommandTimedOut,
     CommandTimes,
     CommandUnstarted,
+    FileEnds,
+    OutputFile,
     build_command_step,
     choose_command_mode,
     end_command,
-    find_command_output,
+    fill_command_output,
     name_command_tmp,
     name_output_file,
 )
@@ -165,12 +168,18 @@ class PodCommands:
             self._env,
             AddedVariables(others=COMMAND_VARIABLES),
         )
+        name = name_output_file(number)
+        output_path = f"{COMMAND_TMP}/{name}"
+        step = build_command_step(line.command, output_path)
         async with self._run.hold(self._images.memory):
             held = self._site.clock()
-            ending = await _end(runner, build_command_step(line.command), self._run.place.root)
+            ending = await _end(runner, step, self._run.place.root)
         times = self._measure(asked, held, stopwatch.started)
-        output_file = await self._write_output(workroom, number, ending)
-        return CommandRun(ending, times, output_file)
+        if isinstance(ending, CommandUnstarted):
+            return CommandRun(ending, times, None)
+        ends = await self._read_ends(workroom, name)
+        output_file = None if ends is None else OutputFile(output_path, ends.size)
+        return CommandRun(fill_command_output(ending, ends), times, output_file)
 
     def _wrap_in_time(self, stopwatch: _Stopwatch, line: _Line) -> StepRunner:
         async def run_in_time(
@@ -214,16 +223,11 @@ class PodCommands:
                 case unexpected:
                     assert_never(unexpected)
 
-    async def _write_output(self, workroom: str, number: int, ending: CommandEnding) -> str | None:
-        output = find_command_output(ending)
-        if output is None:
-            return None
-        name = name_output_file(number)
+    async def _read_ends(self, workroom: str, name: str) -> FileEnds | None:
         try:
-            await self._checkouts.write_files(workroom, {name: output})
+            return await self._checkouts.read_file_ends(workroom, name, OUTPUT_END_BYTES)
         except TreeFailed:
             return None
-        return f"{COMMAND_TMP}/{name}"
 
     @property
     def _container_site(self) -> ContainerSite:

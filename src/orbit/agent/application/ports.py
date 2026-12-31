@@ -12,6 +12,7 @@ from orbit.agent.domain.background_tests import RoundEnding
 from orbit.agent.domain.certificate_list import ListedCertificate
 from orbit.agent.domain.cgroup_memory import MemoryPeaks, MemoryWatch, ProcessEnding
 from orbit.agent.domain.checks import ConfiguredChecks, Setup
+from orbit.agent.domain.command_endings import FileEnds
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
@@ -1042,6 +1043,13 @@ class Checkouts(Protocol):
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         """Write ``files`` into the checkout by their paths from its root, deleting those mapped
         to ``None``."""
+        ...
+
+    async def read_file_ends(self, path: str, name: str, end_bytes: int) -> FileEnds | None:
+        """At most ``end_bytes`` from the start of the regular file ``name`` in the directory at
+        ``path`` and at most ``end_bytes`` after them from its end, with its size, never reading
+        more; none when it isn't there. Raises :class:`TreeFailed` when it's a symlink, isn't a
+        regular file or can't be read."""
         ...
 
     async def drop(self, path: str) -> None:

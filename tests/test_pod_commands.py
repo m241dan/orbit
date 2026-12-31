@@ -24,12 +24,14 @@ from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.command_endings import (
     COMMAND_HOLDING,
     COMMANDS_CLOSED,
+    MAX_COMMAND_OUTPUT_BYTES,
     CommandExited,
     CommandKilledForMemory,
     CommandRun,
     CommandTimedOut,
     CommandTimes,
     CommandUnstarted,
+    OutputFile,
 )
 from orbit.agent.domain.containers import BindMount, MountMode, RunNetwork
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_SIZES
@@ -43,9 +45,9 @@ from orbit.agent.domain.memory import (
 )
 from orbit.agent.domain.mounts import AGENT_HOME, CONTRACT_TARGET, UPLOADS_TARGET
 from orbit.agent.domain.verification import (
-    MAX_OUTPUT_CHARACTERS,
     StepFailed,
     StepKilled,
+    StepPassed,
     classify_step_exit,
 )
 from orbit.protocol import COMMAND_WORK, GIT_FAILED, ErrorOccurred, Event
@@ -59,7 +61,6 @@ from tests.pod_command_fakes import (
     RecordedSteps,
     SteppedClock,
     TickingClock,
-    UnwrittenCheckouts,
 )
 from tests.waiting import eventually
 
@@ -109,7 +110,7 @@ class Rig:
 
     def __post_init__(self) -> None:
         self.runtime = LoggedRuntime(self.log, self.start_failure)
-        self.steps = RecordedSteps(self.log)
+        self.steps = RecordedSteps(self.log, self.checkouts)
         self.hold = NotedHold(self.log)
         record = self.record
         self.images = StepImages(
@@ -140,13 +141,13 @@ class Rig:
         return PodCommands(self.site, self.run_of(run_id, mode))
 
 
-async def test_a_command_runs_as_sh_c_with_its_line_through_the_step_runner() -> None:
+async def test_a_command_runs_its_line_into_its_output_file_through_the_step_runner() -> None:
     rig = Rig()
 
     await rig.commands().run("make test && echo done", TEN_MINUTES)
 
     [ran] = rig.steps.runs
-    assert ran.step.command == ("sh", "-c", "make test && echo done")
+    assert ran.step.command[-2:] == ("make test && echo done", "/tmp/orbit-output-1.txt")
     assert ran.root == CHECKOUT
     assert ran.place == ContainerPlace("container-1", CHECKOUT)
 
@@ -356,9 +357,12 @@ async def test_a_command_past_its_timeout_is_stopped_and_its_container_removed()
     rig.steps.gate = asyncio.Event()
     rig.sleep.gate.set()
 
+    rig.steps.printed_first = b"so far\n"
+
     run = await rig.commands().run("sleep 600", timedelta(minutes=2))
 
-    assert run.ending == CommandTimedOut("")
+    assert run.ending == CommandTimedOut("so far\n")
+    assert run.output_file == OutputFile("/tmp/orbit-output-1.txt", 7)
     assert rig.sleep.asked == [timedelta(minutes=2)]
     assert rig.runtime.stopped == ["container-1"]
     assert rig.log[-2:] == ["stop container-1", "released"]
@@ -402,6 +406,16 @@ async def test_a_command_whose_container_cant_start_is_unstarted_with_the_runtim
     assert rig.log == ["waiting for 4096", "held", "released"]
 
 
+async def test_a_command_whose_shell_cant_start_is_unstarted_with_no_output_file() -> None:
+    rig = Rig()
+    rig.steps.outcome = StepFailed("exec: sh: not found")
+
+    run = await rig.commands().run("ls", TEN_MINUTES)
+
+    assert run.ending == CommandUnstarted("exec: sh: not found")
+    assert run.output_file is None
+
+
 async def test_a_command_whose_tmp_workroom_cant_be_made_is_unstarted() -> None:
     rig = Rig(checkouts=FakeCheckouts(make_failure="disk full"))
 
@@ -411,42 +425,53 @@ async def test_a_command_whose_tmp_workroom_cant_be_made_is_unstarted() -> None:
     assert rig.log == []
 
 
-async def test_a_commands_whole_output_is_kept_in_a_file_of_its_own_in_tmp() -> None:
+async def test_a_commands_whole_output_is_left_in_a_file_of_its_own_in_tmp() -> None:
     rig = Rig()
-    long = "x" * (MAX_OUTPUT_CHARACTERS * 2)
-    rig.steps.outcome = StepFailed(long, exit_status=2)
+    rig.steps.outcome = StepFailed("broke\n", exit_status=2)
     commands = rig.commands()
 
     first = await commands.run("make", TEN_MINUTES)
     second = await commands.run("make", TEN_MINUTES)
 
-    assert first.ending == CommandExited(2, long)
+    assert first.ending == CommandExited(2, "broke\n")
     assert (first.output_file, second.output_file) == (
-        "/tmp/orbit-output-1.txt",
-        "/tmp/orbit-output-2.txt",
+        OutputFile("/tmp/orbit-output-1.txt", 6),
+        OutputFile("/tmp/orbit-output-2.txt", 6),
     )
-    assert rig.checkouts.written == [
-        (TMP, {"orbit-output-1.txt": long}),
-        (TMP, {"orbit-output-2.txt": long}),
-    ]
+    assert rig.checkouts.written == []
 
 
-async def test_a_command_exiting_one_without_printing_writes_an_empty_output_file() -> None:
+async def test_a_commands_output_past_the_cut_comes_back_with_only_its_ends() -> None:
+    rig = Rig()
+    big = "HEAD" + "x" * (5 * 1024 * 1024) + "TAIL"
+    rig.steps.outcome = StepPassed(big)
+
+    run = await rig.commands().run("cat big.log", TEN_MINUTES)
+
+    assert isinstance(run.ending, CommandExited)
+    assert run.ending.output.startswith("HEAD") and run.ending.output.endswith("TAIL")
+    assert len(run.ending.output.encode()) < MAX_COMMAND_OUTPUT_BYTES + 100
+    assert run.output_file == OutputFile("/tmp/orbit-output-1.txt", len(big))
+    assert rig.checkouts.files[f"{TMP}/orbit-output-1.txt"] == big.encode()
+
+
+async def test_a_command_exiting_one_without_printing_ends_with_an_empty_output_file() -> None:
     rig = Rig()
     rig.steps.outcome = classify_step_exit(1, "")
 
     run = await rig.commands().run("grep -q foo a.txt", TEN_MINUTES)
 
     assert run.ending == CommandExited(1, "")
-    assert rig.checkouts.written == [(TMP, {"orbit-output-1.txt": ""})]
+    assert run.output_file == OutputFile("/tmp/orbit-output-1.txt", 0)
 
 
-async def test_a_commands_output_that_cant_be_written_still_comes_back_whole() -> None:
-    rig = Rig(checkouts=UnwrittenCheckouts())
+async def test_a_commands_output_file_that_cant_be_read_leaves_its_steps_own_output() -> None:
+    rig = Rig()
+    rig.checkouts.ends_failure = "not its own"
 
     run = await rig.commands().run("ls", TEN_MINUTES)
 
-    assert run.ending == CommandExited(0, "ok")
+    assert run.ending == CommandExited(0, "")
     assert run.output_file is None
 
 

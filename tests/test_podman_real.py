@@ -22,7 +22,12 @@ from orbit.agent.application.pod_commands import (
 from orbit.agent.application.ports import RoundRequest
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.run_site import RunSite
-from orbit.agent.domain.command_endings import CommandExited
+from orbit.agent.domain.command_endings import (
+    MAX_COMMAND_OUTPUT_BYTES,
+    CommandExited,
+    CommandTimedOut,
+    OutputFile,
+)
 from orbit.agent.domain.containers import (
     UNNAMED_ORBIT,
     BindMount,
@@ -840,6 +845,46 @@ async def test_a_file_a_command_leaves_in_tmp_is_there_for_the_next_command(
         assert run.ending == CommandExited(0, "kept\n1777\n")
         assert (commanded.tmp / "orbit-output-2.txt").read_text() == "kept\n1777\n"
     assert not commanded.tmp.exists()
+
+
+@pytest.mark.timeout(BUILD_WAIT)
+async def test_a_commands_big_output_stays_whole_in_its_file_and_comes_back_cut(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    async with commands_in(test_podman, scratch_dir) as commanded:
+        run = await commanded.commands.run(
+            "echo START; yes x | head -c 3000000; echo END >&2", COMMAND_WAIT
+        )
+
+        assert isinstance(run.ending, CommandExited)
+        assert run.ending.output.startswith("START\nx\nx\n")
+        assert run.ending.output.endswith("x\nEND\n")
+        assert len(run.ending.output.encode()) < MAX_COMMAND_OUTPUT_BYTES + 100
+        whole = (commanded.tmp / "orbit-output-1.txt").read_bytes()
+        assert len(whole) == len("START\n") + 3000000 + len("END\n")
+        assert run.output_file == OutputFile("/tmp/orbit-output-1.txt", len(whole))
+
+
+@pytest.mark.timeout(BUILD_WAIT)
+async def test_a_silent_failing_command_leaves_an_empty_output_file(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    async with commands_in(test_podman, scratch_dir) as commanded:
+        run = await commanded.commands.run("grep -q nothing a.txt", COMMAND_WAIT)
+
+        assert run.ending == CommandExited(1, "")
+        assert (commanded.tmp / "orbit-output-1.txt").read_bytes() == b""
+
+
+@pytest.mark.timeout(BUILD_WAIT)
+async def test_a_timed_out_command_leaves_what_it_printed_so_far_in_its_file(
+    test_podman: PodmanRun, scratch_dir: Path
+) -> None:
+    async with commands_in(test_podman, scratch_dir) as commanded:
+        run = await commanded.commands.run("echo started; sleep 600", timedelta(seconds=3))
+
+        assert run.ending == CommandTimedOut("started\n")
+        assert (commanded.tmp / "orbit-output-1.txt").read_text() == "started\n"
 
 
 @pytest.mark.timeout(BUILD_WAIT)

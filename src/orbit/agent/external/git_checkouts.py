@@ -8,6 +8,7 @@ from pathlib import Path
 
 from orbit.agent.application.ports import CheckoutFailed, CopyChanges, FilesTooLarge, TreeFailed
 from orbit.agent.domain.coder_tree import word_not_own_file
+from orbit.agent.domain.command_endings import FileEnds
 from orbit.agent.domain.path_segments import is_path_segment
 from orbit.agent.domain.proving import is_repository_path
 from orbit.agent.external.confined_files import (
@@ -16,6 +17,7 @@ from orbit.agent.external.confined_files import (
     measure_confined,
     open_dir,
     read_confined,
+    read_confined_ends,
     read_confined_head,
     write_confined,
 )
@@ -218,6 +220,11 @@ class GitCheckouts:
         for relative, text in files.items():
             await asyncio.to_thread(_write_checkout_file, tree, Path(relative), text)
 
+    async def read_file_ends(self, path: str, name: str, end_bytes: int) -> FileEnds | None:
+        workspace_id, directory = self._split_path(path)
+        tree = self._build_path(workspace_id, directory)
+        return await asyncio.to_thread(_read_file_ends, tree, Path(name), end_bytes)
+
     async def drop(self, path: str) -> None:
         workspace_id, name = self._split_path(path)
         await _remove_directory(self._build_path(workspace_id, name))
@@ -359,6 +366,13 @@ def _confine_read_errors(tree: Path, name: str) -> Iterator[None]:
         raise TreeFailed(f"{name} in {tree} isn't a regular file of the tree's own.") from error
     except (OSError, UnicodeDecodeError) as error:
         raise TreeFailed(f"Couldn't read {name} in {tree}: {word_error(error)}") from error
+
+
+def _read_file_ends(tree: Path, relative: Path, end_bytes: int) -> FileEnds | None:
+    with confine_checkout_errors(
+        tree, relative, lambda reason: f"Couldn't read {relative} in {tree}: {reason}"
+    ):
+        return read_confined_ends(tree, relative, end_bytes)
 
 
 def _write_checkout_file(tree: Path, relative: Path, text: str | None) -> None:

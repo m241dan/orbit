@@ -1,11 +1,12 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from types import MappingProxyType
 from typing import Literal, assert_never
 
 from orbit.agent.domain.containers import BindMount, MountMode
 from orbit.agent.domain.memory import MemoryHolding, choose_work_rank
+from orbit.agent.domain.tools import RUN_COMMAND
 from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
@@ -15,6 +16,7 @@ from orbit.agent.domain.verification import (
     find_printed,
 )
 from orbit.protocol import COMMAND_WORK
+from orbit.wording import join_ends, keep_ends
 
 COMMAND_STEP = "command"
 
@@ -27,6 +29,14 @@ COMMAND_HOLDING = MemoryHolding(
 )
 
 COMMANDS_CLOSED = "The run has ended, so its commands can't run."
+
+MAX_COMMAND_OUTPUT_BYTES = 30_000
+
+OUTPUT_END_BYTES = MAX_COMMAND_OUTPUT_BYTES // 2
+
+OUTPUT_LIMIT_NAME = f"{RUN_COMMAND} output limit"
+
+_REDIRECTED_LINE = 'exec sh -c "$1" >"$2" 2>&1'
 
 
 @dataclass(frozen=True)
@@ -66,17 +76,38 @@ class CommandTimes:
 
 
 @dataclass(frozen=True)
+class OutputFile:
+    """The path in a command's container of the file holding its whole output, and its size in
+    bytes."""
+
+    path: str
+    size: int
+
+
+@dataclass(frozen=True)
 class CommandRun:
-    """How a command ended, the times it took, and the path in its container of the file holding
-    its whole output, if one was written."""
+    """How a command ended, its output cut to :data:`MAX_COMMAND_OUTPUT_BYTES` with both ends
+    kept, the times it took, and the file holding its whole output, if orbit could read it."""
 
     ending: CommandEnding
     times: CommandTimes
-    output_file: str | None
+    output_file: OutputFile | None
 
 
-def build_command_step(line: str) -> VerificationStep:
-    return VerificationStep(COMMAND_STEP, ("sh", "-c", line))
+@dataclass(frozen=True)
+class FileEnds:
+    """The first bytes of a file of ``size`` bytes and the last ones after them, which together
+    hold it whole when their lengths add up to ``size``."""
+
+    head: bytes
+    tail: bytes
+    size: int
+
+
+def build_command_step(line: str, output_path: str) -> VerificationStep:
+    """The step running ``line`` with ``sh -c``, its output and errors written to the file at
+    ``output_path`` in its container, so none of it passes through orbit."""
+    return VerificationStep(COMMAND_STEP, ("sh", "-c", _REDIRECTED_LINE, "sh", line, output_path))
 
 
 def end_command(outcome: StepOutcome) -> CommandEnding:
@@ -89,20 +120,6 @@ def end_command(outcome: StepOutcome) -> CommandEnding:
             return CommandExited(status, find_printed(outcome))
         case StepKilled():
             return CommandKilledForMemory(find_printed(outcome))
-        case unexpected:
-            assert_never(unexpected)
-
-
-def find_command_output(ending: CommandEnding) -> str | None:
-    match ending:
-        case (
-            CommandExited(output=output)
-            | CommandKilledForMemory(output=output)
-            | CommandTimedOut(output=output)
-        ):
-            return output
-        case CommandUnstarted():
-            return None
         case unexpected:
             assert_never(unexpected)
 
@@ -121,13 +138,36 @@ def name_command_ending(ending: CommandEnding) -> CommandEndingName:
             assert_never(unexpected)
 
 
-def count_output_bytes(ending: CommandEnding) -> int | None:
-    output = find_command_output(ending)
-    return None if output is None else len(output.encode())
+def count_output_bytes(run: CommandRun) -> int | None:
+    return None if run.output_file is None else run.output_file.size
 
 
 def name_output_file(number: int) -> str:
     return f"orbit-output-{number}.txt"
+
+
+def join_command_output(ends: FileEnds) -> str:
+    cut = ends.size - len(ends.head) - len(ends.tail)
+    if cut <= 0:
+        return (ends.head + ends.tail).decode(errors="replace")
+    return join_ends(ends.head, cut, ends.tail, OUTPUT_LIMIT_NAME)
+
+
+def fill_command_output(ending: CommandEnding, ends: FileEnds | None) -> CommandEnding:
+    """``ending`` with the output read from the ends of its file, or, without them, its own output
+    cut to :data:`MAX_COMMAND_OUTPUT_BYTES`."""
+    match ending:
+        case CommandExited() | CommandKilledForMemory() | CommandTimedOut():
+            output = (
+                keep_ends(ending.output, MAX_COMMAND_OUTPUT_BYTES, OUTPUT_LIMIT_NAME)
+                if ends is None
+                else join_command_output(ends)
+            )
+            return replace(ending, output=output)
+        case CommandUnstarted():
+            return ending
+        case unexpected:
+            assert_never(unexpected)
 
 
 def choose_command_mode(binds: Sequence[BindMount], root: str) -> MountMode:

@@ -26,6 +26,7 @@ from orbit.agent.application.ports import (
     TreeFailed,
 )
 from orbit.agent.domain.cgroup_memory import NO_PEAKS, MemoryPeaks, MemoryWatch, ProcessEnding
+from orbit.agent.domain.command_endings import FileEnds
 from orbit.agent.domain.containers import (
     RUNNER_LABEL,
     WORKSPACE_LABEL,
@@ -462,8 +463,9 @@ class FakeCheckouts:
     dropped and written in its lists; those in :attr:`left` are found as left from earlier. A
     ``make_failure``, ``drop_failure`` or ``read_failure`` has making, dropping (once it's noted) or
     reading changes raise :class:`TreeFailed`, a checkout's make :class:`CheckoutFailed`, as
-    :attr:`keep_failure` has keeping a directory; :attr:`asked` notes the names each read of files
-    asked for."""
+    :attr:`keep_failure` has keeping a directory and :attr:`ends_failure` reading a file's ends;
+    :attr:`asked` notes the names each read of files asked for, and :attr:`files` holds the bytes
+    of the files written by path, as :meth:`write_in_tmp` writes them."""
 
     def __init__(self, drop_failure: str | None = None, make_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
@@ -479,6 +481,12 @@ class FakeCheckouts:
         self.read_failure: str | None = None
         self.keep_failure: str | None = None
         self.asked: list[tuple[str, tuple[str, ...]]] = []
+        self.files: dict[str, bytes] = {}
+        self.ends_failure: str | None = None
+
+    def write_in_tmp(self, path: str, data: bytes) -> None:
+        """Write ``data`` to the file a container sees at ``path`` in the last tmp workroom."""
+        self.files[f"{self.tmp_workrooms[-1]}/{posixpath.basename(path)}"] = data
 
     async def make(self, workspace_id: str, commit: str, name: str) -> str:
         if self.make_failure is not None:
@@ -525,6 +533,16 @@ class FakeCheckouts:
 
     async def write_files(self, path: str, files: Mapping[str, str | None]) -> None:
         self.written.append((path, dict(files)))
+
+    async def read_file_ends(self, path: str, name: str, end_bytes: int) -> FileEnds | None:
+        if self.ends_failure is not None:
+            raise TreeFailed(self.ends_failure)
+        data = self.files.get(f"{path}/{name}")
+        if data is None:
+            return None
+        head = data[:end_bytes]
+        tail_start = max(len(head), len(data) - end_bytes)
+        return FileEnds(head, data[tail_start : tail_start + end_bytes], len(data))
 
     async def drop(self, path: str) -> None:
         await take_a_while()

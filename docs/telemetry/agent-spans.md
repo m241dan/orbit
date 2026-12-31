@@ -180,7 +180,7 @@ reason, which may quote either.
 | `orbit.pod_command.run_seconds` | float | How long it ran, from its shell's start until its container was removed; 0 for a command that never started. |
 | `orbit.pod_command.ending` | string | How it ended: `exited`, `timed_out`, `killed_for_memory` or `unstarted`, or `cancelled` when the call stopped it first, as the run's end, its agent's restart or the call's answer limit do, with no other attribute. |
 | `orbit.pod_command.exit_status` | int | The shell's exit status, for an `exited` command; absent otherwise. |
-| `orbit.pod_command.output_bytes` | int | The size of its whole output, in UTF-8 bytes, 0 for a timed-out one; absent for an `unstarted` command. |
+| `orbit.pod_command.output_bytes` | int | The size in bytes of the file holding its whole output, what it printed before it was stopped for a timed-out or memory-killed one; absent for an `unstarted` command or when the file couldn't be read. |
 
 The span has no error status: a command that exits non-zero, times out or is killed for memory is
 the agent's to read about in its reply.

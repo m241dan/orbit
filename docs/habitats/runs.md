@@ -270,7 +270,9 @@ one for each run whose agent's commands run in a pod, from the image `AgentRun` 
 `run(command, timeout, on_start)` runs
 the command line with `sh -c` in a fresh container, through the same code as a check step
 (`StepImages.make_runner` and the run's step runner), as a `VerificationStep` whose `command` is
-`("sh", "-c", <the line>)`, with the role's own checkout, writable, or read-only for a role whose
+`("sh", "-c", 'exec sh -c "$1" >"$2" 2>&1', "sh", <the line>, /tmp/orbit-output-<n>.txt)`
+(`build_command_step`), so the container itself writes the line's output and errors into the
+`n`th command's file in `/tmp` and none of it passes through orbit, with the role's own checkout, writable, or read-only for a role whose
 checkout is (`choose_command_mode`, in `orbit.agent.domain.command_endings`). The container gets
 what a check's container gets, as [A run's mounts](mounts.md#a-commands-forge-pod) says, and
 never a login, the agent's token or home folder, the test Podman or a hidden test Orbit keeps
@@ -290,13 +292,17 @@ never a login, the agent's token or home folder, the test Podman or a hidden tes
   waits for memory; at the timeout the container is stopped and removed.
 - **What it gives back.** A `CommandRun`: its ending, `CommandExited(status, output)`,
   `CommandKilledForMemory(output)`, `CommandTimedOut(output)` or `CommandUnstarted(reason)`; the
-  time it waited for memory, took to start and ran (`CommandTimes`); and the path of the file in
-  `/tmp`, `orbit-output-<n>.txt` for its `n`th command, holding its whole output, which nothing
-  on this path cuts to `MAX_OUTPUT_CHARACTERS`. A timed-out command's output is empty, as the
-  step runner gives output only once a command ends. An ending carries only what the command
-  printed: one that exits non-zero or is killed without printing ends with empty output, or the
-  whitespace it printed, where a check shows `No output; exit status N.` (`end_command` reads
-  the step's `printed`, through `find_printed`).
+  time it waited for memory, took to start and ran (`CommandTimes`); and its `OutputFile`, the
+  path of the file in `/tmp`, `orbit-output-<n>.txt` for its `n`th command, holding its whole
+  output, uncut, and the file's size. Once the container is removed, orbit reads back only the
+  file's two ends, at most 15,000 bytes each (`Checkouts.read_file_ends`, `OUTPUT_END_BYTES`),
+  refusing a symlink or anything but a regular file, and the ending's output is those ends
+  joined with a line saying how much was cut, or the whole file when it's at most 30,000 bytes
+  (`MAX_COMMAND_OUTPUT_BYTES`, `fill_command_output`), so what orbit holds of a command's output
+  is bounded however much it prints. A timed-out or memory-killed command's file keeps what it
+  printed before it was stopped, and a silent command's is empty. When the file is gone or
+  can't be read, the command has no `OutputFile` and its output is whatever its step printed,
+  cut the same way.
 - **Its call.** `AgentRun` runs each `run_command` under the run's step lock and its checks in
   flight, so commands and checks take turns, and a cancel, an out-of-memory restart and the
   run's end answer a held call as they answer a check. A conversational role's `PlannerChat`

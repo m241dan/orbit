@@ -1,15 +1,25 @@
+from datetime import timedelta
+
 import pytest
 
 from orbit.agent.domain.command_endings import (
+    MAX_COMMAND_OUTPUT_BYTES,
+    OUTPUT_END_BYTES,
     CommandEnding,
     CommandExited,
     CommandKilledForMemory,
+    CommandRun,
     CommandTimedOut,
+    CommandTimes,
     CommandUnstarted,
+    FileEnds,
+    OutputFile,
     build_command_step,
     choose_command_mode,
+    count_output_bytes,
     end_command,
-    find_command_output,
+    fill_command_output,
+    join_command_output,
 )
 from orbit.agent.domain.containers import BindMount, MountMode
 from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome, StepPassed
@@ -17,8 +27,15 @@ from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome,
 CHECKOUT = "/state/checkouts/w1/coder"
 
 
-def test_a_commands_step_runs_its_line_with_sh_c() -> None:
-    assert build_command_step("make && echo ok").command == ("sh", "-c", "make && echo ok")
+def test_a_commands_step_runs_its_line_with_sh_c_writing_its_output_to_its_file() -> None:
+    assert build_command_step("make && echo ok", "/tmp/orbit-output-1.txt").command == (
+        "sh",
+        "-c",
+        'exec sh -c "$1" >"$2" 2>&1',
+        "sh",
+        "make && echo ok",
+        "/tmp/orbit-output-1.txt",
+    )
 
 
 @pytest.mark.parametrize(
@@ -34,17 +51,69 @@ def test_a_command_ends_as_its_step_came_out(outcome: StepOutcome, ending: Comma
     assert end_command(outcome) == ending
 
 
+def ends_of(output: bytes) -> FileEnds:
+    head = output[:OUTPUT_END_BYTES]
+    tail = output[max(len(head), len(output) - OUTPUT_END_BYTES) :]
+    return FileEnds(head, tail, len(output))
+
+
 @pytest.mark.parametrize(
-    ("ending", "output"),
+    "output", [b"", b"hi\n", "caf\u00e9 ".encode() * 5000, b"x" * MAX_COMMAND_OUTPUT_BYTES]
+)
+def test_output_within_the_limit_is_read_whole(output: bytes) -> None:
+    assert join_command_output(ends_of(output)) == output.decode()
+
+
+def test_output_over_the_limit_keeps_both_ends_and_says_how_much_was_cut() -> None:
+    output = b"HEAD" + b"x" * (5 * 1024 * 1024) + b"TAIL"
+
+    text = join_command_output(ends_of(output))
+
+    assert text.startswith("HEAD") and text.endswith("TAIL")
+    assert "5 MB cut by orbit's run_command output limit" in text
+    assert len(text.encode()) < MAX_COMMAND_OUTPUT_BYTES + 100
+
+
+def test_output_that_isnt_utf8_is_read_with_replacement_characters() -> None:
+    assert join_command_output(ends_of(b"a\xffb")) == "a\ufffdb"
+
+
+@pytest.mark.parametrize(
+    ("ending", "filled"),
     [
-        (CommandExited(3, "out"), "out"),
-        (CommandKilledForMemory("half"), "half"),
-        (CommandTimedOut("slow"), "slow"),
-        (CommandUnstarted("no image"), None),
+        (CommandExited(3, ""), CommandExited(3, "out")),
+        (CommandKilledForMemory(""), CommandKilledForMemory("out")),
+        (CommandTimedOut(""), CommandTimedOut("out")),
+        (CommandUnstarted("no image"), CommandUnstarted("no image")),
     ],
 )
-def test_only_a_command_that_started_has_output(ending: CommandEnding, output: str | None) -> None:
-    assert find_command_output(ending) == output
+def test_a_started_commands_output_is_read_from_its_files_ends(
+    ending: CommandEnding, filled: CommandEnding
+) -> None:
+    assert fill_command_output(ending, ends_of(b"out")) == filled
+
+
+def test_a_commands_own_output_is_cut_when_its_file_cant_be_read() -> None:
+    output = "HEAD" + "x" * MAX_COMMAND_OUTPUT_BYTES + "TAIL"
+
+    filled = fill_command_output(CommandExited(1, output), None)
+
+    assert isinstance(filled, CommandExited)
+    assert filled.output.startswith("HEAD") and filled.output.endswith("TAIL")
+    assert len(filled.output.encode()) < MAX_COMMAND_OUTPUT_BYTES + 100
+
+
+@pytest.mark.parametrize(
+    ("output_file", "size"),
+    [(OutputFile("/tmp/orbit-output-1.txt", 7_000_000), 7_000_000), (None, None)],
+)
+def test_a_commands_output_size_is_its_whole_files(
+    output_file: OutputFile | None, size: int | None
+) -> None:
+    times = CommandTimes(timedelta(), timedelta(), timedelta())
+    run = CommandRun(CommandExited(0, "cut"), times, output_file)
+
+    assert count_output_bytes(run) == size
 
 
 @pytest.mark.parametrize(

@@ -9,6 +9,7 @@ from orbit.agent.domain.command_endings import (
     CommandRun,
     CommandTimedOut,
     CommandUnstarted,
+    OutputFile,
 )
 from orbit.agent.domain.habitat_waits import MISSING_EXIT_STATUS, find_missing_program
 from orbit.agent.domain.refusals import ArgumentsRefused
@@ -16,7 +17,7 @@ from orbit.agent.domain.tool_arguments import read_number, read_string
 from orbit.agent.domain.tools import NEEDS_HABITAT, RUN_COMMAND
 from orbit.agent.domain.verification import StepFailed
 from orbit.protocol import WorkspaceLevel
-from orbit.wording import counted, keep_ends
+from orbit.wording import counted
 
 CommandPlace = Literal["none", "shell", "pod"]
 
@@ -30,11 +31,7 @@ RUN_COMMAND_MAX_TIMEOUT = timedelta(minutes=25)
 
 RUN_COMMAND_ANSWER_LIMIT = timedelta(minutes=28)
 
-MAX_COMMAND_OUTPUT_BYTES = 30_000
-
 MAX_COMMAND_CHARACTERS = 100_000
-
-OUTPUT_LIMIT_NAME = f"{RUN_COMMAND} output limit"
 
 NO_POD_COMMANDS = f"Orbit can't run commands for this run, so {RUN_COMMAND} isn't available."
 
@@ -137,14 +134,15 @@ def word_command_unanswered(start: CommandStart) -> CommandAnswer:
     return CommandAnswer(text, is_error=True)
 
 
-def _word_output(output: str, output_file: str | None) -> str:
-    cut = keep_ends(output, MAX_COMMAND_OUTPUT_BYTES, OUTPUT_LIMIT_NAME)
-    shown = f"\n\n{cut.rstrip()}" if cut.strip() else " It printed nothing."
-    return shown if output_file is None else f"{shown}\n\nThe whole output is in {output_file}."
+def _word_output(output: str, output_file: OutputFile | None) -> str:
+    shown = f"\n\n{output.rstrip()}" if output.strip() else " It printed nothing."
+    if output_file is None:
+        return shown
+    return f"{shown}\n\nThe whole output is in {output_file.path}."
 
 
 def _word_exited(
-    exited: CommandExited, output_file: str | None, asking: HabitatAsking
+    exited: CommandExited, output_file: OutputFile | None, asking: HabitatAsking
 ) -> CommandAnswer:
     missing = _word_missing(exited, asking)
     output = _word_output(exited.output, output_file)
