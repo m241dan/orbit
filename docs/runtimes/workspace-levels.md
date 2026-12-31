@@ -39,7 +39,8 @@ Its turn then starts from the bootstrap slice and holds `agent_memory_mb`, as a 
 does. One rule, `choose_command_place` in `orbit.agent.domain.command_places`, says from the
 level, the workspace and `pod_commands` how an agent runs commands: not at all (`none`, `read`
 and `write`), in its own shell (`shell`, unlisted) or with `run_command` in a pod (`shell`,
-listed); `choose_launch_level` gives the level it's launched at. A level the user picks applies
+listed); `choose_launch_level` gives the level it's launched at, and `choose_launch_tools`
+the tools its launch adds, `run_command` for a pod only. A level the user picks applies
 the same way: a `shell`-level task in a listed workspace runs at `write` with `run_command`. In
 an unlisted workspace, or while `pod_commands` is empty, as it is by default, every launch is as
 it was.

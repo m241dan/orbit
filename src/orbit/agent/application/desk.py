@@ -90,6 +90,7 @@ from orbit.agent.domain.command_places import (
     CommandPlace,
     choose_command_place,
     choose_launch_level,
+    choose_launch_tools,
 )
 from orbit.agent.domain.contract_changes import (
     add_contract_change,
@@ -684,7 +685,7 @@ class AgentDesk:
     def grant_launch_tools(self, agent_id: str) -> tuple[str, ...]:
         """The tools agent ``agent_id``'s launch adds to its role's: ``run_command`` when its
         commands run in Forge pods."""
-        return (RUN_COMMAND,) if self._command_places.get(agent_id) == "pod" else ()
+        return choose_launch_tools(self._command_places.get(agent_id))
 
     def _list_withheld(self, agent_id: str) -> frozenset[str]:
         peers = frozenset() if self.find_pairing(agent_id) else PEER_TOOLS

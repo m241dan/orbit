@@ -62,6 +62,10 @@ def choose_launch_level(level: WorkspaceLevel, place: CommandPlace) -> Workspace
     return "write" if place == "pod" else level
 
 
+def choose_launch_tools(place: CommandPlace | None) -> tuple[str, ...]:
+    return (RUN_COMMAND,) if place == "pod" else ()
+
+
 @dataclass(frozen=True)
 class CommandRequest:
     command: str

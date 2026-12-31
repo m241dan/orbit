@@ -21,11 +21,13 @@ from orbit.agent.domain.command_places import (
     CommandRequest,
     choose_command_place,
     choose_launch_level,
+    choose_launch_tools,
     read_command_request,
     word_command_answer,
     word_command_unanswered,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.tools import RUN_COMMAND
 from orbit.protocol import WorkspaceLevel
 
 LISTED = ("w1", "w2")
@@ -56,6 +58,21 @@ def test_a_level_runs_commands_in_a_pod_only_at_the_shell_level_in_a_listed_work
 
     assert chosen == place
     assert choose_launch_level(level, chosen) == launched
+
+
+@pytest.mark.parametrize(
+    ("place", "tools"),
+    [
+        ("none", ()),
+        ("shell", ()),
+        ("pod", (RUN_COMMAND,)),
+        (None, ()),
+    ],
+)
+def test_only_a_launch_running_commands_in_a_pod_is_granted_run_command(
+    place: CommandPlace | None, tools: tuple[str, ...]
+) -> None:
+    assert choose_launch_tools(place) == tools
 
 
 def test_no_workspace_runs_commands_in_a_pod_while_pod_commands_is_empty() -> None:
