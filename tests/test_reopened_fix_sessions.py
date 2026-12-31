@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.merge_holds import (
     FindingHold,
     word_finding_held,
@@ -12,11 +13,12 @@ from orbit.agent.domain.merge_holds import (
     word_finding_resumed,
     word_unchecked,
 )
+from orbit.agent.domain.usage_limits import FIX_ERROR_NOTE
 from orbit.execution import ignore_awaited
 from orbit.protocol import BUGS_REVIEWER, EditTask, RunTasks, TaskState
 from tests.agent_fakes import FakeStore, errs, holds_of, lane_of, send, start, turns_of
 from tests.lens_sessions import CRASH, Act, Cast, files, finds, held_session, status, titled
-from tests.merge_hold_helpers import LandingTree, Seen
+from tests.merge_hold_helpers import LandingTree, Seen, SetSteps
 from tests.waiting import eventually
 
 HELD = word_finding_held(FindingHold(BUGS_REVIEWER, "c1", "Fix the crash", "", None), "queued")
@@ -190,3 +192,35 @@ async def test_an_errored_fix_reopened_twice_at_once_is_checked_in_the_one_batch
     assert holds is not None and [hold.batch for hold in holds.checking] == [reopened.batch]
     assert open_batches == (reopened.batch,)
     assert seen.notices() == [HELD, UNCHECKED, RECHECKED]
+
+
+async def test_an_errored_follow_on_fix_run_again_rechecks_its_root_fixs_hold() -> None:
+    steps = SetSteps()
+    steps.task_results = [True, False, False]
+    played = Cast(
+        {
+            "Add A": [ignore_awaited],
+            "as bugs-reviewer": [FINDS_CRASH, FINDS_NOTHING, finds()],
+            "as tests-reviewer": [finds(), finds(), finds()],
+            "Fix the failed verification step": [errs, ignore_awaited],
+            "Please fix the crash": [ignore_awaited],
+        }
+    )
+    session = session_of(played, steps=steps, limits=Limits(max_attempts=1))
+    seen = Seen(session)
+    await start(session, "Add A.")
+    await eventually(lambda: UNCHECKED in seen.notices())
+    [fix] = titled(session, "Fix the crash")
+    [follow_on] = titled(session, "Fix the failed verification step")
+    await eventually(lambda: not turns_of(session).running)
+    await reruns(session, follow_on)
+    await eventually(lambda: RESUMED in seen.notices())
+    holds = holds_of(session)
+    landed = status(session, follow_on.id)
+    seen.close()
+    await session.close()
+
+    assert (follow_on.fixes, follow_on.status) == (fix.id, "error")
+    assert seen.notices() == [HELD, UNCHECKED, FIX_ERROR_NOTE, RECHECKED, RESUMED]
+    assert holds is not None and not holds.held
+    assert landed == "completed"

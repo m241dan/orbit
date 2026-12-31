@@ -131,7 +131,9 @@ def held_session(
         "triggers": LENS_TRIGGERS,
         "review_limits": ReviewLimits(rounds=3),
     }
-    verification = checking((LINT,), SetSteps(), fallback_fixes=fallback_fixes)
+    verification = checking(
+        (LINT,), options.pop("steps", SetSteps()), fallback_fixes=fallback_fixes
+    )
     session, _, _ = session_for(
         *[cast] * 20,
         reviewers=merges,
