@@ -53,9 +53,10 @@ from orbit.protocol import (
 from tests import agent_fakes, habitat_path
 
 FOLDER = files("orbit.agent.external") / "instructions"
-READS = ["docs/configuration/roles.md"]
+READS = ["docs/configuration/roles.md", ".orbit/skills/**/*.md"]
 ROLES_DOC = Path(__file__).parent.parent / "docs" / "configuration" / "roles.md"
-ORBIT_SKILL = Path(__file__).parent.parent / ".orbit" / "skills" / "orbit" / "SKILL.md"
+PROJECT_SKILLS = Path(__file__).parent.parent / ".orbit" / "skills"
+ORBIT_SKILL = PROJECT_SKILLS / "orbit" / "SKILL.md"
 INSTRUCTION_FILES = {
     **{name: f"{name}.md" for name in PINNED_ROLE_NAMES},
     **dict.fromkeys(LENS_REVIEWERS, "lens-reviewer.md"),
@@ -1288,22 +1289,6 @@ README_RULES = (
 )
 
 
-def shipped_texts() -> list[str]:
-    instructions = [path for path in FOLDER.iterdir() if path.name.endswith(".md")]
-    skills = [SKILL_DIRECTORY / name / "SKILL.md" for name in skill_names()]
-    paths = [*instructions, *skills, SKILL_DIRECTORY / "code-style" / "writing.md"]
-    return [" ".join(path.read_text(encoding="utf-8").split()) for path in paths]
-
-
-SHELL_SEARCHES = ("`rg ", "grep the", "grepping")
-
-
-@pytest.mark.parametrize("phrase", SHELL_SEARCHES)
-def test_no_role_or_skill_advises_searching_with_a_shell(phrase: str) -> None:
-    advice = " ".join(read_run_command_advice().split())
-    assert not any(phrase in text for text in shipped_texts() if text != advice)
-
-
 def list_markdown_files(folder: Traversable) -> list[Traversable]:
     return [
         found
@@ -1316,6 +1301,34 @@ def list_markdown_files(folder: Traversable) -> list[Traversable]:
             else []
         )
     ]
+
+
+def list_shipped_files() -> list[Traversable]:
+    instructions = [path for path in FOLDER.iterdir() if path.name.endswith(".md")]
+    return [
+        *instructions,
+        *list_markdown_files(SKILL_DIRECTORY),
+        *list_markdown_files(PROJECT_SKILLS),
+    ]
+
+
+def shipped_texts() -> list[str]:
+    return [" ".join(path.read_text(encoding="utf-8").split()) for path in list_shipped_files()]
+
+
+def test_the_shipped_texts_include_skill_sub_files_and_project_skills() -> None:
+    texts = shipped_texts()
+    for path in (SKILL_DIRECTORY / "python" / "tests.md", PROJECT_SKILLS / "layers" / "SKILL.md"):
+        assert " ".join(path.read_text(encoding="utf-8").split()) in texts, path
+
+
+SHELL_SEARCHES = ("`rg ", "grep the", "grepping")
+
+
+@pytest.mark.parametrize("phrase", SHELL_SEARCHES)
+def test_no_role_or_skill_advises_searching_with_a_shell(phrase: str) -> None:
+    advice = " ".join(read_run_command_advice().split())
+    assert not any(phrase in text for text in shipped_texts() if text != advice)
 
 
 def test_only_the_run_command_advice_mentions_run_command() -> None:
