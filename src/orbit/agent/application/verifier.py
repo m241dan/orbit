@@ -33,6 +33,13 @@ from orbit.agent.application.spec_change import (
 )
 from orbit.agent.application.spec_steps import SpecSteps
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.work_checks import read_no_work_checks
+from orbit.agent.domain.added_checks import (
+    NO_ADDED_CHECKS,
+    WorkChecks,
+    list_added_steps,
+    refuse_unloadable,
+)
 from orbit.agent.domain.check_reuse import (
     Reuse,
     ReuseOutcome,
@@ -140,6 +147,10 @@ Alone = Callable[[], AbstractAsyncContextManager[None]]
 """Run a block holding a slot once no other check run holds one."""
 
 TaskChecks = Callable[[], tuple[VerificationStep, ...]]
+
+ReadWorkChecks = Callable[[str], Awaitable[WorkChecks]]
+"""The checks the work in a directory adds or edits in its config, given the directory. Raises
+:class:`TreeFailed` when git can't read the work's config."""
 
 CheckFailsBefore = Callable[
     [str, str, str, Sequence[StoredProof], StepImage], Awaitable[StepFailure | None]
@@ -387,14 +398,16 @@ def _take_outcome(checked: CheckedStep) -> StepOutcome:
 class Claim:
     """What a verification runs with: its steps' ``context``, the ``reuse`` of earlier passes, the
     ``proofs`` the task carries, which run before its checks, the spec folder as configured,
-    ``spec_folder``, and the changes to it the task's appeals ``agreed``, each path's new text or
-    ``None`` for a deletion."""
+    ``spec_folder``, the changes to it the task's appeals ``agreed``, each path's new text or
+    ``None`` for a deletion, and the checks the work adds or edits, ``work_checks``, which run
+    after the configured ones."""
 
     context: StepContext = NO_CONTEXT
     reuse: Reuse | ReuseStop | None = None
     proofs: tuple[StoredProof, ...] = ()
     spec_folder: str | None = None
     agreed: Mapping[str, str | None] = field(default_factory=dict)
+    work_checks: WorkChecks = NO_ADDED_CHECKS
 
 
 NO_CLAIM = Claim()
@@ -437,6 +450,7 @@ class Verifier:
         self.spec_steps = SpecSteps(None, None, publish)
         self.session_commands: SessionCommands = _list_no_session_commands
         self.fails_before: CheckFailsBefore = _skip_fails_before
+        self.work_checks: ReadWorkChecks = read_no_work_checks
 
     @property
     def task_checks(self) -> tuple[VerificationStep, ...]:
@@ -446,12 +460,20 @@ class Verifier:
     def step_names(self) -> tuple[str, ...]:
         return tuple(step.name for step in self._checks())
 
-    async def list_steps(self, proofs: Sequence[StoredProof]) -> tuple[VerificationStep, ...]:
+    async def list_steps(
+        self, proofs: Sequence[StoredProof], added: Sequence[VerificationStep] = ()
+    ) -> tuple[VerificationStep, ...]:
         """The steps a task carrying ``proofs`` verifies with: its spec steps, then the task
-        checks, its spec marker's commands known from the session's proofs too, as its copy's
-        are. Raises :class:`TreeFailed` when git can't read the base's spec marker."""
+        checks, then the checks its work ``added`` or edited, its spec marker's commands known
+        from the session's proofs too, as its copy's are. Raises :class:`TreeFailed` when git
+        can't read the base's spec marker."""
         session = await list_copy_session_commands(self.session_commands, proofs)
-        return (*await self.spec_steps.list_steps(proofs, session), *self._checks())
+        return (*await self.spec_steps.list_steps(proofs, session), *self._checks(), *added)
+
+    async def read_work_checks(self, root: str) -> WorkChecks:
+        """The checks the work at ``root`` adds or edits in its config. Raises
+        :class:`TreeFailed` when git can't read it."""
+        return await self.work_checks(root)
 
     @property
     def progress(self) -> StepProgress:
@@ -480,19 +502,20 @@ class Verifier:
         fixing: FixTarget | None = None,
     ) -> StepFailure | Killed | MissingTool | None:
         """Verify task ``task_id`` at ``root``, returning the first failure, Orbit's refusal of a
-        change to the spec folder or the ``[spec]`` setting first of all. Raises
+        change to the spec folder or the ``[spec]`` setting first of all, then the claim's work
+        config that doesn't load; the checks the work adds or edits run after the others. Raises
         :class:`TreeFailed` when git can't read the work's changes, the spec folder, its marker or
         the config, or when a fix in a project with a guarded spec folder knows neither tree to
         compare from."""
         state = self._board.get(task_id)
         after = await self.write_tree(root) if isinstance(before, str) else NotTaken()
-        refusal = await self._refuse_spec_change(
+        refusal = await self._refuse_claim(
             root, _SpecFix(state.fixes, fixing), TreePair(before, after), claim
         )
         if refusal is not None:
             record_result(refusal)
             return refusal
-        picked = await self.choose_steps(task_id, root, (before, after), fixing, claim.proofs)
+        picked = await self.choose_steps(task_id, root, (before, after), fixing, claim)
         proofs = build_proof_steps(claim.proofs)
         reason = skip_reason(
             state.task,
@@ -541,6 +564,12 @@ class Verifier:
             return await self.fails_before(task_id, work.root, work.after, proofs, image)
 
         return check
+
+    async def _refuse_claim(
+        self, root: str, fix: _SpecFix, trees: TreePair, claim: Claim
+    ) -> StepFailure | None:
+        spec = await self._refuse_spec_change(root, fix, trees, claim)
+        return spec or refuse_unloadable(claim.work_checks)
 
     async def _refuse_spec_change(
         self,
@@ -612,10 +641,11 @@ class Verifier:
         root: str,
         trees: tuple[Tree, Tree],
         fixing: FixTarget | None,
-        proofs: Sequence[StoredProof],
+        claim: Claim,
     ) -> PickedSteps:
         fixes = self._board.get(task_id).fixes
-        return await self._pick(fixes, await self.list_steps(proofs), root, trees, fixing)
+        steps = await self.list_steps(claim.proofs, list_added_steps(claim.work_checks))
+        return await self._pick(fixes, steps, root, trees, fixing)
 
     async def run_pass(
         self,
@@ -629,7 +659,7 @@ class Verifier:
         ``claim``'s proofs, with what each run from its context up to the first that doesn't
         pass made of the tree, starting from the second of ``trees``; each step holds a check
         slot of its own."""
-        picked = await self.choose_steps(task_id, root, trees, fixing, claim.proofs)
+        picked = await self.choose_steps(task_id, root, trees, fixing, claim)
         start = trees[1]
 
         async def run(step: VerificationStep, done: tuple[CheckedStep, ...]) -> CheckedStep:

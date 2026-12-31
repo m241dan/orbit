@@ -122,7 +122,12 @@ from orbit.agent.external.checkout_tree import CheckoutCoderTree
 from orbit.agent.external.checks import build_step_runner
 from orbit.agent.external.cli_turns import RunnerWiring
 from orbit.agent.external.cloner import Cloner
-from orbit.agent.external.config_file import read_checks, read_config, read_config_sources
+from orbit.agent.external.config_file import (
+    load_checks,
+    read_checks,
+    read_config,
+    read_config_sources,
+)
 from orbit.agent.external.config_init import (
     ConfigExists,
     ExistingFile,
@@ -392,6 +397,7 @@ __all__ = [
     "list_named_paths",
     "list_runtime_names",
     "list_tracked_files",
+    "load_checks",
     "local_tls",
     "make_container_scanner",
     "make_uploads",

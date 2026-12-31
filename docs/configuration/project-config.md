@@ -136,7 +136,9 @@ step without a command). An invalid one stops an orbit running its backend in-pr
 `orbit serve` can't open. Resetting the planner reads its role again (see
 [Resetting the planner](../planning/resetting.md)), and a landed change to the steps, sets, test paths, setup
 and triggers applies from the next task on (see
-[Checks reloaded on landing](../verification/reloading-checks.md)).
+[Checks reloaded on landing](../verification/reloading-checks.md)). A coder's claim whose work
+changes the file reads it the same way, failing when it doesn't load, and runs the task checks it
+adds or edits (see [A check the work adds](../verification/steps.md#a-check-the-work-adds)).
 
 ## Settings Orbit doesn't know
 

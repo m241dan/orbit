@@ -154,8 +154,14 @@ from orbit.agent.application.triggers import TriggerEngine, TriggerHooks
 from orbit.agent.application.turn_memory import TurnMemoryLog
 from orbit.agent.application.usage_accounting import AccountParts, UsageAccounting
 from orbit.agent.application.usage_recorder import UsageRecorder
-from orbit.agent.application.verifier import CheckFailsBefore, Verification, Verifier
+from orbit.agent.application.verifier import (
+    CheckFailsBefore,
+    ReadWorkChecks,
+    Verification,
+    Verifier,
+)
 from orbit.agent.application.views import SessionViews, ViewParts
+from orbit.agent.application.work_checks import WorkCheckReader, read_no_work_checks
 from orbit.agent.application.work_commands import (
     CommandParts,
     WorkCommand,
@@ -316,6 +322,16 @@ def _make_work_recipes(
     if made is None or tree is None or parts.workspace_id not in parts.habitats.pod_commands:
         return None
     return WorkRecipes(images, tree, made.checkouts)
+
+
+def _make_work_check_reader(parts: HostParts, desk: AgentDesk) -> ReadWorkChecks:
+    made, agents = parts.habitat_checkouts, desk.agents
+    if made is None or agents.tree is None:
+        return read_no_work_checks
+    reader = WorkCheckReader(
+        agents.tree, made.checkouts, agents.load_checks, lambda: desk.agents.checks
+    )
+    return reader.read
 
 
 def _choose_step_images(
@@ -959,6 +975,7 @@ class WorkspaceHost:
         verifier.images = self._images
         verifier.spec_steps = SpecSteps(desk.agents.tree, desk.agents.spec_folder, self._events.put)
         verifier.session_commands = desk.session_commands
+        verifier.work_checks = _make_work_check_reader(parts, desk)
         return verifier
 
     def _place_setups(self) -> None:

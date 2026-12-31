@@ -53,7 +53,7 @@ fallback files, a verification, storage settings, what recovers fallback files, 
 a schedule clock, a seed source and a findings folder reader (`keep_records` gives a fresh
 `FakeStore`, and for the others what `HOST_STAND_INS` makes, where the test names none:
 `count_seeds` draws 1, 2, 3 and so on, and `read_no_findings_folder` finds none), and its agents always have the parts `agents_for` gives stand-ins for: a `planner_role` and `read_checks` that read what the test
-gave, `file_names` that list no file, a `container_scanner` that can scan no container, as
+gave, a `load_checks` that loads a work's config text over no user config (`load_project_checks`), `file_names` that list no file, a `container_scanner` that can scan no container, as
 the stand-in runtime's are only records, an `mcp` proxying no server and `pages` that refuse
 every page. They build with:
 

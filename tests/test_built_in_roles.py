@@ -1153,6 +1153,24 @@ def test_the_coder_counts_every_user_of_a_changed_rule_as_in_scope() -> None:
     )
 
 
+CODER_ADDS_A_CHECK = (
+    "add a task check to `.orbit/config.toml`: a `[[verification.steps]]` entry with a `name` and"
+    " a `command`, the program and its arguments as a list, and no `set`.",
+    "A check your work adds or edits must pass on your work, beside every check configured now,"
+    " before the work lands",
+    "If the check needs a system tool the environment lacks, ask for it with needs_habitat first.",
+)
+
+
+def test_the_coder_adds_a_task_check_that_passes_before_landing_asking_for_its_tools_first() -> (
+    None
+):
+    text = role_text("coder")
+    section = text[text.index("## Adding a check") : text.index("## How to work")]
+    for passage in CODER_ADDS_A_CHECK:
+        assert passage in section, passage
+
+
 CODER_SETTLES_BEFORE_THE_TESTS = (
     "Search for every other reader, caller and concept of each rule you change, and for a"
     " function that already holds each new rule.",

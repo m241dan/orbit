@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Habitats update requirements
-status: in-progress
+status: done
 date: 2026-12-30
 ---
 
@@ -168,6 +168,7 @@ Hidden scenarios may use only what's listed here. The steps to start and stop Or
 - **What a container was allowed:** `spec.memory` and `spec.kind` of each `(id, spec)` in `runtime.started`. An agent's turn has the kind `turn`.
 - **How a command is run:** through the same step runner as a check. It gets a `VerificationStep` whose `command` is `("sh", "-c", <the command line>)`.
 - **Task results:** the events and commands of `orbit.protocol`, as today.
+- **The work's files:** a coder script makes its work change a file by setting `checkouts.copy_changes[FakeTree.path] = {".orbit/config.toml": <text>}` on the `FakeCheckouts` it passed in `habitat_checkouts` (`FakeTree` from `tests/agent_fakes.py`), before `complete_task`; the claim loads that text as the project's config, its added task checks running after the configured ones.
 
 **How a test starts Orbit, in this order**
 
@@ -234,7 +235,18 @@ Phase 1:
 8. One image for roles that can't run commands: `choose_run_start(role, level, record)`.
 9. The forge smith: `habitat-builder` at the `write` level, and `habitat-builder.md` rewritten.
 
-Phase 2, planned once phase 1 has landed, in this order: the memory line's three kinds of holder (`HolderKind`); `local_pods`; running one command (`PodCommands` in `application/pod_commands.py`); the `run_command` tool and the `pod_commands` switch (`CommandPlace` and `choose_command_place` in `orbit.agent.domain.command_places`); showing it; telling the agents; asking the forge smith without losing the run; landing the recipe with the change (`choose_work_image`); a new check must pass before it lands, whose task also sets this record's status to done.
+Phase 2, as it landed, in this order:
+
+1. The memory line's holder kinds: `[habitats] pod_commands` and a memory line keeping room for a Forge pod (`choose_memory_line`, `pod_room`), each hold naming its kind (`HolderKind`: `agent`, `pod` or `round`) and whether it lends (`MemoryHolding`).
+2. `local_pods`: `[habitats] local_pods` capping the Forge pods running at once (`MemoryGate`, `pod_count`, `GateRules`).
+3. Running one command: `PodCommands` in `application/pod_commands.py`, one command line with `sh -c` in a fresh Forge pod through the step runner, coming back as a `CommandRun`.
+4. The `run_command` tool: shell-level roles in listed workspaces launched at `write` with `run_command` (`choose_command_place` and `choose_launch_level` in `orbit.agent.domain.command_places`).
+5. Showing calls and waits: `run_command` drawn as a shell command, its memory wait labelled `command` (`COMMAND_WORK`), and the `orbit.pod_command` span (`trace_command`).
+6. Telling the agents: `run-command.md` (`read_run_command_advice`, `Agents.run_command_advice`) for agents granted `run_command`.
+7. Proving a coder's recipe without landing it: `Recipe` (`read_recipe`, `name_recipe`), `RecipeImage` in the store's `recipe_images` table, and `choose_work_image` choosing each piece of work's image from its own recipe.
+8. Landing it with the change: `refuse_habitat_change` letting a proven recipe land (`RecipeLandings`, `take_recipe_image`), and asking the forge smith again when the base's recipe moved (`make_rebase_need`).
+9. Holding `needs_habitat`: the call held while the forge smith works (`AgentRun._hold_need`, `HabitatWaits.hold`, `NEED_WAIT_LIMIT`).
+10. A new check must pass before it lands: `find_added_checks` in `orbit.agent.domain.added_checks`, the work's config read by `WorkCheckReader` and loaded through `LoadChecks`, its added and edited task checks run on the claim, the recheck and `run_check`, and `coder.md`'s "Adding a check". This task also set this record's status to done.
 
 ## Out of scope
 

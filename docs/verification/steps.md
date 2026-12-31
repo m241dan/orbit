@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Verification steps
-description: The task checks orbit runs when an agent claims its task is done, their format in .orbit/config.toml, the test files a fix's new tests are found by, the paths that narrow which run, the verification panel, and when verification is skipped.
+description: The task checks orbit runs when an agent claims its task is done, their format in .orbit/config.toml, the checks a task's own work adds, the test files a fix's new tests are found by, the paths that narrow which run, the verification panel, and when verification is skipped.
 covers:
   - src/orbit/agent/domain/verification.py
   - src/orbit/agent/domain/check_reuse.py
@@ -11,6 +11,8 @@ covers:
   - src/orbit/agent/domain/step_images.py
   - src/orbit/agent/application/container_steps.py
   - src/orbit/agent/domain/checks.py
+  - src/orbit/agent/domain/added_checks.py
+  - src/orbit/agent/application/work_checks.py
   - src/orbit/agent/domain/inherited_env.py
   - src/orbit/agent/application/verifier.py
   - src/orbit/agent/application/check_slots.py
@@ -257,7 +259,8 @@ command = ["uv", "run", "ruff", "check"]
 A step that sets `set = "<name>"` joins a named set instead. The steps in no set are the **task
 checks**: they verify every task, an agent's `run_check` and its task's list of checks take only
 them, after the spec steps of a project with a spec marker (see
-[Spec lint and Spec tests](../reviews/proofs.md#spec-lint-and-spec-tests)), and the habitat's
+[Spec lint and Spec tests](../reviews/proofs.md#spec-lint-and-spec-tests)) and before those
+the task's own work adds (see [A check the work adds](#a-check-the-work-adds)), and the habitat's
 proof runs them (see
 [Building a habitat](../habitats/building.md)). A set runs only when a trigger names it
 with `checks = "<name>"`; sets and their settings are in [Check sets](check-sets.md). A project with
@@ -277,6 +280,29 @@ habitat's proof, a named set's run, the recheck before landing and a `run_check`
 always run the step in full, without the variable, and a step without `narrows` never gets it. A
 step in a named set may set it, to no effect. A pass given the variable is never reused (see
 [Reused steps](#reused-steps)).
+
+## A check the work adds
+
+A task's work may add task checks to `.orbit/config.toml`, or edit them, and each must pass on
+the claim that adds it, not only from the next task on. When the work in the coder's checkout
+changes the file since the commit it shares with the base, the claim reads it as the work writes
+it (`WorkCheckReader`, through `Checkouts.read_files` and the `LoadChecks` port, which loads the
+text as `read_checks` would the file, user config and all, into `Agents.load_checks`) and
+compares its steps with those configured now (`find_added_checks`): a step that's new, or whose
+command, paths, narrows or set differ from the configured step of the same name, is added. The
+claim then runs every configured step as before, one the work removes included, and after them
+each added task check as the work writes it, its `paths` picking it as any step's do, in the same
+image and check slot; a failure fails the claim as any step's does, naming the step. An added or
+edited step that names a set isn't run this way, and the claim's reply ends saying so (``Not run:
+`Soak`, added or edited in .orbit/config.toml, name a set; …``). A file that doesn't load, or
+holds more than 1,000,000 bytes (`MAX_CONFIG_BYTES`), fails the claim before any step runs, as a
+failed step named `.orbit/config.toml` whose output is the load error. The recheck after a rebase
+at landing reads the work's checks the same way. `run_check` lists and runs the added steps by
+their names beside the configured ones (the work's own when it edits one), and naming an added
+set step replies that `run_check` doesn't run set steps. Work that leaves the file alone is
+verified as before, and once the work lands its checks are reloaded and the next task runs them
+as configured ones (see [Checks reloaded on landing](reloading-checks.md)). Reviewers still judge
+whether a change weakens a check. This holds in every workspace with a coder's checkout.
 
 ## Steps for some paths
 

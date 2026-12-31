@@ -1113,8 +1113,13 @@ async def test_a_cancelled_confirmation_drops_its_checkout_and_leaves_the_findin
 async def test_git_failing_to_read_the_copy_refuses_the_proof_with_its_message() -> None:
     replies: list[Reply] = []
     steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
-    copy.checkouts.read_failure = "fatal: bad object HEAD"
-    session, _ = proof_session(proves_with(copy, replies, attach_test()), steps, copy, store)
+    prove = proves_with(copy, replies, attach_test())
+
+    async def proves_unreadable(call: Call) -> TurnEndReason:
+        copy.checkouts.read_failure = "fatal: bad object HEAD"
+        return await prove(call)
+
+    session, _ = proof_session(proves_unreadable, steps, copy, store)
     await run_through(session)
 
     assert replies == [Reply("Git failed reading your proof: fatal: bad object HEAD", True)]

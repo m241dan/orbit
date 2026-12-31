@@ -105,7 +105,9 @@ tree as it was when it conflicts) and landed; a fix of it brings it back with
 `CoderTree.restore_aside`, which, where the cherry-pick conflicts, applies the work's changes by a
 three-way merge instead, not committed, leaving the conflicts in the files for the fix, and leaves
 the tree as it was only when git can't apply them either, provider first, and reviewed once it lands. A landing that changes `.orbit/config.toml` can change the checks (see
-[Checks reloaded on landing](../verification/reloading-checks.md)), and one that changes the habitat's inputs marks it stale and rebuilds it in the background (see
+[Checks reloaded on landing](../verification/reloading-checks.md)), each check its work adds or
+edits having passed on its claim and the recheck before it lands (see
+[A check the work adds](../verification/steps.md#a-check-the-work-adds)), and one that changes the habitat's inputs marks it stale and rebuilds it in the background (see
 [Rebuilds after a landing](../habitats/building.md#rebuilds-after-a-landing)).
 
 ## Work is never thrown away

@@ -16,6 +16,7 @@ from collections.abc import (
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, Literal, cast, get_args
 from weakref import WeakKeyDictionary
 
@@ -204,6 +205,7 @@ from orbit.agent.domain.verification import (
 from orbit.agent.external.built_in_roles import read_built_in_roles, read_run_command_advice
 from orbit.agent.external.built_in_triggers import read_built_in_triggers
 from orbit.agent.external.claude_cli import orbit_tool_name
+from orbit.agent.external.config_file import load_checks
 from orbit.agent.external.file_uploads import FileUploads
 from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
@@ -1943,6 +1945,7 @@ def agents_for(
         "runtime_names": list_runtime_names(),
         "file_names": list_no_files,
         "read_checks": lambda root: checks,
+        "load_checks": load_project_checks,
         "container_scanner": scan_nothing,
         "mcp": McpProxying({}, FakeConnector(), FakeCredentials({}), "."),
         "pages": PageFetching(refuse_pages, LOCAL_HABITATS),
@@ -1962,6 +1965,14 @@ def read_role(roles: Mapping[str, Role], name: str) -> Role:
 
 def list_no_files(directory: str) -> Collection[str]:
     return ()
+
+
+NO_USER_CONFIG = Path("/nonexistent/orbit-user-config")
+"""A user config directory that holds nothing, so a project's config loads over the defaults."""
+
+
+def load_project_checks(root: str, text: str) -> ConfiguredChecks:
+    return load_checks(root, text, NO_USER_CONFIG)
 
 
 def scan_nothing(container_id: str) -> ContainerScan:

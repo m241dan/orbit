@@ -50,6 +50,7 @@ from orbit.agent.application.ports import (
     HostFailed,
     JudgeScenario,
     LaunchPlan,
+    LoadChecks,
     PdfReader,
     PlannerRoleReader,
     Publish,
@@ -281,6 +282,7 @@ class Agents:
     file_names: FileNames = field(kw_only=True)
     mcp: McpProxying = field(kw_only=True)
     read_checks: ReadChecks = field(kw_only=True)
+    load_checks: LoadChecks = field(kw_only=True)
     container_scanner: ContainerScanner = field(kw_only=True)
     pages: PageFetching = field(kw_only=True)
     spec_folder: str | None = field(kw_only=True)

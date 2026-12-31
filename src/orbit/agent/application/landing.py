@@ -363,7 +363,11 @@ class Lander:
                 current_span().error(reason, exc)
                 return RecheckUnmade(reason)
             image = await verifier.images.choose_work_image(root)
-            claim = Claim(StepContext(image=add_step_binds(image, hold.binds)), proofs=hold.proofs)
+            claim = Claim(
+                StepContext(image=add_step_binds(image, hold.binds)),
+                proofs=hold.proofs,
+                work_checks=await verifier.read_work_checks(root),
+            )
             return convert_missing(await verifier.check(task_id, NotTaken(), root, claim))
 
 

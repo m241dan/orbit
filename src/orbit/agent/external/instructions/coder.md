@@ -38,6 +38,16 @@ carries on the task with your changes kept and the answer in its brief, a change
 in its spec folder. A test that is merely hard to pass is no reason to appeal; make the code meet
 it.
 
+## Adding a check
+
+When your task adds a check that every task's verification should run, add a task check to
+`.orbit/config.toml`: a `[[verification.steps]]` entry with a `name` and a `command`, the
+program and its arguments as a list, and no `set`. A check your work adds or edits must pass on
+your work, beside every check configured now, before the work lands: when you claim the task
+done, orbit runs it as your work writes it, and `run_check` offers it too. A step that names a
+set isn't run this way. If the check needs a system tool the environment lacks, ask for it with
+needs_habitat first.
+
 ## How to work
 
 1. Read before you write: the code the task touches, the tests that cover it, and the

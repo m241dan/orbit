@@ -1,5 +1,6 @@
-from collections.abc import Iterable
-from dataclasses import replace
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
+from functools import partial
 from importlib.resources import files
 from pathlib import Path
 from typing import Any
@@ -21,7 +22,7 @@ from orbit.agent.external.built_in_triggers import read_built_in_triggers, read_
 from orbit.agent.external.role_instructions import with_instructions, with_prompts
 from orbit.agent.external.runtimes import read_runtime_rules
 from orbit.agent.external.skill_files import read_skill_library
-from orbit.agent.external.toml_files import read_toml
+from orbit.agent.external.toml_files import load_toml, read_toml
 from orbit.agent.external.user_config import read_user_config, read_user_layer, read_user_roles
 
 REFERENCE = files(__package__) / "reference" / "config.toml"
@@ -40,8 +41,21 @@ def read_config(root: str, config_dir: Path, runtime: str | None = None) -> Orbi
 def read_checks(root: str, config_dir: Path, runtime: str | None = None) -> ConfiguredChecks:
     """The checks the configuration :func:`read_config` reads sets. Raises
     :class:`ChecksUnreadable`, naming the file, if a file can't be read or is invalid."""
+    return _take_checks(lambda: read_config(root, config_dir, runtime))
+
+
+def load_checks(
+    root: str, text: str, config_dir: Path, runtime: str | None = None
+) -> ConfiguredChecks:
+    """The checks :func:`read_checks` would read in ``root`` were its project file ``text``.
+    Raises :class:`ChecksUnreadable`, naming the file, if a file can't be read or is invalid."""
+    project = partial(_load_project, text)
+    return _take_checks(lambda: _read_layered(root, config_dir, runtime, project).config)
+
+
+def _take_checks(read: Callable[[], OrbitConfig]) -> ConfiguredChecks:
     try:
-        config = read_config(root, config_dir, runtime)
+        config = read()
     except (ConfigError, OSError) as exc:
         raise ChecksUnreadable(str(exc)) from exc
     return config.checks
@@ -64,8 +78,35 @@ def read_config_sources(root: str, config_dir: Path) -> ConfigSources:
     )
 
 
-def _read_layered(root: str, config_dir: Path, runtime: str | None = None) -> LayeredConfig:
-    files = _read_files(root, config_dir, runtime)
+@dataclass(frozen=True)
+class _Project:
+    """The project file's ``data``, and the path it was read from, ``named``, none when there's
+    no file."""
+
+    data: dict[str, Any]
+    named: str | None
+
+
+type _ReadProject = Callable[[Path], _Project]
+
+
+def _read_project(path: Path) -> _Project:
+    if not path.exists():
+        return _Project({}, None)
+    return _Project(read_toml(path, lambda table: _with_texts(table, path.parent)), str(path))
+
+
+def _load_project(text: str, path: Path) -> _Project:
+    return _Project(load_toml(text, str(path), lambda t: _with_texts(t, path.parent)), str(path))
+
+
+def _read_layered(
+    root: str,
+    config_dir: Path,
+    runtime: str | None = None,
+    read_project: _ReadProject = _read_project,
+) -> LayeredConfig:
+    files = _read_files(root, config_dir, runtime, read_project)
     skills = read_skill_library(root)
     library = replace(files, config=files.config.model_copy(update={"skill_library": skills}))
     roles = _keep_role_skills(root, library)
@@ -132,17 +173,17 @@ def _in_project(path: Path) -> bool:
     return path.is_file() or path.is_dir()
 
 
-def _read_files(root: str, config_dir: Path, runtime: str | None) -> LayeredConfig:
+def _read_files(
+    root: str, config_dir: Path, runtime: str | None, read_project: _ReadProject
+) -> LayeredConfig:
     built_in = read_built_in_roles()
     package = Package(built_in, read_built_in_triggers())
     user = with_runtime(read_user_roles(config_dir, built_in), runtime)
     rules = read_runtime_rules(config_dir)
     path = Path(root) / CONFIG_PATH
-    exists = path.exists()
-    data = read_toml(path, lambda table: _with_texts(table, path.parent)) if exists else {}
+    project = read_project(path)
     try:
-        named = str(path) if exists else None
-        return load_layered(data, package, user, named, rules)
+        return load_layered(project.data, package, user, project.named, rules)
     except SharedRuntimeError as exc:
         raise ConfigError(f"{user.layer.path}{_with_runtime(runtime)}: {exc}") from None
     except UserConfigError as exc:

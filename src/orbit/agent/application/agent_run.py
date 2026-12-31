@@ -49,6 +49,14 @@ from orbit.agent.application.verifier import (
     StepStart,
     Verifier,
 )
+from orbit.agent.domain.added_checks import (
+    NO_ADDED_CHECKS,
+    WorkChecks,
+    add_unrun_note,
+    list_added_steps,
+    list_unrun_set_steps,
+    word_set_step_unchecked,
+)
 from orbit.agent.domain.agent_task import (
     FINISHED,
     NO_DISMISSALS,
@@ -278,6 +286,18 @@ class _Proposed:
 @dataclass(frozen=True)
 class _NotCalledFor:
     pass
+
+
+@dataclass(frozen=True)
+class _VisibleSteps:
+    steps: tuple[VerificationStep, ...]
+    work: WorkChecks
+
+
+def _word_unknown_check(name: str, names: tuple[str, ...], work: WorkChecks) -> str:
+    if name in list_unrun_set_steps(work):
+        return word_set_step_unchecked(name)
+    return word_unknown_step(names)
 
 
 def _check_run(step: VerificationStep, checked: CheckedStep, image: StepImage) -> CheckRun:
@@ -756,20 +776,37 @@ class AgentRun:
         reuse = await self._find_reuse(claim)
         request = None if claim is None else claim.request
         try:
-            failure = await self._check(before, request, reuse)
+            work = await self._read_work_checks()
+            failure = await self._check(before, request, reuse, work)
         except CheckoutFailed as exc:
             return self._keep_unchecked(exc)
-        return self._work.passed() if failure is None else await self._failed(failure)
+        reply = self._work.passed() if failure is None else await self._failed(failure)
+        return add_unrun_note(reply, work)
+
+    async def _read_work_checks(self) -> WorkChecks:
+        verifier = self._verifier
+        if verifier is None or not self.role.verify or self.role.workspace != "worktree":
+            return NO_ADDED_CHECKS
+        return await verifier.read_work_checks(self._root)
 
     async def _check(
-        self, before: Tree, request: Span | None, reuse: Reuse | ReuseStop | None
+        self,
+        before: Tree,
+        request: Span | None,
+        reuse: Reuse | ReuseStop | None,
+        work: WorkChecks,
     ) -> StepFailure | Killed | MissingTool | None:
         if self._verifier is None or not self.role.verify:
             return None
         proofs = await self._desk.collect_carried_proofs(self._task_id)
         agreed = self._desk.agreed_changes(self._task_id)
         claim = Claim(
-            StepContext(request, self._image), reuse, proofs, self._desk.agents.spec_folder, agreed
+            StepContext(request, self._image),
+            reuse,
+            proofs,
+            self._desk.agents.spec_folder,
+            agreed,
+            work,
         )
         async with self._step_lock:
             return await self._verifier.check(
@@ -828,15 +865,18 @@ class AgentRun:
         board.set_status(self._task_id, "running", self._tasks.now())
 
     async def _list_visible_steps(self) -> tuple[VerificationStep, ...]:
+        return (await self._find_visible_steps()).steps
+
+    async def _find_visible_steps(self) -> _VisibleSteps:
         if self._verifier is None or not self.role.verify:
-            return ()
-        return await self._verifier.list_steps(
-            await self._desk.collect_carried_proofs(self._task_id)
-        )
+            return _VisibleSteps((), NO_ADDED_CHECKS)
+        work = await self._read_work_checks()
+        proofs = await self._desk.collect_carried_proofs(self._task_id)
+        return _VisibleSteps(await self._verifier.list_steps(proofs, list_added_steps(work)), work)
 
     async def _get_task(self, arguments: dict[str, Any]) -> Reply:
         await self._run_window.take_baseline()
-        steps = [step.name for step in await self._list_visible_steps()]
+        steps = list(dict.fromkeys(step.name for step in await self._list_visible_steps()))
         pairing = self._desk.find_pairing(self.agent.id)
         carried = tuple(
             stored.proof for stored in await self._desk.collect_carried_proofs(self._task_id)
@@ -862,22 +902,23 @@ class AgentRun:
     async def _run_check(self, arguments: dict[str, Any]) -> Reply:
         step_name = read_check_step(arguments)
         ticket = self._run_window.admit_check(step_name)
-        steps = {step.name: step for step in await self._list_ticketed_steps(ticket)}
+        visible = await self._find_ticketed_steps(ticket)
+        steps = {step.name: step for step in visible.steps}
         asks_pass = is_pass_asked(arguments)
-        refusal = self._refuse_check_request(None if asks_pass else step_name, steps)
+        refusal = self._refuse_check_request(None if asks_pass else step_name, steps, visible.work)
         if refusal is not None:
             return self._refuse_check(ticket, refusal)
         self._check_runs += 1
         self._span.set_attributes({AttributeKey.CHECK_RUNS: self._check_runs})
         if asks_pass:
-            return await self._answer_pass(ticket)
+            return await self._answer_pass(ticket, visible.work)
         return await self._checked(steps[step_name], ticket)
 
-    async def _list_ticketed_steps(self, ticket: CheckTicket) -> tuple[VerificationStep, ...]:
+    async def _find_ticketed_steps(self, ticket: CheckTicket) -> _VisibleSteps:
         """The steps visible to the ``run_check`` call with ``ticket``, retiring it when listing
         them raises or is cancelled."""
         try:
-            return await self._list_visible_steps()
+            return await self._find_visible_steps()
         except BaseException:
             self._run_window.retire(ticket)
             raise
@@ -892,21 +933,21 @@ class AgentRun:
         return await self._verifier.list_work(self._root, self._tree_at_start)
 
     def _refuse_check_request(
-        self, step_name: str | None, steps: dict[str, VerificationStep]
+        self, step_name: str | None, steps: dict[str, VerificationStep], work: WorkChecks
     ) -> str | None:
         if not steps:
             return NO_STEPS
         if step_name is not None and step_name not in steps:
-            return word_unknown_step(tuple(steps))
+            return _word_unknown_check(step_name, tuple(steps), work)
         return self._work.request_check()
 
-    async def _answer_pass(self, ticket: CheckTicket) -> Reply:
+    async def _answer_pass(self, ticket: CheckTicket, work: WorkChecks) -> Reply:
         """The result of running every step verification would pick now, in order, up to the
         first that doesn't pass; ``ticket`` takes every run made, or is retired if the pass is
         stopped."""
         turn = self._turn
         try:
-            passed = await self._checks_in_flight.run(self._run_pass(current_span()))
+            passed = await self._checks_in_flight.run(self._run_pass(current_span(), work))
         except asyncio.CancelledError as cancelled:
             return self._answer_interrupted(ticket, cancelled, turn)
         runs = tuple(
@@ -916,7 +957,7 @@ class AgentRun:
         self._run_window.record_pass(ticket, runs)
         return Reply(word_pass_reply(passed.steps, passed.outcomes))
 
-    async def _run_pass(self, request: Span) -> PassRun:
+    async def _run_pass(self, request: Span, work: WorkChecks) -> PassRun:
         assert self._verifier is not None
         async with self._step_lock:
             now = await self._verifier.write_tree(self._root)
@@ -928,6 +969,7 @@ class AgentRun:
                 Claim(
                     StepContext(request, self._image),
                     proofs=await self._desk.collect_carried_proofs(self._task_id),
+                    work_checks=work,
                 ),
             )
 

@@ -754,10 +754,24 @@ async def test_a_repair_too_large_for_a_proof_is_refused() -> None:
     await rig.close()
 
 
+def repair_unreadable(failure: str) -> Cast:
+    """A repair appealed whose prover's copy git fails reading, with ``failure``, from the
+    prover's start."""
+
+    def cast(heard: Heard, checkouts: FakeCheckouts) -> tuple[Script, ...]:
+        repair = repairs(heard, checkouts, {TEST_FILE: NEW_TEXT}, repairing())
+
+        async def unreadable(call: Call) -> TurnEndReason:
+            checkouts.read_failure = failure
+            return await repair(call)
+
+        return (appeals(heard, "repair", TEST_FILE), unreadable, completes(heard))
+
+    return cast
+
+
 async def test_a_repair_git_cant_read_from_the_copy_is_refused_saying_why() -> None:
-    cast = repair_appealed({TEST_FILE: NEW_TEXT}, repairing())
-    rig = await start_rig(cast)
-    rig.checkouts.read_failure = "bad index"
+    rig = await start_rig(repair_unreadable("bad index"))
     await eventually(lambda: len(rig.heard.planner) == 1)
 
     assert rig.heard.repaired == [Reply("Git failed reading your repair: bad index", is_error=True)]

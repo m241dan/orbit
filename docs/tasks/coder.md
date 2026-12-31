@@ -44,5 +44,12 @@ instructions, `coder.md`, hold a numbered "How to work" list; the calls it makes
 It reports its progress as it moves between stages: reading, tests, implementation, self-check,
 checks and fixing.
 
+Before that list, an "Adding a check" section tells it how to add a check every task's
+verification should run: a `[[verification.steps]]` entry in `.orbit/config.toml` with a `name`
+and a `command` and no `set`, which must pass on its work, beside every check configured now,
+before the work lands, orbit running it on the claim and `run_check` offering it (see
+[A check the work adds](../verification/steps.md#a-check-the-work-adds)); a system tool the check
+needs is asked for with needs_habitat first.
+
 The settling and the self-check come from plan
 [Learning from reviews](../plans/00104-feature-learning-from-reviews.md).
