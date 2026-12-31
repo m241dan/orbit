@@ -1,14 +1,16 @@
 import asyncio
 from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any
 
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.habitat_builder import HabitatCheckouts
+from orbit.agent.application.habitat_parts import LockHold, build_habitat_parts
 from orbit.agent.application.ports import ContainerPlace, Reply, StepRunner
 from orbit.agent.application.verifier import Verification
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_settings import HabitatSettings
+from orbit.agent.domain.registries_conf import RegistryPlan
 from orbit.agent.domain.verification import (
     StepOutcome,
     StepPassed,
@@ -16,7 +18,6 @@ from orbit.agent.domain.verification import (
 )
 from orbit.protocol import Settings, TaskSpec, TurnEndReason
 from tests.agent_fakes import (
-    ROOMY_HABITAT,
     Call,
     FakeStore,
     FakeTree,
@@ -90,8 +91,8 @@ async def start(
     **options: Any,
 ) -> Scenario:
     """A started control plane over a workspace host for ``WORKSPACE`` with a proven habitat,
-    its coders playing ``scripts``, one per launch, and its steps run by ``run_step``;
-    ``options`` go to :func:`session_for`."""
+    its coders playing ``scripts``, one per launch, its steps run by ``run_step``, and its memory
+    gated as ``habitats`` says; ``options`` go to :func:`session_for`."""
     runtime = LocalRuntime()
     tree = FakeTree()
     store = keep_proven(WORKSPACE, {"store": FakeStore(workspace_id=WORKSPACE), "tree": tree})
@@ -108,7 +109,9 @@ async def start(
     )
     plane = served(
         host,
-        parts=PlaneParts(habitat=replace(ROOMY_HABITAT, container_capacity=runtime.find_capacity)),
+        parts=PlaneParts(
+            habitat=build_habitat_parts(runtime, habitats, RegistryPlan(), LockHold.READ)
+        ),
     )
     await plane.start()
     return Scenario(host, launcher, runtime, plane)

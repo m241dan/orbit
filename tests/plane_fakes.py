@@ -16,6 +16,7 @@ from orbit.protocol import (
     INTERNAL,
     INVALID,
     WORK_LANE,
+    Activity,
     BusyChanged,
     Catalog,
     CommandRefused,
@@ -60,6 +61,12 @@ def workspace(
 
 def payloads(envelopes: Sequence[EventEnvelope]) -> list[Event]:
     return [envelope.payload for envelope in envelopes]
+
+
+def told_activity(connection: SessionConnection) -> tuple[Activity, ...]:
+    """The activity of the last session state ``connection`` was told since it was last taken."""
+    events = payloads(taken(connection))
+    return [event for event in events if isinstance(event, SessionStateChanged)][-1].activity
 
 
 def working(name: str, gate: asyncio.Event, started: list[str]) -> WorkspaceHost:

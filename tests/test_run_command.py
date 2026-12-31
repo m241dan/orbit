@@ -1,9 +1,19 @@
 import asyncio
 from dataclasses import replace
 
+from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import AgentLaunch, ContainerPlace, Reply
+from orbit.agent.domain.memory import NO_MEMORY, MemoryWait, convert_megabytes
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
-from orbit.protocol import AddTask, CancelTurn, RunTasks, TaskSpec, TurnEndReason
+from orbit.protocol import (
+    COMMAND_WORK,
+    Activity,
+    AddTask,
+    CancelTurn,
+    RunTasks,
+    TaskSpec,
+    TurnEndReason,
+)
 from orbit.tracing import AttributeKey, SpanName
 from tests.agent_fakes import Call, send
 from tests.background_fakes import RecordedSpan, RecordingTelemetry
@@ -17,7 +27,12 @@ from tests.command_scenarios import (
     run_scenario,
     start,
 )
-from tests.local_runtime import LocalRuntime
+from tests.connection_helpers import joined
+from tests.habitat_path import LOCAL_MIRROR
+from tests.local_runtime import LOCAL_CAPACITY, LocalRuntime
+from tests.memory_fakes import as_pod
+from tests.plane_fakes import told_activity
+from tests.waiting import eventually
 
 
 def turn_memories(runtime: LocalRuntime) -> list[int | None]:
@@ -193,3 +208,51 @@ async def test_a_command_is_recorded_in_a_span_under_its_request_without_its_lin
     assert span.attributes[AttributeKey.POD_COMMAND_ENDING] == "exited"
     assert span.attributes[AttributeKey.POD_COMMAND_EXIT_STATUS] == 0
     assert all("echo" not in str(value) for value in span.attributes.values())
+
+
+POD_MEMORY_MB = 2500
+AGENT_MEMORY_MB = 1500
+FILLED = LISTED.model_copy(update={"memory_mb": POD_MEMORY_MB, "agent_memory_mb": AGENT_MEMORY_MB})
+
+
+async def test_a_command_waiting_for_memory_is_told_in_its_sessions_activity_until_it_runs() -> (
+    None
+):
+    coder = CommandingCoder()
+    steps = RecordedSteps()
+    checkouts = HabitatCheckouts(steps.checkouts, LOCAL_MIRROR)
+    scenario = await start(coder.play, steps, FILLED, habitat_checkouts=checkouts)
+    host = scenario.host
+    outside = LOCAL_CAPACITY - convert_megabytes(AGENT_MEMORY_MB)
+    full = host.container_memory.hold("other", "other-1", "t9", outside, as_pod("ahead"))
+    await full.__aenter__()
+    connection = await joined(scenario.plane, host=host)
+    try:
+        await send(host, AddTask(task=SHELL_TASK))
+        await send(host, RunTasks())
+        await eventually(lambda: host.activity.waiting_for_memory != ())
+
+        [launch] = scenario.launcher.launches
+        task_id = launch.agent.task_id
+        pod = convert_megabytes(POD_MEMORY_MB)
+        assert host.activity.waiting_for_memory == (
+            MemoryWait(task_id, NO_MEMORY, pod, COMMAND_WORK),
+        )
+        wait = Activity(
+            kind="waiting_for_memory",
+            task_id=task_id,
+            free_bytes=0,
+            needed_bytes=pod.bytes,
+            work="command",
+        )
+        assert wait in told_activity(connection)
+        assert coder.replies == []
+        await full.__aexit__(None, None, None)
+        await eventually(lambda: coder.replies != [], timeout=10)
+        assert not host.activity.waiting_for_memory
+        assert all(each.kind != "waiting_for_memory" for each in told_activity(connection))
+    finally:
+        await scenario.plane.close()
+
+    [reply] = coder.replies
+    assert reply.text.startswith("Exit status 0.")

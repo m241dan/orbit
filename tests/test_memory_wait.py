@@ -5,7 +5,6 @@ from dataclasses import replace
 import pytest
 
 from orbit.agent.application.check_slots import BACKGROUND
-from orbit.agent.application.connection import SessionConnection
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.habitat_parts import LockHold, build_habitat_parts
 from orbit.agent.application.pod_commands import hold_command_memory
@@ -14,12 +13,12 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.memory import NO_MEMORY, Memory, MemoryWait, convert_megabytes
 from orbit.agent.domain.registries_conf import RegistryPlan
-from orbit.protocol import COMMAND_WORK, Activity, NewSession, RemoveWorkspace, SessionStateChanged
+from orbit.protocol import COMMAND_WORK, Activity, NewSession, RemoveWorkspace
 from tests.agent_fakes import ROOMY_HABITAT, STEP, Steps, build_host
 from tests.connection_helpers import joined, say, taken
 from tests.local_runtime import LocalRuntime
 from tests.memory_fakes import as_pod, as_turn, wait_in_bytes
-from tests.plane_fakes import FakeSource, payloads, welcomed
+from tests.plane_fakes import FakeSource, told_activity, welcomed
 from tests.waiting import eventually
 
 LIMIT = convert_megabytes(4096)
@@ -37,11 +36,6 @@ def workspace(steps: Steps, name: str = "a") -> WorkspaceHost:
         root=f"/src/{name}", tokens=f"{name}-token", task_checks=(STEP,), parts=parts
     )
     return host
-
-
-def told_activity(connection: SessionConnection) -> tuple[Activity, ...]:
-    events = payloads(taken(connection))
-    return [event for event in events if isinstance(event, SessionStateChanged)][-1].activity
 
 
 async def capacity_of_4096() -> Memory:
