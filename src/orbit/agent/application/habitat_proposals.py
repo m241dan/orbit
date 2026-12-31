@@ -2,6 +2,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
+from typing import assert_never
 
 from orbit.agent.application.habitat_builder import (
     BuildFailed,
@@ -55,11 +56,18 @@ from orbit.agent.domain.habitat_proposals import (
     word_unsaved,
 )
 from orbit.agent.domain.habitat_settings import HabitatConfig, HabitatSettings
-from orbit.agent.domain.habitat_waits import CoderAsking, HabitatWait
+from orbit.agent.domain.habitat_waits import (
+    AskNoBuilder,
+    CoderAsking,
+    HabitatWait,
+    JoinBuilderTask,
+    QueueBuilderTask,
+    choose_builder_ask,
+    choose_last_failure,
+)
 from orbit.agent.domain.habitats import (
     HabitatRecord,
     ProvenBuild,
-    break_habitat,
     list_dockerfile_candidates,
     prove,
     read_configured_dockerfile,
@@ -77,12 +85,12 @@ from orbit.agent.domain.roles import Role, find_enabled_role, role_task
 from orbit.agent.domain.spec_folder import refuse_spec_change
 from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import (
-    ACTIVE_STATUSES,
     HABITAT_BUILDER,
     HABITAT_ORIGIN,
     UNSETTLED_STATUSES,
     HabitatAwaiting,
     HabitatStep,
+    TaskSpec,
     TaskState,
 )
 from orbit.tracing import current_span
@@ -216,9 +224,7 @@ class HabitatProposals:
         role = find_enabled_role(self._queue.roles(), HABITAT_BUILDER)
         if role is None or self._find_task() is not None:
             return
-        task = role_task(HABITAT_BUILDER, role, prompt)
-        await self._queue.tasks.change(lambda board: board.add_first(task, HABITAT_ORIGIN))
-        self._queue.kick(HABITAT_BUILDER)
+        await self._queue_first(role_task(HABITAT_BUILDER, role, prompt))
 
     async def add_need(self, need: str) -> None:
         found = self._find_task()
@@ -231,14 +237,20 @@ class HabitatProposals:
         """Ask the builder for ``need`` in the prompt of its task still to start, or else of a new
         one, first in line, which a task running already doesn't read; returns that task's id,
         none when no builder can be asked."""
-        found = self._find_task()
-        if found is not None and found.status not in ACTIVE_STATUSES:
-            await self._join(found, need)
-            return found.id
         role = find_enabled_role(self._queue.roles(), HABITAT_BUILDER)
-        if role is None:
-            return None
-        task = role_task(HABITAT_BUILDER, role, need)
+        ask = choose_builder_ask(self._find_task(), role)
+        match ask:
+            case JoinBuilderTask(found=found):
+                await self._join(found, need)
+                return found.id
+            case QueueBuilderTask(role=enabled):
+                return await self._queue_first(role_task(HABITAT_BUILDER, enabled, need))
+            case AskNoBuilder():
+                return None
+            case _:
+                assert_never(ask)
+
+    async def _queue_first(self, task: TaskSpec) -> str:
         task_id = await self._queue.tasks.change(
             lambda board: board.add_first(task, HABITAT_ORIGIN)
         )
@@ -347,13 +359,14 @@ class HabitatProposals:
     async def _fail(self, last: bool, failure: str) -> ProposalVerdict:
         if not last:
             return ProposalFailed(failure)
-        keeping = self._parts.keeping
-        if keeping is not None and keeping.asking() == "asking":
-            return ProposalBroke(failure)
-        record = self._parts.detection.record
-        if record is not None:
-            await self._change_or_show(break_habitat(record, failure))
+        stored = choose_last_failure(self._parts.detection.record, failure, self._read_asking())
+        if stored is not None:
+            await self._change_or_show(stored)
         return ProposalBroke(failure)
+
+    def _read_asking(self) -> CoderAsking:
+        keeping = self._parts.keeping
+        return "not_asking" if keeping is None else keeping.asking()
 
     async def _change_or_show(self, record: HabitatRecord) -> str | None:
         detection = self._parts.detection

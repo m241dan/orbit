@@ -278,7 +278,8 @@ its output, then `Fix it, then call propose_habitat again. (Attempt 2 of 3.)`. A
 how many proposals the builder may make for one task (`Limits.max_proposals`). The last failing
 one breaks the habitat with its failure, saved and published (published unsaved when the store
 fails), and the task ends given up; while a running coder's call waits for the proposal, the
-habitat stays as it was, proven, and the coder is told the failure (see
+habitat stays as it was, proven, and the coder is told the failure (`choose_last_failure` in
+`orbit.agent.domain.habitat_waits`; see
 [Habitat needs](needs.md#asking-without-ending-the-run)).
 
 ## Builder tasks
@@ -298,4 +299,5 @@ disabled. `add_need` adds a need to the prompt of the task queued or running, `A
 <need>`, or queues one asking for it. A running coder's held need (`ask_anew`) joins only a task
 still to start, since one running doesn't read its prompt again, and otherwise queues a new one
 first in line, behind the one running; with the role disabled it asks none, and the coder's run
-pauses at once.
+pauses at once (`choose_builder_ask` in `orbit.agent.domain.habitat_waits`, a `JoinBuilderTask`,
+`QueueBuilderTask` or `AskNoBuilder`).

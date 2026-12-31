@@ -8,11 +8,17 @@ from orbit.agent.domain.habitat_waits import (
     MAX_NEED_CHARACTERS,
     MAX_NEEDS,
     MAX_REASON_CHARACTERS,
+    AskNoBuilder,
+    BuilderAsk,
     CoderAsking,
     HabitatNeed,
     HabitatWait,
+    JoinBuilderTask,
     NeedAsk,
+    QueueBuilderTask,
     ask_habitat,
+    choose_builder_ask,
+    choose_last_failure,
     choose_need_ask,
     choose_turn_start,
     find_failure,
@@ -32,10 +38,16 @@ from orbit.agent.domain.habitat_waits import (
     word_waiting_reason,
     word_waiting_refusal,
 )
-from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
+from orbit.agent.domain.habitats import (
+    HabitatOrigin,
+    HabitatRecord,
+    break_habitat,
+    start_habitat,
+)
 from orbit.agent.domain.memory import MemoryStart
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.protocol import CODER, HABITAT_BUILDER, TaskSpec, TaskState
+from orbit.agent.domain.roles import Role
+from orbit.protocol import CODER, HABITAT_BUILDER, TaskSpec, TaskState, TaskStatus
 from orbit.protocol.habitats import word_habitat_pause
 
 NEEDS = ("protoc", "postgres")
@@ -317,3 +329,55 @@ def test_a_need_asks_the_forge_smith_first_or_for_a_rebase_and_else_notifies_aga
 ) -> None:
     need = HabitatNeed(NEEDS, "It compiles.", rebase)
     assert choose_need_ask(replace(WAIT, asks=asks), need) == ask
+
+
+PROVEN = record("proven", "sha256:slice-1")
+
+BUILDER = Role(instructions="Build it.")
+
+
+@pytest.mark.parametrize(
+    ("stored", "asking", "kept"),
+    [
+        (PROVEN, "asking", None),
+        (PROVEN, "not_asking", break_habitat(PROVEN, "boom")),
+        (None, "asking", None),
+        (None, "not_asking", None),
+    ],
+    ids=["asking leaves it", "not asking breaks it", "no record", "no record, not asking"],
+)
+def test_a_last_failure_breaks_the_habitat_unless_a_coder_waits_for_the_forge_smith(
+    stored: HabitatRecord | None, asking: CoderAsking, kept: HabitatRecord | None
+) -> None:
+    assert choose_last_failure(stored, "boom", asking) == kept
+
+
+def builder_task(status: TaskStatus) -> TaskState:
+    return TaskState(id="7", task=TaskSpec(prompt="p", role=HABITAT_BUILDER), status=status)
+
+
+@pytest.mark.parametrize(
+    ("found", "role", "ask"),
+    [
+        (builder_task("pending"), BUILDER, JoinBuilderTask(builder_task("pending"))),
+        (builder_task("pending"), None, JoinBuilderTask(builder_task("pending"))),
+        (builder_task("running"), BUILDER, QueueBuilderTask(BUILDER)),
+        (builder_task("verifying"), BUILDER, QueueBuilderTask(BUILDER)),
+        (None, BUILDER, QueueBuilderTask(BUILDER)),
+        (builder_task("running"), None, AskNoBuilder()),
+        (None, None, AskNoBuilder()),
+    ],
+    ids=[
+        "joins a task still to start",
+        "joins it with the role disabled",
+        "queues past a running task",
+        "queues past a verifying task",
+        "queues when there's no task",
+        "asks none past a running task with the role disabled",
+        "asks none with no task and the role disabled",
+    ],
+)
+def test_a_held_need_joins_a_forge_smith_task_still_to_start_else_queues_one_if_enabled(
+    found: TaskState | None, role: Role | None, ask: BuilderAsk
+) -> None:
+    assert choose_builder_ask(found, role) == ask

@@ -14,12 +14,13 @@ from pydantic import (
 )
 
 from orbit.agent.domain.config_errors import dotted
-from orbit.agent.domain.habitats import HabitatRecord
+from orbit.agent.domain.habitats import HabitatRecord, break_habitat
 from orbit.agent.domain.memory import MemoryStart
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.usage_limits import Paused
 from orbit.agent.domain.verification import StepFailed, VerificationStep
-from orbit.protocol import HABITAT_BUILDER, TaskState, output_tail
+from orbit.protocol import ACTIVE_STATUSES, HABITAT_BUILDER, TaskState, output_tail
 from orbit.protocol.habitats import word_habitat_pause
 from orbit.wording import CUT_MARK, ELLIPSIS, join_in_words, keep_head
 
@@ -320,6 +321,47 @@ def choose_turn_start(role: str, asking: CoderAsking) -> MemoryStart:
     """How the turn of an agent in ``role`` waits for memory: at once for the forge smith while a
     running coder's call waits for it, else in line."""
     return "at_once" if role == HABITAT_BUILDER and asking == "asking" else "in_line"
+
+
+def choose_last_failure(
+    record: HabitatRecord | None, failure: str, asking: CoderAsking
+) -> HabitatRecord | None:
+    """The record to store once a proposal's last attempt fails with ``failure``: none while a
+    running coder's call waits for the forge smith, the repository's habitat staying as it is,
+    else ``record`` broken."""
+    if record is None or asking == "asking":
+        return None
+    return break_habitat(record, failure)
+
+
+@dataclass(frozen=True)
+class JoinBuilderTask:
+    found: TaskState
+
+
+@dataclass(frozen=True)
+class QueueBuilderTask:
+    role: Role
+
+
+@dataclass(frozen=True)
+class AskNoBuilder:
+    pass
+
+
+BuilderAsk = JoinBuilderTask | QueueBuilderTask | AskNoBuilder
+"""How a held need asks the forge smith: in the prompt of its task still to start, in a new task
+first in line, or not at all, no forge smith being enabled."""
+
+
+def choose_builder_ask(found: TaskState | None, role: Role | None) -> BuilderAsk:
+    """How a held need asks the forge smith, ``found`` being its unsettled task and ``role`` its
+    enabled role: a task running already doesn't read a joined need."""
+    if found is not None and found.status not in ACTIVE_STATUSES:
+        return JoinBuilderTask(found)
+    if role is None:
+        return AskNoBuilder()
+    return QueueBuilderTask(role)
 
 
 def word_waiting_reason(need: HabitatNeed) -> tuple[str, str]:
