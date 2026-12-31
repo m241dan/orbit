@@ -611,8 +611,8 @@ class AgentDesk:
         self, launch: LaunchPlan, place: RunPlace, turn_id: str
     ) -> AsyncIterator[tuple[AgentLaunch, AgentContainer]]:
         """``launch`` for turn ``turn_id`` as it runs in a fresh container of its own, removed on
-        the way out however the turn ends, its memory held as an agent's while it lives, lent to
-        its own checks only at the ``shell`` level. Raises as
+        the way out however the turn ends, its memory held as an agent's while it lives and lent to
+        its own checks, on the ``pod_room`` line only at the ``shell`` level. Raises as
         :func:`enter_turn_container` does."""
         containers, run_site = self.agents.containers, self.run_site
         assert containers is not None and run_site is not None
