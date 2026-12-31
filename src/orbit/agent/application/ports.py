@@ -281,7 +281,13 @@ class TreeFailed(Exception):
 
 class CheckoutFailed(TreeFailed):
     """Raised when Orbit can't make a checkout of its own from the workspace's mirror, the mirror's
-    sync included: Orbit's failure, not the work's."""
+    sync included, or can't find the base a work is compared with: Orbit's failure, not the
+    work's."""
+
+
+class CopyFileReadFailed(TreeFailed):
+    """Raised by :meth:`Checkouts.read_files` when a file among those asked can't be looked at or
+    read in the checkout, as against git failing to sync the mirror or list what changed."""
 
 
 class ContractFilesFailed(TreeFailed):
@@ -1039,7 +1045,9 @@ class Checkouts(Protocol):
         """The files among ``names`` the checkout at ``path`` changed since the commit its
         ``HEAD`` shares with ``base``, as :meth:`read_changes` tells them, listing and reading no
         other file; or, when they hold more than ``max_bytes`` in all, their size, found before
-        any is read whole."""
+        any is read whole. Raises :class:`CopyFileReadFailed` when one of them can't be looked
+        at or read, and :class:`TreeFailed` when the mirror can't be synced or the changes
+        listed."""
         ...
 
     async def read_committed_file(

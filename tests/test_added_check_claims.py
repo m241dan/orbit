@@ -210,7 +210,7 @@ async def test_the_claim_and_the_recheck_compare_with_the_base_each_reads_then()
 async def test_a_claim_on_work_git_cant_read_fails_naming_gits_failure() -> None:
     checkouts, steps, replies = FakeCheckouts(), NamedSteps(), Replies()
     script = writes_config(checkouts, write_config(SMOKE, TYPES), replies)
-    checkouts.read_failure = "fatal: bad object"
+    checkouts.copy_read_failure = "fatal: bad object"
     host = host_for(checkouts, steps, script)
     events = await asyncio.wait_for(run(host), 5)
 
@@ -225,7 +225,7 @@ async def test_run_check_on_work_git_cant_read_runs_the_configured_step_naming_g
 ):
     checkouts, steps, replies = FakeCheckouts(), NamedSteps(), Replies()
     script = writes_config(checkouts, write_config(SMOKE, TYPES), replies, ("Smoke", None))
-    checkouts.read_failure = "fatal: bad object"
+    checkouts.copy_read_failure = "fatal: bad object"
     host = host_for(checkouts, steps, script)
     await asyncio.wait_for(run(host), 5)
 

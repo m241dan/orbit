@@ -312,9 +312,17 @@ edited step that names a set isn't run this way, and the claim's reply ends sayi
 holds more than 1,000,000 bytes (`MAX_CONFIG_BYTES`), fails the claim before any step runs, as a
 failed step named `.orbit/config.toml` whose output is the load error; so does a file git can't
 read, the work's or the shared commit's (`git couldn't read it: <git's message>`), and a
-`run_check` meanwhile runs the configured steps with that same note at the end of its reply. The
-recheck after a rebase at landing reads the work's checks the same way, against the commit the
-work shares with the base it was rebased onto. `run_check` lists and runs the added steps by
+`run_check` meanwhile runs the configured steps with that same note at the end of its reply. Only
+those reads count against the config: git failing before Orbit knows whether the work changed the
+file, finding the base (`CoderTree.base_commit`), syncing the mirror or listing the work's changes
+(`Checkouts.read_files` raising `TreeFailed` rather than `CopyFileReadFailed`), is Orbit's failure,
+not the work's. The claim then keeps the work unchecked with no fix attempt spent, as when Orbit
+can't make a checkout of its own, and a `run_check` or `get_task` meanwhile fails naming git's
+message, with no `.orbit/config.toml` note. The recheck after a rebase at landing reads the work's
+checks the same way, against the commit the work shares with the base it was rebased onto; a git
+failure before the work's changes are known leaves the recheck unmade, the work staying on the
+coder's branch (`Orbit couldn't tell from git what the work changed for the recheck after
+rebasing, …`; see [How work lands](../tasks/landing.md)). `run_check` lists and runs the added steps by
 their names beside the configured ones (the work's own when it edits one), and naming an added
 set step replies that `run_check` doesn't run set steps. Work that leaves the file alone is
 verified as before, and once the work lands its checks are reloaded and the next task runs them

@@ -27,7 +27,10 @@ run and the work doesn't land: it stays on `orbit/coder`, the task ends unverifi
 queued (`Orbit couldn't make its copy of the spec folder for the recheck after rebasing, so the
 work didn't land; it is on orbit/coder: <error>`), held-back work is reported `rebased` with
 that detail and no longer waits, and a paired side is parked again with a fix as for a failed
-recheck. Telling whether there's anything to commit runs no external diff
+recheck. Git failing to tell what the work changed for the recheck, its base unfound or the
+mirror's sync failing as the checks the work adds are read, ends the same way, worded `Orbit
+couldn't tell from git what the work changed for the recheck after rebasing, so the work didn't
+land; it is on orbit/coder: <error>`, rather than as a failed `.orbit/config.toml` step. Telling whether there's anything to commit runs no external diff
 (`git diff --cached --quiet --no-ext-diff`), so a `diff.external` in your config can neither fail
 the commit nor claim a change.
 

@@ -6,7 +6,13 @@ import weakref
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
-from orbit.agent.application.ports import CheckoutFailed, CopyChanges, FilesTooLarge, TreeFailed
+from orbit.agent.application.ports import (
+    CheckoutFailed,
+    CopyChanges,
+    CopyFileReadFailed,
+    FilesTooLarge,
+    TreeFailed,
+)
 from orbit.agent.domain.coder_tree import word_not_own_file
 from orbit.agent.domain.command_endings import FileEnds
 from orbit.agent.domain.path_segments import is_path_segment
@@ -207,14 +213,14 @@ class GitCheckouts:
         tree = self._build_path(workspace_id, name)
         head = await read_git(tree, "rev-parse", "--verify", "HEAD", env=await pin_config(tree))
         mirror = Path(await self._mirrors(workspace_id).sync())
-        asked = await asyncio.to_thread(_keep_file_names, tree, sorted(set(names)))
+        asked = await _read_copy_files(_keep_file_names, tree, sorted(set(names)))
         with _make_index(tree) as index:
             env, start = await _start_reading(
                 tree, head, base, _build_read_env(mirror, tree, index)
             )
             changed = await _list_changes(tree, start, env, asked) if asked else []
         wanted = [found for found in changed if found in asked]
-        return await asyncio.to_thread(_read_bounded, tree, start, wanted, max_bytes)
+        return await _read_copy_files(_read_bounded, tree, start, wanted, max_bytes)
 
     async def read_committed_file(
         self, path: str, commit: str, name: str, max_bytes: int
@@ -323,6 +329,13 @@ async def _list_changes(
     others = ("ls-files", "--others", "--exclude-standard", "-z", "--", *paths)
     untracked = await read_git(tree, *others, env=env)
     return sorted({name for name in f"{changed}\0{untracked}".split("\0") if name})
+
+
+async def _read_copy_files[**P, R](read: Callable[P, R], *args: P.args, **kwargs: P.kwargs) -> R:
+    try:
+        return await asyncio.to_thread(read, *args, **kwargs)
+    except TreeFailed as error:
+        raise CopyFileReadFailed(str(error)) from error
 
 
 def _keep_file_names(tree: Path, names: Iterable[str]) -> tuple[str, ...]:

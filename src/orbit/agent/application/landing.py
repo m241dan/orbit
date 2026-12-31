@@ -3,7 +3,14 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from dataclasses import dataclass, field
 from typing import Literal
 
-from orbit.agent.application.ports import CoderTree, Merge, SetAside, StoreFailed, TreeFailed
+from orbit.agent.application.ports import (
+    CheckoutFailed,
+    CoderTree,
+    Merge,
+    SetAside,
+    StoreFailed,
+    TreeFailed,
+)
 from orbit.agent.application.spec_change import ComparedWork, read_spec_change
 from orbit.agent.application.verifier import (
     Claim,
@@ -12,7 +19,11 @@ from orbit.agent.application.verifier import (
     convert_missing,
 )
 from orbit.agent.domain.checks import CONFIG_PATH
-from orbit.agent.domain.coder_tree import word_conflict_set_aside, word_recheck_unmade
+from orbit.agent.domain.coder_tree import (
+    word_conflict_set_aside,
+    word_recheck_unmade,
+    word_recheck_unread,
+)
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.habitats import (
@@ -359,16 +370,23 @@ class Lander:
             try:
                 hold = await held.enter_async_context(self._rechecks.enter_binds(root, beneath))
             except (TreeFailed, StoreFailed) as exc:
-                reason = word_recheck_unmade(str(exc), self._tree.branch)
-                current_span().error(reason, exc)
-                return RecheckUnmade(reason)
+                return _fail_unmade(word_recheck_unmade(str(exc), self._tree.branch), exc)
+            try:
+                work_checks = await verifier.read_work_checks(root)
+            except CheckoutFailed as exc:
+                return _fail_unmade(word_recheck_unread(str(exc), self._tree.branch), exc)
             image = await verifier.images.choose_work_image(root)
             claim = Claim(
                 StepContext(image=add_step_binds(image, hold.binds)),
                 proofs=hold.proofs,
-                work_checks=await verifier.read_work_checks(root),
+                work_checks=work_checks,
             )
             return convert_missing(await verifier.check(task_id, NotTaken(), root, claim))
+
+
+def _fail_unmade(reason: str, failure: Exception) -> RecheckUnmade:
+    current_span().error(reason, failure)
+    return RecheckUnmade(reason)
 
 
 def _record_merge(merge: Merge) -> None:

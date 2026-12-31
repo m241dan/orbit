@@ -14,6 +14,7 @@ from orbit.agent.application.ports import (
     CheckoutFailed,
     Checkouts,
     CopyChanges,
+    CopyFileReadFailed,
     FilesTooLarge,
     TreeFailed,
 )
@@ -1589,7 +1590,7 @@ async def test_a_named_file_that_cant_be_looked_at_fails_naming_it_with_the_bare
 
     monkeypatch.setattr(git_checkouts, "is_confined_dir", refuse)
 
-    with pytest.raises(TreeFailed) as failed:
+    with pytest.raises(CopyFileReadFailed) as failed:
         await checkouts.read_files(path, "main", ["spec/x.py"], 100)
     assert str(failed.value) == f"Couldn't read spec/x.py in {path}: {DENIED}"
 
@@ -1621,8 +1622,20 @@ async def test_a_named_file_that_isnt_its_own_text_fails_to_read(
     path = Path(await checkouts.make("ws1", "main", "copy-1"))
     make(path)
 
-    with pytest.raises(TreeFailed, match=message):
+    with pytest.raises(CopyFileReadFailed, match=message):
         await checkouts.read_files(str(path), "main", ["x"], 100)
+
+
+async def test_reading_files_against_a_base_git_cant_find_fails_before_any_file_is_read(
+    repo: Path, tmp_path: Path
+) -> None:
+    checkouts = checkouts_of(repo, tmp_path / "state")
+    path = Path(await checkouts.make("ws1", "main", "copy-1"))
+    (path / "x").write_bytes(b"\xff\xfe")
+
+    with pytest.raises(TreeFailed) as failed:
+        await checkouts.read_files(str(path), "no-such-base", ["x"], 100)
+    assert not isinstance(failed.value, CopyFileReadFailed)
 
 
 @pytest.mark.parametrize("name", ["docs", "link.txt", "../a.txt", "/a.txt"])

@@ -12,6 +12,7 @@ from orbit.agent.application.ports import (
     ContainerInfo,
     ContainerPlace,
     CopyChanges,
+    CopyFileReadFailed,
     FilesTooLarge,
     IdentityStateFailed,
     MakeUploads,
@@ -468,6 +469,7 @@ class FakeCheckouts:
     ``make_failure``, ``drop_failure`` or ``read_failure`` has making, dropping (once it's noted) or
     reading changes raise :class:`TreeFailed`, a checkout's make :class:`CheckoutFailed`, as
     :attr:`keep_failure` has keeping a directory and :attr:`ends_failure` reading a file's ends;
+    a ``copy_read_failure`` has reading files that changed raise :class:`CopyFileReadFailed`;
     :attr:`asked` notes the names each read of files asked for and :attr:`read_bases` the base
     it was given, :attr:`starts` the commit each checkout shares with the base by path, the base
     itself for one it doesn't name, :attr:`commit_files` gives the files each commit holds, by
@@ -488,6 +490,7 @@ class FakeCheckouts:
         self.copy_changes: dict[str, dict[str, str | None]] = {}
         self.starts: dict[str, str] = {}
         self.read_failure: str | None = None
+        self.copy_read_failure: str | None = None
         self.keep_failure: str | None = None
         self.asked: list[tuple[str, tuple[str, ...]]] = []
         self.read_bases: list[str] = []
@@ -542,8 +545,13 @@ class FakeCheckouts:
         self.read_bases.append(base)
         changes = await self.read_changes(path, base)
         files = {name: text for name, text in changes.files.items() if name in names}
+        self._fail_copy_read(files)
         size = sum(len(text.encode()) for text in files.values() if text is not None)
         return FilesTooLarge(size) if size > max_bytes else CopyChanges(changes.start, files)
+
+    def _fail_copy_read(self, files: Mapping[str, str | None]) -> None:
+        if files and self.copy_read_failure is not None:
+            raise CopyFileReadFailed(self.copy_read_failure)
 
     async def read_committed_file(
         self, path: str, commit: str, name: str, max_bytes: int

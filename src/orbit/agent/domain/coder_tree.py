@@ -80,3 +80,10 @@ def word_recheck_unmade(error: str, branch: str) -> str:
         "Orbit couldn't make its copy of the spec folder for the recheck after rebasing, "
         f"so the work didn't land; it is on {branch}: {error}"
     )
+
+
+def word_recheck_unread(error: str, branch: str) -> str:
+    return (
+        "Orbit couldn't tell from git what the work changed for the recheck after rebasing, "
+        f"so the work didn't land; it is on {branch}: {error}"
+    )

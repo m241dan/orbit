@@ -1,4 +1,6 @@
-from orbit.agent.application.ports import TreeFailed
+import pytest
+
+from orbit.agent.application.ports import CheckoutFailed, TreeFailed
 from orbit.agent.application.work_checks import WorkCheckReader
 from orbit.agent.domain.added_checks import (
     MAX_CONFIG_BYTES,
@@ -61,7 +63,7 @@ async def test_a_started_config_that_doesnt_load_compares_with_the_live_checks()
 
 async def test_work_git_cant_read_is_unloadable_naming_gits_failure() -> None:
     checkouts = work_writing(write_config(SMOKE, TYPES), write_config(SMOKE))
-    checkouts.read_failure = "fatal: bad object"
+    checkouts.copy_read_failure = "fatal: bad object"
 
     work = await read_or_fail(reader_of(checkouts))
 
@@ -82,3 +84,19 @@ async def test_a_started_config_git_cant_read_is_unloadable_naming_gits_failure(
     work = await read_or_fail(reader_of(checkouts))
 
     assert work == ChecksUnloadable("git couldn't read it: fatal: missing blob")
+
+
+async def test_a_base_git_cant_find_is_orbits_failure_not_the_configs() -> None:
+    tree = FakeTree()
+    tree.failures["base_commit"] = TreeFailed("fatal: bad revision")
+
+    with pytest.raises(CheckoutFailed, match="fatal: bad revision"):
+        await reader_of(work_writing(write_config(SMOKE), None), tree).read(FakeTree.path)
+
+
+async def test_a_mirror_that_cant_sync_is_orbits_failure_not_the_configs() -> None:
+    checkouts = FakeCheckouts()
+    checkouts.read_failure = "fatal: cannot lock ref 'refs/heads/main'"
+
+    with pytest.raises(CheckoutFailed, match="cannot lock ref"):
+        await reader_of(checkouts).read(FakeTree.path)

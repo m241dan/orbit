@@ -228,7 +228,10 @@ never a pattern, and leaves out of that list any name that is a directory in the
 off the event loop without following a symlink or making anything, so a symlink stays a file)
 or isn't a path inside the repository, so git can't walk what's under it and the name comes back
 unchanged; each file's size is found before it's opened, and nothing is read past its byte
-cap in all: past it, it returns the size (`FilesTooLarge`) instead of the files.
+cap in all: past it, it returns the size (`FilesTooLarge`) instead of the files. A name it can't
+look at, or a changed file it can't read, fails with `CopyFileReadFailed`, a `TreeFailed` kept
+apart from git failing to sync the mirror or list the changes, so a caller can tell the work's
+file from Orbit's own failure.
 `read_committed_file(path, commit, name, max_bytes)` reads one file as a commit the mirror
 already holds has it, such as the shared commit `read_files` returns as `start`, without touching
 the checkout: `git ls-tree -l` in the mirror, its path literal, gives the file's kind and size, a

@@ -3,9 +3,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from orbit.agent.application.ports import (
+    CheckoutFailed,
     Checkouts,
     ChecksUnreadable,
     CoderTree,
+    CopyChanges,
+    CopyFileReadFailed,
     FilesTooLarge,
     LoadChecks,
     TreeFailed,
@@ -38,25 +41,38 @@ class WorkCheckReader:
     async def read(self, root: str) -> WorkChecks:
         """The checks the work in the checkout at ``root`` adds or edits, none when it leaves
         the config as the commit it shares with the base has it; unloadable, naming git's
-        failure, when git can't read the work's config or that commit's."""
-        try:
-            return await self._read(root)
-        except TreeFailed as exc:
-            return ChecksUnloadable(word_config_unread(str(exc)))
-
-    async def _read(self, root: str) -> WorkChecks:
-        base = await self.tree.base_commit()
-        changes = await self.checkouts.read_files(root, base, (CONFIG_PATH,), MAX_CONFIG_BYTES)
-        if isinstance(changes, FilesTooLarge):
-            return ChecksUnloadable(word_config_too_large(changes.size))
+        failure, when git can't read the work's config or that commit's. Raises
+        :class:`CheckoutFailed` when git can't find the base, sync the mirror or list what the
+        work changed, before anything tells whether it changed the config."""
+        changes = await self._read_changes(root)
+        if not isinstance(changes, CopyChanges):
+            return changes
         text = changes.files.get(CONFIG_PATH)
         if text is None:
             return NO_ADDED_CHECKS
         try:
+            return await self._compare(root, text, changes.start)
+        except TreeFailed as exc:
+            return ChecksUnloadable(word_config_unread(str(exc)))
+
+    async def _read_changes(self, root: str) -> CopyChanges | ChecksUnloadable:
+        try:
+            base = await self.tree.base_commit()
+            changes = await self.checkouts.read_files(root, base, (CONFIG_PATH,), MAX_CONFIG_BYTES)
+        except CopyFileReadFailed as exc:
+            return ChecksUnloadable(word_config_unread(str(exc)))
+        except TreeFailed as exc:
+            raise CheckoutFailed(str(exc)) from exc
+        if isinstance(changes, FilesTooLarge):
+            return ChecksUnloadable(word_config_too_large(changes.size))
+        return changes
+
+    async def _compare(self, root: str, text: str, start: str) -> WorkChecks:
+        try:
             work = await asyncio.to_thread(self.load, root, text)
         except ChecksUnreadable as exc:
             return ChecksUnloadable(str(exc))
-        started = await self._load_started(root, changes.start)
+        started = await self._load_started(root, start)
         return find_added_checks(list_configured_steps(started), list_configured_steps(work))
 
     async def _load_started(self, root: str, start: str) -> ConfiguredChecks:
