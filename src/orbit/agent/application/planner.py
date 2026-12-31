@@ -1,10 +1,22 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AbstractContextManager, AsyncExitStack, nullcontext
+from contextlib import AbstractContextManager, AsyncExitStack, asynccontextmanager, nullcontext
+from dataclasses import dataclass
 from typing import Any
 
 from orbit.agent.application.agent_trace import AgentProcess
-from orbit.agent.application.desk import AgentDesk, dispatch, refuse_arguments, report_progress
+from orbit.agent.application.command_answers import (
+    answer_command,
+    find_habitat_asking,
+    read_command_call,
+)
+from orbit.agent.application.desk import (
+    AgentDesk,
+    RunCommands,
+    dispatch,
+    refuse_arguments,
+    report_progress,
+)
 from orbit.agent.application.planner_trace import turn_ended
 from orbit.agent.application.ports import KilledForMemory, Reply, ResumeFailed, Tool
 from orbit.agent.application.role_workspace import RunTask, place_for
@@ -24,6 +36,7 @@ from orbit.agent.domain.board import (
     read_draft_move,
     read_task_id,
 )
+from orbit.agent.domain.command_places import COMMAND_INTERRUPTED
 from orbit.agent.domain.consultations import CANCELLED, failed, read_consultation
 from orbit.agent.domain.depth_notes import (
     NO_PLANNER_NOTES,
@@ -63,12 +76,16 @@ from orbit.agent.domain.tools import (
     REPORT_PROGRESS,
     REVISE_CONTRACT,
     RUN_BACKGROUND_TESTS,
+    RUN_COMMAND,
     mark_container,
     mark_orbit_tool,
 )
 from orbit.agent.domain.uploads import AttachedPath, move_attached, word_attached_note
 from orbit.agent.domain.usage_limits import RuntimeStop, outage_note
 from orbit.agent.domain.verification import steps_note
+from orbit.execution import ignore_change
+from orbit.execution.cancelling import cancelling
+from orbit.execution.crew import Crew
 from orbit.execution.racing import expire_when
 from orbit.protocol import (
     AGENT_FAILED,
@@ -104,6 +121,15 @@ def resume_failed_note(role: str) -> str:
 RESUME_FAILED_NOTE = resume_failed_note(PLANNER)
 
 
+@dataclass(frozen=True)
+class _LineWatch:
+    begin_wait: Callable[[], None]
+    end_wait: Callable[[], None]
+
+
+UNWATCHED_LINE: MemoryLineWatch = _LineWatch(ignore_change, ignore_change)
+
+
 class PlannerChat:
     def __init__(
         self,
@@ -137,6 +163,9 @@ class PlannerChat:
         self._runtime_error: str | None = None
         self._turn_span: Span = NoSpan("none")
         self._process: AgentProcess | None = None
+        self._commands: RunCommands | None = None
+        self._command_lock = asyncio.Lock()
+        self._commands_in_flight = Crew()
         self._tools: dict[str, Tool] = {
             PROPOSE_TASK: self._propose_task,
             PROPOSE_SCENARIO: self._propose_scenario,
@@ -148,6 +177,7 @@ class PlannerChat:
             REMOVE_DRAFT: self._remove_draft,
             MOVE_DRAFT: self._move_draft,
             FINISH_GOAL: self._finish_goal,
+            RUN_COMMAND: self._run_command,
         }
         if role == PLANNER:
             self._tools[PROPOSE_PAIRED_TASK] = self._propose_paired_task
@@ -327,11 +357,15 @@ class PlannerChat:
         return reason
 
     async def run_turn(
-        self, turn_id: str, prompt: str, settings: Settings, line: MemoryLineWatch
+        self,
+        turn_id: str,
+        prompt: str,
+        settings: Settings,
+        line: MemoryLineWatch = UNWATCHED_LINE,
     ) -> AsyncIterator[Event]:
-        """Tell the planner ``prompt`` and yield what it does, ``line`` told of its turns' waits
-        for memory; if it can't resume a saved conversation, the prompt goes to a fresh one, with
-        a Notice."""
+        """Tell the planner ``prompt`` and yield what it does, ``line``, if given, told of its
+        turns' waits for memory; if it can't resume a saved conversation, the prompt goes to a
+        fresh one, with a Notice."""
         await self._open()
         saved, self._saved_conversation = self._saved_conversation, None
         unheard = self._depth_notes
@@ -400,9 +434,9 @@ class PlannerChat:
             self._agent, self._compose_prompt(prompt, steps, notes, place), own, place.root
         )
         launcher = self._desk.agents.launcher(self._role)
-        async with self._desk.enter_container(launch, place, turn_id, line) as (
-            contained,
-            container,
+        async with (
+            self._enter_commands(own, place),
+            self._desk.enter_container(launch, place, turn_id, line) as (contained, container),
         ):
             with self._desk.traced(self._agent, current_span()) as process:
                 self._process = process
@@ -419,6 +453,17 @@ class PlannerChat:
                         yield event
                 finally:
                     self._process = None
+
+    @asynccontextmanager
+    async def _enter_commands(self, settings: Settings, place: RunPlace) -> AsyncIterator[None]:
+        assert self._agent is not None
+        async with self._desk.enter_commands(self._agent, settings, place, None) as commands:
+            self._commands = commands
+            try:
+                yield
+            finally:
+                self._commands = None
+                await self._commands_in_flight.stop()
 
     def _prompted(self) -> None:
         if self._role == PLANNER:
@@ -456,9 +501,28 @@ class PlannerChat:
         return append_machine_line(steps_note(steps), self._desk.agents.machine)
 
     async def handle(self, tool: str, arguments: dict[str, Any]) -> Reply:
-        role = self._desk.agents.roles[self._role]
         tools = {**self._tools, **self._desk.tools(self._role, self.agent_id)}
-        return await dispatch(self._role, role.granted_tools, tools, tool, arguments)
+        return await dispatch(self._role, self._grant_tools(), tools, tool, arguments)
+
+    def _grant_tools(self) -> tuple[str, ...]:
+        return self._desk.grant_tools(self._desk.agents.roles[self._role], self.agent_id)
+
+    async def _run_command(self, arguments: dict[str, Any]) -> Reply:
+        """The answer to a ``run_command`` call, given once the command ends, the turn ends
+        first, or :data:`RUN_COMMAND_ANSWER_LIMIT` passes."""
+        call = read_command_call(arguments, self._commands)
+        if isinstance(call, Reply):
+            return call
+        asking = find_habitat_asking(self._grant_tools())
+        try:
+            answer = await self._commands_in_flight.run(
+                answer_command(call, asking, self._command_lock)
+            )
+        except asyncio.CancelledError:
+            if cancelling():
+                raise
+            return Reply(COMMAND_INTERRUPTED, is_error=True)
+        return Reply(answer.text, is_error=answer.is_error)
 
     async def close(self) -> None:
         """End the planner's conversation, removing the place it ran in, if one was made, even

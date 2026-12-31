@@ -95,12 +95,11 @@ async def start(
         workspace_id=WORKSPACE,
         habitats=habitats,
         habitat_runtime=runtime,
-        habitat_checkouts=HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR),
         store=store,
         tree=tree,
         verification=Verification(run_step),
         task_checks=(SMOKE,),
-        **options,
+        **{"habitat_checkouts": HabitatCheckouts(FakeCheckouts(), LOCAL_MIRROR), **options},
     )
     plane = served(
         host,

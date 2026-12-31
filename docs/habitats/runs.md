@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/domain/turn_specs.py
   - src/orbit/agent/application/control_plane.py
   - src/orbit/agent/application/pod_commands.py
+  - src/orbit/agent/application/command_answers.py
   - src/orbit/agent/domain/command_places.py
   - src/orbit/agent/domain/command_endings.py
 ---
@@ -265,7 +266,7 @@ an `agent` lending nothing, scenario-writers and arbiters included.
 the check image the run chose and the workspace's `StepImages`: `AgentDesk.enter_commands` makes
 one for each run whose agent's commands run in a pod, from the image `AgentRun` chose at its start
 (for a run in the coder's tree, the one proven for the work's own recipe, see
-[Recipe images](records.md#recipe-images)), holding it while the run lasts, and closes it once the run's checks and commands have stopped. A habitat proven for the run's held `needs_habitat` call has the run choose its image again from its files, which its next commands run from (`PodCommands.use_image`, see [Habitat needs](needs.md#asking-without-ending-the-run)), the run holding that image too till it ends. Its
+[Recipe images](records.md#recipe-images)), holding it while the run lasts, and closes it once the run's checks and commands have stopped. A conversational role's turn at `shell` in a listed workspace has one of its own: `PlannerChat` enters it around the turn's container, from the check image chosen then, and closes it, its commands in flight stopped, however the turn ends, so `/tmp` is kept for a turn rather than the conversation. A habitat proven for the run's held `needs_habitat` call has the run choose its image again from its files, which its next commands run from (`PodCommands.use_image`, see [Habitat needs](needs.md#asking-without-ending-the-run)), the run holding that image too till it ends. Its
 `run(command, timeout, on_start)` runs
 the command line with `sh -c` in a fresh container, through the same code as a check step
 (`StepImages.make_runner` and the run's step runner), as a `VerificationStep` whose `command` is
@@ -295,7 +296,9 @@ never a login, the agent's token or home folder, the test Podman or a hidden tes
   step runner gives output only once a command ends.
 - **Its call.** `AgentRun` runs each `run_command` under the run's step lock and its checks in
   flight, so commands and checks take turns, and a cancel, an out-of-memory restart and the
-  run's end answer a held call as they answer a check. The call answers within
+  run's end answer a held call as they answer a check. A conversational role's `PlannerChat`
+  runs its commands one at a time, and the turn's end answers a held one. Both answer through
+  `answer_command`, in `orbit.agent.application.command_answers`. The call answers within
   `RUN_COMMAND_ANSWER_LIMIT`, 28 minutes from the call, waiting for the lock and for memory
   included, stopping the command and saying whether it had started (`on_start` notes it); the
   reply's words are `orbit.agent.domain.command_places`'. Each command it runs is an

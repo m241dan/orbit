@@ -93,7 +93,11 @@ web access, as in `read + web`. A task at the level `none` can't change files, s
 In a workspace `[habitats] pod_commands` lists, every agent whose task is at the `shell` level,
 of a built-in role or one of your own, has no shell of its own and is granted `run_command` by
 its launch (`AgentDesk.grant_tools`), at the `write` level (see
-[Workspace levels and web access](workspace-levels.md)); no role's configuration changes. The
+[Workspace levels and web access](workspace-levels.md)); no role's configuration changes. A
+conversational role at `shell`, the `experimenter`, or the planner or a role of your own set to
+`shell`, gets it the same way: each of its turns has its own commands (`PlannerChat` enters
+`AgentDesk.enter_commands` around the turn's container), and its calls are dispatched against its
+launch's grant. The
 forge smith, at `write`, never gets it. `run_command` takes `command`, any shell command line,
 and `timeout_minutes`, 10 unless given and at most 25 (`RUN_COMMAND_MAX_TIMEOUT`); a command
 that isn't a non-empty string, or a timeout that isn't a whole number from 1 to 25, is refused
@@ -109,7 +113,8 @@ the reply names `needs_habitat`, if the role has it. Waiting for memory, or for 
 count against the timeout, but the call answers after 28 minutes in all
 (`RUN_COMMAND_ANSWER_LIMIT`), the command stopped, saying whether it had started. A held call is
 answered when the run ends, is cancelled or orbit shuts down (`The run ended before the command
-finished.`), or its agent is restarted after running out of memory. As any call but `get_task`,
+finished.`), or its agent is restarted after running out of memory; a conversational role's held
+call is answered so when its turn ends, is cancelled or fails. As any call but `get_task`,
 `report_progress`, `complete_task` and `run_check`, it clears the check passes recorded before it
 (see [Reused steps](../verification/steps.md#reused-steps)). The wording lives in
 `orbit.agent.domain.command_places`. Such an agent is also told how to work without a shell (see

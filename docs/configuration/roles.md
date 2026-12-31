@@ -48,8 +48,9 @@ access:
 | `scenario-writer` | `get_task`, `complete_task`, `report_progress`, `give_up`, `propose_scenario`, `save_scenario`, `list_scenarios`, `read_scenario` | no | default / `shell` | `code-style` |
 | `arbiter` | `get_task`, `report_progress`, `give_up`, `read_scenario`, `judge_scenario` | no | default / `shell` | `code-style` |
 
-In a workspace `[habitats] pod_commands` lists, every role at `shell` is launched at `write` and
-also gets `run_command`, which runs its commands in a Forge pod (see
+In a workspace `[habitats] pod_commands` lists, every role at `shell`, the conversational
+`experimenter` included, is launched at `write` and also gets `run_command`, which runs its
+commands in a Forge pod (see
 [What a role's agents may use](../runtimes/role-tools.md#running-commands-in-a-forge-pod)).
 
 The `reviewer` is the merge pass of each review, and the six per-commit lens reviewers its lenses
