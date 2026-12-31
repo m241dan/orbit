@@ -9,7 +9,7 @@ Adds Python's tools and idioms to `code-style`.
 
 ## Tools
 
-- Run everything through uv, with `run_command` if you have it: `uv run pytest`, `uv run mypy`.
+- Run everything through uv: `uv run pytest`, `uv run mypy`.
 - Run `ruff format` and `ruff check --fix` before the first check run; long lines and import
   order are the most common failures.
 - Type strictly, for mypy's strict mode over `src` and `tests`. Narrow an optional before using

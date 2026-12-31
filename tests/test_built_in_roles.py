@@ -5,6 +5,7 @@ import tomllib
 import typing
 from collections.abc import Callable, Collection
 from importlib.resources import files
+from importlib.resources.abc import Traversable
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,7 @@ from orbit.agent.domain.tools import (
     SAVE_SCENARIO,
 )
 from orbit.agent.external.built_in_roles import (
+    RUN_COMMAND_FILE,
     read_built_in_roles,
     read_instruction_files,
     read_planner_depths,
@@ -1302,10 +1304,26 @@ def test_no_role_or_skill_advises_searching_with_a_shell(phrase: str) -> None:
     assert not any(phrase in text for text in shipped_texts() if text != advice)
 
 
-def test_the_python_skill_runs_uv_with_run_command_if_the_agent_has_it() -> None:
-    assert "Run everything through uv, with `run_command` if you have it:" in skill_file_text(
-        "python", "SKILL.md"
-    )
+def list_markdown_files(folder: Traversable) -> list[Traversable]:
+    return [
+        found
+        for entry in folder.iterdir()
+        for found in (
+            list_markdown_files(entry)
+            if entry.is_dir()
+            else [entry]
+            if entry.name.endswith(".md")
+            else []
+        )
+    ]
+
+
+def test_only_the_run_command_advice_mentions_run_command() -> None:
+    shipped = [*list_markdown_files(FOLDER), *list_markdown_files(SKILL_DIRECTORY)]
+    mentioning = [
+        path.name for path in shipped if "run_command" in path.read_text(encoding="utf-8")
+    ]
+    assert mentioning == [RUN_COMMAND_FILE]
 
 
 @pytest.mark.parametrize("phrase", README_RULES)
