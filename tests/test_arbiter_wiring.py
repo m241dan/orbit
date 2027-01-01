@@ -2,6 +2,7 @@ from dataclasses import replace
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.scenario_judging import ScenarioJudgement
+from orbit.agent.domain.scenario_writing import REPAIRS_STOPPED
 from orbit.agent.domain.scenarios import (
     ScenarioStatus,
     StoredScenario,
@@ -14,6 +15,7 @@ from orbit.protocol import (
     SCENARIO_FIX_ORIGIN,
     ApproveScenarios,
     Notice,
+    ScenarioChanged,
     TaskSpec,
     TaskState,
 )
@@ -90,6 +92,41 @@ async def test_the_hosts_judging_caps_fixes_at_the_verification_setting() -> Non
     assert [notice.message.startswith("S1 still fails after 2 fixes") for notice in notices] == [
         True
     ]
+
+
+async def test_the_hosts_scenarios_go_out_with_the_verification_settings_fix_limit() -> None:
+    host, _, _ = session_for(
+        tree=FakeTree(),
+        store=FakeStore(),
+        verification=verified(Steps(), fallback_fixes=5),
+    )
+    connection = await joined(host, "owner", read=True)
+    await received(connection)
+
+    await host.scenarios.add(replace(SCENARIO, session_id="session-1"))
+
+    [changed] = [
+        event for event in await received(connection) if isinstance(event, ScenarioChanged)
+    ]
+    [shown] = host.scenarios.snapshot
+    await host.close()
+    assert (changed.fix_limit, shown.fix_limit, changed.write_limit) == (5, 5, 3)
+
+
+async def test_the_hosts_repairs_save_why_orbit_stopped_repairing_a_scenario() -> None:
+    host, _, _ = session_for(tree=FakeTree(), store=FakeStore(), verification=verified(Steps()))
+    added = await host.scenarios.add(replace(SCENARIO, session_id="session-1", write_attempts=3))
+    assert isinstance(added, StoredScenario)
+    await host.scenarios.change(added.id, approve_scenario)
+    await host.scenarios.change(added.id, record_failure)
+    judge = host._desk.judge_scenario
+    assert judge is not None
+
+    await judge(ScenarioJudgement(added.id, "scenario", WORDS))
+
+    stored = host.scenarios.find(added.id)
+    await host.close()
+    assert stored is not None and stored.scenario.stopped == REPAIRS_STOPPED
 
 
 async def test_a_fix_landing_through_the_hosts_triggers_leaves_its_scenario_waiting() -> None:

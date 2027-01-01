@@ -5,12 +5,15 @@ from typing import get_args
 import pytest
 
 from orbit.agent.domain.scenarios import (
+    MAX_WRITE_ATTEMPTS,
+    ArbiterVerdict,
     Scenario,
     ScenarioApproval,
     ScenarioFiles,
     ScenarioRefused,
     ScenarioRunResult,
     ScenarioStatus,
+    ScenarioVerdict,
     StoredScenario,
     UnrecordedRunReason,
     UnrecordedRuns,
@@ -26,7 +29,9 @@ from orbit.agent.domain.scenarios import (
     dispute_scenario,
     edit_scenario,
     is_retired,
+    keep_verdict,
     mark_listed,
+    mark_stopped,
     read_question,
     record_scenario_run,
     refuse_scenario_save,
@@ -35,15 +40,19 @@ from orbit.agent.domain.scenarios import (
     wait_scenario,
     word_unknown_scenario,
 )
+from orbit.agent.domain.verification import MAX_FALLBACK_FIXES
 from orbit.protocol import (
     APPROVED_SCENARIO,
     CHANGED_RUN,
+    CODE_VERDICT,
     DISPUTED_SCENARIO,
     DRAFT_SCENARIO,
     FAILING_SCENARIO,
     KILLED_RUN,
     PASSING_SCENARIO,
     RETIRED_SCENARIO,
+    SCENARIO_VERDICT,
+    UNCLEAR_VERDICT,
     UNCONFIRMED_RUN,
     UNPREPARED_RUN,
     UNSAVED_RUN,
@@ -52,6 +61,7 @@ from orbit.protocol import (
     WAITING_SCENARIO,
     WRITER_SCENARIO_AUTHOR,
     ScenarioChanged,
+    ScenarioVerdictState,
     UnrecordedRunsState,
 )
 from orbit.protocol.scenarios import name_scenario
@@ -382,13 +392,13 @@ def test_retiring_editing_or_saving_files_drops_the_question() -> None:
 
 
 def test_a_scenarios_description_carries_its_question() -> None:
-    assert describe_scenario(asked(), None).question == QUESTION
-    assert describe_scenario(stored(), None).question is None
+    assert describe_scenario(asked(), None, MAX_FALLBACK_FIXES).question == QUESTION
+    assert describe_scenario(stored(), None, MAX_FALLBACK_FIXES).question is None
 
 
 def test_a_scenario_is_described_by_its_id_wording_author_state_and_needs() -> None:
     approved = changed(stored(status="failing"), approval="approved")
-    assert describe_scenario(approved, None) == ScenarioChanged(
+    assert describe_scenario(approved, None, MAX_FALLBACK_FIXES) == ScenarioChanged(
         scenario_id=7,
         title=SCENARIO.title,
         sentence=SCENARIO.sentence,
@@ -397,27 +407,31 @@ def test_a_scenario_is_described_by_its_id_wording_author_state_and_needs() -> N
         status="failing",
         needs=("3",),
         written=False,
+        fix_attempts=0,
+        fix_limit=MAX_FALLBACK_FIXES,
+        write_attempts=0,
+        write_limit=3,
     )
 
 
 def test_a_scenarios_description_says_whether_its_test_is_saved_and_what_blocks_it() -> None:
-    described = describe_scenario(changed(stored(), writing="written"), "3")
+    described = describe_scenario(changed(stored(), writing="written"), "3", MAX_FALLBACK_FIXES)
     assert (described.written, described.blocked_by) == (True, "3")
 
 
 def test_a_scenarios_description_carries_its_runs_without_a_result() -> None:
     counted = changed(stored(), unrecorded=UnrecordedRuns(2, NOW, "killed"))
-    assert describe_scenario(counted, None).unrecorded == UnrecordedRunsState(
+    assert describe_scenario(counted, None, MAX_FALLBACK_FIXES).unrecorded == UnrecordedRunsState(
         count=2, since=NOW, reason="killed"
     )
-    assert describe_scenario(stored(), None).unrecorded is None
+    assert describe_scenario(stored(), None, MAX_FALLBACK_FIXES).unrecorded is None
 
 
 def test_a_scenarios_description_carries_why_it_matters_and_what_it_adds() -> None:
     explained = changed(stored(), without="one test runs for a year", adds="a week's limit")
-    described = describe_scenario(explained, None)
+    described = describe_scenario(explained, None, MAX_FALLBACK_FIXES)
     assert (described.without, described.adds) == ("one test runs for a year", "a week's limit")
-    unexplained = describe_scenario(stored(), None)
+    unexplained = describe_scenario(stored(), None, MAX_FALLBACK_FIXES)
     assert (unexplained.without, unexplained.adds) == (None, None)
 
 
@@ -432,9 +446,67 @@ def test_an_edit_keeps_why_a_scenario_matters_and_what_it_adds() -> None:
 
 
 def test_a_scenarios_description_holds_none_of_its_files_or_command() -> None:
-    described = describe_scenario(changed(stored(), writing="written"), None)
+    described = describe_scenario(changed(stored(), writing="written"), None, MAX_FALLBACK_FIXES)
     assert "test_login" not in described.model_dump_json()
     assert not {"files", "command", "writing"} & set(ScenarioChanged.model_fields)
+
+
+def test_the_domain_verdicts_are_the_protocols() -> None:
+    assert set(get_args(ArbiterVerdict)) == {CODE_VERDICT, SCENARIO_VERDICT, UNCLEAR_VERDICT}
+
+
+VERDICT = ScenarioVerdict("code", "An expired token's login is let in.")
+STOPPED = "Orbit stopped fixing it after 3 fixes."
+
+
+def judged(status: ScenarioStatus = "failing") -> StoredScenario:
+    return changed(stored(status, "approved"), verdict=VERDICT, stopped=STOPPED)
+
+
+def test_a_scenarios_description_carries_its_verdict_why_orbit_stopped_and_its_attempts() -> None:
+    counted = changed(judged(), fix_attempts=2, write_attempts=1)
+
+    described = describe_scenario(counted, None, 5)
+
+    assert described.verdict == ScenarioVerdictState(kind="code", words=VERDICT.words)
+    assert (described.stopped, described.fix_attempts, described.fix_limit) == (STOPPED, 2, 5)
+    assert (described.write_attempts, described.write_limit) == (1, MAX_WRITE_ATTEMPTS)
+    assert (describe_scenario(stored(), None, 5).verdict, MAX_WRITE_ATTEMPTS) == (None, 3)
+
+
+def test_a_new_scenario_has_no_verdict_and_nothing_stopped() -> None:
+    assert (SCENARIO.verdict, SCENARIO.stopped) == (None, None)
+
+
+def test_keeping_a_verdict_replaces_the_last_and_changes_nothing_else() -> None:
+    newer = ScenarioVerdict("unclear", "Is a token expired at its expiry second?")
+    assert keep_verdict(judged(), newer) == changed(judged(), verdict=newer)
+
+
+def test_marking_why_orbit_stopped_sets_or_clears_it_keeping_the_verdict() -> None:
+    assert mark_stopped(stored(), STOPPED) == changed(stored(), stopped=STOPPED)
+    assert mark_stopped(judged(), None) == changed(judged(), stopped=None)
+
+
+def test_marking_a_retired_scenario_stopped_leaves_it_as_it_was() -> None:
+    retired = changed(stored("retired"), stopped="before")
+    assert mark_stopped(retired, STOPPED) == retired
+
+
+def test_a_pass_clears_the_verdict_and_why_orbit_stopped() -> None:
+    passed = record_scenario_run(judged(), "passed")
+    assert (passed.scenario.verdict, passed.scenario.stopped) == (None, None)
+
+
+def test_a_failure_keeps_the_verdict_and_why_orbit_stopped() -> None:
+    failed = record_scenario_run(judged("waiting"), "failed")
+    assert (failed.scenario.verdict, failed.scenario.stopped) == (VERDICT, STOPPED)
+
+
+def test_an_edit_clears_the_verdict_and_why_orbit_stopped() -> None:
+    edited = edit_scenario(judged(), "T", "S")
+    assert isinstance(edited, StoredScenario)
+    assert (edited.scenario.verdict, edited.scenario.stopped) == (None, None)
 
 
 def test_the_domain_reasons_for_no_result_are_the_protocols() -> None:

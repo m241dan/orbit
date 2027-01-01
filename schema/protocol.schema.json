@@ -4120,7 +4120,7 @@
       "type": "object"
     },
     "ScenarioChanged": {
-      "description": "The hidden scenario ``scenario_id`` of the session as it now stands: its one-line\n``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its\n``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's\nanswer, if one is; ``written`` says whether its test is saved, ``unrecorded`` how many of\nits runs in a row gave no result, none since its last result, and ``blocked_by`` names a\ntask it needs that ended without landing, if one did; ``without`` says in one line what\ngoes wrong if its behaviour doesn't hold, and ``adds`` names in one line the rule it adds to\nthe owner's design, if it adds one; none of these five from an older orbit, nor ``without``\nfor a scenario proposed before it was kept. Its files and command are never sent. Sent to\nthe connections of its workspace, and logged in its session.",
+      "description": "The hidden scenario ``scenario_id`` of the session as it now stands: its one-line\n``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its\n``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's\nanswer, if one is; ``written`` says whether its test is saved, ``unrecorded`` how many of\nits runs in a row gave no result, none since its last result, and ``blocked_by`` names a\ntask it needs that ended without landing, if one did; ``without`` says in one line what\ngoes wrong if its behaviour doesn't hold, and ``adds`` names in one line the rule it adds to\nthe owner's design, if it adds one; none of these five from an older orbit, nor ``without``\nfor a scenario proposed before it was kept. ``verdict`` is the arbiter's latest verdict\nacted on and ``stopped`` why Orbit stopped working on it, each none since it last passed or\nwas edited, ``stopped`` also once a new task for it is queued; ``fix_attempts`` counts the\nfixes it has taken of the ``fix_limit`` it may, and ``write_attempts`` the writes of its\n``write_limit``; none of these six from an older orbit. Its files and command are never\nsent. Sent to the connections of its workspace, and logged in its session.",
       "properties": {
         "adds": {
           "anyOf": [
@@ -4154,6 +4154,32 @@
           "default": null,
           "title": "Blocked By"
         },
+        "fix_attempts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fix Attempts"
+        },
+        "fix_limit": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fix Limit"
+        },
         "needs": {
           "items": {
             "type": "string"
@@ -4186,6 +4212,18 @@
           "title": "Status",
           "type": "string"
         },
+        "stopped": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stopped"
+        },
         "title": {
           "title": "Title",
           "type": "string"
@@ -4207,6 +4245,17 @@
           ],
           "default": null
         },
+        "verdict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ScenarioVerdictState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "without": {
           "anyOf": [
             {
@@ -4218,6 +4267,32 @@
           ],
           "default": null,
           "title": "Without"
+        },
+        "write_attempts": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Write Attempts"
+        },
+        "write_limit": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Write Limit"
         },
         "written": {
           "anyOf": [
@@ -4243,6 +4318,25 @@
         "type"
       ],
       "title": "ScenarioChanged",
+      "type": "object"
+    },
+    "ScenarioVerdictState": {
+      "description": "The arbiter's latest verdict acted on for a scenario, ``kind``: ``code``, ``scenario`` or\n``unclear``, in its ``words``, which were checked not to repeat the scenario's files or\noutput.",
+      "properties": {
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "words": {
+          "title": "Words",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "words"
+      ],
+      "title": "ScenarioVerdictState",
       "type": "object"
     },
     "SendMessage": {

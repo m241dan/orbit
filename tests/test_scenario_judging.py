@@ -7,13 +7,13 @@ from orbit.agent.application.ports import ReadFailed, StoreFailed
 from orbit.agent.domain.scenario_judging import (
     QUOTED,
     VERDICTS,
-    ArbiterVerdict,
     ScenarioJudgement,
     word_fix_capped,
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_writing import word_disputed_repair
 from orbit.agent.domain.scenarios import (
+    ArbiterVerdict,
     LastRun,
     LoadedScenario,
     ScenarioFiles,

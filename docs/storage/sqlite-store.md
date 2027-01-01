@@ -71,7 +71,11 @@ none with it; stores from before them upgrade with every scenario kept and none 
 (migration 46, which changes only this table). Two more nullable columns keep what goes wrong
 without a scenario's behaviour (`without`) and the rule it adds to the owner's design (`adds`),
 written with every state write; stores from before them upgrade with every scenario kept and
-both read as none (migration 47, which changes only this table).
+both read as none (migration 47, which changes only this table). Three more nullable columns
+keep the arbiter's latest verdict acted on (`verdict_kind` and `verdict_words`) and why Orbit
+stopped working on the scenario (`stopped`), written with every state write and cleared to none
+with it; stores from before them upgrade with every scenario kept and none of the three
+(migration 48, which changes only this table).
 
 The `turn_memory` table (migration 43, which changes no other table or row) keeps a row a turn
 as it ends (see [How a turn runs in a container](../habitats/runs.md#the-memory-a-turn-used)):

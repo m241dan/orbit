@@ -12,6 +12,7 @@ from orbit.agent.domain.scenarios import (
     Scenario,
     ScenarioCommand,
     ScenarioFiles,
+    ScenarioVerdict,
     StoredScenario,
     UnrecordedRuns,
 )
@@ -39,12 +40,17 @@ _STATE_COLUMNS = (
     "unrecorded_reason",
     "without",
     "adds",
+    "verdict_kind",
+    "verdict_words",
+    "stopped",
 )
 _UNRECORDED_COLUMNS = {
     "unrecorded_count": "count",
     "unrecorded_since": "since",
     "unrecorded_reason": "reason",
 }
+_VERDICT_COLUMNS = {"verdict_kind": "kind", "verdict_words": "words"}
+_NESTED_COLUMNS = {**_UNRECORDED_COLUMNS, **_VERDICT_COLUMNS}
 _FILE_COLUMNS = ("files", "command")
 _CHANGEABLE = tuple(column for column in _STATE_COLUMNS if column != "session_id")
 _SCENARIO_KEY = "workspace_id = ? AND id = ? AND session_id = ?"
@@ -260,7 +266,13 @@ def _encode(scenario: Scenario) -> tuple[str | int | None, ...]:
         *_encode_unrecorded(scenario.unrecorded),
         scenario.without,
         scenario.adds,
+        *_encode_verdict(scenario.verdict),
+        scenario.stopped,
     )
+
+
+def _encode_verdict(verdict: ScenarioVerdict | None) -> tuple[str | None, str | None]:
+    return (None, None) if verdict is None else (verdict.kind, verdict.words)
 
 
 def _encode_unrecorded(unrecorded: UnrecordedRuns | None) -> tuple[int | str | None, ...]:
@@ -276,23 +288,22 @@ def _encode_files(written: ScenarioFiles) -> tuple[str, str]:
 def _decode(row: tuple[Any, ...]) -> StoredScenario:
     scenario_id, *values = row
     columns = dict(zip(_STATE_COLUMNS, values, strict=True))
-    fields = {
-        column: value for column, value in columns.items() if column not in _UNRECORDED_COLUMNS
-    }
+    fields = {column: value for column, value in columns.items() if column not in _NESTED_COLUMNS}
     needs = _load_json(scenario_id, "needs", fields["needs"])
-    unrecorded = _collect_unrecorded(columns)
-    scenario = _validate(
-        scenario_id, _SCENARIO, {**fields, "needs": needs, "unrecorded": unrecorded}
-    )
+    nested = {
+        "unrecorded": _collect(columns, _UNRECORDED_COLUMNS),
+        "verdict": _collect(columns, _VERDICT_COLUMNS),
+    }
+    scenario = _validate(scenario_id, _SCENARIO, {**fields, "needs": needs, **nested})
     return StoredScenario(id=int(scenario_id), scenario=scenario)
 
 
-def _collect_unrecorded(columns: Mapping[str, Any]) -> dict[str, Any] | None:
-    """The fields of a row's unrecorded runs by name, none when its count is empty, as a row
-    saved with none or before they were kept has it."""
-    if columns["unrecorded_count"] is None:
+def _collect(columns: Mapping[str, Any], nested: Mapping[str, str]) -> dict[str, Any] | None:
+    """The fields ``nested`` names of a row by name, none when its first column is empty, as a
+    row saved with none or before they were kept has it."""
+    if columns[next(iter(nested))] is None:
         return None
-    return {field: columns[column] for column, field in _UNRECORDED_COLUMNS.items()}
+    return {field: columns[column] for column, field in nested.items()}
 
 
 def _decode_files(scenario_id: int, files: str, command: str) -> ScenarioFiles:

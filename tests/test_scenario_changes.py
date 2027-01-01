@@ -21,6 +21,7 @@ from orbit.agent.domain.scenarios import (
     retire_scenario,
     wait_scenario,
 )
+from orbit.agent.domain.verification import MAX_FALLBACK_FIXES
 from orbit.execution import ignore_awaited
 from orbit.protocol import INTERNAL, PLANNER_SCENARIO_AUTHOR, ErrorOccurred, Event, ScenarioChanged
 from orbit.tracing import NoSpan, use_span
@@ -105,7 +106,7 @@ async def test_an_added_scenario_is_saved_then_published_once_with_its_new_id() 
     assert added == StoredScenario(2, SECOND)
     assert isinstance(added, StoredScenario)
     assert store.scenarios[2] == SECOND
-    assert published == [describe_scenario(added, None)]
+    assert published == [describe_scenario(added, None, MAX_FALLBACK_FIXES)]
     assert [shown.scenario_id for shown in scenarios.snapshot] == [1, 2]
 
 
@@ -116,7 +117,7 @@ async def test_approving_a_scenario_saves_shows_and_publishes_it_approved() -> N
     assert isinstance(approved, StoredScenario)
     assert store.scenarios[1].approval == "approved"
     assert [shown.approval for shown in scenarios.snapshot] == ["approved"]
-    assert published == [describe_scenario(approved, None)]
+    assert published == [describe_scenario(approved, None, MAX_FALLBACK_FIXES)]
 
 
 async def test_a_refused_change_saves_and_publishes_nothing_and_is_returned() -> None:
@@ -276,7 +277,7 @@ async def test_saving_files_stores_them_with_the_state_then_publishes_the_state(
     assert saved == expected
     assert store.scenario_files[1] == WRITTEN
     assert scenarios.stored == (expected,)
-    assert published == [describe_scenario(expected, None)]
+    assert published == [describe_scenario(expected, None, MAX_FALLBACK_FIXES)]
 
 
 async def test_status_only_changes_update_the_state_alone_keeping_the_files() -> None:
@@ -470,7 +471,10 @@ async def test_changing_many_saves_only_the_changed_in_one_write_and_publishes_e
     assert approved is not None and approved.scenario.approval == "approved"
     assert outcomes == {3: approved, 1: StoredScenario(1, SCENARIO), 2: retired}
     assert store.scenario_state_writes == [frozenset({2, 3})]
-    assert published == [describe_scenario(approved, None), describe_scenario(retired, None)]
+    assert published == [
+        describe_scenario(approved, None, MAX_FALLBACK_FIXES),
+        describe_scenario(retired, None, MAX_FALLBACK_FIXES),
+    ]
     assert (told, alone) == ([approved, retired], [])
     assert [shown.scenario_id for shown in scenarios.snapshot] == [1, 2, 3]
     assert scenarios.stored == (StoredScenario(1, SCENARIO), retired, approved)
@@ -498,7 +502,7 @@ async def test_changing_many_the_store_no_longer_has_one_of_refuses_it_and_keeps
     assert approved is not None and approved.scenario.approval == "approved"
     assert outcomes == {1: ScenarioRefused("No scenario S1."), 2: approved}
     assert scenarios.find(1) == StoredScenario(1, SCENARIO)
-    assert published == [describe_scenario(approved, None)]
+    assert published == [describe_scenario(approved, None, MAX_FALLBACK_FIXES)]
 
 
 async def test_a_failed_save_of_many_raises_leaving_every_one_and_the_frontends_as_they_were() -> (
@@ -516,3 +520,20 @@ async def test_a_failed_save_of_many_raises_leaving_every_one_and_the_frontends_
     assert scenarios.stored == (StoredScenario(1, SCENARIO), StoredScenario(2, SECOND))
     assert [scenarios.find(1), scenarios.find(2)] == list(scenarios.stored)
     assert (published, told) == ([], [])
+
+
+async def test_each_scenario_goes_out_with_the_fix_limit_it_reads_as_it_goes() -> None:
+    store = FakeStore()
+    await store.add_scenario(replace(SCENARIO, session_id="s2"))
+    scenarios, published = scenarios_in(store)
+    scenarios.fix_limit = lambda: 5
+    await scenarios.open(SESSION)
+    await scenarios.add(SCENARIO)
+
+    shown = [*published, *scenarios.snapshot, *await scenarios.read("s2")]
+
+    assert [
+        (event.fix_limit, event.write_limit)
+        for event in shown
+        if isinstance(event, ScenarioChanged)
+    ] == [(5, 3)] * 3

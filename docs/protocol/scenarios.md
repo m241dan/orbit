@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Scenarios on the wire
-description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs, the arbiter's question, whether its test is written, its runs in a row without a result, the need blocking it, what goes wrong without it and the rule it adds to frontends, never its files or command, STUCK_RUNS, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
+description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs, the arbiter's question, whether its test is written, its runs in a row without a result, the need blocking it, what goes wrong without it, the rule it adds, its last verdict, why Orbit stopped on it and its fixes and writes against their limits to frontends, never its files or command, STUCK_RUNS, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/protocol/commands.py
@@ -38,17 +38,29 @@ to frontends, as it now stands:
 - `without`, one line on what goes wrong if its behaviour doesn't hold, and `adds`, one line
   naming the rule it adds to the owner's design, as the agent proposing it gave them with
   `propose_scenario`; `adds` is none when it adds none, and both are none for a scenario
-  proposed before they were kept.
+  proposed before they were kept;
+- `verdict`, a `ScenarioVerdictState(kind, words)`: the arbiter's latest verdict acted on,
+  `code`, `scenario` or `unclear` (`ScenarioVerdictName`, as `CODE_VERDICT`, `SCENARIO_VERDICT`
+  and `UNCLEAR_VERDICT`), in its words, which were checked not to repeat the test's files or
+  output; none since it last passed or was edited;
+- `stopped`, why Orbit stopped working on it, a short sentence for people such as `Orbit stopped
+  fixing it after 3 fixes.` or `No coder is enabled to fix it.`, set where the caps' and missing
+  roles' notices are published; none since it last passed, was edited or had a task queued for
+  it (see [The arbiter](../verification/scenarios.md#the-arbiter));
+- `fix_attempts`, the fixes it has taken, and `fix_limit`, the fixes it may take, the
+  `fallback_fixes` setting; `write_attempts`, the writes it has taken, and `write_limit`, the
+  writes it may take before Orbit stops repairing it, 3 (`MAX_WRITE_ATTEMPTS`).
 
-`written`, `unrecorded`, `blocked_by`, `without` and `adds` came within version 7, each none by
-default, so an older frontend ignores them and an older orbit's events read as none (see
+`written`, `unrecorded`, `blocked_by`, `without`, `adds`, `verdict`, `stopped`, `fix_attempts`,
+`fix_limit`, `write_attempts` and `write_limit` came within version 7, each none by default, so
+an older frontend ignores them and an older orbit's events read as none (see
 [Compatibility](compatibility.md)).
 
-The author, approval, status and unrecorded reason are open sets, plain strings with their known values as constants in
-`orbit.protocol` (`PLANNER_SCENARIO_AUTHOR`, `DRAFT_SCENARIO`, `WAITING_SCENARIO` and the
+The author, approval, status, unrecorded reason and verdict kind are open sets, plain strings with their known values as constants in
+`orbit.protocol` (`PLANNER_SCENARIO_AUTHOR`, `DRAFT_SCENARIO`, `WAITING_SCENARIO`, `CODE_VERDICT` and the
 rest), so a newer peer may add a value without breaking an older one. Those constants own the
-values: the domain's `ScenarioApproval` and `ScenarioStatus` compare and default with them, and a
-test fails when either type's values differ from them. A scenario's files, its
+values: the domain's `ScenarioApproval`, `ScenarioStatus` and `ArbiterVerdict` compare and
+default with them, and a test fails when any of those types' values differ from them. A scenario's files, its
 command and its last run's output are never in the event, nor in any other protocol model: `describe_scenario`
 (`orbit.agent.domain.scenarios`) builds the event field by field from the scenario.
 

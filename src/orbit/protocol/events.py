@@ -59,6 +59,7 @@ from orbit.protocol.names import (
     ScenarioApprovalName,
     ScenarioAuthor,
     ScenarioStatusName,
+    ScenarioVerdictName,
     UnrecordedReasonName,
 )
 
@@ -674,6 +675,15 @@ class UnrecordedRunsState(_Message):
     reason: UnrecordedReasonName
 
 
+class ScenarioVerdictState(_Message):
+    """The arbiter's latest verdict acted on for a scenario, ``kind``: ``code``, ``scenario`` or
+    ``unclear``, in its ``words``, which were checked not to repeat the scenario's files or
+    output."""
+
+    kind: ScenarioVerdictName
+    words: str
+
+
 class ScenarioChanged(_Message):
     """The hidden scenario ``scenario_id`` of the session as it now stands: its one-line
     ``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its
@@ -683,8 +693,12 @@ class ScenarioChanged(_Message):
     task it needs that ended without landing, if one did; ``without`` says in one line what
     goes wrong if its behaviour doesn't hold, and ``adds`` names in one line the rule it adds to
     the owner's design, if it adds one; none of these five from an older orbit, nor ``without``
-    for a scenario proposed before it was kept. Its files and command are never sent. Sent to
-    the connections of its workspace, and logged in its session."""
+    for a scenario proposed before it was kept. ``verdict`` is the arbiter's latest verdict
+    acted on and ``stopped`` why Orbit stopped working on it, each none since it last passed or
+    was edited, ``stopped`` also once a new task for it is queued; ``fix_attempts`` counts the
+    fixes it has taken of the ``fix_limit`` it may, and ``write_attempts`` the writes of its
+    ``write_limit``; none of these six from an older orbit. Its files and command are never
+    sent. Sent to the connections of its workspace, and logged in its session."""
 
     type: Literal["scenario_changed"] = "scenario_changed"
     scenario_id: int = Field(ge=1)
@@ -700,6 +714,12 @@ class ScenarioChanged(_Message):
     blocked_by: str | None = None
     without: str | None = None
     adds: str | None = None
+    verdict: ScenarioVerdictState | None = None
+    stopped: str | None = None
+    fix_attempts: int | None = Field(default=None, ge=0)
+    fix_limit: int | None = Field(default=None, ge=0)
+    write_attempts: int | None = Field(default=None, ge=0)
+    write_limit: int | None = Field(default=None, ge=0)
 
 
 class Snapshot(_Message):

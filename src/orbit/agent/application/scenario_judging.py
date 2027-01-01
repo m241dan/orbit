@@ -9,6 +9,7 @@ from orbit.agent.application.scenario_tools import (
     record_scenario_call,
     refuse_scenario_call,
     reply_unsaved,
+    save_stopped,
 )
 from orbit.agent.application.scenario_writing import NoWriter, ScenarioRepairs, queue_triggered
 from orbit.agent.application.scenarios import Scenarios
@@ -16,7 +17,9 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import Role, find_enabled_role, read_availability, role_task
 from orbit.agent.domain.scenario_judging import (
-    ArbiterVerdict,
+    NO_CODER_STOPPED,
+    NO_WRITER_STOPPED,
+    ArbiterNext,
     FixPolicy,
     JudgementStale,
     ScenarioJudgement,
@@ -35,9 +38,11 @@ from orbit.agent.domain.scenario_judging import (
     word_answered_arbiter_prompt,
     word_arbiter_prompt,
     word_arbiters_capped,
+    word_arbiters_stopped,
     word_dispute_unstaffed,
     word_fix_capped,
     word_fix_unstaffed,
+    word_fixes_stopped,
     word_judged,
     word_judgement_stale,
     word_question_waiting,
@@ -47,13 +52,16 @@ from orbit.agent.domain.scenario_judging import (
 from orbit.agent.domain.scenario_tools import word_scenario_unsaved
 from orbit.agent.domain.scenario_writing import word_disputed_repair
 from orbit.agent.domain.scenarios import (
+    ArbiterVerdict,
     LoadedScenario,
     ScenarioRefused,
+    ScenarioVerdict,
     StoredScenario,
     answer_owner,
     ask_owner,
     dispute_scenario,
     is_retired,
+    mark_stopped,
     read_question,
     refuse_retired,
     word_unknown_scenario,
@@ -112,20 +120,35 @@ class ScenarioJudging:
         self._told = self._told - {(kind, stored.id) for kind in _FAILURE_NOTICES}
 
     async def queue_arbiter(self, stored: StoredScenario) -> None:
+        """Queue an arbiter's task to judge ``stored`` when :func:`decide_arbiter` says so,
+        first clearing why Orbit stopped on it, then deciding afresh; tell the owner once when
+        its arbiters are capped, saving why. A save that fails is noted on the span current."""
         role = self._find_role(ARBITER)
         if role is None:
             return
-        tasks = self._parts.tasks.board.tasks
+        held = self._parts.scenarios.find(stored.id) or stored
+        if held.scenario.stopped is not None and self._decide_arbiter(held) == "queue":
+            await save_stopped(self._parts.scenarios, held.id, None)
+        await self._act_on_arbiter(self._parts.scenarios.find(held.id) or held, role)
+
+    def _decide_arbiter(self, stored: StoredScenario) -> ArbiterNext:
         policy = self._read_fix_policy(self._find_role(CODER))
         unacted = self._unacted.get(stored.id)
-        match decide_arbiter(stored, tasks, policy, unacted, self._parts.repairs.read_writer()):
+        writer = self._parts.repairs.read_writer()
+        return decide_arbiter(stored, self._parts.tasks.board.tasks, policy, unacted, writer)
+
+    async def _act_on_arbiter(self, stored: StoredScenario, role: Role) -> None:
+        tasks = self._parts.tasks.board.tasks
+        match self._decide_arbiter(stored):
             case "queue":
                 self._forget_unacted(stored.id)
                 prompt = word_arbiter_prompt(stored, find_scenario_plans(stored, tasks))
                 await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN, stored.id)
             case "capped":
-                capped = word_arbiters_capped(stored, count_arbiters(stored.id, tasks))
-                await self._tell_once("arbiters", stored.id, capped)
+                arbiters = count_arbiters(stored.id, tasks)
+                stopped = word_arbiters_stopped(arbiters)
+                capped = word_arbiters_capped(stored, arbiters)
+                await self._stop_and_tell("arbiters", stored.id, stopped, capped)
             case "going" | "held" | "unneeded":
                 return
             case unexpected:
@@ -188,41 +211,52 @@ class ScenarioJudging:
         stale = find_stale(stored, self._parts.tasks.board.tasks)
         if stale is not None:
             return _reply_stale(stale)
+        verdict = ScenarioVerdict(judgement.verdict, judgement.words)
         match judgement.verdict:
             case "code":
-                return await self._fix(stored, judgement.words)
+                return await self._fix(stored, verdict)
             case "scenario":
-                return await self._dispute(stored, judgement.words)
+                return await self._dispute(stored, verdict)
             case "unclear":
-                return await self._ask(stored, judgement.words)
+                return await self._ask(stored, verdict)
             case unexpected:
                 assert_never(unexpected)
 
-    async def _fix(self, stored: StoredScenario, words: str) -> Reply | None:
+    async def _fix(self, stored: StoredScenario, verdict: ScenarioVerdict) -> Reply | None:
         coder = self._find_role(CODER)
         match decide_fix(stored, self._read_fix_policy(coder)):
             case "capped":
-                await self._hold("code", "fixes", stored.id, word_fix_capped(stored))
-                return None
+                stop = _Stop("fixes", word_fixes_stopped(stored), word_fix_capped(stored))
+                return await self._hold(stored.id, verdict, stop)
             case "queue" if coder is not None:
-                return await self._queue_fix(stored, words, coder)
+                return await self._queue_fix(stored, verdict, coder)
             case _:
-                await self._hold("code", "no_coder", stored.id, word_fix_unstaffed(stored))
-                return None
+                stop = _Stop("no_coder", NO_CODER_STOPPED, word_fix_unstaffed(stored))
+                return await self._hold(stored.id, verdict, stop)
 
-    async def _queue_fix(self, stored: StoredScenario, words: str, coder: Role) -> Reply | None:
-        counted = await self._change_judged(stored.id, count_fix)
+    async def _queue_fix(
+        self, stored: StoredScenario, verdict: ScenarioVerdict, coder: Role
+    ) -> Reply | None:
+        counted = await self._change_judged(stored.id, verdict, count_fix)
         if not isinstance(counted, StoredScenario):
             return counted
         plans = find_scenario_plans(counted, self._parts.tasks.board.tasks)
-        prompt = word_scenario_fix(counted, words, plans)
+        prompt = word_scenario_fix(counted, verdict.words, plans)
         await self._queue(role_task(CODER, coder, prompt), SCENARIO_FIX_ORIGIN, counted.id)
         return None
 
-    async def _hold(
-        self, verdict: ArbiterVerdict, kind: _NoticeKind, scenario_id: int, message: str
+    async def _hold(self, scenario_id: int, verdict: ScenarioVerdict, stop: _Stop) -> Reply | None:
+        kept = await self._change_judged(scenario_id, verdict, _leave_as_it_is)
+        if not isinstance(kept, StoredScenario):
+            return kept
+        self._unacted = {**self._unacted, scenario_id: verdict.kind}
+        await self._stop_and_tell(stop.kind, scenario_id, stop.stopped, stop.message)
+        return None
+
+    async def _stop_and_tell(
+        self, kind: _NoticeKind, scenario_id: int, stopped: str, message: str
     ) -> None:
-        self._unacted = {**self._unacted, scenario_id: verdict}
+        await save_stopped(self._parts.scenarios, scenario_id, stopped)
         await self._tell_once(kind, scenario_id, message)
 
     async def _tell_once(self, kind: _NoticeKind, scenario_id: int, message: str) -> None:
@@ -236,19 +270,20 @@ class ScenarioJudging:
             held: verdict for held, verdict in self._unacted.items() if held != scenario_id
         }
 
-    async def _dispute(self, stored: StoredScenario, words: str) -> Reply | None:
+    async def _dispute(self, stored: StoredScenario, verdict: ScenarioVerdict) -> Reply | None:
         async def dispute(scenario_id: int) -> StoredScenario | Reply:
-            return await self._change_judged(scenario_id, dispute_scenario)
+            return await self._change_judged(scenario_id, verdict, dispute_scenario)
 
         def word_prompt(disputed: StoredScenario) -> str:
-            return word_disputed_repair(disputed, words)
+            return word_disputed_repair(disputed, verdict.words)
 
         sent = await self._parts.repairs.dispute_and_send(stored, dispute, word_prompt)
         match sent:
             case NoWriter():
-                message = word_dispute_unstaffed(stored, words)
-                await self._hold("scenario", "unwritten", stored.id, message)
-                return None
+                message = word_dispute_unstaffed(stored, verdict.words)
+                return await self._hold(
+                    stored.id, verdict, _Stop("unwritten", NO_WRITER_STOPPED, message)
+                )
             case StoredScenario():
                 return None
             case Reply():
@@ -256,14 +291,14 @@ class ScenarioJudging:
             case unexpected:
                 assert_never(unexpected)
 
-    async def _ask(self, stored: StoredScenario, question: str) -> Reply | None:
+    async def _ask(self, stored: StoredScenario, verdict: ScenarioVerdict) -> Reply | None:
         def ask(held: StoredScenario) -> StoredScenario | ScenarioRefused:
-            return ask_owner(held, question)
+            return ask_owner(held, verdict.words)
 
-        asked = await self._change_judged(stored.id, ask)
+        asked = await self._change_judged(stored.id, verdict, ask)
         if not isinstance(asked, StoredScenario):
             return asked
-        await self._parts.publish(Notice(message=word_question_waiting(asked, question)))
+        await self._parts.publish(Notice(message=word_question_waiting(asked, verdict.words)))
         return None
 
     async def answer(self, scenario_id: int, answer: str, arbiter: Role) -> ScenarioRefused | None:
@@ -278,7 +313,7 @@ class ScenarioJudging:
         question = read_question(held)
         if isinstance(question, ScenarioRefused):
             return question
-        answered = await self._parts.scenarios.change(scenario_id, answer_owner)
+        answered = await self._parts.scenarios.change(scenario_id, _answer_and_requeue)
         if isinstance(answered, ScenarioRefused):
             return answered
         plans = find_scenario_plans(answered, self._parts.tasks.board.tasks)
@@ -287,12 +322,15 @@ class ScenarioJudging:
         return None
 
     async def _change_judged(
-        self, scenario_id: int, act: Callable[[StoredScenario], StoredScenario | ScenarioRefused]
+        self,
+        scenario_id: int,
+        verdict: ScenarioVerdict,
+        act: Callable[[StoredScenario], StoredScenario | ScenarioRefused],
     ) -> StoredScenario | Reply:
         board = self._parts.tasks.board
 
         def act_judged(stored: StoredScenario) -> StoredScenario | ScenarioRefused | JudgementStale:
-            return act_on_judged(stored, board.tasks, act)
+            return act_on_judged(stored, board.tasks, verdict, act)
 
         changed: (
             StoredScenario | ScenarioRefused | JudgementStale
@@ -315,6 +353,25 @@ class ScenarioJudging:
 
     async def _queue(self, task: TaskSpec, origin: TaskOrigin, scenario_id: int) -> None:
         await queue_triggered(self._parts.tasks, self._parts.kick, task, origin, (scenario_id,))
+
+
+@dataclass(frozen=True)
+class _Stop:
+    """A notice of the ``kind`` to tell once, its ``message``, and why Orbit stopped on its
+    scenario, ``stopped``, saved each time."""
+
+    kind: _NoticeKind
+    stopped: str
+    message: str
+
+
+def _leave_as_it_is(stored: StoredScenario) -> StoredScenario:
+    return stored
+
+
+def _answer_and_requeue(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+    answered = answer_owner(stored)
+    return answered if isinstance(answered, ScenarioRefused) else mark_stopped(answered, None)
 
 
 def _reply_stale(stale: JudgementStale) -> Reply:

@@ -217,3 +217,9 @@ frontend that doesn't know it shows it as any reason it doesn't know.
 with `propose_scenario`'s arguments of the same names; an older frontend ignores the fields, and
 a newer frontend joined to an older backend, or shown a scenario proposed before they were kept,
 reads them as none (see [Scenarios on the wire](scenarios.md)).
+
+`ScenarioChanged`'s `verdict`, the arbiter's latest verdict acted on as a `ScenarioVerdictState`
+with `ScenarioVerdictName` an open set, `stopped`, why Orbit stopped working on the scenario,
+`fix_attempts` and `fix_limit`, and `write_attempts` and `write_limit`, each defaulting to none,
+came within version 7; an older frontend ignores the fields, and a newer frontend joined to an
+older backend reads them as none (see [Scenarios on the wire](scenarios.md)).

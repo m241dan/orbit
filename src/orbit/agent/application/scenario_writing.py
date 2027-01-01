@@ -2,7 +2,7 @@ from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from orbit.agent.application.ports import HeldScenarios, Publish, ReadFailed, StoreFailed
-from orbit.agent.application.scenario_tools import note_unrepaired, note_unsaved
+from orbit.agent.application.scenario_tools import SaveStopped, note_unrepaired, note_unsaved
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.proofs import Proof, ProofFiling, StoredProof, is_filed_proof
@@ -15,6 +15,7 @@ from orbit.agent.domain.roles import (
     role_task,
 )
 from orbit.agent.domain.scenario_writing import (
+    REPAIRS_STOPPED,
     HeldPlan,
     RepairNext,
     decide_repair,
@@ -35,6 +36,7 @@ from orbit.agent.domain.scenario_writing import (
     word_writer_prompt,
 )
 from orbit.agent.domain.scenarios import StoredScenario, dispute_scenario
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
@@ -211,12 +213,15 @@ class NoWriter:
 class ScenarioRepairs:
     """Sends each scenario whose run couldn't start, or that is disputed, back to its writer
     through ``writing``, and tells the owner with ``publish``, once per scenario, of one whose
-    writes reached the cap."""
+    writes reached the cap. Why Orbit stopped on a scenario is saved through :attr:`stop`, which
+    ignores it until set: the cap's reason each time a repair meets it, and none as a repair is
+    queued."""
 
     def __init__(self, writing: ScenarioWriting, publish: Publish) -> None:
         self._writing = writing
         self._publish = publish
         self._capped: frozenset[int] = frozenset()
+        self.stop: SaveStopped = ignore_awaited
 
     def read_writer(self) -> RoleAvailability:
         return self._writing.read_writer()
@@ -244,8 +249,13 @@ class ScenarioRepairs:
         return disputed
 
     async def _send(self, stored: StoredScenario, prompt: str) -> None:
+        if self._writing.decide_repair(stored) == "queue":
+            await self.stop(stored.id, None)
         decided = await self._writing.queue_repair(stored, prompt)
-        if decided != "capped" or stored.id in self._capped:
+        if decided != "capped":
+            return
+        await self.stop(stored.id, REPAIRS_STOPPED)
+        if stored.id in self._capped:
             return
         self._capped = self._capped | {stored.id}
         await self._publish(Notice(message=word_repair_capped(stored)))

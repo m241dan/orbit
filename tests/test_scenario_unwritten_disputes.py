@@ -1,8 +1,13 @@
 import pytest
 
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.scenario_judging import ArbiterVerdict, ScenarioJudgement
-from orbit.agent.domain.scenarios import ScenarioFiles, approve_scenario, wait_scenario
+from orbit.agent.domain.scenario_judging import ScenarioJudgement
+from orbit.agent.domain.scenarios import (
+    ArbiterVerdict,
+    ScenarioFiles,
+    approve_scenario,
+    wait_scenario,
+)
 from orbit.agent.domain.verification import StepFailed
 from orbit.protocol import ARBITER, SCENARIO_WRITER, Notice, TaskState
 from orbit.tracing import AttributeKey, SpanEventName

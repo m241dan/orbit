@@ -218,6 +218,13 @@ DISPUTED_SCENARIO: Final = "disputed"
 RETIRED_SCENARIO: Final = "retired"
 
 
+ScenarioVerdictName = str
+
+CODE_VERDICT: Final = "code"
+SCENARIO_VERDICT: Final = "scenario"
+UNCLEAR_VERDICT: Final = "unclear"
+
+
 UnrecordedReasonName = str
 
 UNCONFIRMED_RUN: Final = "unconfirmed"

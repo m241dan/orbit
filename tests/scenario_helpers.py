@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 from opentelemetry.sdk.trace import ReadableSpan
 
@@ -11,6 +12,7 @@ from orbit.agent.application.ports import ContainerPlace, DrawSeed
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_judging import JudgingParts, ScenarioJudging
 from orbit.agent.application.scenario_runs import ScenarioRunParts, ScenarioRuns
+from orbit.agent.application.scenario_tools import save_stopped
 from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
@@ -133,6 +135,7 @@ class ScenarioSetRun[S: FakeStore]:
         self.board = TaskBoard()
         self.confirmed: list[tuple[int, ...]] = []
         self.fallback_fixes = 3
+        self.scenarios.fix_limit = lambda: self.fallback_fixes
         self.roles: Mapping[str, Role] = ROLES
         board_tasks = Tasks(self.board, self.publish)
         self.writing = ScenarioWriting(
@@ -142,6 +145,7 @@ class ScenarioSetRun[S: FakeStore]:
             lambda: self.scenarios.stored,
         )
         repairs = ScenarioRepairs(self.writing, self.publish)
+        repairs.stop = partial(save_stopped, self.scenarios)
         self.judging = ScenarioJudging(
             JudgingParts(
                 board_tasks,

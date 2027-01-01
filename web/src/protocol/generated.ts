@@ -109,6 +109,7 @@ export interface ProtocolMessages {
   RunTasks?: RunTasks;
   RunningAgent?: RunningAgent;
   ScenarioChanged?: ScenarioChanged;
+  ScenarioVerdictState?: ScenarioVerdictState;
   SendMessage?: SendMessage;
   SessionRef?: SessionRef;
   SessionStateChanged?: SessionStateChanged;
@@ -1904,23 +1905,33 @@ export interface PeerMessageSent {
  * task it needs that ended without landing, if one did; ``without`` says in one line what
  * goes wrong if its behaviour doesn't hold, and ``adds`` names in one line the rule it adds to
  * the owner's design, if it adds one; none of these five from an older orbit, nor ``without``
- * for a scenario proposed before it was kept. Its files and command are never sent. Sent to
- * the connections of its workspace, and logged in its session.
+ * for a scenario proposed before it was kept. ``verdict`` is the arbiter's latest verdict
+ * acted on and ``stopped`` why Orbit stopped working on it, each none since it last passed or
+ * was edited, ``stopped`` also once a new task for it is queued; ``fix_attempts`` counts the
+ * fixes it has taken of the ``fix_limit`` it may, and ``write_attempts`` the writes of its
+ * ``write_limit``; none of these six from an older orbit. Its files and command are never
+ * sent. Sent to the connections of its workspace, and logged in its session.
  */
 export interface ScenarioChanged {
   adds?: string | null;
   approval: string;
   author: string;
   blocked_by?: string | null;
+  fix_attempts?: number | null;
+  fix_limit?: number | null;
   needs: string[];
   question?: string | null;
   scenario_id: number;
   sentence: string;
   status: string;
+  stopped?: string | null;
   title: string;
   type: "scenario_changed";
   unrecorded?: UnrecordedRunsState | null;
+  verdict?: ScenarioVerdictState | null;
   without?: string | null;
+  write_attempts?: number | null;
+  write_limit?: number | null;
   written?: boolean | null;
 }
 /**
@@ -1932,6 +1943,15 @@ export interface UnrecordedRunsState {
   count: number;
   reason: string;
   since: string;
+}
+/**
+ * The arbiter's latest verdict acted on for a scenario, ``kind``: ``code``, ``scenario`` or
+ * ``unclear``, in its ``words``, which were checked not to repeat the scenario's files or
+ * output.
+ */
+export interface ScenarioVerdictState {
+  kind: string;
+  words: string;
 }
 /**
  * The session a connection views as it stands, sent in answer to ``Attach`` and after every

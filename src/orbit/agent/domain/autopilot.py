@@ -5,12 +5,13 @@ from typing import Any, Literal
 
 from orbit.agent.domain.scenario_judging import is_fixing, is_judging
 from orbit.agent.domain.scenario_runs import find_blocking_need
-from orbit.agent.domain.scenario_writing import (
+from orbit.agent.domain.scenario_writing import is_background_task, is_repairing
+from orbit.agent.domain.scenarios import (
     MAX_WRITE_ATTEMPTS,
-    is_background_task,
-    is_repairing,
+    UNWRITTEN_SCENARIO,
+    StoredScenario,
+    is_retired,
 )
-from orbit.agent.domain.scenarios import UNWRITTEN_SCENARIO, StoredScenario, is_retired
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.agent.domain.usage_limits import RuntimeStop, word_time
 from orbit.protocol import (

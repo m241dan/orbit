@@ -8,6 +8,7 @@ from orbit.agent.domain.roles import RoleAvailability
 from orbit.agent.domain.scenarios import (
     LATE_SCENARIO,
     LISTED_SCENARIO,
+    MAX_WRITE_ATTEMPTS,
     ON_TIME_SCENARIO,
     UNLISTED_SCENARIO,
     UNWRITTEN_SCENARIO,
@@ -53,7 +54,7 @@ PROOF_SCENARIO_ASK = (
     " isn't behaviour a declared interface shows, propose nothing."
 )
 
-MAX_WRITE_ATTEMPTS: Final = 3
+REPAIRS_STOPPED = f"Orbit stopped repairing it after {MAX_WRITE_ATTEMPTS} tries to write it."
 INTERFACE_CHANGE: Final = "Interface changed:"
 REPAIR_HEAD_PREFIX: Final = "Repair hidden scenario "
 

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, for a line approved after its needs were queued, from a confirmed test proof and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, the owner retiring a scenario and what that settles, and how its files and last output stay in the store.
+description: What orbit stores of each hidden scenario, its last verdict and why Orbit stopped on it among them, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, for a line approved after its needs were queued, from a confirmed test proof and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, the owner retiring a scenario and what that settles, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
   - src/orbit/agent/application/scenarios.py
@@ -64,7 +64,15 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
   naming the rule it adds to the owner's design, none when it adds none, both as its proposer
   gave them (see [The scenario tools](#the-scenario-tools)). They're kept in two nullable
   columns of the same names, which rows written before they were kept read as none, so a
-  scenario proposed before then goes out with neither.
+  scenario proposed before then goes out with neither;
+- `verdict`, a `ScenarioVerdict(kind, words)`: the arbiter's latest verdict acted on, `code`,
+  `scenario` or `unclear` (`ArbiterVerdict`), in its words, which already passed the check that
+  they don't repeat the test's files or output (see [The arbiter](#the-arbiter)); and `stopped`,
+  why Orbit stopped working on it, in a short sentence for people, set only where a cap's or
+  missing role's notice is published. Both clear once it passes (`record_scenario_run`) or is
+  edited (`edit_scenario`), and `stopped` also as an arbiter, a fix or a repair is queued for
+  it. They're kept in three nullable columns, `verdict_kind`, `verdict_words` and `stopped`,
+  which rows written before they were kept read as none.
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
 `ScenarioFiles`, in the same row, with its `last_output`: the trimmed output (`trim_output`) of
@@ -160,15 +168,17 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 | `approve_scenario` | draft → approved | already approved (`Scenario S<id> is already approved.`), retired (`Scenario S<id> is retired.`) |
 | `approve_draft` | draft → approved; an approved scenario stays as it was | retired |
 | `save_scenario_files` | given the `ScenarioFiles` to save: writing → written, status → waiting, one more write attempt, the question and the runs without a result cleared | retired; no files (`Give the scenario at least one file.`); no command or an empty program (`Give the command that runs the scenario.`) |
-| `record_scenario_run` | a pass → passing, a failure → failing, from waiting, failing or passing, whatever the approval, the runs without a result cleared; a disputed or retired scenario stays as it was, its question kept | never |
+| `record_scenario_run` | a pass → passing, a failure → failing, from waiting, failing or passing, whatever the approval, the runs without a result cleared, and on a pass the verdict and `stopped` too; a disputed or retired scenario stays as it was, its question kept | never |
 | `count_unrecorded_run` | given why a run heard at a time gave no result: one more run without a result, keeping the time of the streak's first and taking the new reason; a retired scenario stays as it was | never |
 | `dispute_scenario` | status → disputed | retired |
 | `ask_owner` | given the arbiter's question: status → disputed, the question set | retired |
 | `answer_owner` | status → failing, the question cleared | retired; no question waiting (`Scenario S<id> has no question waiting.`, from `read_question`) |
 | `retire_scenario` | status → retired, from any state, the question cleared | never |
-| `edit_scenario` | new title and sentence, approval → draft, status → waiting, the question and the runs without a result cleared | retired |
+| `edit_scenario` | new title and sentence, approval → draft, status → waiting, the question, the runs without a result, the verdict and `stopped` cleared | retired |
 | `wait_scenario` | status → waiting; a retired scenario stays retired | never |
 | `count_scenario_fix` | one more fix attempt | never |
+| `keep_verdict` | given a `ScenarioVerdict`: the verdict replaced | never |
+| `mark_stopped` | given why Orbit stopped, or none: `stopped` set or cleared; a retired scenario stays as it was | never |
 
 ## How they reach frontends
 
@@ -198,7 +208,10 @@ held in the order they were added and keyed by id beside it, both replaced whole
 so `find` is a lookup. `save_files` does the same as `change` with `save_scenario_files`,
 saving the files and command with the state. `save_outputs` saves the last outputs and seeds of
 the held scenarios it's given, or clears them, in one store call, none when it holds none of them,
-and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
+and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario` with
+the fixes a scenario may take, which `Scenarios` reads through its `fix_limit` hook as it
+publishes, `MAX_FALLBACK_FIXES` until set, and which the host sets to read its verification's
+`fallback_fixes` setting, the same value judging caps fixes at; every snapshot
 lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown id is refused with
 `No scenario S<id>.`, and scenarios that can't be read open as none, with an error.
 
@@ -333,7 +346,13 @@ call `read_scenario` for its files, command and last output, fix them and call `
 again, and gives the scenario's sentence and interface; never its files or output. No coder task
 is queued. Once a scenario has taken three writes (`MAX_WRITE_ATTEMPTS`), Orbit queues no more
 repairs: `ScenarioRepairs` publishes, once per scenario while orbit runs, the notice `S<id> couldn't run after 3
-tries to write it, so Orbit has stopped repairing it: <title>.` (`word_repair_capped`). A draft
+tries to write it, so Orbit has stopped repairing it: <title>.` (`word_repair_capped`), and
+saves, each time a repair meets the cap, `stopped` as `Orbit stopped repairing it after 3 tries
+to write it.` (`REPAIRS_STOPPED`) through its `stop` hook, which ignores it until set and which
+the host sets to `save_stopped` (`orbit.agent.application.scenario_tools`); as it queues a repair
+it first clears `stopped` the same way. A save that fails is noted on the span current as
+`orbit.scenario.unsaved`, and the repair or the notice still goes out. A run that couldn't start
+with no writer publishes no notice, so it sets no `stopped` either. A draft
 whose run couldn't start is only shown. A step orbit couldn't prepare, its files unread or its
 workroom unmade, is orbit's failure rather than the scenario's, so it goes to no writer and
 spends no write; nor does a scenario retired, disputed or being rewritten since its run fired.
@@ -785,6 +804,23 @@ again inside the same `Scenarios.change` that counts the fix or disputes the sce
   to frontends, and the owner is told `S<id> waits for your answer, as its requirement is
   unclear: <question>` (`word_question_waiting`). At the auto depth, a question waiting stops
   the goal it holds open (see [Holding the goal open](#holding-the-goal-open)).
+
+Each verdict acted on, of any kind, is kept as the scenario's `verdict`, its words the ones
+`refuse_quoting` passed, in the same `Scenarios.change` that acts on it: `act_on_judged` takes the
+`ScenarioVerdict` and keeps it on what the act returns (`keep_verdict`), so a stale or refused
+judgement keeps none. A `code` verdict that queues no fix, or a `scenario` verdict no writer can
+take, is kept by a change that acts on nothing else, before the notice. Where each of the
+caps' and missing roles' notices is published, `stopped` is saved too, each time, as the
+notice's own sentence without the scenario's sentence or words: `Orbit stopped judging it after
+<n> arbiters.` (`word_arbiters_stopped`), `Orbit stopped fixing it after <n> fixes.`
+(`word_fixes_stopped`), `No coder is enabled to fix it.` (`NO_CODER_STOPPED`) and `No scenario
+writer is enabled to repair it.` (`NO_WRITER_STOPPED`), the repairs' cap's as above, through
+`save_stopped`, which notes a save that fails on the span current as `orbit.scenario.unsaved`,
+and the notice still goes out, once, as before. Queuing work clears `stopped` but keeps the
+verdict: `count_fix` clears it in the same change that counts the fix, the owner's answer in
+the same change that clears the question, and `queue_arbiter`, when the scenario has one and
+would get an arbiter, clears it first and then decides afresh, so a second call meanwhile can't
+queue a second arbiter; a clearing that fails is noted, and the arbiter is still queued.
 
 The owner answers with the `AnswerScenario` command (see
 [Scenarios on the wire](../protocol/scenarios.md#answering-questions)), from the web app's

@@ -53,13 +53,13 @@ def racing(
     monkeypatch.setattr(sqlite_schema, "_schema_version", read_then_race)
 
 
-async def test_a_database_one_version_past_why_scenarios_matter_is_refused(
+async def test_a_database_one_version_past_kept_verdicts_is_refused(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     await (await open_store(workspace)).close()
     with database(state) as connection:
-        connection.execute("INSERT INTO schema_version (version) VALUES (48)")
-    with pytest.raises(StoreError, match=r"schema version 48, newer than .* 47;"):
+        connection.execute("INSERT INTO schema_version (version) VALUES (49)")
+    with pytest.raises(StoreError, match=r"schema version 49, newer than .* 48;"):
         await open_store(workspace)
 
 
@@ -387,7 +387,7 @@ async def test_an_older_database_upgrades_to_the_newest_version_keeping_its_rows
 
 
 BEFORE_SCENARIOS = 34
-WITH_WHY_SCENARIOS_MATTER = 47
+WITH_KEPT_VERDICTS = 48
 BEFORE_SCENARIOS_WRITING = 36
 
 
@@ -407,7 +407,7 @@ async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_sce
 
     with database(state) as connection:
         assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            WITH_WHY_SCENARIOS_MATTER,
+            WITH_KEPT_VERDICTS,
         )
         assert connection.execute("SELECT id, name FROM sessions").fetchall() == [("s", "kept")]
         assert connection.execute("SELECT id, finding FROM finding_proofs").fetchall() == [

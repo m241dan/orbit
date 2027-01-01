@@ -109,6 +109,7 @@ from orbit.protocol import (
     RunningAgent,
     RunTasks,
     ScenarioChanged,
+    ScenarioVerdictState,
     SendMessage,
     SessionRef,
     SessionStateChanged,
@@ -341,6 +342,12 @@ SCENARIO = ScenarioChanged(
     blocked_by="4",
     without="someone types 10,000 hours and one test runs for over a year",
     adds="a limit of one week",
+    verdict=ScenarioVerdictState(kind="code", words="An expired token's login is let in."),
+    stopped="Orbit stopped fixing it after 3 fixes.",
+    fix_attempts=3,
+    fix_limit=3,
+    write_attempts=1,
+    write_limit=3,
 )
 
 HABITAT = HabitatChanged(

@@ -398,6 +398,11 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "ALTER TABLE scenarios ADD COLUMN without TEXT",
         "ALTER TABLE scenarios ADD COLUMN adds TEXT",
     ),
+    (
+        "ALTER TABLE scenarios ADD COLUMN verdict_kind TEXT",
+        "ALTER TABLE scenarios ADD COLUMN verdict_words TEXT",
+        "ALTER TABLE scenarios ADD COLUMN stopped TEXT",
+    ),
 )
 
 

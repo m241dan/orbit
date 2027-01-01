@@ -9,11 +9,13 @@ from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import RoleAvailability
 from orbit.agent.domain.scenario_judging import (
     HIDDEN_FIX,
+    NO_CODER_STOPPED,
     NO_VERDICT,
     NO_WORDS,
+    NO_WRITER_STOPPED,
     NOT_ARBITER,
     QUOTED,
-    ArbiterVerdict,
+    VERDICTS,
     FixPolicy,
     JudgementStale,
     ScenarioJudgement,
@@ -39,22 +41,26 @@ from orbit.agent.domain.scenario_judging import (
     reopen_fixed,
     word_arbiter_prompt,
     word_arbiters_capped,
+    word_arbiters_stopped,
     word_dispute_unstaffed,
     word_fix_capped,
     word_fix_unstaffed,
+    word_fixes_stopped,
     word_judged,
     word_judgement_stale,
     word_retired_work,
     word_scenario_fix,
 )
 from orbit.agent.domain.scenario_tools import NO_SCENARIO_ID
-from orbit.agent.domain.scenario_writing import NO_PLAN_RECORD
+from orbit.agent.domain.scenario_writing import NO_PLAN_RECORD, REPAIRS_STOPPED
 from orbit.agent.domain.scenarios import (
+    ArbiterVerdict,
     LoadedScenario,
     ScenarioApproval,
     ScenarioFiles,
     ScenarioRefused,
     ScenarioStatus,
+    ScenarioVerdict,
     StoredScenario,
 )
 from orbit.protocol import (
@@ -366,23 +372,46 @@ def test_a_verdict_is_acted_on_only_for_an_approved_failure_none_fixes(
     assert find_stale(scenario, tasks) == expected
 
 
-def test_acting_on_a_verdict_changes_an_approved_failure() -> None:
-    assert act_on_judged(stored(), (), count_fix) == stored(fix_attempts=1)
+CODE_WRONG = ScenarioVerdict("code", WORDS)
+
+
+def with_verdict(before: StoredScenario, verdict: ScenarioVerdict = CODE_WRONG) -> StoredScenario:
+    return replace(before, scenario=replace(before.scenario, verdict=verdict))
+
+
+def test_acting_on_a_verdict_changes_an_approved_failure_keeping_the_verdict() -> None:
+    assert act_on_judged(stored(), (), CODE_WRONG, count_fix) == with_verdict(
+        stored(fix_attempts=1)
+    )
+
+
+@pytest.mark.parametrize("kind", VERDICTS)
+def test_acting_on_any_verdict_replaces_the_last_one_kept(kind: ArbiterVerdict) -> None:
+    verdict = ScenarioVerdict(kind, "Newer words.")
+    before = with_verdict(stored())
+
+    assert act_on_judged(before, (), verdict, lambda held: held) == with_verdict(stored(), verdict)
 
 
 def test_acting_on_a_verdict_on_a_passing_scenario_leaves_it_stale() -> None:
-    assert act_on_judged(stored(status="passing"), (), count_fix) == JudgementStale(1)
+    assert act_on_judged(stored(status="passing"), (), CODE_WRONG, count_fix) == JudgementStale(1)
 
 
 def test_acting_on_a_verdict_while_a_fix_is_pending_leaves_it_stale() -> None:
     tasks = (task(FIX_HEAD, SCENARIO_FIX_ORIGIN),)
-    assert act_on_judged(stored(), tasks, count_fix) == JudgementStale(1)
+    assert act_on_judged(stored(), tasks, CODE_WRONG, count_fix) == JudgementStale(1)
 
 
 def test_acting_on_a_verdict_on_a_retired_scenario_is_refused() -> None:
-    assert act_on_judged(stored(status="retired"), (), count_fix) == ScenarioRefused(
+    assert act_on_judged(stored(status="retired"), (), CODE_WRONG, count_fix) == ScenarioRefused(
         "Scenario S1 is retired."
     )
+
+
+def test_a_verdict_whose_act_is_refused_keeps_nothing() -> None:
+    refused = ScenarioRefused("No.")
+
+    assert act_on_judged(stored(), (), CODE_WRONG, lambda _: refused) == refused
 
 
 def test_a_stale_verdict_is_worded_by_its_scenario() -> None:
@@ -706,3 +735,27 @@ def test_a_failure_is_over_once_its_scenario_is_no_longer_approved_and_failing(
 def test_counting_a_fix_adds_one_and_refuses_a_retired_scenario() -> None:
     assert count_fix(stored(fix_attempts=1)) == stored(fix_attempts=2)
     assert count_fix(stored(status="retired")) == ScenarioRefused("Scenario S1 is retired.")
+
+
+def test_counting_a_fix_as_it_is_queued_clears_why_orbit_stopped_but_keeps_the_verdict() -> None:
+    before = with_verdict(stored(fix_attempts=1))
+    stopped = replace(before, scenario=replace(before.scenario, stopped=NO_CODER_STOPPED))
+
+    assert count_fix(stopped) == with_verdict(stored(fix_attempts=2))
+
+
+@pytest.mark.parametrize(
+    ("stopped", "reason"),
+    [
+        (word_fixes_stopped(stored(fix_attempts=3)), "Orbit stopped fixing it after 3 fixes."),
+        (word_arbiters_stopped(4), "Orbit stopped judging it after 4 arbiters."),
+        (NO_CODER_STOPPED, "No coder is enabled to fix it."),
+        (NO_WRITER_STOPPED, "No scenario writer is enabled to repair it."),
+        (REPAIRS_STOPPED, "Orbit stopped repairing it after 3 tries to write it."),
+    ],
+    ids=["fixes", "arbiters", "no coder", "no writer", "repairs"],
+)
+def test_why_orbit_stopped_is_the_notices_sentence_without_the_scenario(
+    stopped: str, reason: str
+) -> None:
+    assert stopped == reason

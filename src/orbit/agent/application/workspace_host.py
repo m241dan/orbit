@@ -112,7 +112,12 @@ from orbit.agent.application.review_trace import ReviewTracing
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_judging import JudgingParts, ScenarioJudging
 from orbit.agent.application.scenario_runs import ScenarioRunParts, ScenarioRuns
-from orbit.agent.application.scenario_tools import ScenarioCopies, ScenarioHeard, ScenarioTools
+from orbit.agent.application.scenario_tools import (
+    ScenarioCopies,
+    ScenarioHeard,
+    ScenarioTools,
+    save_stopped,
+)
 from orbit.agent.application.scenario_writing import (
     InterfaceChanges,
     ProofScenarios,
@@ -573,7 +578,11 @@ class WorkspaceHost:
     def _make_scenarios(self, store: SessionStore) -> Scenarios:
         scenarios = Scenarios(store, self._events.put)
         scenarios.find_task = self._board.find
+        scenarios.fix_limit = self._read_fix_limit
         return scenarios
+
+    def _read_fix_limit(self) -> int:
+        return self._verifier.verification.fallback_fixes
 
     def _make_scenario_runs(self, draw_seed: DrawSeed, clock: Clock) -> ScenarioRuns:
         return ScenarioRuns(
@@ -590,6 +599,7 @@ class WorkspaceHost:
 
     def _make_scenario_judging(self) -> ScenarioJudging:
         self._repairs = ScenarioRepairs(self._writing, self._events.put)
+        self._repairs.stop = partial(save_stopped, self._scenarios)
         self._interfaces = InterfaceChanges(self._scenarios, self._repairs)
         judging = ScenarioJudging(
             JudgingParts(
@@ -599,7 +609,7 @@ class WorkspaceHost:
                 self._lanes.kick_for,
                 self._repairs,
                 self._events.put,
-                lambda: self._verifier.verification.fallback_fixes,
+                self._read_fix_limit,
             )
         )
         self._desk.judge_scenario = judging.judge

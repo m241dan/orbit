@@ -11,11 +11,15 @@ from orbit.agent.domain.scenario_writing import (
     word_plan_paths,
 )
 from orbit.agent.domain.scenarios import (
+    ArbiterVerdict,
     LoadedScenario,
     ScenarioRefused,
+    ScenarioVerdict,
     StoredScenario,
     count_scenario_fix,
     is_retired,
+    keep_verdict,
+    mark_stopped,
     refuse_retired,
     wait_scenario,
 )
@@ -32,7 +36,6 @@ from orbit.protocol import (
 )
 from orbit.protocol.scenarios import name_scenario, parse_scenario_name
 
-type ArbiterVerdict = Literal["code", "scenario", "unclear"]
 type ArbiterNext = Literal["queue", "going", "capped", "held", "unneeded"]
 type FixNext = Literal["queue", "capped", "no_coder"]
 
@@ -51,6 +54,8 @@ HIDDEN_FIX = (
 )
 FIX_DONE = "- The behaviour holds as the sentence says, pinned by your tests."
 NOT_ARBITER = "This task judges no hidden scenario."
+NO_CODER_STOPPED = "No coder is enabled to fix it."
+NO_WRITER_STOPPED = "No scenario writer is enabled to repair it."
 ARBITER_HEAD_PREFIX: Final = "Judge hidden scenario "
 _RETIRED_HEAD: Final = "Cancelled: "
 _RETIRED_TAIL: Final = " was retired"
@@ -205,14 +210,18 @@ def is_failure_over(stored: StoredScenario) -> bool:
 def act_on_judged(
     stored: StoredScenario,
     tasks: Sequence[TaskState],
+    verdict: ScenarioVerdict,
     act: Callable[[StoredScenario], StoredScenario | ScenarioRefused],
 ) -> StoredScenario | ScenarioRefused | JudgementStale:
-    """``stored`` changed by ``act`` on its verdict, refused once it's retired, and left stale
-    when :func:`find_stale` finds it so among ``tasks``."""
+    """``stored`` changed by ``act`` on its ``verdict``, which it keeps, refused once it's
+    retired, and left stale when :func:`find_stale` finds it so among ``tasks``."""
     if is_retired(stored):
         return refuse_retired(stored)
     stale = find_stale(stored, tasks)
-    return act(stored) if stale is None else stale
+    if stale is not None:
+        return stale
+    acted = act(stored)
+    return acted if isinstance(acted, ScenarioRefused) else keep_verdict(acted, verdict)
 
 
 def decide_fix(stored: StoredScenario, policy: FixPolicy) -> FixNext:
@@ -285,8 +294,11 @@ def find_fixed_scenario(state: TaskState, scenarios: Sequence[StoredScenario]) -
 
 
 def count_fix(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
-    """``stored`` with one more fix counted, refused once it's retired."""
-    return refuse_retired(stored) if is_retired(stored) else count_scenario_fix(stored)
+    """``stored`` with one more fix counted, as its fix is queued, so no longer stopped on;
+    refused once it's retired."""
+    if is_retired(stored):
+        return refuse_retired(stored)
+    return mark_stopped(count_scenario_fix(stored), None)
 
 
 def reopen_fixed(stored: StoredScenario) -> StoredScenario:
@@ -399,11 +411,19 @@ def word_fix_capped(stored: StoredScenario) -> str:
     )
 
 
+def word_fixes_stopped(stored: StoredScenario) -> str:
+    return f"Orbit stopped fixing it after {stored.scenario.fix_attempts} fixes."
+
+
 def word_arbiters_capped(stored: StoredScenario, arbiters: int) -> str:
     return (
         f"{name_scenario(stored.id)} still fails after {arbiters} arbiters, so Orbit has stopped"
         f" judging it: {stored.scenario.sentence}"
     )
+
+
+def word_arbiters_stopped(arbiters: int) -> str:
+    return f"Orbit stopped judging it after {arbiters} arbiters."
 
 
 def word_question_waiting(stored: StoredScenario, question: str) -> str:

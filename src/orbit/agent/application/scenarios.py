@@ -21,6 +21,7 @@ from orbit.agent.domain.scenarios import (
     word_unknown_scenario,
     word_unread_scenarios,
 )
+from orbit.agent.domain.verification import MAX_FALLBACK_FIXES
 from orbit.execution import ignore_change
 from orbit.protocol import (
     INTERNAL,
@@ -39,10 +40,16 @@ type HearChanged = Callable[[StoredScenario], None]
 """Hears each scenario's state as a change saved leaves it."""
 type FindTask = Callable[[str], TaskState | None]
 """The open session's task of an id, as its board holds it, none when it holds none."""
+type ReadFixLimit = Callable[[], int]
+"""The fixes a scenario may take, as verification has it now."""
 
 
 def find_no_task(task_id: str) -> TaskState | None:
     return None
+
+
+def read_default_fix_limit() -> int:
+    return MAX_FALLBACK_FIXES
 
 
 class Scenarios:
@@ -51,7 +58,8 @@ class Scenarios:
     ``publish`` and told to :attr:`changed`, or to :attr:`changed_together` when changed with
     others by :meth:`change_many`, each ignoring it until set. Each is published with the need
     it's blocked by, worked out from the board :attr:`find_task` looks tasks up on, which finds
-    none until set, and published again when a change to the tasks changes that need. Adds and
+    none until set, and published again when a change to the tasks changes that need, with the
+    fixes each may take as :attr:`fix_limit` reads them, the default until set. Adds and
     changes are made one at a time; a failed save raises :class:`StoreFailed`, leaving the
     scenarios and frontends as they were."""
 
@@ -61,6 +69,7 @@ class Scenarios:
         self.changed: HearChanged = ignore_change
         self.changed_together: HearChanged = ignore_change
         self.find_task: FindTask = find_no_task
+        self.fix_limit: ReadFixLimit = read_default_fix_limit
         self._session_id: str | None = None
         self._scenarios: tuple[StoredScenario, ...] = ()
         self._by_id: Mapping[int, StoredScenario] = {}
@@ -70,8 +79,9 @@ class Scenarios:
 
     @property
     def snapshot(self) -> tuple[ScenarioChanged, ...]:
+        fix_limit = self.fix_limit()
         return tuple(
-            describe_scenario(stored, self._find_blocking_need(stored))
+            describe_scenario(stored, self._find_blocking_need(stored), fix_limit)
             for stored in self._scenarios
         )
 
@@ -127,7 +137,7 @@ class Scenarios:
     def _describe(self, stored: StoredScenario) -> ScenarioChanged:
         blocked_by = self._find_blocking_need(stored)
         self._blocked[stored.id] = blocked_by
-        return describe_scenario(stored, blocked_by)
+        return describe_scenario(stored, blocked_by, self.fix_limit())
 
     def _find_blocking_need(self, stored: StoredScenario) -> str | None:
         tasks = {
@@ -153,7 +163,8 @@ class Scenarios:
             return self.snapshot
         listed = await self._list(session_id)
         kept = () if isinstance(listed, ReadFailed) else listed
-        return tuple(describe_scenario(stored, None) for stored in kept)
+        fix_limit = self.fix_limit()
+        return tuple(describe_scenario(stored, None, fix_limit) for stored in kept)
 
     async def add(self, scenario: Scenario) -> StoredScenario | ScenarioRefused:
         """Store ``scenario`` and take it on, refused when the session keeps as many live

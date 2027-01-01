@@ -12,12 +12,14 @@ from orbit.protocol import (
     RETIRED_SCENARIO,
     WAITING_SCENARIO,
     ScenarioChanged,
+    ScenarioVerdictState,
     UnrecordedRunsState,
 )
 from orbit.protocol.scenarios import name_scenario
 
 ScenarioApproval = Literal["draft", "approved"]
 ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
+ArbiterVerdict = Literal["code", "scenario", "unclear"]
 ScenarioRunResult = Literal["passed", "failed"]
 ScenarioWriting = Literal["unwritten", "written"]
 ScenarioListing = Literal["unlisted", "on_time", "late", "listed"]
@@ -38,6 +40,16 @@ UNLISTED_SCENARIO: Final = "unlisted"
 ON_TIME_SCENARIO: Final = "on_time"
 LATE_SCENARIO: Final = "late"
 LISTED_SCENARIO: Final = "listed"
+MAX_WRITE_ATTEMPTS: Final = 3
+
+
+@dataclass(frozen=True)
+class ScenarioVerdict:
+    """The arbiter's verdict ``kind`` on a scenario, in its ``words``, checked not to repeat the
+    scenario's files or output."""
+
+    kind: ArbiterVerdict
+    words: str
 
 
 @dataclass(frozen=True)
@@ -62,7 +74,10 @@ class Scenario:
     ``unrecorded`` counts its runs in a row that gave no result, none since its last result,
     rewrite or edit, and ``without`` says what goes wrong if its behaviour doesn't hold and
     ``adds`` the rule it adds to the owner's design, each as its proposer gave it, none for one
-    proposed before they were kept or, for ``adds``, when it adds none."""
+    proposed before they were kept or, for ``adds``, when it adds none; ``verdict`` is the
+    arbiter's latest verdict acted on and ``stopped`` why Orbit stopped working on it, both
+    none since it last passed or was edited, and ``stopped`` also since a task for it was last
+    queued."""
 
     session_id: str
     title: str
@@ -81,6 +96,8 @@ class Scenario:
     unrecorded: UnrecordedRuns | None = None
     without: str | None = None
     adds: str | None = None
+    verdict: ScenarioVerdict | None = None
+    stopped: str | None = None
 
 
 @dataclass(frozen=True)
@@ -134,9 +151,11 @@ class ScenarioRefused:
     reason: str
 
 
-def describe_scenario(stored: StoredScenario, blocked_by: str | None) -> ScenarioChanged:
+def describe_scenario(
+    stored: StoredScenario, blocked_by: str | None, fix_limit: int
+) -> ScenarioChanged:
     """``stored`` as frontends see it, with the need found to have ended without landing,
-    ``blocked_by``, if one was."""
+    ``blocked_by``, if one was, and the fixes it may take, ``fix_limit``."""
     scenario = stored.scenario
     return ScenarioChanged(
         scenario_id=stored.id,
@@ -152,7 +171,19 @@ def describe_scenario(stored: StoredScenario, blocked_by: str | None) -> Scenari
         blocked_by=blocked_by,
         without=scenario.without,
         adds=scenario.adds,
+        verdict=_describe_verdict(scenario.verdict),
+        stopped=scenario.stopped,
+        fix_attempts=scenario.fix_attempts,
+        fix_limit=fix_limit,
+        write_attempts=scenario.write_attempts,
+        write_limit=MAX_WRITE_ATTEMPTS,
     )
+
+
+def _describe_verdict(verdict: ScenarioVerdict | None) -> ScenarioVerdictState | None:
+    if verdict is None:
+        return None
+    return ScenarioVerdictState(kind=verdict.kind, words=verdict.words)
 
 
 def _describe_unrecorded(unrecorded: UnrecordedRuns | None) -> UnrecordedRunsState | None:
@@ -236,10 +267,13 @@ def save_scenario_files(
 
 
 def record_scenario_run(stored: StoredScenario, result: ScenarioRunResult) -> StoredScenario:
+    """``stored`` with ``result`` recorded, a pass dropping its verdict and why Orbit stopped
+    on it; a disputed or retired scenario stays as it was."""
     if stored.scenario.status in SETTLED_STATUSES:
         return stored
     recorded = replace(stored.scenario, status=RUN_STATUSES[result], unrecorded=None)
-    return replace(stored, scenario=recorded)
+    passed = replace(recorded, verdict=None, stopped=None) if result == "passed" else recorded
+    return replace(stored, scenario=passed)
 
 
 def count_unrecorded_run(
@@ -310,6 +344,8 @@ def edit_scenario(
         status=WAITING_SCENARIO,
         question=None,
         unrecorded=None,
+        verdict=None,
+        stopped=None,
     )
     return replace(stored, scenario=edited)
 
@@ -327,6 +363,18 @@ def mark_listed(stored: StoredScenario) -> StoredScenario:
 def count_scenario_fix(stored: StoredScenario) -> StoredScenario:
     counted = replace(stored.scenario, fix_attempts=stored.scenario.fix_attempts + 1)
     return replace(stored, scenario=counted)
+
+
+def keep_verdict(stored: StoredScenario, verdict: ScenarioVerdict) -> StoredScenario:
+    return replace(stored, scenario=replace(stored.scenario, verdict=verdict))
+
+
+def mark_stopped(stored: StoredScenario, stopped: str | None) -> StoredScenario:
+    """``stored`` with ``stopped`` as why Orbit stopped working on it, none clearing it; a
+    retired scenario stays as it was."""
+    if is_retired(stored):
+        return stored
+    return replace(stored, scenario=replace(stored.scenario, stopped=stopped))
 
 
 def refuse_retired(stored: StoredScenario) -> ScenarioRefused:
