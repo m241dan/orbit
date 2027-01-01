@@ -8,9 +8,12 @@ from orbit.protocol import (
     DISPUTED_SCENARIO,
     DRAFT_SCENARIO,
     FAILING_SCENARIO,
+    OWNER_APPROVAL,
     PASSING_SCENARIO,
     RETIRED_SCENARIO,
+    STANDING_APPROVAL,
     WAITING_SCENARIO,
+    ScenarioApprover,
     ScenarioChanged,
     ScenarioVerdictState,
     UnrecordedRunsState,
@@ -78,7 +81,8 @@ class Scenario:
     proposed before they were kept or, for ``adds``, when it adds none; ``verdict`` is the
     arbiter's latest verdict acted on and ``stopped`` why Orbit stopped working on it, both
     none since it last passed or was edited, and ``stopped`` also since a task for it was last
-    queued."""
+    queued; ``approved_by`` says who approved it, the owner or standing permission, none while
+    it's a draft or for one approved before this was kept."""
 
     session_id: str
     title: str
@@ -99,6 +103,7 @@ class Scenario:
     adds: str | None = None
     verdict: ScenarioVerdict | None = None
     stopped: str | None = None
+    approved_by: ScenarioApprover | None = None
 
 
 @dataclass(frozen=True)
@@ -188,6 +193,7 @@ def describe_scenario(
         fix_limit=fix_limit,
         write_attempts=scenario.write_attempts,
         write_limit=MAX_WRITE_ATTEMPTS,
+        approved_by=scenario.approved_by,
     )
 
 
@@ -209,18 +215,31 @@ def is_retired(stored: StoredScenario) -> bool:
     return stored.scenario.status == RETIRED_SCENARIO
 
 
+def name_approver(standing: bool) -> ScenarioApprover:
+    return STANDING_APPROVAL if standing else OWNER_APPROVAL
+
+
 def approve_scenario(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+    return approve_as(stored, OWNER_APPROVAL)
+
+
+def approve_as(
+    stored: StoredScenario, approved_by: ScenarioApprover
+) -> StoredScenario | ScenarioRefused:
     if is_retired(stored):
         return refuse_retired(stored)
     if stored.scenario.approval == APPROVED_SCENARIO:
         return ScenarioRefused(f"Scenario {name_scenario(stored.id)} is already approved.")
-    return replace(stored, scenario=replace(stored.scenario, approval=APPROVED_SCENARIO))
+    approved = replace(stored.scenario, approval=APPROVED_SCENARIO, approved_by=approved_by)
+    return replace(stored, scenario=approved)
 
 
-def approve_draft(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+def approve_draft(
+    stored: StoredScenario, approved_by: ScenarioApprover
+) -> StoredScenario | ScenarioRefused:
     if stored.scenario.approval == APPROVED_SCENARIO and not is_retired(stored):
         return stored
-    return approve_scenario(stored)
+    return approve_as(stored, approved_by)
 
 
 def check_approval(
@@ -357,6 +376,7 @@ def edit_scenario(
         unrecorded=None,
         verdict=None,
         stopped=None,
+        approved_by=None,
     )
     return replace(stored, scenario=edited)
 

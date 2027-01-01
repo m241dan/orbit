@@ -223,3 +223,10 @@ with `ScenarioVerdictName` an open set, `stopped`, why Orbit stopped working on 
 `fix_attempts` and `fix_limit`, and `write_attempts` and `write_limit`, each defaulting to none,
 came within version 7; an older frontend ignores the fields, and a newer frontend joined to an
 older backend reads them as none (see [Scenarios on the wire](scenarios.md)).
+
+`ApproveScenarios`' `standing`, whether the titles are approved under the owner's standing
+permission, left out while false and defaulting to false, and `ScenarioChanged`'s `approved_by`,
+who approved the scenario with `ScenarioApprover` an open set, defaulting to none, came within
+version 7; an older backend drops `standing`, approving as the owner would, an older frontend
+ignores `approved_by`, and a newer frontend joined to an older backend, or shown a scenario
+approved before it was kept, reads it as none (see [Scenarios on the wire](scenarios.md)).

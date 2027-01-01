@@ -140,6 +140,11 @@ USAGE_PROBLEMS: tuple[tuple[Mapping[str, object], str], ...] = (
     ({"command": "send", "text": "-", "attached": True}, "--attach takes standard input, not -."),
     ({"command": "open", "session": None}, "open needs --session."),
     ({"what": "tool-call", "decision": "allow_hour"}, "a tool-call is answered allow or deny."),
+    ({"what": "tool-call", "standing": True}, "--standing approves a scenario, not a tool-call."),
+    (
+        {"what": "consultation", "standing": True},
+        "--standing approves a scenario, not a consultation.",
+    ),
 )
 
 

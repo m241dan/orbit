@@ -21,7 +21,12 @@ from orbit.agent.domain.scenarios import (
 from orbit.agent.external import sqlite_scenarios
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
-from orbit.protocol import PLANNER_SCENARIO_AUTHOR, WRITER_SCENARIO_AUTHOR
+from orbit.protocol import (
+    OWNER_APPROVAL,
+    PLANNER_SCENARIO_AUTHOR,
+    STANDING_APPROVAL,
+    WRITER_SCENARIO_AUTHOR,
+)
 from tests.agent_fakes import FakeStore
 from tests.scenario_helpers import SCENARIO as LATE_LOGIN
 from tests.store_views import Opener, database
@@ -252,13 +257,16 @@ async def test_a_store_from_before_runs_were_counted_opens_with_its_scenarios_co
     asked = replace(WRITTEN, status="disputed", question=QUESTION, listing="listed")
     await store.update_scenario(StoredScenario(scenario_id, asked))
     await store.close()
-    drop_columns(state, (*VERDICT_COLUMNS, "without", "adds", *UNRECORDED_COLUMNS), 3)
+    drop_columns(
+        state, (APPROVER_COLUMN, *VERDICT_COLUMNS, "without", "adds", *UNRECORDED_COLUMNS), 4
+    )
 
     reopened = await open_store(workspace)
 
     assert await reopened.load_scenario(scenario_id) == written(scenario_id, asked)
 
 
+APPROVER_COLUMN = "approved_by"
 VERDICT_COLUMNS = ("verdict_kind", "verdict_words", "stopped")
 UNRECORDED_COLUMNS = ("unrecorded_count", "unrecorded_since", "unrecorded_reason")
 
@@ -301,7 +309,7 @@ async def test_a_store_from_before_why_lines_were_kept_opens_with_its_scenarios_
     store = await open_store(workspace)
     scenario_id = await add_written(store)
     await store.close()
-    drop_columns(state, (*VERDICT_COLUMNS, "without", "adds"), 2)
+    drop_columns(state, (APPROVER_COLUMN, *VERDICT_COLUMNS, "without", "adds"), 3)
 
     reopened = await open_store(workspace)
     loaded = await reopened.load_scenario(scenario_id)
@@ -362,7 +370,7 @@ async def test_a_store_from_before_verdicts_were_kept_opens_with_every_field_and
     )
     await store.update_scenario(StoredScenario(scenario_id, kept))
     await store.close()
-    drop_columns(state, VERDICT_COLUMNS, 1)
+    drop_columns(state, (APPROVER_COLUMN, *VERDICT_COLUMNS), 2)
 
     reopened = await open_store(workspace)
 
@@ -370,6 +378,41 @@ async def test_a_store_from_before_verdicts_were_kept_opens_with_every_field_and
     judged = replace(kept, verdict=VERDICT, stopped=STOPPED)
     assert await reopened.update_scenario(StoredScenario(scenario_id, judged))
     assert await reopened.list_scenarios("s1") == (StoredScenario(scenario_id, judged),)
+
+
+async def test_who_approved_a_scenario_loads_and_lists_with_it_and_clears_to_none(
+    stores: Stores,
+) -> None:
+    scenario_id = await add_written(stores.store)
+    approved = replace(WRITTEN, approval="approved", approved_by=STANDING_APPROVAL)
+
+    assert await stores.store.update_scenario(StoredScenario(scenario_id, approved)) is True
+    assert await stores.store.load_scenario(scenario_id) == written(scenario_id, approved)
+    assert await stores.store.update_scenarios([StoredScenario(scenario_id, WRITTEN)]) == {
+        scenario_id
+    }
+
+    assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, WRITTEN),)
+
+
+async def test_a_store_from_before_approvers_were_kept_reads_its_approved_scenarios_none(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    scenario_id = await add_written(store)
+    approved = replace(WRITTEN, approval="approved", status="failing", verdict=VERDICT)
+    await store.update_scenario(StoredScenario(scenario_id, approved))
+    await store.close()
+    drop_columns(state, (APPROVER_COLUMN,), 1)
+
+    reopened = await open_store(workspace)
+
+    assert await reopened.load_scenario(scenario_id) == written(scenario_id, approved)
+    [listed] = await reopened.list_scenarios("s1")
+    assert (listed.scenario.approval, listed.scenario.approved_by) == ("approved", None)
+    owned = replace(approved, approved_by=OWNER_APPROVAL)
+    assert await reopened.update_scenario(StoredScenario(scenario_id, owned))
+    assert await reopened.list_scenarios("s1") == (StoredScenario(scenario_id, owned),)
 
 
 @pytest.mark.parametrize(

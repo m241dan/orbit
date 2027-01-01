@@ -20,6 +20,7 @@ from orbit.agent.domain.scenarios import (
     UnrecordedRunReason,
     UnrecordedRuns,
     answer_owner,
+    approve_as,
     approve_draft,
     approve_scenario,
     ask_owner,
@@ -34,6 +35,7 @@ from orbit.agent.domain.scenarios import (
     keep_verdict,
     mark_listed,
     mark_stopped,
+    name_approver,
     read_question,
     record_scenario_run,
     refuse_scenario_save,
@@ -51,9 +53,11 @@ from orbit.protocol import (
     DRAFT_SCENARIO,
     FAILING_SCENARIO,
     KILLED_RUN,
+    OWNER_APPROVAL,
     PASSING_SCENARIO,
     RETIRED_SCENARIO,
     SCENARIO_VERDICT,
+    STANDING_APPROVAL,
     UNCLEAR_VERDICT,
     UNCONFIRMED_RUN,
     UNPREPARED_RUN,
@@ -150,7 +154,23 @@ def test_a_scenarios_files_repr_carries_none_of_its_files_text_or_command() -> N
 def test_approving_a_draft_approves_it_keeping_its_status(status: ScenarioStatus) -> None:
     before = stored(status)
 
-    assert approve_scenario(before) == changed(before, approval="approved")
+    assert approve_scenario(before) == changed(
+        before, approval="approved", approved_by=OWNER_APPROVAL
+    )
+
+
+@pytest.mark.parametrize(
+    ("standing", "approved_by"), [(True, STANDING_APPROVAL), (False, OWNER_APPROVAL)]
+)
+def test_an_approval_keeps_who_approved_it(standing: bool, approved_by: str) -> None:
+    approved = approve_as(stored(), name_approver(standing))
+
+    assert isinstance(approved, StoredScenario)
+    assert approved.scenario.approved_by == approved_by
+
+
+def test_a_new_scenario_has_no_approver() -> None:
+    assert SCENARIO.approved_by is None
 
 
 @pytest.mark.parametrize("status", LIVE)
@@ -304,6 +324,15 @@ def test_editing_an_approved_scenario_makes_it_draft_and_waiting() -> None:
     assert (after.scenario.approval, after.scenario.status) == ("draft", "waiting")
 
 
+def test_editing_an_approved_scenario_forgets_who_approved_it() -> None:
+    approved = changed(stored("passing", "approved"), approved_by=STANDING_APPROVAL)
+
+    after = edit_scenario(approved, "New title", "New sentence")
+
+    assert isinstance(after, StoredScenario)
+    assert after.scenario.approved_by is None
+
+
 @pytest.mark.parametrize("approval", APPROVALS)
 def test_editing_a_retired_scenario_is_refused(approval: ScenarioApproval) -> None:
     assert edit_scenario(stored("retired", approval), "New title", "New sentence") == RETIRED
@@ -420,6 +449,12 @@ def test_a_scenario_is_described_by_its_id_wording_author_state_and_needs() -> N
         write_attempts=0,
         write_limit=3,
     )
+
+
+def test_a_scenarios_description_says_who_approved_it() -> None:
+    approved = changed(stored(), approval="approved", approved_by=STANDING_APPROVAL)
+    assert describe_scenario(approved, None, MAX_FALLBACK_FIXES).approved_by == STANDING_APPROVAL
+    assert describe_scenario(stored(), None, MAX_FALLBACK_FIXES).approved_by is None
 
 
 def test_a_scenarios_description_says_whether_its_test_is_saved_and_what_blocks_it() -> None:
@@ -601,19 +636,21 @@ def test_an_unknown_scenario_is_worded_by_its_name() -> None:
     assert word_unknown_scenario(4) == "No scenario S4."
 
 
-def test_approving_a_draft_title_approves_it() -> None:
+def test_approving_a_draft_title_approves_it_by_whoever_approved_it() -> None:
     before = stored("failing")
-    assert approve_draft(before) == changed(before, approval="approved")
+    assert approve_draft(before, STANDING_APPROVAL) == changed(
+        before, approval="approved", approved_by=STANDING_APPROVAL
+    )
 
 
-def test_approving_an_approved_title_leaves_it_as_it_is() -> None:
-    before = stored("passing", "approved")
-    assert approve_draft(before) is before
+def test_approving_an_approved_title_leaves_it_as_it_is_with_its_approver() -> None:
+    before = changed(stored("passing", "approved"), approved_by=OWNER_APPROVAL)
+    assert approve_draft(before, STANDING_APPROVAL) is before
 
 
 @pytest.mark.parametrize("approval", APPROVALS)
 def test_approving_a_retired_title_is_refused(approval: ScenarioApproval) -> None:
-    assert approve_draft(stored("retired", approval)) == RETIRED
+    assert approve_draft(stored("retired", approval), OWNER_APPROVAL) == RETIRED
 
 
 def test_titles_of_held_drafts_and_approved_scenarios_may_be_approved() -> None:

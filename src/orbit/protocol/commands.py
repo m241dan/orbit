@@ -119,11 +119,13 @@ class AcceptTask(_Message):
 
 class ApproveScenarios(_Message):
     """Approve the one-line titles of the open session's hidden scenarios ``scenario_ids``, so
-    they count. One already approved is left as it is. Refused, changing nothing, when any id
-    isn't one of the session's scenarios or is retired."""
+    they count; ``standing`` says they're approved under the owner's standing permission rather
+    than by the owner. One already approved is left as it is. Refused, changing nothing, when
+    any id isn't one of the session's scenarios or is retired."""
 
     type: Literal["approve_scenarios"] = "approve_scenarios"
     scenario_ids: tuple[Annotated[int, Field(ge=1)], ...] = Field(min_length=1)
+    standing: bool = Field(default=False, exclude_if=lambda standing: not standing)
 
 
 class RetireScenarios(_Message):

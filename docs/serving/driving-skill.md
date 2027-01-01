@@ -75,7 +75,14 @@ among them. A draft approved or retired leaves `drafts`, so turning draft again 
 approved, so `deny` or `allow_hour` for a scenario fails before anything is sent, with status 1
 and `A scenario's title can only be approved: answer allow.` (`check_answer`). A `decide` number
 below 1 fails the same way, before anything is sent, with `There is no <what> <n>: they count from
-1.` (`check_number`).
+1.` (`check_number`). `drive decide WS scenario <id> allow --standing` sends it with `standing`
+set, saying the title is approved under the owner's standing permission, so Orbit keeps it as
+`approved_by` `standing` rather than `owner` (see
+[Approving titles](../protocol/scenarios.md#approving-titles)); the skill tells the assistant to
+add it only then, never when the owner approved that title themselves. `--standing` with a
+tool-call or a consultation is wrong usage, exiting with status 2 and `--standing approves a
+scenario, not a tool-call.` or `not a consultation.` (`find_usage_problem`); with `deny` or
+`allow_hour` for a scenario it fails as those do without it.
 
 A `ScenarioChanged` carrying a question is worded as `list_waiting` words it, and `is_for_owner`
 counts every one, so a question ends a watch as it's asked; one answered carries none, and is

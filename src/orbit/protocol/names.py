@@ -209,6 +209,12 @@ DRAFT_SCENARIO: Final = "draft"
 APPROVED_SCENARIO: Final = "approved"
 
 
+ScenarioApprover = str
+
+OWNER_APPROVAL: Final = "owner"
+STANDING_APPROVAL: Final = "standing"
+
+
 ScenarioStatusName = str
 
 WAITING_SCENARIO: Final = "waiting"

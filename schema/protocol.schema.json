@@ -651,7 +651,7 @@
       "type": "object"
     },
     "ApproveScenarios": {
-      "description": "Approve the one-line titles of the open session's hidden scenarios ``scenario_ids``, so\nthey count. One already approved is left as it is. Refused, changing nothing, when any id\nisn't one of the session's scenarios or is retired.",
+      "description": "Approve the one-line titles of the open session's hidden scenarios ``scenario_ids``, so\nthey count; ``standing`` says they're approved under the owner's standing permission rather\nthan by the owner. One already approved is left as it is. Refused, changing nothing, when\nany id isn't one of the session's scenarios or is retired.",
       "properties": {
         "scenario_ids": {
           "items": {
@@ -661,6 +661,11 @@
           "minItems": 1,
           "title": "Scenario Ids",
           "type": "array"
+        },
+        "standing": {
+          "default": false,
+          "title": "Standing",
+          "type": "boolean"
         },
         "type": {
           "const": "approve_scenarios",
@@ -4120,7 +4125,7 @@
       "type": "object"
     },
     "ScenarioChanged": {
-      "description": "The hidden scenario ``scenario_id`` of the session as it now stands: its one-line\n``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its\n``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's\nanswer, if one is; ``written`` says whether its test is saved, ``unrecorded`` how many of\nits runs in a row gave no result, none since its last result, and ``blocked_by`` names a\ntask it needs that ended without landing, if one did; ``without`` says in one line what\ngoes wrong if its behaviour doesn't hold, and ``adds`` names in one line the rule it adds to\nthe owner's design, if it adds one; none of these five from an older orbit, nor ``without``\nfor a scenario proposed before it was kept. ``verdict`` is the arbiter's latest verdict\nacted on and ``stopped`` why Orbit stopped working on it, each none since it last passed or\nwas edited, ``stopped`` also once a new task for it is queued; ``fix_attempts`` counts the\nfixes it has taken of the ``fix_limit`` it may, and ``write_attempts`` the writes of its\n``write_limit``; none of these six from an older orbit. Its files and command are never\nsent. Sent to the connections of its workspace, and logged in its session.",
+      "description": "The hidden scenario ``scenario_id`` of the session as it now stands: its one-line\n``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its\n``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's\nanswer, if one is; ``written`` says whether its test is saved, ``unrecorded`` how many of\nits runs in a row gave no result, none since its last result, and ``blocked_by`` names a\ntask it needs that ended without landing, if one did; ``without`` says in one line what\ngoes wrong if its behaviour doesn't hold, and ``adds`` names in one line the rule it adds to\nthe owner's design, if it adds one; none of these five from an older orbit, nor ``without``\nfor a scenario proposed before it was kept. ``verdict`` is the arbiter's latest verdict\nacted on and ``stopped`` why Orbit stopped working on it, each none since it last passed or\nwas edited, ``stopped`` also once a new task for it is queued; ``fix_attempts`` counts the\nfixes it has taken of the ``fix_limit`` it may, and ``write_attempts`` the writes of its\n``write_limit``; none of these six from an older orbit. ``approved_by`` says who approved\nit, the owner or standing permission, none while it's a draft, for one approved before this\nwas kept or from an older orbit. Its files and command are never sent. Sent to the\nconnections of its workspace, and logged in its session.",
       "properties": {
         "adds": {
           "anyOf": [
@@ -4137,6 +4142,18 @@
         "approval": {
           "title": "Approval",
           "type": "string"
+        },
+        "approved_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Approved By"
         },
         "author": {
           "title": "Author",

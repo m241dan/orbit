@@ -75,7 +75,10 @@ both read as none (migration 47, which changes only this table). Three more null
 keep the arbiter's latest verdict acted on (`verdict_kind` and `verdict_words`) and why Orbit
 stopped working on the scenario (`stopped`), written with every state write and cleared to none
 with it; stores from before them upgrade with every scenario kept and none of the three
-(migration 48, which changes only this table).
+(migration 48, which changes only this table). One more nullable column keeps who approved a
+scenario (`approved_by`, `owner` or `standing`), written with every state write and cleared to
+none as an edit makes it a draft again; stores from before it upgrade with every scenario kept,
+approved ones as approved, and it read as none (migration 49, which changes only this table).
 
 The `turn_memory` table (migration 43, which changes no other table or row) keeps a row a turn
 as it ends (see [How a turn runs in a container](../habitats/runs.md#the-memory-a-turn-used)):

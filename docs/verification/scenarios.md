@@ -72,7 +72,11 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
   missing role's notice is published. Both clear once it passes (`record_scenario_run`) or is
   edited (`edit_scenario`), and `stopped` also as an arbiter, a fix or a repair is queued for
   it. They're kept in three nullable columns, `verdict_kind`, `verdict_words` and `stopped`,
-  which rows written before they were kept read as none.
+  which rows written before they were kept read as none;
+- `approved_by`, who approved it, `owner` or `standing` (see
+  [Approval and status](#approval-and-status)), none while it's a draft. It's kept in a nullable
+  column of the same name, which rows written before it was kept read as none, so a scenario
+  approved before then goes out approved by no one named.
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
 `ScenarioFiles`, in the same row, with its `last_output`: the trimmed output (`trim_output`) of
@@ -119,8 +123,13 @@ command, which approves several at once, so the planner's lines are approved in 
 [Scenarios on the wire](../protocol/scenarios.md#approving-titles)), or from the driving-orbit
 skill, whose `drive show` and `drive watch` list each draft's title as waiting for the owner and
 whose `drive decide WS scenario <id> allow` approves it (see
-[Driving orbit from an assistant](../serving/driving-skill.md)). Approving one already approved
-leaves it as it is; a retired one, or an id the session hasn't, refuses the whole command.
+[Driving orbit from an assistant](../serving/driving-skill.md)). Each approval keeps who gave
+it, as `approved_by`: `standing` when the command's `standing` flag says the owner's standing
+permission approved it, as the driver's `--standing` sets it, and `owner` otherwise. Orbit sees
+the same command either way, so the assistant marks those itself; approvals from before this
+was kept can't be told apart and read none. Approving one already approved leaves it as it is,
+its `approved_by` too; a retired one, or an id the session hasn't, refuses the whole command.
+An edit that makes it a draft again clears `approved_by`.
 Approving a draft whose status is `failing` queues the arbiter for it then (see
 [The arbiter](#the-arbiter)), as `WorkCommands` hands each scenario it approves to the host's
 `ScenarioJudging.queue_arbiter`; one approved while waiting or passing queues none.
@@ -165,8 +174,9 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 
 | Function | Does | Refused |
 |---|---|---|
-| `approve_scenario` | draft → approved | already approved (`Scenario S<id> is already approved.`), retired (`Scenario S<id> is retired.`) |
-| `approve_draft` | draft → approved; an approved scenario stays as it was | retired |
+| `approve_as` | given who approves it (`name_approver` of the command's `standing`): draft → approved, `approved_by` set | already approved (`Scenario S<id> is already approved.`), retired (`Scenario S<id> is retired.`) |
+| `approve_scenario` | as `approve_as`, approved by the owner | as `approve_as` |
+| `approve_draft` | as `approve_as`; an approved scenario stays as it was, its `approved_by` too | retired |
 | `save_scenario_files` | given the `ScenarioFiles` to save: writing → written, status → waiting, one more write attempt, the question and the runs without a result cleared | retired; no files (`Give the scenario at least one file.`); no command or an empty program (`Give the command that runs the scenario.`) |
 | `record_scenario_run` | a pass → passing, a failure → failing, from waiting, failing or passing, whatever the approval, the runs without a result cleared, and on a pass the verdict and `stopped` too; a disputed or retired scenario stays as it was, its question kept | never |
 | `count_unrecorded_run` | given why a run heard at a time gave no result: one more run without a result, keeping the time of the streak's first and taking the new reason; a retired scenario stays as it was | never |
@@ -174,7 +184,7 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 | `ask_owner` | given the arbiter's question: status → disputed, the question set | retired |
 | `answer_owner` | status → failing, the question and `stopped` cleared, since the answer queues an arbiter; the kept verdict stays | retired; no question waiting (`Scenario S<id> has no question waiting.`, from `read_question`) |
 | `retire_scenario` | status → retired, from any state, the question cleared | never |
-| `edit_scenario` | new title and sentence, approval → draft, status → waiting, the question, the runs without a result, the verdict and `stopped` cleared | retired |
+| `edit_scenario` | new title and sentence, approval → draft, status → waiting, the question, the runs without a result, the verdict, `stopped` and `approved_by` cleared | retired |
 | `wait_scenario` | status → waiting; a retired scenario stays retired | never |
 | `count_scenario_fix` | one more fix attempt | never |
 | `keep_verdict` | given a `ScenarioVerdict`: the verdict replaced | never |

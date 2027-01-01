@@ -57,6 +57,7 @@ from orbit.protocol.names import (
     Disposition,
     PauseReason,
     ScenarioApprovalName,
+    ScenarioApprover,
     ScenarioAuthor,
     ScenarioStatusName,
     ScenarioVerdictName,
@@ -697,8 +698,10 @@ class ScenarioChanged(_Message):
     acted on and ``stopped`` why Orbit stopped working on it, each none since it last passed or
     was edited, ``stopped`` also once a new task for it is queued; ``fix_attempts`` counts the
     fixes it has taken of the ``fix_limit`` it may, and ``write_attempts`` the writes of its
-    ``write_limit``; none of these six from an older orbit. Its files and command are never
-    sent. Sent to the connections of its workspace, and logged in its session."""
+    ``write_limit``; none of these six from an older orbit. ``approved_by`` says who approved
+    it, the owner or standing permission, none while it's a draft, for one approved before this
+    was kept or from an older orbit. Its files and command are never sent. Sent to the
+    connections of its workspace, and logged in its session."""
 
     type: Literal["scenario_changed"] = "scenario_changed"
     scenario_id: int = Field(ge=1)
@@ -720,6 +723,7 @@ class ScenarioChanged(_Message):
     fix_limit: int | None = Field(default=None, ge=0)
     write_attempts: int | None = Field(default=None, ge=0)
     write_limit: int | None = Field(default=None, ge=0)
+    approved_by: ScenarioApprover | None = None
 
 
 class Snapshot(_Message):

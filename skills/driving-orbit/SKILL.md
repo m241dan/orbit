@@ -45,6 +45,7 @@ command works on the workspace's open session, the one that runs work.
 | stop the work in a lane | `drive stop WS --lane work`, or `planner` |
 | give the owner's answer | `drive decide WS tool-call 3 allow` |
 | approve a scenario's title | `drive decide WS scenario 3 allow` |
+| approve it under the owner's standing permission | `drive decide WS scenario 3 allow --standing` |
 | answer a scenario's question, in at most 2000 characters | `drive answer WS 3 "TEXT"` |
 | retire a scenario, so it no longer counts or runs | `drive retire WS 3` |
 | ask whether anything runs | `drive idle` |
@@ -78,7 +79,9 @@ container agents work in, and `orbit status` shows what turns cost.
   each scenario title waiting for approval, and pass on their answer with `drive decide`. A
   scenario's title is only approved, with `allow`; no work waits for it meanwhile, so
   `drive watch` returns for a title only as it first asks, and a title already listed doesn't
-  stop the next watch.
+  stop the next watch. When you approve a title under the owner's standing permission, add
+  `--standing`, so Orbit shows it was approved for them; never add it when the owner approved
+  that title themselves.
 - Take each scenario's question to the owner as well: the arbiter asks it when the plan's
   requirement reads two ways, and the scenario waits until it's answered. Pass their words on
   with `drive answer WS SCENARIO "TEXT"`, as they gave them.

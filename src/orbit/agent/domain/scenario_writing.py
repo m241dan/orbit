@@ -20,9 +20,11 @@ from orbit.agent.domain.scenarios import (
 )
 from orbit.protocol import (
     APPROVED_SCENARIO,
+    OWNER_APPROVAL,
     SCENARIO_ORIGIN,
     SCENARIO_WRITER,
     UNSETTLED_STATUSES,
+    ScenarioApprover,
     TaskState,
     extract_title,
 )
@@ -98,12 +100,15 @@ def find_phase_lines(
 
 
 def approve_line(
-    stored: StoredScenario, tasks: Sequence[TaskState], opening: Collection[str]
+    stored: StoredScenario,
+    tasks: Sequence[TaskState],
+    opening: Collection[str],
+    approved_by: ScenarioApprover = OWNER_APPROVAL,
 ) -> StoredScenario | ScenarioRefused:
-    """``stored`` approved as :func:`approve_draft` approves it, its listing decided as it's
-    approved by :func:`decide_listing` over ``tasks`` and the ``opening`` phase's tasks; an
-    approved line is left as it is."""
-    approved = approve_draft(stored)
+    """``stored`` approved by ``approved_by`` as :func:`approve_draft` approves it, its listing
+    decided as it's approved by :func:`decide_listing` over ``tasks`` and the ``opening``
+    phase's tasks; an approved line is left as it is."""
+    approved = approve_draft(stored, approved_by)
     if not isinstance(approved, StoredScenario) or approved == stored:
         return approved
     return _decide_line(approved, tasks, opening)

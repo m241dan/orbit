@@ -403,6 +403,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "ALTER TABLE scenarios ADD COLUMN verdict_words TEXT",
         "ALTER TABLE scenarios ADD COLUMN stopped TEXT",
     ),
+    ("ALTER TABLE scenarios ADD COLUMN approved_by TEXT",),
 )
 
 

@@ -395,14 +395,16 @@ export interface ApprovalRequested {
 }
 /**
  * Approve the one-line titles of the open session's hidden scenarios ``scenario_ids``, so
- * they count. One already approved is left as it is. Refused, changing nothing, when any id
- * isn't one of the session's scenarios or is retired.
+ * they count; ``standing`` says they're approved under the owner's standing permission rather
+ * than by the owner. One already approved is left as it is. Refused, changing nothing, when
+ * any id isn't one of the session's scenarios or is retired.
  */
 export interface ApproveScenarios {
   /**
    * @minItems 1
    */
   scenario_ids: [number, ...number[]];
+  standing?: boolean;
   type: "approve_scenarios";
 }
 export interface AssistantMessage {
@@ -1909,12 +1911,15 @@ export interface PeerMessageSent {
  * acted on and ``stopped`` why Orbit stopped working on it, each none since it last passed or
  * was edited, ``stopped`` also once a new task for it is queued; ``fix_attempts`` counts the
  * fixes it has taken of the ``fix_limit`` it may, and ``write_attempts`` the writes of its
- * ``write_limit``; none of these six from an older orbit. Its files and command are never
- * sent. Sent to the connections of its workspace, and logged in its session.
+ * ``write_limit``; none of these six from an older orbit. ``approved_by`` says who approved
+ * it, the owner or standing permission, none while it's a draft, for one approved before this
+ * was kept or from an older orbit. Its files and command are never sent. Sent to the
+ * connections of its workspace, and logged in its session.
  */
 export interface ScenarioChanged {
   adds?: string | null;
   approval: string;
+  approved_by?: string | null;
   author: string;
   blocked_by?: string | null;
   fix_attempts?: number | null;

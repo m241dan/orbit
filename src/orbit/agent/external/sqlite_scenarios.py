@@ -43,6 +43,7 @@ _STATE_COLUMNS = (
     "verdict_kind",
     "verdict_words",
     "stopped",
+    "approved_by",
 )
 _UNRECORDED_COLUMNS = {
     "unrecorded_count": "count",
@@ -268,6 +269,7 @@ def _encode(scenario: Scenario) -> tuple[str | int | None, ...]:
         scenario.adds,
         *_encode_verdict(scenario.verdict),
         scenario.stopped,
+        scenario.approved_by,
     )
 
 

@@ -37,6 +37,7 @@ from orbit.agent.domain.scenarios import (
     StoredScenario,
     check_approval,
     check_retirement,
+    name_approver,
     retire_scenario,
 )
 from orbit.agent.domain.skills import check_task_skills
@@ -68,6 +69,7 @@ from orbit.protocol import (
     ResetConversation,
     RetireScenarios,
     RunTasks,
+    ScenarioApprover,
     SendMessage,
     SetPlannerDepth,
     Settings,
@@ -141,7 +143,7 @@ class CommandParts:
     refuse_work: Callable[[str | None], WorkRefusal | None]
     pairs: WorkspacePairs
     scenarios: Scenarios
-    approve_line: Callable[[StoredScenario], StoredScenario | ScenarioRefused]
+    approve_line: Callable[[StoredScenario, ScenarioApprover], StoredScenario | ScenarioRefused]
     scenario_approved: Callable[[StoredScenario], Awaitable[None]]
     scenario_retired: Callable[[int], Awaitable[tuple[TaskState, ...]]]
     answer_scenario: Callable[[int, str, Role], Awaitable[ScenarioRefused | None]]
@@ -391,8 +393,8 @@ class WorkCommands:
         self, command: ApproveScenarios | RetireScenarios | AnswerScenario
     ) -> None:
         match command:
-            case ApproveScenarios(scenario_ids=scenario_ids):
-                await self._approve_scenarios(scenario_ids)
+            case ApproveScenarios(scenario_ids=scenario_ids, standing=standing):
+                await self._approve_scenarios(scenario_ids, name_approver(standing))
             case RetireScenarios(scenario_ids=scenario_ids):
                 await self._retire_scenarios(scenario_ids)
             case AnswerScenario(scenario_id=scenario_id, answer=answer):
@@ -400,12 +402,17 @@ class WorkCommands:
             case _:
                 assert_never(command)
 
-    async def _approve_scenarios(self, scenario_ids: tuple[int, ...]) -> None:
+    async def _approve_scenarios(
+        self, scenario_ids: tuple[int, ...], approved_by: ScenarioApprover
+    ) -> None:
         scenarios = self._parts.scenarios
         _refuse_scenario(check_approval(scenarios.stored, scenario_ids))
+        approve_line = self._parts.approve_line
         for scenario_id in scenario_ids:
             held = scenarios.find(scenario_id)
-            approved = await scenarios.change(scenario_id, self._parts.approve_line)
+            approved = await scenarios.change(
+                scenario_id, lambda stored: approve_line(stored, approved_by)
+            )
             _refuse_scenario(approved)
             if isinstance(approved, StoredScenario) and approved != held:
                 await self._parts.scenario_approved(approved)

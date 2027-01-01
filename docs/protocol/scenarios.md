@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Scenarios on the wire
-description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs, the arbiter's question, whether its test is written, its runs in a row without a result, the need blocking it, what goes wrong without it, the rule it adds, its last verdict, why Orbit stopped on it and its fixes and writes against their limits to frontends, never its files or command, STUCK_RUNS, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
+description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs, the arbiter's question, whether its test is written, its runs in a row without a result, the need blocking it, what goes wrong without it, the rule it adds, its last verdict, why Orbit stopped on it, its fixes and writes against their limits and who approved it to frontends, never its files or command, STUCK_RUNS, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/protocol/commands.py
@@ -49,14 +49,17 @@ to frontends, as it now stands:
   it (see [The arbiter](../verification/scenarios.md#the-arbiter));
 - `fix_attempts`, the fixes it has taken, and `fix_limit`, the fixes it may take, the
   `fallback_fixes` setting; `write_attempts`, the writes it has taken, and `write_limit`, the
-  writes it may take before Orbit stops repairing it, 3 (`MAX_WRITE_ATTEMPTS`).
+  writes it may take before Orbit stops repairing it, 3 (`MAX_WRITE_ATTEMPTS`);
+- `approved_by`, who approved it, `owner` or `standing` (`ScenarioApprover`, as
+  `OWNER_APPROVAL` and `STANDING_APPROVAL`), none while it's a draft and for one approved before
+  this was kept (see [Approving titles](#approving-titles)).
 
 `written`, `unrecorded`, `blocked_by`, `without`, `adds`, `verdict`, `stopped`, `fix_attempts`,
-`fix_limit`, `write_attempts` and `write_limit` came within version 7, each none by default, so
+`fix_limit`, `write_attempts`, `write_limit` and `approved_by` came within version 7, each none by default, so
 an older frontend ignores them and an older orbit's events read as none (see
 [Compatibility](compatibility.md)).
 
-The author, approval, status, unrecorded reason and verdict kind are open sets, plain strings with their known values as constants in
+The author, approval, status, unrecorded reason, verdict kind and approver are open sets, plain strings with their known values as constants in
 `orbit.protocol` (`PLANNER_SCENARIO_AUTHOR`, `DRAFT_SCENARIO`, `WAITING_SCENARIO`, `CODE_VERDICT` and the
 rest), so a newer peer may add a value without breaking an older one. Those constants own the
 values: the domain's `ScenarioApproval`, `ScenarioStatus` and `ArbiterVerdict` compare and
@@ -114,9 +117,15 @@ draft's title and a question as waiting for the owner (see
 
 ## Approving titles
 
-`ApproveScenarios(scenario_ids)` approves the one-line titles of the open session's scenarios
+`ApproveScenarios(scenario_ids, standing=False)` approves the one-line titles of the open session's scenarios
 named, at least one, each from 1; a title counts once it's approved. It's one command for many
-ids so that one action can approve all the planner's lines. It's refused as other board
+ids so that one action can approve all the planner's lines. `standing`, left out while false,
+says the titles are approved under the owner's standing permission rather than by the owner
+themselves: Orbit sees the same command either way, so the frontend approving for them marks it,
+as the driving-orbit skill's `drive decide WS scenario <id> allow --standing` does. Each title
+approved keeps who approved it as `approved_by`, `standing` with the flag and `owner` without
+(`name_approver` in `orbit.agent.domain.scenarios`), saved with the scenario and sent on its
+`ScenarioChanged`; an edit that makes it a draft again clears it. It's refused as other board
 commands are: by a read-only view of a saved session (`not_active`) and while storage is halted.
 It's refused whole, changing nothing, coded `invalid`, when any id isn't one of the session's
 scenarios (`No scenario S<id>.`) or is retired (`Scenario S<id> is retired.`), as
@@ -124,9 +133,9 @@ scenarios (`No scenario S<id>.`) or is retired (`Scenario S<id> is retired.`), a
 turn through `Scenarios.change` with `approve_line`, which approves it as `approve_draft` does
 and decides in the same save whether it's late for a scenario writer (see
 [The scenario writer](../verification/scenarios.md#the-scenario-writer)), saved and published
-as a `ScenarioChanged`; one already approved is left as it is, publishing nothing, and the
-command is accepted once. Approving changes only the approval and that unpublished listing,
-never the status, attempts, files or command.
+as a `ScenarioChanged`; one already approved is left as it is, its `approved_by` too,
+publishing nothing, and the command is accepted once. Approving changes only the approval, who
+approved it and that unpublished listing, never the status, attempts, files or command.
 A draft approved while `failing` queues the arbiter to judge it (see
 [The arbiter](../verification/scenarios.md#the-arbiter)).
 When a save fails partway, the scenarios approved before it stay approved and the command is

@@ -261,7 +261,7 @@ def build_decision(run: Run) -> Command | Failed:
     if refused is not None:
         return refused
     if run.args.what == "scenario":
-        return ApproveScenarios(scenario_ids=(run.args.number,))
+        return ApproveScenarios(scenario_ids=(run.args.number,), standing=run.args.standing)
     if run.args.what == "consultation":
         return DecideApproval(consultation=run.args.number, decision=run.args.decision)
     return DecideToolCall(call=run.args.number, decision=run.args.decision)
@@ -380,6 +380,11 @@ def build_parser() -> argparse.ArgumentParser:
     decide.add_argument("what", choices=("tool-call", "consultation", "scenario"))
     decide.add_argument("number", type=int)
     decide.add_argument("decision", choices=("allow", "allow_hour", "deny"))
+    decide.add_argument(
+        "--standing",
+        action="store_true",
+        help="a scenario approved under the owner's standing permission, not by the owner",
+    )
     answer = add("answer", "answer a scenario's question")
     answer.add_argument("scenario", type=int)
     answer.add_argument("text")

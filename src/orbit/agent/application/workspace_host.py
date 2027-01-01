@@ -283,6 +283,7 @@ from orbit.protocol import (
     Notice,
     RenameSession,
     ResumeStorage,
+    ScenarioApprover,
     Settings,
     ShowReport,
     ShowTask,
@@ -2152,8 +2153,10 @@ class WorkspaceHost:
         except StoreFailed as error:
             current_span().error(word_listings_undecided(str(error)), error)
 
-    def _approve_line(self, stored: StoredScenario) -> StoredScenario | ScenarioRefused:
-        return approve_line(stored, self._board.tasks, self._writing.opening)
+    def _approve_line(
+        self, stored: StoredScenario, approved_by: ScenarioApprover
+    ) -> StoredScenario | ScenarioRefused:
+        return approve_line(stored, self._board.tasks, self._writing.opening, approved_by)
 
     async def _hear_scenario_approved(self, stored: StoredScenario) -> None:
         await self._judging.queue_arbiter(stored)

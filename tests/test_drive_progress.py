@@ -672,6 +672,14 @@ def test_a_log_points_to_older_events_unless_it_reached_the_first(
             {"command": "decide", "what": "tool-call", "decision": "allow_hour"},
             "a tool-call is answered allow or deny.",
         ),
+        (
+            {"command": "decide", "what": "tool-call", "decision": "allow", "standing": True},
+            "--standing approves a scenario, not a tool-call.",
+        ),
+        (
+            {"command": "decide", "what": "consultation", "decision": "deny", "standing": True},
+            "--standing approves a scenario, not a consultation.",
+        ),
     ],
 )
 def test_each_wrong_argument_set_is_named(args: dict[str, object], problem: str) -> None:
@@ -686,6 +694,8 @@ def test_each_wrong_argument_set_is_named(args: dict[str, object], problem: str)
         {"command": "open", "session": "session-2"},
         {"command": "decide", "what": "consultation", "decision": "allow_hour"},
         {"command": "decide", "what": "tool-call", "decision": "allow"},
+        {"command": "decide", "what": "tool-call", "decision": "allow", "standing": False},
+        {"command": "decide", "what": "scenario", "decision": "allow", "standing": True},
         {"command": "idle"},
     ],
 )

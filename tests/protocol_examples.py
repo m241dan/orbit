@@ -348,6 +348,7 @@ SCENARIO = ScenarioChanged(
     fix_limit=3,
     write_attempts=1,
     write_limit=3,
+    approved_by="standing",
 )
 
 HABITAT = HabitatChanged(
@@ -385,6 +386,7 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     command(FireTrigger(trigger="super-review", input={"focus": "tests"})),
     command(AcceptTask(task_id="t1")),
     command(ApproveScenarios(scenario_ids=(1, 2))),
+    command(ApproveScenarios(scenario_ids=(4,), standing=True)),
     command(RetireScenarios(scenario_ids=(3,))),
     command(AnswerScenario(scenario_id=1, answer="Count the retries per upload.")),
     command(RemoveTask(task_id="t1")),

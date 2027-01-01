@@ -16,7 +16,9 @@ from orbit.protocol import (
     INTERNAL,
     INVALID,
     NOT_ACTIVE,
+    OWNER_APPROVAL,
     PLANNER_SCENARIO_AUTHOR,
+    STANDING_APPROVAL,
     ApproveScenarios,
     CommandAccepted,
     CommandRefused,
@@ -96,20 +98,48 @@ async def test_approving_keeps_the_status_attempts_files_and_command() -> None:
     await host.close()
 
     assert store.scenarios[added.id] == replace(
-        SCENARIO, write_attempts=1, writing="written", approval="approved", listing="on_time"
+        SCENARIO,
+        write_attempts=1,
+        writing="written",
+        approval="approved",
+        listing="on_time",
+        approved_by=OWNER_APPROVAL,
     )
     assert store.scenario_files[added.id] == WRITTEN
+
+
+async def test_a_standing_approval_and_an_owners_each_say_who_approved() -> None:
+    store = FakeStore()
+    host = host_over(store)
+    await host.scenarios.add(SCENARIO)
+    await host.scenarios.add(SECOND)
+    connection = await joined(host, "owner", read=True)
+    await say(connection, "standing", ApproveScenarios(scenario_ids=(1,), standing=True))
+    standing = await received(connection)
+    await say(connection, "owner", ApproveScenarios(scenario_ids=(2,)))
+    owned = await received(connection)
+    await host.close()
+
+    assert [(e.scenario_id, e.approved_by) for e in changes(standing)] == [(1, STANDING_APPROVAL)]
+    assert [(e.scenario_id, e.approved_by) for e in changes(owned)] == [(2, OWNER_APPROVAL)]
+    assert [store.scenarios[1].approved_by, store.scenarios[2].approved_by] == [
+        STANDING_APPROVAL,
+        OWNER_APPROVAL,
+    ]
 
 
 async def test_approving_an_approved_scenario_is_accepted_publishing_nothing() -> None:
     host = host_over(FakeStore())
     await host.scenarios.add(SCENARIO)
     await host.scenarios.change(1, approve_scenario)
-    events = await approve(host, 1)
+    connection = await joined(host, "owner", read=True)
+    await say(connection, "approve", ApproveScenarios(scenario_ids=(1,), standing=True))
+    events = await received(connection)
     await host.close()
 
     assert outcome(events) == CommandAccepted(command_id="approve", disposition="handled")
     assert changes(events) == []
+    assert [shown.approved_by for shown in host.scenarios.snapshot] == [OWNER_APPROVAL]
 
 
 async def test_approving_an_unknown_scenario_is_refused_changing_nothing() -> None:

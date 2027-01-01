@@ -310,6 +310,10 @@ ACTIONS: tuple[tuple[tuple[str, ...], Command], ...] = (
         DecideApproval(consultation=2, decision="allow_hour"),
     ),
     (("decide", "project", "scenario", "3", "allow"), ApproveScenarios(scenario_ids=(3,))),
+    (
+        ("decide", "project", "scenario", "3", "allow", "--standing"),
+        ApproveScenarios(scenario_ids=(3,), standing=True),
+    ),
     (("answer", "project", "1", "a"), AnswerScenario(scenario_id=1, answer="a")),
     (
         ("retire", "project", "2", "--session", "overview"),
@@ -487,6 +491,10 @@ async def test_watch_fails_when_the_connection_ends() -> None:
         (("open", "p"), "open needs --session."),
         (("remove", "p"), "the following arguments are required: task"),
         (("decide", "p", "tool-call", "1", "allow_hour"), "a tool-call is answered allow or deny."),
+        (
+            ("decide", "p", "consultation", "1", "allow", "--standing"),
+            "--standing approves a scenario, not a consultation.",
+        ),
     ],
 )
 def test_wrong_usage_exits_with_status_2(
