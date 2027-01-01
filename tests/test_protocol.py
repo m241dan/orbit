@@ -86,7 +86,12 @@ from orbit.protocol import (
     event_adapter,
     with_state,
 )
-from orbit.protocol.commands import LARGEST_REPORT_ID, DeleteReport, ShowReport
+from orbit.protocol.commands import (
+    LARGEST_REPORT_ID,
+    ApproveScenarios,
+    DeleteReport,
+    ShowReport,
+)
 
 
 def test_event_json_round_trip() -> None:
@@ -150,6 +155,17 @@ def test_message_sent_carries_no_attachments_unless_given() -> None:
 def test_messages_without_attachments_leave_the_field_out_of_their_dump() -> None:
     assert "attachments" not in SendMessage(agent=PLANNER, text="hi").model_dump()
     assert "attachments" not in MessageSent(command_id="c1", agent=PLANNER, text="hi").model_dump()
+
+
+def test_an_approval_not_standing_leaves_the_field_out_of_its_dump() -> None:
+    approval = ApproveScenarios(scenario_ids=(1,))
+
+    assert "standing" not in approval.model_dump()
+    assert "standing" not in approval.model_dump_json()
+
+
+def test_a_standing_approval_dumps_the_field() -> None:
+    assert ApproveScenarios(scenario_ids=(1,), standing=True).model_dump()["standing"] is True
 
 
 def test_a_finding_of_no_kind_leaves_the_field_out_of_its_dump() -> None:
