@@ -1887,6 +1887,9 @@ def test_limit_processes_sets_the_runners_limit_to_4096_unless_orbit_runner_pids
         ("ORBIT_RUNNER_PIDS=2000\nORBIT_RUNNER_PIDS=6000\n", {}, "6000"),
         ("ORBIT_RUNNER_PIDS=6000\n", {"ORBIT_RUNNER_PIDS": "8000"}, "8000"),
         ("# ORBIT_RUNNER_PIDS=6000\n", {}, "4096"),
+        ('ORBIT_RUNNER_PIDS="6000"\n', {}, "6000"),
+        ("ORBIT_RUNNER_PIDS='6000'\r\n", {}, "6000"),
+        ("  ORBIT_RUNNER_PIDS=6000\n", {}, "6000"),
     ],
 )
 def test_limit_processes_sets_the_runners_limit_orbit_runner_pids_names_as_compose_would(
