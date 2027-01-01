@@ -27,7 +27,7 @@ from orbit.agent.domain.claude_usage import (
     choose_baseline,
     choose_session,
     choose_turn_baseline,
-    count_assistant_usage,
+    find_next_running_count,
     find_next_session,
     find_reported_total,
     find_usage_since,
@@ -578,11 +578,7 @@ class _Turn:
         baseline = choose_turn_baseline(self._start_baseline, self.reported_total)
         events = translate(turn_id, message, baseline)
         self.reported_total = find_reported_total(message, self.reported_total)
-        self._running_count = (
-            NO_RUNNING_COUNT
-            if any(isinstance(event, TurnFinished) for event in events)
-            else count_assistant_usage(self._running_count, message)
-        )
+        self._running_count = find_next_running_count(self._running_count, message)
         return events
 
     def _parse(self, line: str) -> dict[str, Any]:

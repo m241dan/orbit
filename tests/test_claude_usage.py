@@ -15,6 +15,7 @@ from orbit.agent.domain.claude_usage import (
     choose_session,
     choose_turn_baseline,
     count_assistant_usage,
+    find_next_running_count,
     find_next_session,
     find_reported_total,
     find_usage_since,
@@ -286,3 +287,40 @@ def test_a_running_count_is_none_without_an_assistant_message_reporting_usage(
     message: dict[str, Any],
 ) -> None:
     assert count_all(message) is None
+
+
+RUNNING: RunningCount = {"msg_1": Usage(output_tokens=7)}
+
+
+@pytest.mark.parametrize(
+    ("message", "following"),
+    [
+        (
+            {"type": "result", "subtype": "success", "num_turns": 2, "result": "done"},
+            NO_RUNNING_COUNT,
+        ),
+        (
+            {"type": "result", "subtype": "error_during_execution", "is_error": True},
+            NO_RUNNING_COUNT,
+        ),
+        (
+            {
+                "type": "result",
+                "subtype": "error_during_execution",
+                "is_error": True,
+                "num_turns": 0,
+            },
+            NO_RUNNING_COUNT,
+        ),
+        (
+            said("msg_2", {"input_tokens": 2}),
+            {**RUNNING, "msg_2": Usage(input_tokens=2)},
+        ),
+        (said("msg_2", {}), RUNNING),
+        ({"type": "system", "subtype": "init", "session_id": "session-1"}, RUNNING),
+    ],
+)
+def test_the_next_running_count_starts_afresh_on_a_result_and_counts_assistant_usage(
+    message: dict[str, Any], following: RunningCount
+) -> None:
+    assert find_next_running_count(RUNNING, message) == following

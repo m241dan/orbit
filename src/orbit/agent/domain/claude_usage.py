@@ -136,6 +136,12 @@ def count_assistant_usage(count: RunningCount, message: Mapping[str, Any]) -> Ru
     return {**count, body.get("id") or f"#{len(count)}": Usage(**tokens)}
 
 
+def find_next_running_count(count: RunningCount, message: Mapping[str, Any]) -> RunningCount:
+    if message.get("type") == "result":
+        return NO_RUNNING_COUNT
+    return count_assistant_usage(count, message)
+
+
 def sum_running_count(count: RunningCount) -> Usage | None:
     return sum(count.values(), Usage()) if count else None
 
