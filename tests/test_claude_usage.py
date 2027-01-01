@@ -304,13 +304,17 @@ RUNNING: RunningCount = {"msg_1": Usage(output_tokens=7)}
             NO_RUNNING_COUNT,
         ),
         (
+            {"type": "result", "subtype": "error_max_turns", "is_error": True, "num_turns": 3},
+            NO_RUNNING_COUNT,
+        ),
+        (
             {
                 "type": "result",
                 "subtype": "error_during_execution",
                 "is_error": True,
                 "num_turns": 0,
             },
-            NO_RUNNING_COUNT,
+            RUNNING,
         ),
         (
             said("msg_2", {"input_tokens": 2}),
@@ -320,7 +324,7 @@ RUNNING: RunningCount = {"msg_1": Usage(output_tokens=7)}
         ({"type": "system", "subtype": "init", "session_id": "session-1"}, RUNNING),
     ],
 )
-def test_the_next_running_count_starts_afresh_on_a_result_and_counts_assistant_usage(
+def test_the_next_running_count_starts_afresh_on_a_started_result_and_counts_assistant_usage(
     message: dict[str, Any], following: RunningCount
 ) -> None:
     assert find_next_running_count(RUNNING, message) == following

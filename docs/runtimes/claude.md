@@ -118,9 +118,10 @@ message of its own carrying that message's usage (`count_assistant_usage`). A tu
 without a result finishes with a `TurnFinished` carrying that count (`sum_running_count`), `error`
 when the CLI failed and `cancelled` when it was stopped, before the failure is raised or the
 cancellation goes on; with no count, it finishes none, as before. Its cost is `0`: orbit keeps no
-model prices, and `Usage` has no unknown cost. A result replaces the count with its own totals
-and starts it afresh, so a turn stopped after its result reports nothing more: every result does,
-an unstarted one too (`find_next_running_count`, which the runner applies to each message). The count isn't a
+model prices, and `Usage` has no unknown cost. A started result replaces the count with its own totals
+and starts it afresh, so a turn stopped after its result reports nothing more. An unstarted one,
+which brings no totals, keeps the count, so a CLI that fails after it still finishes with what its
+messages reported (`find_next_running_count`, which the runner applies to each message). The count isn't a
 total of the session's, so it leaves the session's baseline as it was: a run killed for memory
 before any result is resumed from a fresh baseline, and the resumed CLI's result counts in full,
 beside what the killed process's messages reported.

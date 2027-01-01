@@ -137,6 +137,8 @@ def count_assistant_usage(count: RunningCount, message: Mapping[str, Any]) -> Ru
 
 
 def find_next_running_count(count: RunningCount, message: Mapping[str, Any]) -> RunningCount:
+    if is_unstarted_result(message):
+        return count
     if message.get("type") == "result":
         return NO_RUNNING_COUNT
     return count_assistant_usage(count, message)
