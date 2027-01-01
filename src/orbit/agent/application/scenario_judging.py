@@ -17,11 +17,7 @@ from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import Role, find_enabled_role, read_availability, role_task
-from orbit.agent.domain.scenario_history import (
-    build_step,
-    take_judged_steps,
-    take_step_if_changed,
-)
+from orbit.agent.domain.scenario_history import answer_owner_step, take_judged_steps
 from orbit.agent.domain.scenario_judging import (
     NO_CODER_STOPPED,
     NO_WRITER_STOPPED,
@@ -64,7 +60,6 @@ from orbit.agent.domain.scenarios import (
     ScenarioStop,
     ScenarioVerdict,
     StoredScenario,
-    answer_owner,
     ask_owner,
     dispute_scenario,
     is_retired,
@@ -82,7 +77,7 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
-from orbit.protocol.scenarios import ANSWERED_STEP, FIX_QUEUED_STEP
+from orbit.protocol.scenarios import FIX_QUEUED_STEP
 
 type _NoticeKind = Literal["arbiters", "fixes", "no_coder", "unwritten"]
 
@@ -329,10 +324,10 @@ class ScenarioJudging:
         question = read_question(held)
         if isinstance(question, ScenarioRefused):
             return question
-        step = build_step(self._parts.tasks.now(), ANSWERED_STEP, words=answer)
+        at = self._parts.tasks.now()
 
         def take_answer(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
-            return take_step_if_changed(stored, answer_owner(stored), step)
+            return answer_owner_step(stored, answer, at)
 
         answered = await self._parts.scenarios.change(scenario_id, take_answer)
         if isinstance(answered, ScenarioRefused):

@@ -19,17 +19,22 @@ from orbit.agent.domain.scenarios import (
     ScenarioVerdict,
     StoredScenario,
     UnrecordedRunReason,
+    answer_owner,
     count_unrecorded_run,
     edit_scenario,
     mark_stopped,
+    retire_scenario,
 )
-from orbit.protocol import CHANGED_RUN, UNCLEAR_VERDICT, UNSENT_RUN
+from orbit.protocol import CHANGED_RUN, UNCLEAR_VERDICT, UNSENT_RUN, ScenarioApprover
 from orbit.protocol.scenarios import (
+    ANSWERED_STEP,
+    APPROVED_STEP,
     ASKED_STEP,
     EDITED_STEP,
     JUDGED_STEP,
     PROPOSED_STEP,
     RAN_STEP,
+    RETIRED_STEP,
     STOPPED_STEP,
     UNRECORDED_RESULT,
 )
@@ -189,6 +194,33 @@ def edit_scenario_step(
     the ``edited`` step that takes at ``at``."""
     edited = edit_scenario(stored, title, sentence)
     return take_step_if_changed(stored, edited, build_step(at, EDITED_STEP))
+
+
+def take_approved_step(
+    stored: StoredScenario,
+    approved: StoredScenario | ScenarioRefused,
+    approved_by: ScenarioApprover,
+    at: datetime,
+) -> StoredScenario | ScenarioRefused:
+    """``approved``, ``stored``'s approval by ``approved_by``, with the ``approved`` step naming
+    its approver taken at ``at`` when that changes its state."""
+    step = build_step(at, APPROVED_STEP, words=approved_by)
+    return take_step_if_changed(stored, approved, step)
+
+
+def retire_scenario_step(stored: StoredScenario, at: datetime) -> StoredScenario:
+    """``stored`` retired, as :func:`retire_scenario` retires it, with the ``retired`` step that
+    takes at ``at`` when it wasn't already."""
+    return take_step_if_changed(stored, retire_scenario(stored), build_step(at, RETIRED_STEP))
+
+
+def answer_owner_step(
+    stored: StoredScenario, answer: str, at: datetime
+) -> StoredScenario | ScenarioRefused:
+    """``stored`` once the owner gives ``answer``, as :func:`answer_owner` takes it, with the
+    ``answered`` step carrying ``answer`` taken at ``at``."""
+    step = build_step(at, ANSWERED_STEP, words=answer)
+    return take_step_if_changed(stored, answer_owner(stored), step)
 
 
 def is_repeated_run(last: ScenarioStep, step: ScenarioStep) -> bool:

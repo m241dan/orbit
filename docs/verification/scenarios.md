@@ -124,16 +124,16 @@ are open sets whose values are constants in `orbit.protocol.scenarios` (`PROPOSE
 | Kind | Taken when | Words | Task |
 |---|---|---|---|
 | `proposed` | `Scenarios.add` stores it, at the scenario's `at` | its author | |
-| `approved` | `ApproveScenarios` approves it | `owner` or `standing` | |
+| `approved` | `ApproveScenarios` approves it (`take_approved_step`) | `owner` or `standing` | |
 | `written` | `save_scenario` saves its files | | the writer's task |
 | `ran` | a run records `passed` or `failed`, or gives no result (`unrecorded`) | the `UnrecordedRunReason` code, for `unrecorded` | |
 | `judged` | the arbiter's verdict is acted on | `<kind>: <the arbiter's words>` | |
 | `asked` | an `unclear` verdict asks the owner, after its `judged` step | the question | |
-| `answered` | `AnswerScenario` answers it | the owner's answer | |
+| `answered` | `AnswerScenario` answers it (`answer_owner_step`) | the owner's answer | |
 | `fix_queued` | a fix task is queued for it | | the fix task |
 | `rewrite_queued` | a writer's task is queued to repair it | | the writer's task |
 | `stopped` | Orbit newly stops working on it (`mark_stopped_step`) | the `stopped` reason | |
-| `retired` | `RetireScenarios` retires it | | |
+| `retired` | `RetireScenarios` retires it (`retire_scenario_step`) | | |
 | `edited` | `edit_scenario_step` edits it | | |
 
 A transition takes its steps by returning a `ChangedScenario`, a `StoredScenario` carrying the

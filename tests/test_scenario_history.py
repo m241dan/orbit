@@ -9,6 +9,7 @@ from orbit.agent.domain.scenario_history import (
     ChangedScenario,
     ScenarioStep,
     add_steps,
+    answer_owner_step,
     build_proposed_step,
     build_step,
     build_unrecorded_step,
@@ -19,6 +20,8 @@ from orbit.agent.domain.scenario_history import (
     list_taken_steps,
     mark_stopped_step,
     record_run_step,
+    retire_scenario_step,
+    take_approved_step,
     take_judged_steps,
     take_step,
     take_step_if_changed,
@@ -30,8 +33,11 @@ from orbit.agent.domain.scenarios import (
     ScenarioStop,
     ScenarioVerdict,
     StoredScenario,
+    answer_owner,
+    approve_as,
     retire_scenario,
 )
+from orbit.protocol import ScenarioApprover
 from orbit.wording import ELLIPSIS
 from tests.scenario_helpers import SCENARIO
 
@@ -187,6 +193,57 @@ def test_an_edit_takes_an_edited_step_and_a_refused_one_none() -> None:
 
     assert steps_of(edited) == (build_step(AT, "edited"),)
     assert isinstance(refused, ScenarioRefused)
+
+
+@pytest.mark.parametrize("approved_by", ["owner", "standing"])
+def test_an_approval_takes_an_approved_step_with_its_approver(
+    approved_by: ScenarioApprover,
+) -> None:
+    approved = approve_as(HELD, approved_by)
+
+    assert steps_of(take_approved_step(HELD, approved, approved_by, AT)) == (
+        build_step(AT, "approved", words=approved_by),
+    )
+
+
+def test_an_approval_leaving_the_state_as_it_was_takes_no_step() -> None:
+    assert take_approved_step(HELD, HELD, "owner", AT) == HELD
+
+
+def test_a_refused_approval_is_passed_through_as_it_is() -> None:
+    refused = ScenarioRefused("Scenario S1 is retired.")
+
+    assert take_approved_step(HELD, refused, "owner", AT) is refused
+
+
+def test_a_retirement_takes_a_retired_step() -> None:
+    retired = retire_scenario_step(HELD, AT)
+
+    assert retired.scenario.status == "retired"
+    assert list_taken_steps(retired) == (build_step(AT, "retired"),)
+
+
+def test_retiring_a_retired_scenario_takes_no_step() -> None:
+    retired = retire_scenario(HELD)
+
+    assert retire_scenario_step(retired, AT) == retired
+
+
+def test_an_answer_takes_an_answered_step_with_the_answer() -> None:
+    asked = StoredScenario(1, replace(SCENARIO, status="disputed", question="Midnight or a day?"))
+
+    answered = answer_owner_step(asked, "After a day.", AT)
+
+    assert isinstance(answered, StoredScenario)
+    assert answered.scenario.question is None
+    assert steps_of(answered) == (build_step(AT, "answered", words="After a day."),)
+
+
+@pytest.mark.parametrize("stored", [HELD, retire_scenario(HELD)])
+def test_an_answer_refused_is_passed_through_as_answer_owner_refuses_it(
+    stored: StoredScenario,
+) -> None:
+    assert answer_owner_step(stored, "After a day.", AT) == answer_owner(stored)
 
 
 def test_three_passes_in_a_row_fold_into_one_step_counting_three_at_the_last_time() -> None:
