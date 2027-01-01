@@ -87,6 +87,7 @@ class Engine:
                 ignore_awaited,
                 ignore_awaited,
                 count_seeds(),
+                lambda: SCENARIO.at,
             )
         )
         desk = desk_for(self.publish, tree=FakeTree(), triggers=triggers)

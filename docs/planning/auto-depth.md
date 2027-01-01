@@ -185,8 +185,9 @@ The goal remembers every task auto accepted for it, across its phases (`Goal.del
 least one of them (`find_goal_scenarios`); drafts hold nothing. `finish_goal` answers from them
 (`decide_finish_goal`):
 
-- while one of them covers a task of the goal that failed, gave up, ended unverified or was
-  cancelled, the call is refused, `S1 covers task 4, which didn't land; deal with that task before
+- while one of them needs a task that ended without landing, still on the board with a final
+  status and no landed work (`find_blocking_need`, the rule a scenario's `blocked_by` comes
+  from), the call is refused, `S1 covers task 4, which didn't land; deal with that task before
   finishing the goal.`, and the goal isn't marked done;
 - while some don't pass yet, the goal is marked done and the reply names them: `Marked the goal
   done. Orbit keeps it open until these approved scenarios pass: S1 (A late login is refused).`;
@@ -200,22 +201,22 @@ goal ends as soon as the last one passes. A scenario a run is going or due for, 
 is being read to run, isn't judged yet (`ScenarioRuns.running`). One that can't get a result stops
 auto instead of holding the goal without end (`find_stuck_scenarios`):
 
-- it covers a task the goal delivered that ended without landing (`error`, `gave_up`,
-  `unverified` or `cancelled`), as a draft of the done turn accepted after `finish_goal` was
-  answered may: `covers task 5, which didn't land`;
+- it needs a task that ended without landing (`error`, `gave_up`, `unverified`, `cancelled`, or
+  completed with no landed work), as a draft of the done turn accepted after `finish_goal` was
+  answered may, by the same `find_blocking_need` rule: `covers task 5, which didn't land`;
 - an arbiter's question waits for your answer: `waits for your answer`;
 - it fails after as many fixes as `fallback_fixes` allows, with no arbiter or fix going for it:
   `still fails after 3 fixes`;
 - it doesn't pass after three writes, with no repair going: `couldn't be written in 3 tries`;
 - it has no files, with no `scenario-writer` task going: `was never written`;
-- its last run's step was killed after its retries, or orbit couldn't prepare it, which records
-  no result and starts no fix, and it hasn't changed or been fired again since, with no writer,
-  repair, arbiter or fix going for it: `had its run killed, with no run going or due` or
-  `couldn't have its run prepared, with no run going or due`. `ScenarioRuns` notes such a run
-  as it hears it (`ScenarioRuns.unfinished`, `note_unfinished_run`), and drops the note as the
-  scenario's run fires again or once its status or version changes. A scenario merely waiting
-  between steps, its failure just confirmed and its arbiter not yet queued, or reopened as its
-  fix lands and its rerun not yet fired, isn't stuck.
+- its last `STUCK_RUNS` (3) runs or more in a row gave no result, as the count kept with it
+  says (`Scenario.unrecorded`: a failure still to confirm, a changed version, a failed save, or a
+  step killed, unprepared or unable to start), with no writer, repair, arbiter or fix going for
+  it: `gave no result in its last 3 runs`. The count outlives a restart, and a run that leaves a
+  scenario killed or unprepared below `STUCK_RUNS` fires one more run for it, so auto never waits
+  on a run nothing would fire again. A scenario merely waiting between steps, its failure just
+  confirmed and its arbiter not yet queued, or reopened as its fix lands and its rerun not yet
+  fired, isn't stuck.
 
 Orbit then says `Auto stopped: approved scenarios can't pass: S1 (A late login is refused) still
 fails after 3 fixes. Send a message to carry on.` and publishes `AutoEnded` with the outcome

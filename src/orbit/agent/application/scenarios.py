@@ -1,7 +1,10 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Collection, Iterable, Mapping, Sequence
+from itertools import groupby
+from operator import itemgetter
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore
+from orbit.agent.domain.scenario_runs import find_blocking_need
 from orbit.agent.domain.scenario_tools import refuse_live_scenario
 from orbit.agent.domain.scenario_writing import decide_undecided_lines, find_unmarked_lines
 from orbit.agent.domain.scenarios import (
@@ -19,36 +22,58 @@ from orbit.agent.domain.scenarios import (
     word_unread_scenarios,
 )
 from orbit.execution import ignore_change
-from orbit.protocol import INTERNAL, ErrorOccurred, ScenarioChanged, TaskState
+from orbit.protocol import (
+    INTERNAL,
+    ErrorOccurred,
+    Event,
+    ScenarioChanged,
+    TaskChanged,
+    TaskListChanged,
+    TaskState,
+)
 from orbit.tracing import current_span
 
 type ScenarioTransition[R] = Callable[[StoredScenario], StoredScenario | R]
 type ScenarioWrite = Callable[[StoredScenario], Awaitable[bool]]
 type HearChanged = Callable[[StoredScenario], None]
 """Hears each scenario's state as a change saved leaves it."""
+type FindTask = Callable[[str], TaskState | None]
+"""The open session's task of an id, as its board holds it, none when it holds none."""
+
+
+def find_no_task(task_id: str) -> TaskState | None:
+    return None
 
 
 class Scenarios:
     """The state of the open session's hidden scenarios, kept in ``store`` with their files and
     command, which are read from it only when wanted, and each change published with
     ``publish`` and told to :attr:`changed`, or to :attr:`changed_together` when changed with
-    others by :meth:`change_many`, each ignoring it until set. Adds and changes are made one at
-    a time; a failed save raises :class:`StoreFailed`, leaving the scenarios and frontends as
-    they were."""
+    others by :meth:`change_many`, each ignoring it until set. Each is published with the need
+    it's blocked by, worked out from the board :attr:`find_task` looks tasks up on, which finds
+    none until set, and published again when a change to the tasks changes that need. Adds and
+    changes are made one at a time; a failed save raises :class:`StoreFailed`, leaving the
+    scenarios and frontends as they were."""
 
     def __init__(self, store: SessionStore, publish: Publish) -> None:
         self._store = store
         self._publish = publish
         self.changed: HearChanged = ignore_change
         self.changed_together: HearChanged = ignore_change
+        self.find_task: FindTask = find_no_task
         self._session_id: str | None = None
         self._scenarios: tuple[StoredScenario, ...] = ()
         self._by_id: Mapping[int, StoredScenario] = {}
+        self._by_need: Mapping[str, tuple[int, ...]] = {}
+        self._blocked: dict[int, str | None] = {}
         self._changing = asyncio.Lock()
 
     @property
     def snapshot(self) -> tuple[ScenarioChanged, ...]:
-        return tuple(describe_scenario(stored) for stored in self._scenarios)
+        return tuple(
+            describe_scenario(stored, self._find_blocking_need(stored))
+            for stored in self._scenarios
+        )
 
     @property
     def stored(self) -> tuple[StoredScenario, ...]:
@@ -84,12 +109,39 @@ class Scenarios:
         async with self._changing:
             await self._take_on(session_id)
             for stored in self._scenarios:
-                await self._publish(describe_scenario(stored))
+                await self._publish(self._describe(stored))
+
+    async def hear_tasks(self, event: Event) -> None:
+        """Publish again each held scenario needing a task ``event`` changes or removes whose
+        blocking need that changes, and none other; nothing is saved."""
+        affected = dict.fromkeys(
+            scenario_id
+            for task_id in _list_changed_task_ids(event)
+            for scenario_id in self._by_need.get(task_id, ())
+        )
+        for scenario_id in affected:
+            stored = self._by_id[scenario_id]
+            if self._find_blocking_need(stored) != self._blocked.get(scenario_id):
+                await self._publish(self._describe(stored))
+
+    def _describe(self, stored: StoredScenario) -> ScenarioChanged:
+        blocked_by = self._find_blocking_need(stored)
+        self._blocked[stored.id] = blocked_by
+        return describe_scenario(stored, blocked_by)
+
+    def _find_blocking_need(self, stored: StoredScenario) -> str | None:
+        tasks = {
+            need: state
+            for need in stored.scenario.needs
+            if (state := self.find_task(need)) is not None
+        }
+        return find_blocking_need(stored, tasks)
 
     async def _take_on(self, session_id: str) -> None:
         listed = await self._list(session_id)
         self._session_id = session_id
         self._hold(() if isinstance(listed, ReadFailed) else listed)
+        self._blocked = {stored.id: self._find_blocking_need(stored) for stored in self._scenarios}
         if isinstance(listed, ReadFailed):
             message = word_unread_scenarios(str(listed))
             await self._publish(ErrorOccurred(code=INTERNAL, message=message))
@@ -101,7 +153,7 @@ class Scenarios:
             return self.snapshot
         listed = await self._list(session_id)
         kept = () if isinstance(listed, ReadFailed) else listed
-        return tuple(describe_scenario(stored) for stored in kept)
+        return tuple(describe_scenario(stored, None) for stored in kept)
 
     async def add(self, scenario: Scenario) -> StoredScenario | ScenarioRefused:
         """Store ``scenario`` and take it on, refused when the session keeps as many live
@@ -113,7 +165,7 @@ class Scenarios:
             scenario_id = await self._store.add_scenario(scenario)
             stored = StoredScenario(scenario_id, scenario)
             self._hold((*self._scenarios, stored))
-            await self._publish(describe_scenario(stored))
+            await self._publish(self._describe(stored))
             return stored
 
     async def change[R](
@@ -148,7 +200,7 @@ class Scenarios:
     async def _hold_saved(self, saved: Sequence[StoredScenario]) -> None:
         self._hold(_replace_held(self._scenarios, saved))
         for stored in saved:
-            await self._publish(describe_scenario(stored))
+            await self._publish(self._describe(stored))
             self.changed_together(stored)
 
     def _apply[R](
@@ -221,13 +273,14 @@ class Scenarios:
         if not await write(changed):
             return _refuse_unknown(changed.id)
         self._hold(_replace_held(self._scenarios, (changed,)))
-        await self._publish(describe_scenario(changed))
+        await self._publish(self._describe(changed))
         self.changed(changed)
         return changed
 
     def _hold(self, scenarios: tuple[StoredScenario, ...]) -> None:
         self._scenarios = scenarios
         self._by_id = {stored.id: stored for stored in scenarios}
+        self._by_need = _group_by_need(scenarios)
 
     async def _list(self, session_id: str) -> tuple[StoredScenario, ...] | ReadFailed:
         try:
@@ -235,6 +288,25 @@ class Scenarios:
         except ReadFailed as error:
             current_span().error(word_unread_scenarios(str(error)), error)
             return error
+
+
+def _list_changed_task_ids(event: Event) -> tuple[str, ...]:
+    """The ids of the tasks ``event`` says changed or were removed, none for an event about
+    anything else."""
+    match event:
+        case TaskChanged(task=task):
+            return (task.id,)
+        case TaskListChanged(changed=changed, removed=removed):
+            return (*(state.id for state in changed), *removed)
+    return ()
+
+
+def _group_by_need(scenarios: Iterable[StoredScenario]) -> Mapping[str, tuple[int, ...]]:
+    pairs = sorted((need, stored.id) for stored in scenarios for need in stored.scenario.needs)
+    return {
+        need: tuple(scenario_id for _, scenario_id in found)
+        for need, found in groupby(pairs, key=itemgetter(0))
+    }
 
 
 def _list_changed(

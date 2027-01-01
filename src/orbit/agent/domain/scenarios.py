@@ -12,6 +12,7 @@ from orbit.protocol import (
     RETIRED_SCENARIO,
     WAITING_SCENARIO,
     ScenarioChanged,
+    UnrecordedRunsState,
 )
 from orbit.protocol.scenarios import name_scenario
 
@@ -20,6 +21,9 @@ ScenarioStatus = Literal["waiting", "failing", "passing", "disputed", "retired"]
 ScenarioRunResult = Literal["passed", "failed"]
 ScenarioWriting = Literal["unwritten", "written"]
 ScenarioListing = Literal["unlisted", "on_time", "late", "listed"]
+UnrecordedRunReason = Literal[
+    "unconfirmed", "changed", "unsaved", "killed", "unprepared", "unstarted"
+]
 
 NO_FILES = "Give the scenario at least one file."
 NO_COMMAND = "Give the command that runs the scenario."
@@ -37,6 +41,16 @@ LISTED_SCENARIO: Final = "listed"
 
 
 @dataclass(frozen=True)
+class UnrecordedRuns:
+    """How many of a scenario's runs in a row gave no result, ``count``, the time the first of
+    them was heard, ``since``, and why the last one gave none, ``reason``."""
+
+    count: int
+    since: datetime
+    reason: UnrecordedRunReason
+
+
+@dataclass(frozen=True)
 class Scenario:
     """The state of a hidden scenario of the session ``session_id``: its one-line ``title``,
     its Given/When/Then ``sentence``, the ``interface`` it drives and the tasks it ``needs``,
@@ -44,8 +58,9 @@ class Scenario:
     which are kept apart, in :class:`ScenarioFiles`, ``listing`` whether a writer's task has
     ever listed it, kept when that task is removed, or, as it was approved, it was found late
     and waits for a writer's task of its own or on time for its phase's writer, unlisted until
-    then, and ``question`` is the arbiter's question waiting for the owner's answer, if one
-    is."""
+    then, ``question`` is the arbiter's question waiting for the owner's answer, if one is,
+    and ``unrecorded`` counts its runs in a row that gave no result, none since its last result,
+    rewrite or edit."""
 
     session_id: str
     title: str
@@ -61,6 +76,7 @@ class Scenario:
     writing: ScenarioWriting = UNWRITTEN_SCENARIO
     question: str | None = None
     listing: ScenarioListing = UNLISTED_SCENARIO
+    unrecorded: UnrecordedRuns | None = None
 
 
 @dataclass(frozen=True)
@@ -114,7 +130,9 @@ class ScenarioRefused:
     reason: str
 
 
-def describe_scenario(stored: StoredScenario) -> ScenarioChanged:
+def describe_scenario(stored: StoredScenario, blocked_by: str | None) -> ScenarioChanged:
+    """``stored`` as frontends see it, with the need found to have ended without landing,
+    ``blocked_by``, if one was."""
     scenario = stored.scenario
     return ScenarioChanged(
         scenario_id=stored.id,
@@ -125,6 +143,17 @@ def describe_scenario(stored: StoredScenario) -> ScenarioChanged:
         status=scenario.status,
         needs=scenario.needs,
         question=scenario.question,
+        written=scenario.writing == WRITTEN_SCENARIO,
+        unrecorded=_describe_unrecorded(scenario.unrecorded),
+        blocked_by=blocked_by,
+    )
+
+
+def _describe_unrecorded(unrecorded: UnrecordedRuns | None) -> UnrecordedRunsState | None:
+    if unrecorded is None:
+        return None
+    return UnrecordedRunsState(
+        count=unrecorded.count, since=unrecorded.since, reason=unrecorded.reason
     )
 
 
@@ -195,6 +224,7 @@ def save_scenario_files(
         status=WAITING_SCENARIO,
         write_attempts=stored.scenario.write_attempts + 1,
         question=None,
+        unrecorded=None,
     )
     return replace(stored, scenario=saved)
 
@@ -202,7 +232,24 @@ def save_scenario_files(
 def record_scenario_run(stored: StoredScenario, result: ScenarioRunResult) -> StoredScenario:
     if stored.scenario.status in SETTLED_STATUSES:
         return stored
-    return replace(stored, scenario=replace(stored.scenario, status=RUN_STATUSES[result]))
+    recorded = replace(stored.scenario, status=RUN_STATUSES[result], unrecorded=None)
+    return replace(stored, scenario=recorded)
+
+
+def count_unrecorded_run(
+    stored: StoredScenario, reason: UnrecordedRunReason, at: datetime
+) -> StoredScenario:
+    """``stored`` once a run of it heard at ``at`` gave no result, for ``reason``: one more in its
+    streak, which keeps the time of its first; a retired scenario stays as it was."""
+    if is_retired(stored):
+        return stored
+    held = stored.scenario.unrecorded
+    counted = (
+        UnrecordedRuns(1, at, reason)
+        if held is None
+        else UnrecordedRuns(held.count + 1, held.since, reason)
+    )
+    return replace(stored, scenario=replace(stored.scenario, unrecorded=counted))
 
 
 def dispute_scenario(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
@@ -256,6 +303,7 @@ def edit_scenario(
         approval=DRAFT_SCENARIO,
         status=WAITING_SCENARIO,
         question=None,
+        unrecorded=None,
     )
     return replace(stored, scenario=edited)
 

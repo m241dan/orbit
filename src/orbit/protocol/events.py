@@ -59,6 +59,7 @@ from orbit.protocol.names import (
     ScenarioApprovalName,
     ScenarioAuthor,
     ScenarioStatusName,
+    UnrecordedReasonName,
 )
 
 if TYPE_CHECKING:
@@ -663,12 +664,25 @@ class PeerMessageSent(_Message):
     text: str
 
 
+class UnrecordedRunsState(_Message):
+    """How many of a scenario's runs in a row gave no result, ``count``, the time the first of
+    them was heard, ``since``, and the last one's ``reason``: ``unconfirmed``, ``changed``,
+    ``unsaved``, ``killed``, ``unprepared`` or ``unstarted``."""
+
+    count: int = Field(ge=1)
+    since: AwareDatetime
+    reason: UnrecordedReasonName
+
+
 class ScenarioChanged(_Message):
     """The hidden scenario ``scenario_id`` of the session as it now stands: its one-line
     ``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its
     ``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's
-    answer, if one is; its files and command are never sent. Sent to the connections of its
-    workspace, and logged in its session."""
+    answer, if one is; ``written`` says whether its test is saved, ``unrecorded`` how many of
+    its runs in a row gave no result, none since its last result, and ``blocked_by`` names a
+    task it needs that ended without landing, if one did; none of the three from an older
+    orbit. Its files and command are never sent. Sent to the connections of its workspace, and
+    logged in its session."""
 
     type: Literal["scenario_changed"] = "scenario_changed"
     scenario_id: int = Field(ge=1)
@@ -679,6 +693,9 @@ class ScenarioChanged(_Message):
     status: ScenarioStatusName
     needs: tuple[str, ...]
     question: str | None = None
+    written: bool | None = None
+    unrecorded: UnrecordedRunsState | None = None
+    blocked_by: str | None = None
 
 
 class Snapshot(_Message):

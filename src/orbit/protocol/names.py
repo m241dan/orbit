@@ -218,6 +218,16 @@ DISPUTED_SCENARIO: Final = "disputed"
 RETIRED_SCENARIO: Final = "retired"
 
 
+UnrecordedReasonName = str
+
+UNCONFIRMED_RUN: Final = "unconfirmed"
+CHANGED_RUN: Final = "changed"
+UNSAVED_RUN: Final = "unsaved"
+KILLED_RUN: Final = "killed"
+UNPREPARED_RUN: Final = "unprepared"
+UNSTARTED_RUN: Final = "unstarted"
+
+
 PAIR_INTEGRATION = "pair-integration"
 
 

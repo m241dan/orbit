@@ -44,7 +44,12 @@ DONE = Goal(finished=1, summary="Built.", delivered=("1",))
 
 
 def task(task_id: str, status: TaskStatus = "completed") -> TaskState:
-    return TaskState(id=task_id, task=TaskSpec(prompt=f"Task {task_id}\n\nDo it."), status=status)
+    return TaskState(
+        id=task_id,
+        task=TaskSpec(prompt=f"Task {task_id}\n\nDo it."),
+        status=status,
+        commit="abc123" if status == "completed" else None,
+    )
 
 
 def side_task(prompt: str, role: str, origin: str, status: TaskStatus = "running") -> TaskState:
@@ -136,7 +141,7 @@ def test_the_cap_of_fixes_is_the_one_given() -> None:
 )
 def test_a_scenario_at_the_cap_with_an_arbiter_or_fix_going_isnt_stuck(going: TaskState) -> None:
     failing = approved(status="failing", fix_attempts=3)
-    assert find_stuck_scenarios([failing], [going], 3, ()) == ()
+    assert find_stuck_scenarios([failing], [going], 3) == ()
 
 
 def test_a_question_waiting_for_the_owner_stops_auto() -> None:
@@ -156,19 +161,30 @@ def test_a_scenario_written_three_times_that_cant_pass_stops_auto_unless_repaire
     repairing = side_task(
         "Repair hidden scenario S1: Behaviour 1", SCENARIO_WRITER, SCENARIO_ORIGIN, "pending"
     )
-    assert find_stuck_scenarios([capped], [], 3, ()) == ((1, "couldn't be written in 3 tries"),)
-    assert find_stuck_scenarios([capped], [repairing], 3, ()) == ()
+    assert find_stuck_scenarios([capped], [], 3) == ((1, "couldn't be written in 3 tries"),)
+    assert find_stuck_scenarios([capped], [repairing], 3) == ()
 
 
-@pytest.mark.parametrize("status", sorted(ENDED_UNDONE_STATUSES))
+UNLANDED = [task("5", status) for status in sorted(ENDED_UNDONE_STATUSES)] + [
+    TaskState(id="5", task=TaskSpec(prompt="Task 5"), status="completed")
+]
+
+
+@pytest.mark.parametrize("unlanded", UNLANDED)
 def test_a_done_goal_whose_scenario_covers_a_task_that_didnt_land_stops_auto_naming_both(
-    status: TaskStatus,
+    unlanded: TaskState,
 ) -> None:
     goal = Goal(finished=1, summary="Built.", delivered=("5",))
-    decision = decide_idle(goal, [task("5", status)], held=held(approved(needs=("5",))))
+    decision = decide_idle(goal, [unlanded], held=held(approved(needs=("5",))))
     assert isinstance(decision, StopAuto)
     assert decision.outcome == "scenarios_stuck"
     assert decision.stuck == "S1 (Behaviour 1) covers task 5, which didn't land"
+
+
+def test_a_need_that_didnt_land_is_named_before_any_other_reason() -> None:
+    asked = approved(needs=("5",), question="Which?", writing="unwritten")
+    found = find_stuck_scenarios([asked], [task("5", "gave_up")], 3)
+    assert found == ((1, "covers task 5, which didn't land"),)
 
 
 @pytest.mark.parametrize("status", ["running", "completed"])
@@ -222,11 +238,17 @@ def test_finishing_a_goal_with_no_scenarios_is_marked_done_as_before() -> None:
     assert FinishAnswer("Marked the goal done.", "done") == FINISHED_GOAL
 
 
-@pytest.mark.parametrize("status", ["error", "gave_up", "unverified", "cancelled"])
+@pytest.mark.parametrize(
+    "unlanded",
+    [
+        *(task("1", status) for status in ("error", "gave_up", "unverified", "cancelled")),
+        TaskState(id="1", task=TaskSpec(prompt="Task 1"), status="completed"),
+    ],
+)
 def test_finishing_while_a_scenario_covers_a_task_that_didnt_land_is_refused(
-    status: TaskStatus,
+    unlanded: TaskState,
 ) -> None:
-    answer = decide_finish_goal(("1",), (approved(),), [task("1", status)])
+    answer = decide_finish_goal(("1",), (approved(),), [unlanded])
     assert answer == FinishAnswer(
         "S1 covers task 1, which didn't land; deal with that task before finishing the goal.",
         "refused",

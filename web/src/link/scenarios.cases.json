@@ -8,7 +8,8 @@
     "DISPUTED_SCENARIO": "disputed",
     "RETIRED_SCENARIO": "retired",
     "SCENARIO_PREFIX": "S",
-    "MAX_ANSWER_CHARACTERS": 2000
+    "MAX_ANSWER_CHARACTERS": 2000,
+    "STUCK_RUNS": 3
   },
   "names": [
     { "scenario_id": 1, "name": "S1" },

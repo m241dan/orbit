@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from orbit.agent.application.autopilot import Autopilot
 from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.proofs import ALREADY_FIXED
 from orbit.agent.domain.scenarios import WRITTEN_SCENARIO, StoredScenario
 from orbit.protocol import (
     APPROVED_SCENARIO,
@@ -64,7 +65,7 @@ async def test_a_held_goal_scenarios_confirmed_failure_doesnt_stop_auto_before_i
     autopilot = held.autopilot()
     task_id = held.board.add_draft(TaskSpec(prompt="Task\n\nDo it."), PLANNER)
     await autopilot.turn_ended(EndedTurn(PLANNER, "completed", (task_id,)))
-    held.board.finish(task_id, "completed", NOW, "")
+    held.board.finish(task_id, "completed", NOW, ALREADY_FIXED)
     autopilot.note_idle()
     await autopilot.turn_ended(EndedTurn(PLANNER, "completed", (), done="Built."))
     scenario = replace(

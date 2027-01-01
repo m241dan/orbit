@@ -8,6 +8,7 @@ from orbit.protocol.names import (
 )
 
 SCENARIO_PREFIX: Final = "S"
+STUCK_RUNS: Final = 3
 
 
 def is_waiting_for_approval(approval: ScenarioApprovalName, status: ScenarioStatusName) -> bool:

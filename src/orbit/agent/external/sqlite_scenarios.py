@@ -13,6 +13,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioCommand,
     ScenarioFiles,
     StoredScenario,
+    UnrecordedRuns,
 )
 from orbit.agent.external.sqlite_schema import transaction
 from orbit.agent.external.sqlite_usage import stored_time
@@ -33,7 +34,15 @@ _STATE_COLUMNS = (
     "writing",
     "question",
     "listing",
+    "unrecorded_count",
+    "unrecorded_since",
+    "unrecorded_reason",
 )
+_UNRECORDED_COLUMNS = {
+    "unrecorded_count": "count",
+    "unrecorded_since": "since",
+    "unrecorded_reason": "reason",
+}
 _FILE_COLUMNS = ("files", "command")
 _CHANGEABLE = tuple(column for column in _STATE_COLUMNS if column != "session_id")
 _SCENARIO_KEY = "workspace_id = ? AND id = ? AND session_id = ?"
@@ -246,7 +255,14 @@ def _encode(scenario: Scenario) -> tuple[str | int | None, ...]:
         scenario.writing,
         scenario.question,
         scenario.listing,
+        *_encode_unrecorded(scenario.unrecorded),
     )
+
+
+def _encode_unrecorded(unrecorded: UnrecordedRuns | None) -> tuple[int | str | None, ...]:
+    if unrecorded is None:
+        return (None, None, None)
+    return (unrecorded.count, stored_time(unrecorded.since), unrecorded.reason)
 
 
 def _encode_files(written: ScenarioFiles) -> tuple[str, str]:
@@ -255,10 +271,24 @@ def _encode_files(written: ScenarioFiles) -> tuple[str, str]:
 
 def _decode(row: tuple[Any, ...]) -> StoredScenario:
     scenario_id, *values = row
-    fields = dict(zip(_STATE_COLUMNS, values, strict=True))
+    columns = dict(zip(_STATE_COLUMNS, values, strict=True))
+    fields = {
+        column: value for column, value in columns.items() if column not in _UNRECORDED_COLUMNS
+    }
     needs = _load_json(scenario_id, "needs", fields["needs"])
-    scenario = _validate(scenario_id, _SCENARIO, {**fields, "needs": needs})
+    unrecorded = _collect_unrecorded(columns)
+    scenario = _validate(
+        scenario_id, _SCENARIO, {**fields, "needs": needs, "unrecorded": unrecorded}
+    )
     return StoredScenario(id=int(scenario_id), scenario=scenario)
+
+
+def _collect_unrecorded(columns: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The fields of a row's unrecorded runs by name, none when its count is empty, as a row
+    saved with none or before they were kept has it."""
+    if columns["unrecorded_count"] is None:
+        return None
+    return {field: columns[column] for column, field in _UNRECORDED_COLUMNS.items()}
 
 
 def _decode_files(scenario_id: int, files: str, command: str) -> ScenarioFiles:

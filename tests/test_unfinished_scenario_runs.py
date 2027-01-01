@@ -1,11 +1,10 @@
-import asyncio
 from dataclasses import dataclass, replace
 
 from orbit.agent.application.autopilot import Autopilot
 from orbit.agent.domain.autopilot import AutoState, Goal
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.scenarios import StoredScenario
-from orbit.agent.domain.verification import StepFailed, StepKilled
+from orbit.agent.domain.scenarios import StoredScenario, UnrecordedRuns
+from orbit.agent.domain.verification import KILL_RETRIES, StepFailed, StepKilled
 from orbit.protocol import (
     APPROVED_SCENARIO,
     HANDLED,
@@ -16,9 +15,11 @@ from orbit.protocol import (
     Notice,
     RunTasks,
 )
+from orbit.protocol.scenarios import STUCK_RUNS
 from tests.agent_fakes import FakeStore
 from tests.autopilot_fakes import autopilot_parts
 from tests.scenario_helpers import MARKER, SCENARIO, ScenarioSetRun
+from tests.task_clocks import NOW
 from tests.waiting import eventually
 
 
@@ -30,8 +31,8 @@ class FakeLane:
 
 class HeldRun:
     """The ``scenarios`` set run through :class:`ScenarioRuns` for a goal marked done, whose
-    autopilot reads the run's scenarios, those it runs and those whose run came out unfinished,
-    and hears each scenario changed; :attr:`announced` holds what it announced."""
+    autopilot reads the run's scenarios and those it runs, and hears each scenario changed;
+    :attr:`announced` holds what it announced."""
 
     def __init__(self) -> None:
         self.run = ScenarioSetRun(FakeStore())
@@ -42,7 +43,6 @@ class HeldRun:
                 announce=self.announced.append,
                 scenarios=lambda: self.run.scenarios.stored,
                 running=lambda: self.run.runs.running,
-                unfinished=lambda: self.run.runs.unfinished,
             )
         )
         self.autopilot.restore(AutoState(Goal(finished=1, summary="Built.", delivered=("1",))))
@@ -74,53 +74,53 @@ class HeldRun:
     def notices(self) -> list[str]:
         return [event.message for event in self.announced if isinstance(event, Notice)]
 
+    def unrecorded(self, scenario_id: int) -> UnrecordedRuns | None:
+        stored = self.run.scenarios.find(scenario_id)
+        assert stored is not None
+        return stored.scenario.unrecorded
 
-async def test_a_held_goals_scenario_whose_run_is_killed_stops_auto_naming_it() -> None:
+
+async def test_a_held_goals_scenario_whose_runs_are_killed_stops_auto_after_stuck_runs() -> None:
     held = HeldRun()
     scenario_id = await held.add()
     held.run.outcomes = {f"S{scenario_id}": StepKilled(MARKER)}
 
-    await held.run_once()
+    await held.run_once(STUCK_RUNS)
 
-    assert held.run.runs.unfinished == {scenario_id: "killed"}
+    assert held.unrecorded(scenario_id) == UnrecordedRuns(STUCK_RUNS, NOW, "killed")
     assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
     assert held.notices()[-1] == (
         f"Auto stopped: approved scenarios can't pass: S{scenario_id} (A late login is refused)"
-        " had its run killed, with no run going or due. Send a message to carry on."
+        " gave no result in its last 3 runs. Send a message to carry on."
     )
 
 
-async def test_a_held_goals_scenario_whose_run_cant_be_prepared_stops_auto_naming_it() -> None:
+async def test_a_held_goals_scenario_whose_runs_cant_be_prepared_stops_auto_after_stuck_runs() -> (
+    None
+):
     held = HeldRun()
     scenario_id = await held.add()
     held.run.no_room_for = {f"S{scenario_id}"}
 
-    await held.run_once()
+    await held.run_once(STUCK_RUNS)
 
-    assert held.run.runs.unfinished == {scenario_id: "unprepared"}
+    assert held.unrecorded(scenario_id) == UnrecordedRuns(STUCK_RUNS, NOW, "unprepared")
     assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
-    assert "couldn't have its run prepared" in held.notices()[-1]
 
 
-async def test_firing_a_killed_scenario_again_holds_the_goal_open_until_that_run_passes() -> None:
+async def test_a_killed_run_fires_once_more_and_the_goal_ends_once_that_run_passes() -> None:
     held = HeldRun()
     scenario_id = await held.add()
-    held.run.outcomes = {f"S{scenario_id}": StepKilled(MARKER)}
-    assert held.run.runs.fire("scenarios") is True
-    await eventually(lambda: held.run.runs.unfinished == {scenario_id: "killed"})
-    ran = len(held.run.ran)
-    held.run.outcomes = {}
-    held.run.gate = asyncio.Event()
+    held.run.series = {f"S{scenario_id}": [StepKilled(MARKER)] * (KILL_RETRIES + 1)}
 
-    assert held.run.runs.fire("scenarios") is True
-    await eventually(lambda: len(held.run.ran) == ran + 1)
-    held.autopilot.note_scenarios()
+    await held.run_once(2)
 
-    assert held.run.runs.unfinished == {}
-    assert held.ended() == []
-    held.run.gate.set()
-    await eventually(lambda: len(held.run.results) == 2)
-    held.autopilot.note_scenarios()
+    assert [result.verdicts for result in held.run.results] == [
+        ((f"S{scenario_id}", "killed"),),
+        ((f"S{scenario_id}", "passed"),),
+    ]
+    assert held.run.status(scenario_id) == "passing"
+    assert held.unrecorded(scenario_id) is None
     assert held.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
 
 
@@ -132,5 +132,5 @@ async def test_a_confirmed_failure_heard_from_a_run_doesnt_stop_auto() -> None:
     await held.run_once(2)
 
     assert held.run.status(scenario_id) == "failing"
-    assert held.run.runs.unfinished == {}
+    assert held.unrecorded(scenario_id) is None
     assert held.ended() == []

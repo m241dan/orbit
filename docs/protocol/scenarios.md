@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Scenarios on the wire
-description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs and the arbiter's question to frontends, never its files or command, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
+description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs, the arbiter's question, whether its test is written, its runs in a row without a result and the need blocking it to frontends, never its files or command, STUCK_RUNS, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/protocol/commands.py
@@ -25,9 +25,22 @@ to frontends, as it now stands:
 - `status`, `waiting`, `failing`, `passing`, `disputed` or `retired` (`ScenarioStatusName`);
 - `needs`, the ids of the tasks it needs before it can pass;
 - `question`, the arbiter's question waiting for the owner's answer, none by default and once
-  answered.
+  answered;
+- `written`, whether its test is saved;
+- `unrecorded`, an `UnrecordedRunsState(count, since, reason)`: how many of its runs in a row
+  gave no result, from 1, the aware time the first of them was heard, and why the last gave
+  none, an `UnrecordedReasonName` (`unconfirmed`, `changed`, `unsaved`, `killed`, `unprepared`
+  or `unstarted`, as `UNCONFIRMED_RUN` and the rest); none while its last run gave a result, and
+  once it's rewritten or edited;
+- `blocked_by`, the id of a task it needs that ended without landing, none while none did; it's
+  worked out from the board, never stored, and the scenario goes out again whenever it changes
+  (see [How they reach frontends](../verification/scenarios.md#how-they-reach-frontends)).
 
-The three are open sets, plain strings with their known values as constants in
+`written`, `unrecorded` and `blocked_by` came within version 7, each none by default, so an older
+frontend ignores them and an older orbit's events read as none (see
+[Compatibility](compatibility.md)).
+
+The author, approval, status and unrecorded reason are open sets, plain strings with their known values as constants in
 `orbit.protocol` (`PLANNER_SCENARIO_AUTHOR`, `DRAFT_SCENARIO`, `WAITING_SCENARIO` and the
 rest), so a newer peer may add a value without breaking an older one. Those constants own the
 values: the domain's `ScenarioApproval` and `ScenarioStatus` compare and default with them, and a
@@ -49,7 +62,9 @@ That module is also the web app's one owner of the scenario values, exporting ev
 status constant `orbit.protocol` has, which its view and Flow's scenario gate compare with; the
 cases file's `values` hold them, a Python test ties them to `orbit.protocol`'s constants and a
 web test to the module's exports, so a value renamed on one side fails the tests until the other
-follows.
+follows. Among them is `STUCK_RUNS` (3), how many runs in a row without a result make a scenario
+stuck, written once in `orbit.protocol.scenarios`, which auto's stuck rule reads, and mirrored
+as the web app's `STUCK_RUNS`.
 
 A scenario goes by `S` and its decimal id, such as `S12`, in the scenarios panel, Flow's Trace,
 the `scenarios` set's step names and orbit's messages. That name is written once too:
@@ -70,7 +85,8 @@ then published once, to the connections of the workspace, and logged in the sess
 the scenario as it was, publishes nothing, and a failed save raises, leaving the scenarios held
 and the frontends as they were. Changes are made one at a time, each to the scenario as the last
 left it; a scenarios run's results are saved together, then each changed scenario is published
-once. A scenario proposed while the session keeps 300 that aren't retired is refused, adding
+once. A change to the board's tasks publishes again, saving nothing, each scenario needing a task
+it changed or removed whose `blocked_by` changes with it, and no other. A scenario proposed while the session keeps 300 that aren't retired is refused, adding
 and publishing nothing. When the scenarios can't be read, it holds none, with an
 `ErrorOccurred` coded `internal`: `The scenarios couldn't be read, so none are shown: <why>`.
 

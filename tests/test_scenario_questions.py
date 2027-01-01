@@ -252,7 +252,8 @@ async def test_answering_a_question_is_accepted_publishing_the_scenario_and_an_a
 
     assert outcome(events) == CommandAccepted(command_id="answer", disposition="handled")
     changed = [event for event in events if isinstance(event, ScenarioChanged)]
-    assert [(e.status, e.question) for e in changed] == [("failing", None)]
+    assert [(e.status, e.question) for e in changed][:1] == [("failing", None)]
+    assert {(e.status, e.question) for e in changed} == {("failing", None)}
     [arbiter] = arbiters_of(host)
     assert f'"{QUESTION}": {ANSWER}' in arbiter.task.prompt
 

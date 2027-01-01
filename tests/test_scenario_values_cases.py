@@ -12,7 +12,7 @@ from orbit.protocol.names import (
     RETIRED_SCENARIO,
     WAITING_SCENARIO,
 )
-from orbit.protocol.scenarios import SCENARIO_PREFIX
+from orbit.protocol.scenarios import SCENARIO_PREFIX, STUCK_RUNS
 
 READS = ["web/src/link/scenarios.cases.json"]
 CASES: dict[str, Any] = json.loads(
@@ -31,4 +31,5 @@ def test_the_cases_hold_every_protocol_scenario_value_the_web_app_exports() -> N
         "RETIRED_SCENARIO": RETIRED_SCENARIO,
         "SCENARIO_PREFIX": SCENARIO_PREFIX,
         "MAX_ANSWER_CHARACTERS": MAX_SCENARIO_ANSWER_CHARACTERS,
+        "STUCK_RUNS": STUCK_RUNS,
     }

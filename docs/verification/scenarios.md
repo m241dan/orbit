@@ -52,7 +52,14 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
 - `listing`: `listed` when a scenario writer's task has ever listed it, kept when that task is
   removed, and otherwise what was decided as it was approved: `late` when it was found late and
   waits for a writer's task of its own, `on_time` when it's left to its phase's writer, or
-  `unlisted` while undecided (see [The scenario writer](#the-scenario-writer)).
+  `unlisted` while undecided (see [The scenario writer](#the-scenario-writer));
+- `unrecorded`, an `UnrecordedRuns(count, since, reason)`: how many of its runs in a row gave no
+  result, the time the first of them was heard, and why the last gave none (`unconfirmed`,
+  `changed`, `unsaved`, `killed`, `unprepared` or `unstarted`, the `UnrecordedRunReason` codes,
+  never a test's files, command, seed or output); none since its last result, rewrite or edit
+  (see [Running them](#running-them)). It's kept in three nullable columns,
+  `unrecorded_count`, `unrecorded_since` (ISO text in UTC, as `at`) and `unrecorded_reason`,
+  which rows written before they were kept read as none.
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
 `ScenarioFiles`, in the same row, with its `last_output`: the trimmed output (`trim_output`) of
@@ -145,13 +152,14 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 |---|---|---|
 | `approve_scenario` | draft → approved | already approved (`Scenario S<id> is already approved.`), retired (`Scenario S<id> is retired.`) |
 | `approve_draft` | draft → approved; an approved scenario stays as it was | retired |
-| `save_scenario_files` | given the `ScenarioFiles` to save: writing → written, status → waiting, one more write attempt, the question cleared | retired; no files (`Give the scenario at least one file.`); no command or an empty program (`Give the command that runs the scenario.`) |
-| `record_scenario_run` | a pass → passing, a failure → failing, from waiting, failing or passing, whatever the approval; a disputed or retired scenario stays as it was, its question kept | never |
+| `save_scenario_files` | given the `ScenarioFiles` to save: writing → written, status → waiting, one more write attempt, the question and the runs without a result cleared | retired; no files (`Give the scenario at least one file.`); no command or an empty program (`Give the command that runs the scenario.`) |
+| `record_scenario_run` | a pass → passing, a failure → failing, from waiting, failing or passing, whatever the approval, the runs without a result cleared; a disputed or retired scenario stays as it was, its question kept | never |
+| `count_unrecorded_run` | given why a run heard at a time gave no result: one more run without a result, keeping the time of the streak's first and taking the new reason; a retired scenario stays as it was | never |
 | `dispute_scenario` | status → disputed | retired |
 | `ask_owner` | given the arbiter's question: status → disputed, the question set | retired |
 | `answer_owner` | status → failing, the question cleared | retired; no question waiting (`Scenario S<id> has no question waiting.`, from `read_question`) |
 | `retire_scenario` | status → retired, from any state, the question cleared | never |
-| `edit_scenario` | new title and sentence, approval → draft, status → waiting, the question cleared | retired |
+| `edit_scenario` | new title and sentence, approval → draft, status → waiting, the question and the runs without a result cleared | retired |
 | `wait_scenario` | status → waiting; a retired scenario stays retired | never |
 | `count_scenario_fix` | one more fix attempt | never |
 
@@ -186,6 +194,22 @@ the held scenarios it's given, or clears them, in one store call, none when it h
 and publishes nothing. Each goes out as a `ScenarioChanged`, built by `describe_scenario`, and every snapshot
 lists them (see [Scenarios on the wire](../protocol/scenarios.md)). An unknown id is refused with
 `No scenario S<id>.`, and scenarios that can't be read open as none, with an error.
+
+Each goes out with `blocked_by`, the first of its needs that ended without landing, which
+`find_blocking_need` (in `orbit.agent.domain.scenario_runs`, beside `find_ready_scenarios`)
+works out from the board, never stored: a need still on the board whose status is final
+(`FINAL_STATUSES`) and that has no landed work by `has_landed_work`, the rule
+`list_landed_tasks` and so `find_ready_scenarios` judge landed by; a need removed from the board
+is set aside, as `find_ready_scenarios` sets it aside. `Scenarios` looks tasks up with its
+`find_task` hook, which finds none until set and which the host sets to its board's `find`, and
+keeps the `blocked_by` it last published of each scenario, worked out afresh as a session
+opens. The host publishes its board's task changes through `_publish_tasks`, which hands each
+`TaskChanged` or `TaskListChanged` to `Scenarios.hear_tasks` once it's published: that finds the
+scenarios naming a changed or removed task in `needs`, by a map from need to scenarios rebuilt as
+the scenarios held change, and publishes again, logged as every `ScenarioChanged` is, only those
+whose `blocked_by` changed, saving nothing, so its work stays in proportion to the tasks that
+changed (`benchmarks/test_scenario_blocks.py` measures it over 300 scenarios needing 4 tasks
+each). Another session's scenarios, read for its read-only view, go out blocked by none.
 
 ## The scenario writer
 
@@ -577,6 +601,30 @@ changes nothing, leaving the `waiting` the rewrite set for the triggers to run a
 failure to confirm or step to repair is. A verdict of a run no fire holds is noted with
 `unfired`, and one whose scenario has left the store with `unknown`, never a refusal's sentence.
 
+Every step heard that records neither a pass nor a failure is counted with its scenario, in the
+same `change_many` call as the run's `Record`s, by `count_unrecorded_run` at the time the clock
+`ScenarioRuns` is given (the host's) reads as the run is heard. `find_unrecorded_reason` says
+why: `unconfirmed` for a `Confirm()`, `unstarted` for a step that couldn't start, whether it
+goes to `Repair()` or is ignored as a draft's, `killed` for one killed every time, `unprepared`
+for one orbit couldn't prepare, and `changed` for any of these of a version changed since its
+run fired; a result recorded for such a version is counted `changed` instead of recorded, by
+`record_or_count_version`, which `hear` tells from a recorded one by whether the state saved is
+still that version. A step of a scenario `can_run_scenario` rejects now (retired, disputed,
+unwritten) counts nothing, nor does a verdict of a run no fire holds or of a scenario gone from
+the store, and a step still waiting its turn or for memory is heard as no step at all. A result
+recorded, a rewrite or an edit clears the count, and since it's kept in the store, a restart
+doesn't. So a first failure is one run without a result, and its confirmation's failure clears
+it. When the save of a run's results fails, `hear` tries one more `change_many`, counting each
+scenario that save held as `unsaved`; only when that fails too is each noted as
+`orbit.scenario.unsaved`. A run that leaves a scenario `killed` or `unprepared` with fewer than
+`STUCK_RUNS` (3, in `orbit.protocol.scenarios`) runs in a row without a result fires one more
+run for it (`is_retried_run`), in the same background fire as the run's confirmations, a
+confirming run killed or unprepared running again as that confirmation, at its seed, while the
+scenario is still the version asked (`ask_retried_versions`), so a
+killed or unprepared run that nothing else would fire again runs until it gives a result or
+reaches `STUCK_RUNS`, where auto counts it stuck (see
+[Holding the goal open](#holding-the-goal-open)).
+
 Each failed or unstarted step's output, trimmed (`read_scenario_outputs`), is saved as its
 scenario's last output, with the seed its run fired it with, as a failure is recorded, confirmed
 or repaired; a pass recorded clears both. A run's outputs are saved together, in one `Scenarios.save_outputs` call once every step is
@@ -586,10 +634,10 @@ the scenario's status as it was, and the run's span gets an `orbit.scenario.unru
 `orbit.scenario.id` and `orbit.scenario.verdict` (`killed`, `unstarted`, or `unprepared` when
 orbit couldn't prepare it), never its output; `is_run_result` splits a pass or a failure from
 these unrun verdicts. A
-save that fails, of a run's results or its outputs, is noted on the span as
-`orbit.scenario.unsaved` for each scenario that save held, with its id and the store's error, and
-records none of them, the scenarios held staying as the store keeps them; repairs, confirmations
-and the confirmed hook follow for what was saved. A confirmed failure the store refuses to record
+save that fails, of a run's outputs, or of its results and then of their count as `unsaved`, is
+noted on the span as `orbit.scenario.unsaved` for each scenario that save held, with its id and
+the store's error, and records none of them, the scenarios held staying as the store keeps them;
+repairs, confirmations and the confirmed hook follow for what was saved. A confirmed failure the store refuses to record
 isn't fired again on its own: its version stays asked, so no further confirming run follows, and
 the scenario is tried again on the next ordinary run. A run cut
 short, by cancelling it or closing the host, records nothing, so each scenario keeps the status
@@ -718,20 +766,22 @@ records the scenario and its outcome (`judged`, `stale`, `refused`, `unknown`, `
 At the [auto depth](../planning/auto-depth.md#holding-the-goal-open-on-its-scenarios), a goal
 the planner marks done with `finish_goal` ends only once each approved, unretired scenario
 needing a task the goal delivered passes (`find_goal_scenarios`); a draft's failure holds
-nothing. `finish_goal` is refused while one of them covers a task that didn't land, and its reply
-names those still to pass. The goal is decided afresh at each scenario change and at the end of
-each `scenarios` run; a scenario whose command is being read to run, or that the run going or due
-holds (`ScenarioRuns.running`, from `find_running_scenarios`), isn't judged until that run is
-heard. One that can't get a result stops auto with the outcome `scenarios_stuck`, naming it and
-why (`find_stuck_scenarios`, in `orbit.agent.domain.autopilot`): it covers a task the goal
-delivered that ended without landing; its question waits for the owner's answer; it's `failing` after `fallback_fixes` fixes with no arbiter or fix going; it isn't
-passing after `MAX_WRITE_ATTEMPTS` writes with no repair going; it has no files with no
-writer's task going; or its last run's step was killed or unprepared, whose verdict leaves the
-scenario as it was, with no writer, repair, arbiter or fix going. `ScenarioRuns` notes that run as
-it hears it (`ScenarioRuns.unfinished`, from `note_unfinished_run` and `find_unfinished_runs`),
-until the scenario's run fires again or its status or version changes; the note lives in memory,
-so a restart forgets it. A title approved after the goal ended queues its fix as an ordinary task,
-and the goal isn't opened again.
+nothing. `finish_goal` is refused while one of them needs a task that didn't land, as
+`find_blocking_need` judges it, and its reply names those still to pass. The goal is decided
+afresh at each scenario change and at the end of each `scenarios` run; a scenario whose command
+is being read to run, or that the run going or due holds (`ScenarioRuns.running`, from
+`find_running_scenarios`), isn't judged until that run is heard. One that can't get a result
+stops auto with the outcome `scenarios_stuck`, naming it and why (`find_stuck_scenarios`, in
+`orbit.agent.domain.autopilot`): it needs a task that ended without landing, the need
+`find_blocking_need` finds and `blocked_by` names (`covers task <id>, which didn't land`); its
+question waits for the owner's answer; it's `failing` after `fallback_fixes` fixes with no
+arbiter or fix going; it isn't passing after `MAX_WRITE_ATTEMPTS` writes with no repair going;
+it has no files with no writer's task going; or its last `STUCK_RUNS` runs or more in a row gave
+no result, as its kept `unrecorded` count says (`gave no result in its last <n> runs`), with no
+writer, repair, arbiter or fix going. Since the count is kept with the scenario, a restart
+doesn't forget it, and a killed or unprepared run fires again on its own below `STUCK_RUNS`, so
+auto never waits on a run nothing would fire. A title approved after the goal ended queues its
+fix as an ordinary task, and the goal isn't opened again.
 
 ## Seeds
 

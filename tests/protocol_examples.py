@@ -135,6 +135,7 @@ from orbit.protocol import (
     TriggerEntry,
     TurnFinished,
     TurnStarted,
+    UnrecordedRunsState,
     UpdateSettings,
     Usage,
     UsageChanged,
@@ -318,6 +319,9 @@ SCENARIO = ScenarioChanged(
     approval="approved",
     status="failing",
     needs=("3", "4"),
+    written=True,
+    unrecorded=UnrecordedRunsState(count=2, since=WHEN, reason="killed"),
+    blocked_by="4",
 )
 
 HABITAT = HabitatChanged(

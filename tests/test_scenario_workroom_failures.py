@@ -2,8 +2,9 @@ from typing import Any
 
 from orbit.agent.application.set_runs import SetResult
 from orbit.agent.domain.verification import StepFailed
-from orbit.tracing import AttributeKey, SpanEventName
+from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.agent_fakes import FakeStore
+from tests.loop_quiet import quiet_within
 from tests.scenario_helpers import FILES, OTHER_FILES, ScenarioSetRun
 
 
@@ -12,16 +13,17 @@ def start_run() -> ScenarioSetRun[FakeStore]:
 
 
 async def run_set(run: ScenarioSetRun[FakeStore]) -> SetResult:
+    """The result of the first run fired, once it and every run it fired again have ended."""
     run.runs.fire("scenarios")
     await run.ended()
-    [result] = run.results
-    return result
+    await quiet_within(1)
+    return run.results[0]
 
 
 def list_unrun_events(run: ScenarioSetRun[FakeStore]) -> list[dict[str, Any]]:
     return [
         dict(event.attributes or {})
-        for event in run.set_span().events
+        for event in run.traced.spans(SpanName.CHECK_SET)[0].events
         if event.name == SpanEventName.SCENARIO_UNRUN
     ]
 

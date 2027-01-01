@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Protocol, assert_never
@@ -54,7 +54,6 @@ from orbit.agent.domain.autopilot import (
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.habitat_waits import RunPause
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.scenario_runs import UnfinishedVerdict
 from orbit.agent.domain.scenarios import StoredScenario
 from orbit.agent.domain.usage_limits import (
     Outages,
@@ -97,9 +96,8 @@ def _word_stop(stop: StopAuto) -> tuple[Notice, AutoEnded]:
 @dataclass(frozen=True)
 class AutopilotParts:
     """What :class:`Autopilot` works with; among them, the session's ``scenarios``, the fixes each
-    may take, ``fix_cap``, the ids of those a run is going or due for, ``running``, which hold
-    a goal marked done open until its approved ones pass, and how the last run of those it came
-    out killed or unprepared for did, ``unfinished``, which stops the goal. ``phase_opening`` is
+    may take, ``fix_cap``, and the ids of those a run is going or due for, ``running``, which
+    hold a goal marked done open until its approved ones pass. ``phase_opening`` is
     told the drafts an accept that opens a phase is about to accept, and then none once it's
     done, and ``phase_queued`` the drafts it accepted."""
 
@@ -123,7 +121,6 @@ class AutopilotParts:
     scenarios: Callable[[], Sequence[StoredScenario]]
     fix_cap: Callable[[], int]
     running: Callable[[], frozenset[int]]
-    unfinished: Callable[[], Mapping[int, UnfinishedVerdict]]
 
 
 class Autopilot:
@@ -254,9 +251,7 @@ class Autopilot:
 
     def note_idle(self) -> None:
         parts = self._parts
-        held = ScenarioFacts(
-            tuple(parts.scenarios()), parts.fix_cap(), parts.running(), parts.unfinished()
-        )
+        held = ScenarioFacts(tuple(parts.scenarios()), parts.fix_cap(), parts.running())
         decision = decide_idle(
             self._goal, parts.board.tasks, self._carried, parts.carrying_on(), held
         )

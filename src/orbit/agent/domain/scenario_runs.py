@@ -1,5 +1,6 @@
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Final, Literal, assert_never
 
 from orbit.agent.domain.proofs import has_landed_work
@@ -10,8 +11,9 @@ from orbit.agent.domain.scenarios import (
     Scenario,
     ScenarioCommand,
     ScenarioRunResult,
-    ScenarioStatus,
     StoredScenario,
+    UnrecordedRunReason,
+    count_unrecorded_run,
     record_scenario_run,
 )
 from orbit.agent.domain.verification import (
@@ -24,8 +26,18 @@ from orbit.agent.domain.verification import (
     VerificationStep,
     trim_output,
 )
-from orbit.protocol import APPROVED_SCENARIO, FAILING_SCENARIO, TaskState
-from orbit.protocol.scenarios import name_scenario, parse_scenario_name
+from orbit.protocol import (
+    APPROVED_SCENARIO,
+    CHANGED_RUN,
+    FAILING_SCENARIO,
+    FINAL_STATUSES,
+    KILLED_RUN,
+    UNCONFIRMED_RUN,
+    UNPREPARED_RUN,
+    UNSTARTED_RUN,
+    TaskState,
+)
+from orbit.protocol.scenarios import STUCK_RUNS, name_scenario, parse_scenario_name
 
 type UnrecordedReason = Literal["changed", "unfired", "unknown"]
 
@@ -125,6 +137,19 @@ def record_scenario_version(
     if not is_same_state(snapshot, stored):
         return ScenarioUnrecorded(CHANGED_VERSION)
     return record_scenario_run(stored, result)
+
+
+def record_or_count_version(
+    stored: StoredScenario, snapshot: ScenarioVersion, result: ScenarioRunResult, at: datetime
+) -> StoredScenario:
+    """The state of ``stored`` once ``result`` is recorded for it, as
+    :func:`record_scenario_version` records it, or, when it isn't the version ``snapshot`` took,
+    once the run heard at ``at`` is counted as giving no result, as :data:`CHANGED_RUN`; which of
+    the two it was shows in whether the state is still that version."""
+    recorded = record_scenario_version(stored, snapshot, result)
+    if isinstance(recorded, ScenarioUnrecorded):
+        return count_unrecorded_run(stored, CHANGED_RUN, at)
+    return recorded
 
 
 @dataclass(frozen=True)
@@ -230,6 +255,24 @@ def _is_runnable(scenario: Scenario) -> bool:
 def _has_landed(scenario: Scenario, landed: Collection[str], removed: Collection[str]) -> bool:
     kept = tuple(need for need in scenario.needs if need not in removed)
     return bool(kept) and all(need in landed for need in kept)
+
+
+def find_blocking_need(stored: StoredScenario, tasks: Mapping[str, TaskState]) -> str | None:
+    """The first of ``stored``'s needs that ended without landing: still among ``tasks``, by id,
+    its status final and its work not landed, as :func:`list_landed_tasks` judges it; a need
+    removed from the board is set aside, as :func:`find_ready_scenarios` sets it aside."""
+    return next(
+        (
+            need
+            for need in stored.scenario.needs
+            if (state := tasks.get(need)) is not None and _has_ended_unlanded(state)
+        ),
+        None,
+    )
+
+
+def _has_ended_unlanded(state: TaskState) -> bool:
+    return state.status in FINAL_STATUSES and not has_landed_work(state)
 
 
 def list_landed_tasks(tasks: Sequence[TaskState]) -> frozenset[str]:
@@ -349,6 +392,19 @@ def _ask_version(
     return (*kept, version)[-MAX_ASKED_VERSIONS:]
 
 
+def ask_retried_versions(
+    asked: AskedVersions, retried: Sequence[StoredScenario]
+) -> Mapping[int, ScenarioVersion]:
+    """The version each of ``retried`` was last ``asked`` to confirm, for those still that
+    version, so that a confirming run killed or unprepared runs again as the same confirmation,
+    at the same seed."""
+    return {
+        stored.id: versions[-1]
+        for stored in retried
+        if (versions := asked.get(stored.id)) and is_same_state(versions[-1], stored)
+    }
+
+
 def drop_asked_versions(asked: AskedVersions, scenario_ids: Collection[int]) -> AskedVersions:
     return {
         scenario_id: versions
@@ -427,63 +483,51 @@ def _decide_failure(stored: StoredScenario, confirming: bool) -> RunNext:
     return Confirm()
 
 
-type UnfinishedVerdict = Literal["killed", "unprepared"]
-"""How a scenario's step came out without a result or a repair: killed after its retries, or
-unprepared by orbit."""
+def find_unrecorded_reason(
+    stored: StoredScenario, snapshot: ScenarioVersion, verdict: RunVerdict, next_step: RunNext
+) -> UnrecordedRunReason | None:
+    """Why ``stored``'s step of a run of ``snapshot``, come out ``verdict`` and followed by
+    ``next_step``, gave no result, or none when it records one or counts for nothing: a scenario
+    no step may run now, as one retired, disputed or unwritten, counts no run."""
+    if isinstance(next_step, Record) or not can_run_scenario(stored):
+        return None
+    if not is_same_state(snapshot, stored):
+        return CHANGED_RUN
+    return _find_next_reason(next_step, verdict)
 
 
-@dataclass(frozen=True)
-class UnfinishedRun:
-    """A scenario's run of ``snapshot`` whose step came out ``verdict`` while the scenario was
-    ``status``."""
-
-    verdict: UnfinishedVerdict
-    status: ScenarioStatus
-    snapshot: ScenarioVersion
-
-
-type UnfinishedRuns = Mapping[int, UnfinishedRun]
-
-
-def note_unfinished_run(
-    runs: UnfinishedRuns,
-    stored: StoredScenario,
-    verdict: RunVerdict,
-    snapshot: ScenarioVersion,
-) -> UnfinishedRuns:
-    """The ``runs`` once ``stored``'s step, of a run of ``snapshot``, came out ``verdict``: noted
-    as ``stored``'s unfinished run when it was killed or unprepared while ``stored`` may run and is
-    still that version, and ``stored``'s note dropped otherwise."""
-    kept = drop_unfinished_runs(runs, (stored.id,))
-    match verdict:
-        case "killed" | "unprepared" if can_run_scenario(stored) and is_same_state(
-            snapshot, stored
-        ):
-            return {**kept, stored.id: UnfinishedRun(verdict, stored.scenario.status, snapshot)}
-        case _:
-            return kept
+def _find_next_reason(
+    next_step: Confirm | Repair | Ignore, verdict: RunVerdict
+) -> UnrecordedRunReason | None:
+    match next_step:
+        case Confirm():
+            return UNCONFIRMED_RUN
+        case Repair():
+            return UNSTARTED_RUN
+        case Ignore():
+            return _UNRECORDED_VERDICTS.get(verdict)
+        case unexpected:
+            assert_never(unexpected)
 
 
-def drop_unfinished_runs(runs: UnfinishedRuns, scenario_ids: Collection[int]) -> UnfinishedRuns:
-    return {
-        scenario_id: run for scenario_id, run in runs.items() if scenario_id not in scenario_ids
-    }
+_UNRECORDED_VERDICTS: Mapping[RunVerdict, UnrecordedRunReason] = {
+    "unstarted": UNSTARTED_RUN,
+    "killed": KILLED_RUN,
+    "unprepared": UNPREPARED_RUN,
+}
+_RETRIED_REASONS: frozenset[UnrecordedRunReason] = frozenset({KILLED_RUN, UNPREPARED_RUN})
 
 
-def find_unfinished_runs(
-    runs: UnfinishedRuns, scenarios: Sequence[StoredScenario]
-) -> Mapping[int, UnfinishedVerdict]:
-    """How the unfinished run ``runs`` notes of each of ``scenarios`` came out, by id, for those
-    still the status and version they were when it did."""
-    return {
-        stored.id: run.verdict
-        for stored in scenarios
-        if (run := runs.get(stored.id)) is not None and _is_unchanged_since(run, stored)
-    }
-
-
-def _is_unchanged_since(run: UnfinishedRun, stored: StoredScenario) -> bool:
-    return stored.scenario.status == run.status and is_same_state(run.snapshot, stored)
+def is_retried_run(stored: StoredScenario) -> bool:
+    """Whether ``stored`` gets one more run, as its last one was killed or unprepared, below
+    :data:`STUCK_RUNS` runs in a row without a result, while a step may run it."""
+    unrecorded = stored.scenario.unrecorded
+    return (
+        unrecorded is not None
+        and unrecorded.reason in _RETRIED_REASONS
+        and unrecorded.count < STUCK_RUNS
+        and can_run_scenario(stored)
+    )
 
 
 def is_confirmed_failure(stored: StoredScenario, result: ScenarioRunResult) -> bool:

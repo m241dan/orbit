@@ -12,12 +12,13 @@ from orbit.agent.application.set_runs import SetResult
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.autopilot import FINISHED_GOAL, AutoState, EndedTurn, FinishAnswer, Goal
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.scenario_runs import UnfinishedVerdict
 from orbit.agent.domain.scenarios import (
     WRITTEN_SCENARIO,
     ScenarioCommand,
     ScenarioStatus,
     StoredScenario,
+    UnrecordedRunReason,
+    UnrecordedRuns,
     record_scenario_run,
     retire_scenario,
 )
@@ -40,6 +41,7 @@ from orbit.protocol import (
     TaskStatus,
     TurnEndReason,
 )
+from orbit.protocol.scenarios import STUCK_RUNS
 from tests.agent_fakes import (
     Call,
     FakeStore,
@@ -66,15 +68,13 @@ class FakeLane:
 
 @dataclass
 class Held:
-    """An autopilot whose session holds ``scenarios``, the fixes each may take ``fix_cap``, the
-    ids of those a run is going for, ``running``, and how the last run of those it came out
-    killed or unprepared for did, ``unfinished``; ``woken`` hears each planner wake-up."""
+    """An autopilot whose session holds ``scenarios``, the fixes each may take ``fix_cap``, and
+    the ids of those a run is going for, ``running``; ``woken`` hears each planner wake-up."""
 
     board: TaskBoard = field(default_factory=TaskBoard)
     scenarios: list[StoredScenario] = field(default_factory=list)
     fix_cap: int = 3
     running: frozenset[int] = frozenset()
-    unfinished: dict[int, UnfinishedVerdict] = field(default_factory=dict)
     announced: list[Event] = field(default_factory=list)
     woken: list[str] = field(default_factory=list)
 
@@ -94,7 +94,6 @@ class Held:
             scenarios=lambda: self.scenarios,
             fix_cap=lambda: self.fix_cap,
             running=lambda: self.running,
-            unfinished=lambda: self.unfinished,
         )
         return Autopilot(parts)
 
@@ -123,6 +122,8 @@ async def finished_phase(held: Held, *statuses: TaskStatus) -> tuple[Autopilot, 
     await autopilot.turn_ended(EndedTurn(PLANNER, "completed", tuple(task_ids)))
     for task_id, status in zip(task_ids, statuses, strict=True):
         held.board.finish(task_id, status, NOW, "")
+        if status == "completed":
+            held.board.note_merge(task_id, "merged", "8e41c2a")
     autopilot.note_idle()
     await autopilot.turn_ended(EndedTurn(PLANNER, "completed", (), done="Built."))
     return autopilot, task_ids
@@ -172,15 +173,9 @@ async def test_a_scenario_a_run_is_going_for_holds_the_goal_open_without_stoppin
     assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
 
 
-@pytest.mark.parametrize(
-    ("verdict", "reason"),
-    [
-        ("killed", "had its run killed"),
-        ("unprepared", "couldn't have its run prepared"),
-    ],
-)
-async def test_a_scenario_whose_only_run_came_out_unfinished_stops_the_held_goal(
-    verdict: UnfinishedVerdict, reason: str
+@pytest.mark.parametrize("reason", ["killed", "unprepared"])
+async def test_a_scenario_whose_runs_gave_no_result_stuck_runs_times_stops_the_held_goal(
+    reason: UnrecordedRunReason,
 ) -> None:
     held = Held(running=frozenset({1}))
     autopilot, (task_id,) = await finished_phase(held, "completed")
@@ -188,13 +183,21 @@ async def test_a_scenario_whose_only_run_came_out_unfinished_stops_the_held_goal
     autopilot.note_scenarios()
     assert held.ended() == []
     held.running = frozenset()
-    held.unfinished = {1: verdict}
+    held.scenarios = [approved(needs=(task_id,), unrecorded=UnrecordedRuns(3, NOW, reason))]
     autopilot.note_scenarios()
     assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
     assert held.notices()[-1] == (
-        f"Auto stopped: approved scenarios can't pass: S1 (A late login is refused) {reason},"
-        " with no run going or due. Send a message to carry on."
+        "Auto stopped: approved scenarios can't pass: S1 (A late login is refused) gave no"
+        " result in its last 3 runs. Send a message to carry on."
     )
+
+
+async def test_a_scenario_whose_runs_gave_no_result_fewer_times_holds_the_goal_open() -> None:
+    held = Held()
+    autopilot, (task_id,) = await finished_phase(held, "completed")
+    held.scenarios = [approved(needs=(task_id,), unrecorded=UnrecordedRuns(2, NOW, "killed"))]
+    autopilot.note_scenarios()
+    assert held.ended() == []
 
 
 async def test_a_held_goals_scenario_whose_failure_is_confirmed_waits_for_its_arbiter() -> None:
@@ -224,9 +227,7 @@ async def test_a_held_goals_scenario_reopened_as_its_fix_lands_waits_for_its_rer
 async def test_a_killed_run_with_another_due_waits_for_it_and_ends_the_goal_as_it_passes() -> None:
     held = Held(running=frozenset({1}))
     autopilot, (task_id,) = await finished_phase(held, "completed")
-    held.scenarios = [approved(needs=(task_id,))]
-    autopilot.note_scenarios()
-    held.unfinished = {1: "killed"}
+    held.scenarios = [approved(needs=(task_id,), unrecorded=UnrecordedRuns(3, NOW, "killed"))]
     autopilot.note_scenarios()
     assert held.ended() == []
     held.scenarios = [approved("passing", needs=(task_id,))]
@@ -302,9 +303,10 @@ async def host_with_goal(
     status: TaskStatus = "completed",
     fallback_fixes: int = 3,
     store: FakeStore | None = None,
+    **options: Any,
 ) -> tuple[WorkspaceHost, str]:
     checking = verified(Steps(), fallback_fixes=fallback_fixes)
-    host, _, launcher = session_for(store=store or FakeStore(), verification=checking)
+    host, _, launcher = session_for(store=store or FakeStore(), verification=checking, **options)
     launcher.planner_turns = list(scripts)
     host.start_background()
     await send(host, SetPlannerDepth(depth="auto"))
@@ -312,6 +314,8 @@ async def host_with_goal(
     task_id = host._board.add_draft(TaskSpec(prompt="Add it\n\nDo it."), PLANNER)
     host._board.accept(task_id)
     host._board.finish(task_id, status, NOW, "")
+    if status == "completed":
+        host._board.note_merge(task_id, "merged", "8e41c2a")
     host._autopilot.restore(AutoState(Goal(delivered=(task_id,))))
     return host, task_id
 
@@ -371,15 +375,17 @@ async def test_the_end_of_a_scenarios_run_decides_the_held_goal_afresh() -> None
 
 
 async def test_the_host_stops_a_held_goal_once_its_scenarios_run_cant_be_prepared() -> None:
-    host, task_id = await host_with_goal()
+    host, task_id = await host_with_goal(clock=lambda: NOW)
     host._board.note_merge(task_id, "merged", "8e41c2a")
     added = await add_approved(host, task_id)
     host._autopilot.restore(AutoState(Goal(summary="Built.", delivered=(task_id,))))
     host._autopilot.note_run()
     assert host._scenario_runs.fire("scenarios") is True
     await eventually(lambda: host._autopilot.state.goal == Goal(delivered=(task_id,)))
-    assert host._scenario_runs.unfinished == {added.id: "unprepared"}
-    assert host.scenarios.find(added.id) == added
+    found = host.scenarios.find(added.id)
+    assert found is not None
+    assert found.scenario.unrecorded == UnrecordedRuns(STUCK_RUNS, NOW, "unprepared")
+    assert replace(found.scenario, unrecorded=None) == added.scenario
     await host.close()
 
 

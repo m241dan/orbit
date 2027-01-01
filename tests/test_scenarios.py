@@ -1,4 +1,5 @@
 from dataclasses import fields, replace
+from datetime import timedelta
 from typing import get_args
 
 import pytest
@@ -11,6 +12,8 @@ from orbit.agent.domain.scenarios import (
     ScenarioRunResult,
     ScenarioStatus,
     StoredScenario,
+    UnrecordedRunReason,
+    UnrecordedRuns,
     answer_owner,
     approve_draft,
     approve_scenario,
@@ -18,6 +21,7 @@ from orbit.agent.domain.scenarios import (
     check_approval,
     check_retirement,
     count_scenario_fix,
+    count_unrecorded_run,
     describe_scenario,
     dispute_scenario,
     edit_scenario,
@@ -33,17 +37,25 @@ from orbit.agent.domain.scenarios import (
 )
 from orbit.protocol import (
     APPROVED_SCENARIO,
+    CHANGED_RUN,
     DISPUTED_SCENARIO,
     DRAFT_SCENARIO,
     FAILING_SCENARIO,
+    KILLED_RUN,
     PASSING_SCENARIO,
     RETIRED_SCENARIO,
+    UNCONFIRMED_RUN,
+    UNPREPARED_RUN,
+    UNSAVED_RUN,
+    UNSTARTED_RUN,
     WAITING_SCENARIO,
     WRITER_SCENARIO_AUTHOR,
     ScenarioChanged,
+    UnrecordedRunsState,
 )
 from orbit.protocol.scenarios import name_scenario
 from tests.scenario_helpers import SCENARIO as LATE_LOGIN
+from tests.task_clocks import NOW
 
 SCENARIO = replace(LATE_LOGIN, needs=("3",))
 FILES = {".orbit-hidden/test_login.py": "def test_login(): ...\n"}
@@ -369,13 +381,13 @@ def test_retiring_editing_or_saving_files_drops_the_question() -> None:
 
 
 def test_a_scenarios_description_carries_its_question() -> None:
-    assert describe_scenario(asked()).question == QUESTION
-    assert describe_scenario(stored()).question is None
+    assert describe_scenario(asked(), None).question == QUESTION
+    assert describe_scenario(stored(), None).question is None
 
 
 def test_a_scenario_is_described_by_its_id_wording_author_state_and_needs() -> None:
     approved = changed(stored(status="failing"), approval="approved")
-    assert describe_scenario(approved) == ScenarioChanged(
+    assert describe_scenario(approved, None) == ScenarioChanged(
         scenario_id=7,
         title=SCENARIO.title,
         sentence=SCENARIO.sentence,
@@ -383,13 +395,74 @@ def test_a_scenario_is_described_by_its_id_wording_author_state_and_needs() -> N
         approval="approved",
         status="failing",
         needs=("3",),
+        written=False,
     )
 
 
+def test_a_scenarios_description_says_whether_its_test_is_saved_and_what_blocks_it() -> None:
+    described = describe_scenario(changed(stored(), writing="written"), "3")
+    assert (described.written, described.blocked_by) == (True, "3")
+
+
+def test_a_scenarios_description_carries_its_runs_without_a_result() -> None:
+    counted = changed(stored(), unrecorded=UnrecordedRuns(2, NOW, "killed"))
+    assert describe_scenario(counted, None).unrecorded == UnrecordedRunsState(
+        count=2, since=NOW, reason="killed"
+    )
+    assert describe_scenario(stored(), None).unrecorded is None
+
+
 def test_a_scenarios_description_holds_none_of_its_files_or_command() -> None:
-    described = describe_scenario(changed(stored(), writing="written"))
-    assert "written" not in described.model_dump_json()
+    described = describe_scenario(changed(stored(), writing="written"), None)
+    assert "test_login" not in described.model_dump_json()
     assert not {"files", "command", "writing"} & set(ScenarioChanged.model_fields)
+
+
+def test_the_domain_reasons_for_no_result_are_the_protocols() -> None:
+    assert set(get_args(UnrecordedRunReason)) == {
+        UNCONFIRMED_RUN,
+        CHANGED_RUN,
+        UNSAVED_RUN,
+        KILLED_RUN,
+        UNPREPARED_RUN,
+        UNSTARTED_RUN,
+    }
+
+
+def test_a_first_run_without_a_result_counts_one_since_it_was_heard() -> None:
+    after = count_unrecorded_run(stored(), "unconfirmed", NOW)
+    assert after == changed(stored(), unrecorded=UnrecordedRuns(1, NOW, "unconfirmed"))
+
+
+def test_a_later_run_without_a_result_counts_on_keeping_the_first_time_and_its_reason() -> None:
+    first = count_unrecorded_run(stored(), "unconfirmed", NOW)
+    later = count_unrecorded_run(first, "killed", NOW + timedelta(hours=1))
+    assert later.scenario.unrecorded == UnrecordedRuns(2, NOW, "killed")
+
+
+def test_a_retired_scenarios_run_is_not_counted() -> None:
+    assert count_unrecorded_run(stored("retired"), "killed", NOW) == stored("retired")
+
+
+def counted_once(status: ScenarioStatus = "waiting") -> StoredScenario:
+    return count_unrecorded_run(stored(status), "killed", NOW)
+
+
+@pytest.mark.parametrize("result", get_args(ScenarioRunResult))
+def test_a_result_recorded_clears_the_count(result: ScenarioRunResult) -> None:
+    assert record_scenario_run(counted_once(), result).scenario.unrecorded is None
+
+
+def test_a_rewrite_or_an_edit_clears_the_count() -> None:
+    saved = save_scenario_files(counted_once(), WRITTEN)
+    edited = edit_scenario(counted_once(), "T", "S")
+    assert isinstance(saved, StoredScenario) and saved.scenario.unrecorded is None
+    assert isinstance(edited, StoredScenario) and edited.scenario.unrecorded is None
+
+
+def test_a_result_of_a_disputed_scenario_keeps_its_count() -> None:
+    disputed = counted_once("disputed")
+    assert record_scenario_run(disputed, "passed") == disputed
 
 
 def test_an_unknown_scenario_is_worded_by_its_name() -> None:

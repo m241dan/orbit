@@ -105,7 +105,7 @@ async def test_an_added_scenario_is_saved_then_published_once_with_its_new_id() 
     assert added == StoredScenario(2, SECOND)
     assert isinstance(added, StoredScenario)
     assert store.scenarios[2] == SECOND
-    assert published == [describe_scenario(added)]
+    assert published == [describe_scenario(added, None)]
     assert [shown.scenario_id for shown in scenarios.snapshot] == [1, 2]
 
 
@@ -116,7 +116,7 @@ async def test_approving_a_scenario_saves_shows_and_publishes_it_approved() -> N
     assert isinstance(approved, StoredScenario)
     assert store.scenarios[1].approval == "approved"
     assert [shown.approval for shown in scenarios.snapshot] == ["approved"]
-    assert published == [describe_scenario(approved)]
+    assert published == [describe_scenario(approved, None)]
 
 
 async def test_a_refused_change_saves_and_publishes_nothing_and_is_returned() -> None:
@@ -276,7 +276,7 @@ async def test_saving_files_stores_them_with_the_state_then_publishes_the_state(
     assert saved == expected
     assert store.scenario_files[1] == WRITTEN
     assert scenarios.stored == (expected,)
-    assert published == [describe_scenario(expected)]
+    assert published == [describe_scenario(expected, None)]
 
 
 async def test_status_only_changes_update_the_state_alone_keeping_the_files() -> None:
@@ -470,7 +470,7 @@ async def test_changing_many_saves_only_the_changed_in_one_write_and_publishes_e
     assert approved is not None and approved.scenario.approval == "approved"
     assert outcomes == {3: approved, 1: StoredScenario(1, SCENARIO), 2: retired}
     assert store.scenario_state_writes == [frozenset({2, 3})]
-    assert published == [describe_scenario(approved), describe_scenario(retired)]
+    assert published == [describe_scenario(approved, None), describe_scenario(retired, None)]
     assert (told, alone) == ([approved, retired], [])
     assert [shown.scenario_id for shown in scenarios.snapshot] == [1, 2, 3]
     assert scenarios.stored == (StoredScenario(1, SCENARIO), retired, approved)
@@ -498,7 +498,7 @@ async def test_changing_many_the_store_no_longer_has_one_of_refuses_it_and_keeps
     assert approved is not None and approved.scenario.approval == "approved"
     assert outcomes == {1: ScenarioRefused("No scenario S1."), 2: approved}
     assert scenarios.find(1) == StoredScenario(1, SCENARIO)
-    assert published == [describe_scenario(approved)]
+    assert published == [describe_scenario(approved, None)]
 
 
 async def test_a_failed_save_of_many_raises_leaving_every_one_and_the_frontends_as_they_were() -> (

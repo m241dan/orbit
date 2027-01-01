@@ -389,6 +389,11 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "ALTER TABLE recipe_images ADD COLUMN dockerfile_path TEXT",
         "ALTER TABLE recipe_images ADD COLUMN target TEXT",
     ),
+    (
+        "ALTER TABLE scenarios ADD COLUMN unrecorded_count INTEGER",
+        "ALTER TABLE scenarios ADD COLUMN unrecorded_since TEXT",
+        "ALTER TABLE scenarios ADD COLUMN unrecorded_reason TEXT",
+    ),
 )
 
 

@@ -65,7 +65,10 @@ whether a scenario writer's task has ever listed the scenario (`listed`), or, as
 approved, it was found late and waits for a writer's task of its own (`late`) or left to its
 phase's writer (`on_time`), `unlisted` while undecided; stores from before it upgrade with
 every scenario `unlisted` (migration 42), and the workspace host decides each approved one once
-as it next opens the session's scenarios.
+as it next opens the session's scenarios. Three nullable columns of the state keep a scenario's runs in a row without a result (`unrecorded_count`, `unrecorded_since`
+as ISO text in UTC, and `unrecorded_reason`), written with every state write and cleared to
+none with it; stores from before them upgrade with every scenario kept and none counted
+(migration 46, which changes only this table).
 
 The `turn_memory` table (migration 43, which changes no other table or row) keeps a row a turn
 as it ends (see [How a turn runs in a container](../habitats/runs.md#the-memory-a-turn-used)):

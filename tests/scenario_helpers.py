@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from opentelemetry.sdk.trace import ReadableSpan
 
@@ -18,7 +18,13 @@ from orbit.agent.application.set_trace import SetTracing
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import Role
-from orbit.agent.domain.scenarios import Scenario, ScenarioFiles, ScenarioStatus, StoredScenario
+from orbit.agent.domain.scenarios import (
+    Scenario,
+    ScenarioFiles,
+    ScenarioStatus,
+    StoredScenario,
+    UnrecordedRuns,
+)
 from orbit.agent.domain.triggers import SetOutcome
 from orbit.agent.domain.verification import CheckSet, StepOutcome, StepPassed, VerificationStep
 from orbit.execution import ignore_change
@@ -35,6 +41,7 @@ from tests.agent_fakes import ROLES, FakeStore, FakeTree, count_seeds
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
+from tests.task_clocks import NOW
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
@@ -96,7 +103,8 @@ class ScenarioSetRun[S: FakeStore]:
     """The ``scenarios`` set run through :class:`ScenarioRuns` over the scenarios in ``store``,
     with ``tasks`` on the board. Each step waits for :attr:`gate` while it's set, then comes out
     as the next of its :attr:`series` says by name, each taken once, else as :attr:`outcomes`
-    say, else passing with :data:`MARKER`; each result ended is noted
+    say, else passing with :data:`MARKER`; a run without a result is counted at :attr:`now`,
+    which moves on by :attr:`tick` each time it's read; each result ended is noted
     in :attr:`results`. Reading the files of a step :attr:`no_room_for` names leaves no room for
     that step's workroom alone. A scenario sent to repair gets a writer's task on :attr:`board`,
     and each confirmation of failures heard is noted in :attr:`confirmed` and goes to
@@ -148,6 +156,8 @@ class ScenarioSetRun[S: FakeStore]:
         self.scenarios.changed = self.judging.hear_changed
         self.scenarios.changed_together = self.judging.hear_changed
         self.draw_seed: DrawSeed = count_seeds()
+        self.now = NOW
+        self.tick = timedelta()
         self.runs = ScenarioRuns(
             ScenarioRunParts(
                 self.scenarios,
@@ -156,6 +166,7 @@ class ScenarioSetRun[S: FakeStore]:
                 repairs.repair,
                 self.confirm,
                 lambda: self.draw_seed(),
+                self.read_now,
             )
         )
         slots = CheckSlots()
@@ -187,6 +198,11 @@ class ScenarioSetRun[S: FakeStore]:
         stored = await add_written_scenario(self.scenarios, scenario, written)
         return stored.id
 
+    def read_now(self) -> datetime:
+        now = self.now
+        self.now = now + self.tick
+        return now
+
     async def confirm(self, scenario_ids: Sequence[int]) -> None:
         self.confirmed.append(tuple(scenario_ids))
         await self.judging.hear_confirmed(scenario_ids)
@@ -202,6 +218,7 @@ class ScenarioSetRun[S: FakeStore]:
 
     async def hear(self, result: SetResult) -> None:
         self.results.append(result)
+        self.checkouts.make_failure = None
         await self.runs.hear(result)
 
     async def read_hidden_files(self, set_name: str, step: VerificationStep) -> Mapping[str, str]:
@@ -233,6 +250,10 @@ class ScenarioSetRun[S: FakeStore]:
     def status(self, scenario_id: int) -> ScenarioStatus | None:
         stored = self.scenarios.find(scenario_id)
         return None if stored is None else stored.scenario.status
+
+    def counted(self, scenario_id: int) -> UnrecordedRuns | None:
+        stored = self.scenarios.find(scenario_id)
+        return None if stored is None else stored.scenario.unrecorded
 
     def changes(self) -> list[ScenarioChanged]:
         return [event for event in self.events if isinstance(event, ScenarioChanged)]

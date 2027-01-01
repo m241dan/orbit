@@ -500,13 +500,13 @@ class WorkspaceHost:
         self._usage = self._make_usage_recorder(parts)
         self._count_loader = Background("review count", self._events.put)
         self._opening = Background("session start", self._events.put)
-        self._tasks = Tasks(TaskBoard(), self._events.put, self._save_tasks, parts.clock)
+        self._tasks = Tasks(TaskBoard(), self._publish_tasks, self._save_tasks, parts.clock)
         self._use_times = _UseTimes()
         self._board = self._tasks.board
         self._tool_calls = ToolCallApprovals(self._events.put_nowait, self._save)
         self._run_site = _make_run_site(parts)
         self._pairs = self._make_workspace_pairs(parts.workspace_id)
-        self._scenarios = Scenarios(parts.store, self._events.put)
+        self._scenarios = self._make_scenarios(parts.store)
         self._desk = self._agent_desk(parts)
         self._habitat = self._make_habitat_detection(parts)
         self._images = self._make_step_images(parts)
@@ -544,7 +544,7 @@ class WorkspaceHost:
         self._appeals = self._make_appeals(parts)
         self._writing = self._make_scenario_writing()
         self._judging = self._make_scenario_judging()
-        self._scenario_runs = self._make_scenario_runs(parts.draw_seed)
+        self._scenario_runs = self._make_scenario_runs(parts.draw_seed, parts.clock)
         self._holds, self._sets = self._check_sets(parts.verification)
         self._background = self._make_background_parts(parts)
         self._outages = Outages()
@@ -570,7 +570,12 @@ class WorkspaceHost:
         recorder.recorded = lambda row: self.usage_recorded(row)
         return recorder
 
-    def _make_scenario_runs(self, draw_seed: DrawSeed) -> ScenarioRuns:
+    def _make_scenarios(self, store: SessionStore) -> Scenarios:
+        scenarios = Scenarios(store, self._events.put)
+        scenarios.find_task = self._board.find
+        return scenarios
+
+    def _make_scenario_runs(self, draw_seed: DrawSeed, clock: Clock) -> ScenarioRuns:
         return ScenarioRuns(
             ScenarioRunParts(
                 self._scenarios,
@@ -579,6 +584,7 @@ class WorkspaceHost:
                 self._repairs.repair,
                 self._judging.hear_confirmed,
                 draw_seed,
+                clock,
             )
         )
 
@@ -728,6 +734,10 @@ class WorkspaceHost:
             self._board.find,
         )
         return RecipeLandings(landing)
+
+    async def _publish_tasks(self, event: Event) -> None:
+        await self._events.put(event)
+        await self._scenarios.hear_tasks(event)
 
     async def _save_tasks(self) -> None:
         await self._save()
@@ -1397,7 +1407,6 @@ class WorkspaceHost:
             scenarios=lambda: self._scenarios.stored,
             fix_cap=lambda: self._verifier.verification.fallback_fixes,
             running=lambda: self._scenario_runs.running,
-            unfinished=lambda: self._scenario_runs.unfinished,
         )
         return Autopilot(parts)
 

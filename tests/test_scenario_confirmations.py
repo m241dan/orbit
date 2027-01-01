@@ -73,8 +73,9 @@ async def test_a_first_failure_isnt_recorded_and_runs_that_scenario_alone_once_m
         ((f"S{passing}", "passed"), (f"S{failing}", "failed")),
         ((f"S{failing}", "passed"),),
     ]
-    assert [(change.scenario_id, change.status) for change in run.changes()[-2:]] == [
+    assert [(change.scenario_id, change.status) for change in run.changes()[-3:]] == [
         (passing, "passing"),
+        (failing, "waiting"),
         (failing, "passing"),
     ]
 
@@ -286,7 +287,7 @@ async def test_a_result_that_cant_be_saved_is_noted_and_the_failure_isnt_confirm
     await run.ended(2)
 
     assert len(run.firing.given) == 2
-    assert unsaved_ids(run) == [scenario_id, scenario_id]
+    assert unsaved_ids(run) == [scenario_id, scenario_id, scenario_id]
     assert run.status(scenario_id) == "waiting"
     assert run.confirmed == []
 

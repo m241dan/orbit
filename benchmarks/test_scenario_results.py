@@ -103,6 +103,7 @@ async def _fire(store: _HeldStore) -> tuple[ScenarioRuns, SetResult]:
             ignore_awaited,
             ignore_awaited,
             lambda: next(seeds),
+            lambda: SCENARIO.at,
         )
     )
     assert runs.fire("scenarios") is True

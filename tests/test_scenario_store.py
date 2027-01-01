@@ -14,6 +14,8 @@ from orbit.agent.domain.scenarios import (
     ScenarioCommand,
     ScenarioFiles,
     StoredScenario,
+    UnrecordedRuns,
+    count_unrecorded_run,
 )
 from orbit.agent.external import sqlite_scenarios
 from orbit.agent.external.sqlite_store import SqliteStore
@@ -187,6 +189,102 @@ async def test_a_scenario_marked_listed_in_many_lists_listed_and_keeps_it_on_lat
     await stores.store.update_scenario(StoredScenario(scenario_id, approved))
 
     assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, approved),)
+
+
+UNRECORDED_AT = datetime(2026, 12, 28, 10, 15, 2, 5, tzinfo=timezone(timedelta(hours=-5)))
+
+
+async def test_runs_without_a_result_load_and_list_with_their_scenario_in_one_or_many_saves(
+    stores: Stores,
+) -> None:
+    scenario_id = await add_written(stores.store)
+    once = replace(WRITTEN, unrecorded=UnrecordedRuns(1, UNRECORDED_AT, "unconfirmed"))
+    twice = replace(once, unrecorded=UnrecordedRuns(2, UNRECORDED_AT, "killed"))
+
+    assert await stores.store.update_scenario(StoredScenario(scenario_id, once)) is True
+    assert await stores.store.load_scenario(scenario_id) == written(scenario_id, once)
+    assert await stores.store.update_scenarios([StoredScenario(scenario_id, twice)]) == {
+        scenario_id
+    }
+
+    assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, twice),)
+
+
+async def test_a_count_cleared_by_a_result_is_saved_as_none(stores: Stores) -> None:
+    scenario_id = await add_written(stores.store)
+    counted = replace(WRITTEN, unrecorded=UnrecordedRuns(2, UNRECORDED_AT, "killed"))
+    await stores.store.update_scenario(StoredScenario(scenario_id, counted))
+    passing = replace(WRITTEN, status="passing")
+
+    assert await stores.store.update_scenarios([StoredScenario(scenario_id, passing)]) == {
+        scenario_id
+    }
+
+    assert await stores.store.list_scenarios("s1") == (StoredScenario(scenario_id, passing),)
+
+
+async def test_runs_counted_before_a_restart_are_counted_on_after_it(
+    open_store: Opener, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    scenario_id = await add_written(store)
+    first = count_unrecorded_run(StoredScenario(scenario_id, WRITTEN), "killed", UNRECORDED_AT)
+    second = count_unrecorded_run(first, "unprepared", UNRECORDED_AT + timedelta(minutes=3))
+    await store.update_scenario(second)
+    await store.close()
+
+    reopened = await open_store(workspace)
+    [held] = await reopened.list_scenarios("s1")
+    third = count_unrecorded_run(held, "killed", UNRECORDED_AT + timedelta(minutes=9))
+    await reopened.update_scenarios([third])
+
+    assert held.scenario.unrecorded == UnrecordedRuns(2, UNRECORDED_AT, "unprepared")
+    [after] = await reopened.list_scenarios("s1")
+    assert after.scenario.unrecorded == UnrecordedRuns(3, UNRECORDED_AT, "killed")
+
+
+async def test_a_store_from_before_runs_were_counted_opens_with_its_scenarios_counted_none(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    scenario_id = await add_written(store)
+    asked = replace(WRITTEN, status="disputed", question=QUESTION, listing="listed")
+    await store.update_scenario(StoredScenario(scenario_id, asked))
+    await store.close()
+    with database(state) as connection:
+        for column in ("unrecorded_count", "unrecorded_since", "unrecorded_reason"):
+            connection.execute(f"ALTER TABLE scenarios DROP COLUMN {column}")
+        connection.execute(
+            "DELETE FROM schema_version WHERE version = (SELECT max(version) FROM schema_version)"
+        )
+
+    reopened = await open_store(workspace)
+
+    assert await reopened.load_scenario(scenario_id) == written(scenario_id, asked)
+
+
+@pytest.mark.parametrize(
+    ("column", "field"),
+    [
+        ("unrecorded_count", "count"),
+        ("unrecorded_since", "since"),
+        ("unrecorded_reason", "reason"),
+    ],
+)
+async def test_a_count_that_cant_be_decoded_fails_to_read_naming_the_scenario_and_field(
+    open_store: Opener, state: Path, workspace: Path, column: str, field: str
+) -> None:
+    store = await open_store(workspace)
+    scenario_id = await add_written(store)
+    counted = replace(WRITTEN, unrecorded=UnrecordedRuns(1, UNRECORDED_AT, "killed"))
+    await store.update_scenario(StoredScenario(scenario_id, counted))
+    with database(state) as connection:
+        connection.execute(f"UPDATE scenarios SET {column} = ?", (MARKER,))
+
+    with pytest.raises(ReadFailed, match=f"isn't a valid scenario: unrecorded.{field}") as read:
+        await store.list_scenarios("s1")
+    assert "S1" in str(read.value)
+    assert MARKER not in str(read.value)
 
 
 async def test_the_writing_an_update_saves_is_the_one_read_back_whatever_the_files(

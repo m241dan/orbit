@@ -26,6 +26,6 @@ async def test_a_second_steps_workroom_failure_keeps_the_first_steps_passed_verd
     await eventually(lambda: any(isinstance(event, AgentExited) for event in run.events))
 
     assert run.ran == [f"S{first}"]
-    [result] = run.results
+    result = run.results[0]
     assert dict(result.verdicts)[f"S{first}"] == "passed"
     assert run.status(first) == "passing"

@@ -7,8 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from orbit.agent.application.autopilot import Autopilot
 from orbit.agent.domain.autopilot import EndedTurn
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.scenario_runs import Ignore, UnfinishedVerdict, decide_run
-from orbit.agent.domain.scenarios import WRITTEN_SCENARIO, StoredScenario
+from orbit.agent.domain.scenario_runs import Ignore, decide_run
+from orbit.agent.domain.scenarios import WRITTEN_SCENARIO, StoredScenario, UnrecordedRuns
 from orbit.protocol import (
     APPROVED_SCENARIO,
     HANDLED,
@@ -17,9 +17,11 @@ from orbit.protocol import (
     AutoEnded,
     Disposition,
     Event,
+    Notice,
     RunTasks,
     TaskSpec,
 )
+from orbit.protocol.scenarios import STUCK_RUNS
 from tests.autopilot_fakes import autopilot_parts
 from tests.scenario_helpers import SCENARIO
 from tests.task_clocks import NOW
@@ -36,7 +38,6 @@ class Held:
     board: TaskBoard = field(default_factory=TaskBoard)
     scenarios: list[StoredScenario] = field(default_factory=list)
     running: frozenset[int] = frozenset()
-    unfinished: dict[int, UnfinishedVerdict] = field(default_factory=dict)
     announced: list[Event] = field(default_factory=list)
     woken: list[str] = field(default_factory=list)
 
@@ -56,7 +57,6 @@ class Held:
             scenarios=lambda: self.scenarios,
             fix_cap=lambda: 3,
             running=lambda: self.running,
-            unfinished=lambda: self.unfinished,
         )
         return Autopilot(parts)
 
@@ -82,11 +82,14 @@ async def test_a_goal_scenario_whose_step_is_killed_doesnt_hold_the_goal_open_fo
     autopilot.note_scenarios()
     assert decide_run(stored, "killed", confirming=False) == Ignore()
     held.running = frozenset()
-    held.unfinished = {1: "killed"}
+    killed = UnrecordedRuns(count=STUCK_RUNS, since=NOW, reason="killed")
+    held.scenarios = [StoredScenario(1, replace(scenario, unrecorded=killed))]
     autopilot.note_scenarios()
     autopilot.note_idle()
     ended = [event for event in held.announced if isinstance(event, AutoEnded)]
     assert ended != [], (
-        "S1's only run was killed and nothing will run it again, yet the goal stays open"
-        " with no AutoEnded"
+        f"S1's last {STUCK_RUNS} runs were killed and nothing pursues it, yet the goal stays"
+        " open with no AutoEnded"
     )
+    notices = [event.message for event in held.announced if isinstance(event, Notice)]
+    assert any("S1" in message for message in notices), notices

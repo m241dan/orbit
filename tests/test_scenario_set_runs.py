@@ -20,6 +20,7 @@ from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioCommand,
     StoredScenario,
+    UnrecordedRuns,
     approve_scenario,
     dispute_scenario,
     edit_scenario,
@@ -37,7 +38,9 @@ from orbit.protocol import (
     SCENARIO_WRITER,
     ScenarioChanged,
     TaskState,
+    UnrecordedRunsState,
 )
+from orbit.protocol.scenarios import STUCK_RUNS
 from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.agent_fakes import (
     LINT,
@@ -55,6 +58,7 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR
+from tests.loop_quiet import quiet_within
 from tests.scenario_helpers import (
     FILES,
     LANDED,
@@ -64,13 +68,15 @@ from tests.scenario_helpers import (
     ScenarioSetRun,
     add_written_scenario,
 )
+from tests.task_clocks import NOW
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 
 
 class SavingFails(FakeStore):
     """A store whose saves of the scenarios named in :attr:`refused` fail, with every other
-    scenario saved with them, whose reads of those
+    scenario saved with them, as do its next :attr:`failing_saves` saves of many, whose reads of
+    those
     in :attr:`unreadable` fail, whose reads wait for :attr:`load_gate` while it's set, noting
     one began in :attr:`loading` and one ended in :attr:`loaded`, and noting the ids each read
     of commands asked for in :attr:`command_reads` and each scenario loaded in :attr:`loads`."""
@@ -78,6 +84,7 @@ class SavingFails(FakeStore):
     def __init__(self) -> None:
         super().__init__()
         self.refused: set[int] = set()
+        self.failing_saves = 0
         self.unreadable: set[int] = set()
         self.load_gate: asyncio.Event | None = None
         self.loading = asyncio.Event()
@@ -91,7 +98,9 @@ class SavingFails(FakeStore):
         return await super().update_scenario(stored)
 
     async def update_scenarios(self, changed: Collection[StoredScenario]) -> frozenset[int]:
-        if any(stored.id in self.refused for stored in changed):
+        failing = self.failing_saves > 0
+        self.failing_saves -= 1 if failing else 0
+        if failing or any(stored.id in self.refused for stored in changed):
             raise StorageFailed("disk full", "orbit.db", "disk full", StorageErrorKind.UNKNOWN)
         return await super().update_scenarios(changed)
 
@@ -221,6 +230,7 @@ async def test_a_run_records_each_scenario_as_passing_or_failing_without_its_out
     assert (run.status(first), run.status(second)) == ("passing", "failing")
     assert [(c.scenario_id, c.status) for c in run.changes()[before:]] == [
         (first, "passing"),
+        (second, "waiting"),
         (second, "failing"),
     ]
     assert [event for event in run.events if MARKER in repr(event)] == []
@@ -241,20 +251,23 @@ async def test_a_draft_scenario_runs_and_stays_a_draft() -> None:
     assert (stored.scenario.approval, stored.scenario.status) == ("draft", "failing")
 
 
-async def test_a_killed_step_leaves_its_scenario_as_it_was_and_notes_its_verdict() -> None:
+async def test_a_killed_step_leaves_its_status_notes_its_verdict_and_runs_until_stuck() -> None:
     run = start_run()
     scenario_id = await run.add(SCENARIO)
     run.outcomes = {f"S{scenario_id}": StepKilled(MARKER)}
 
     run.runs.fire("scenarios")
-    await run.ended()
+    await run.ended(STUCK_RUNS)
+    await quiet_within(1)
 
-    span = run.set_span()
+    spans = run.traced.spans(SpanName.CHECK_SET)
     assert run.status(scenario_id) == "waiting"
-    assert unrun_events(span) == [
-        {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: "killed"}
-    ]
-    assert MARKER not in recorded_text(span)
+    assert run.counted(scenario_id) == UnrecordedRuns(STUCK_RUNS, NOW, "killed")
+    assert len(run.firing.given) == STUCK_RUNS
+    assert [unrun_events(span) for span in spans] == [
+        [{AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: "killed"}]
+    ] * STUCK_RUNS
+    assert [span for span in spans if MARKER in recorded_text(span)] == []
 
 
 async def test_a_step_that_cant_start_leaves_its_scenario_as_it_was() -> None:
@@ -266,6 +279,7 @@ async def test_a_step_that_cant_start_leaves_its_scenario_as_it_was() -> None:
     await run.ended()
 
     assert run.status(scenario_id) == "waiting"
+    assert run.counted(scenario_id) == UnrecordedRuns(1, NOW, "unstarted")
     assert unrun_events(run.set_span()) == [
         {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: "unstarted"}
     ]
@@ -277,12 +291,14 @@ async def test_a_run_whose_workroom_cant_be_made_gives_every_step_unstarted() ->
     run.no_room_for = {f"S{first}", f"S{second}"}
 
     run.runs.fire("scenarios")
-    await run.ended()
+    await run.ended(STUCK_RUNS)
+    await quiet_within(1)
 
-    [result] = run.results
+    result = run.results[0]
     assert result.verdicts == ((f"S{first}", "unstarted"), (f"S{second}", "unstarted"))
     assert (run.status(first), run.status(second)) == ("waiting", "waiting")
-    assert unrun_events(run.set_span()) == [
+    assert run.counted(first) == UnrecordedRuns(STUCK_RUNS, NOW, "unprepared")
+    assert unrun_events(run.traced.spans(SpanName.CHECK_SET)[0]) == [
         {AttributeKey.SCENARIO_ID: scenario_id, AttributeKey.SCENARIO_VERDICT: "unprepared"}
         for scenario_id in (first, second)
     ]
@@ -308,6 +324,26 @@ async def test_a_failed_save_of_a_runs_results_records_none_and_notes_each_unsav
     ]
 
 
+async def test_a_failed_save_of_a_runs_results_counts_each_scenario_unsaved_in_a_second() -> None:
+    run = start_run()
+    first, second = await run.add(SCENARIO), await run.add(SCENARIO, OTHER_FILES)
+    run.outcomes = {f"S{second}": StepKilled(MARKER)}
+    run.store.failing_saves = 1
+
+    run.runs.fire("scenarios")
+    await run.ended()
+    await quiet_within(1)
+
+    unsaved = [e for e in run.set_span().events if e.name == SpanEventName.SCENARIO_UNSAVED]
+    assert (run.status(first), run.status(second)) == ("waiting", "waiting")
+    assert (run.counted(first), run.counted(second)) == (
+        UnrecordedRuns(1, NOW, "unsaved"),
+        UnrecordedRuns(1, NOW, "unsaved"),
+    )
+    assert unsaved == []
+    assert len(run.firing.given) == 1
+
+
 async def test_a_scenario_retired_after_its_run_started_fails_its_step_unstarted() -> None:
     run = start_run()
     scenario_id = await run.add(SCENARIO)
@@ -322,6 +358,7 @@ async def test_a_scenario_retired_after_its_run_started_fails_its_step_unstarted
 
     assert run.ran == []
     assert run.status(scenario_id) == "retired"
+    assert run.counted(scenario_id) is None
 
 
 async def test_a_run_going_finishes_as_it_started_and_runs_once_more_with_those_ready_then() -> (
@@ -573,7 +610,10 @@ async def test_a_verdict_on_a_scenario_edited_while_it_ran_is_not_recorded() -> 
     stored = run.scenarios.find(third)
     assert stored is not None and isinstance(edited, StoredScenario)
     assert (stored.scenario.approval, stored.scenario.status) == ("draft", "waiting")
-    assert [c for c in run.changes()[before:] if c.scenario_id == third] == []
+    assert stored.scenario == replace(edited.scenario, unrecorded=UnrecordedRuns(1, NOW, "changed"))
+    assert [(c.status, c.unrecorded) for c in run.changes()[before:] if c.scenario_id == third] == [
+        ("waiting", UnrecordedRunsState(count=1, since=NOW, reason="changed"))
+    ]
     assert run.status(first) == "passing"
     assert unrecorded_events(run.set_span()) == [unrecorded(third, "changed")]
 

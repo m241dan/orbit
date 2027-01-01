@@ -198,3 +198,9 @@ shows the wait as a memory wait, from the `free_bytes` and `needed_bytes` still 
 answer, came within version 7; an older backend doesn't know the command, and an older frontend
 never gets the event, which goes only to the connection that sent the command (see
 [Habitats on the wire](habitats.md#readmemoryuse)).
+
+`ScenarioChanged`'s `written`, whether its test is saved, `unrecorded`, its
+`UnrecordedRunsState` of runs in a row without a result with `UnrecordedReasonName` an open set,
+and `blocked_by`, a needed task that ended without landing, each defaulting to none, came within
+version 7; an older frontend ignores the fields, and a newer frontend joined to an older backend
+reads them as none (see [Scenarios on the wire](scenarios.md)).

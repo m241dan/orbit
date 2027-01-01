@@ -139,6 +139,7 @@ export interface ProtocolMessages {
   TriggerEntry?: TriggerEntry;
   TurnFinished?: TurnFinished;
   TurnStarted?: TurnStarted;
+  UnrecordedRunsState?: UnrecordedRunsState;
   UpdateSettings?: UpdateSettings;
   Usage?: Usage;
   UsageChanged?: UsageChanged;
@@ -1881,12 +1882,16 @@ export interface PeerMessageSent {
  * The hidden scenario ``scenario_id`` of the session as it now stands: its one-line
  * ``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its
  * ``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's
- * answer, if one is; its files and command are never sent. Sent to the connections of its
- * workspace, and logged in its session.
+ * answer, if one is; ``written`` says whether its test is saved, ``unrecorded`` how many of
+ * its runs in a row gave no result, none since its last result, and ``blocked_by`` names a
+ * task it needs that ended without landing, if one did; none of the three from an older
+ * orbit. Its files and command are never sent. Sent to the connections of its workspace, and
+ * logged in its session.
  */
 export interface ScenarioChanged {
   approval: string;
   author: string;
+  blocked_by?: string | null;
   needs: string[];
   question?: string | null;
   scenario_id: number;
@@ -1894,6 +1899,18 @@ export interface ScenarioChanged {
   status: string;
   title: string;
   type: "scenario_changed";
+  unrecorded?: UnrecordedRunsState | null;
+  written?: boolean | null;
+}
+/**
+ * How many of a scenario's runs in a row gave no result, ``count``, the time the first of
+ * them was heard, ``since``, and the last one's ``reason``: ``unconfirmed``, ``changed``,
+ * ``unsaved``, ``killed``, ``unprepared`` or ``unstarted``.
+ */
+export interface UnrecordedRunsState {
+  count: number;
+  reason: string;
+  since: string;
 }
 /**
  * The session a connection views as it stands, sent in answer to ``Attach`` and after every

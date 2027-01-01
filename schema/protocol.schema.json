@@ -4101,7 +4101,7 @@
       "type": "object"
     },
     "ScenarioChanged": {
-      "description": "The hidden scenario ``scenario_id`` of the session as it now stands: its one-line\n``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its\n``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's\nanswer, if one is; its files and command are never sent. Sent to the connections of its\nworkspace, and logged in its session.",
+      "description": "The hidden scenario ``scenario_id`` of the session as it now stands: its one-line\n``title``, its Given/When/Then ``sentence``, its ``author``, its ``approval``, its\n``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's\nanswer, if one is; ``written`` says whether its test is saved, ``unrecorded`` how many of\nits runs in a row gave no result, none since its last result, and ``blocked_by`` names a\ntask it needs that ended without landing, if one did; none of the three from an older\norbit. Its files and command are never sent. Sent to the connections of its workspace, and\nlogged in its session.",
       "properties": {
         "approval": {
           "title": "Approval",
@@ -4110,6 +4110,18 @@
         "author": {
           "title": "Author",
           "type": "string"
+        },
+        "blocked_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Blocked By"
         },
         "needs": {
           "items": {
@@ -4152,6 +4164,29 @@
           "default": "scenario_changed",
           "title": "Type",
           "type": "string"
+        },
+        "unrecorded": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnrecordedRunsState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "written": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Written"
         }
       },
       "required": [
@@ -5953,6 +5988,32 @@
         "type"
       ],
       "title": "TurnStarted",
+      "type": "object"
+    },
+    "UnrecordedRunsState": {
+      "description": "How many of a scenario's runs in a row gave no result, ``count``, the time the first of\nthem was heard, ``since``, and the last one's ``reason``: ``unconfirmed``, ``changed``,\n``unsaved``, ``killed``, ``unprepared`` or ``unstarted``.",
+      "properties": {
+        "count": {
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "since": {
+          "format": "date-time",
+          "title": "Since",
+          "type": "string"
+        }
+      },
+      "required": [
+        "count",
+        "since",
+        "reason"
+      ],
+      "title": "UnrecordedRunsState",
       "type": "object"
     },
     "UpdateSettings": {

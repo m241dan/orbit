@@ -11,8 +11,9 @@ from orbit.agent.domain.scenarios import (
 )
 from orbit.agent.domain.verification import StepFailed, VerificationStep
 from orbit.protocol import SCENARIO_WRITER
-from orbit.tracing import AttributeKey, SpanEventName
+from orbit.tracing import AttributeKey, SpanEventName, SpanName
 from tests.agent_fakes import FakeStore
+from tests.loop_quiet import quiet_within
 from tests.scenario_helpers import ScenarioSetRun
 
 
@@ -53,10 +54,11 @@ async def add_approved(run: SettlingSetRun) -> int:
 
 
 async def run_set(run: SettlingSetRun) -> SetResult:
+    """The result of the first run fired, once it and every run it fired again have ended."""
     run.runs.fire("scenarios")
     await run.ended()
-    [result] = run.results
-    return result
+    await quiet_within(1)
+    return run.results[0]
 
 
 def list_writers(run: SettlingSetRun) -> list[str]:
@@ -71,7 +73,7 @@ def read_write_attempts(run: SettlingSetRun, scenario_id: int) -> int | None:
 def list_unrun_events(run: SettlingSetRun) -> list[dict[str, Any]]:
     return [
         dict(event.attributes or {})
-        for event in run.set_span().events
+        for event in run.traced.spans(SpanName.CHECK_SET)[0].events
         if event.name == SpanEventName.SCENARIO_UNRUN
     ]
 
