@@ -15,6 +15,7 @@ from orbit.agent.application.ports import (
     StoredSession,
     StoreFailed,
 )
+from orbit.agent.domain.finding_details import FindingDetail, KeptFinding
 from orbit.agent.domain.finding_list import Landing
 from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitats import HabitatRecord
@@ -48,6 +49,7 @@ from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
 from orbit.agent.external import (
     sqlite_background_findings,
     sqlite_batches,
+    sqlite_finding_details,
     sqlite_habitats,
     sqlite_log,
     sqlite_pairs,
@@ -713,6 +715,16 @@ class WorkspaceStore:
         message = f"Couldn't list the finding proofs of the session {session_id}'s tasks in"
         function = self._bind(sqlite_proofs.list_task_proofs)
         return await self._run(message, function, session_id, task_ids)
+
+    async def save_finding_details(self, details: Sequence[FindingDetail]) -> None:
+        message = "Couldn't save the findings' details to"
+        function = self._bind(sqlite_finding_details.save)
+        await self._run(message, function, tuple(details), write=True)
+
+    async def load_finding(self, session_id: str, task_id: str, finding: str) -> KeptFinding | None:
+        message = "Couldn't read a finding's details from"
+        function = self._bind(sqlite_finding_details.load)
+        return await self._run(message, function, session_id, task_id, finding)
 
     async def add_scenario(self, scenario: Scenario, steps: Sequence[ScenarioStep] = ()) -> int:
         message = "Couldn't add a scenario to"

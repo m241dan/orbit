@@ -31,6 +31,7 @@ from orbit.agent.application.container_steps import ContainerSite, StepImages
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.desk import AgentDesk, Agents, DeskWorkspace
 from orbit.agent.application.egress_refusals import RunAddresses
+from orbit.agent.application.finding_details import FindingDetails
 from orbit.agent.application.gateway_link import GatewayLink
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.habitat_parts import HabitatParts, LockHold, build_habitat_parts
@@ -114,6 +115,13 @@ from orbit.agent.domain.checks import ConfiguredChecks, Setup
 from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.file_patches import FilePatch
+from orbit.agent.domain.finding_details import (
+    FindingDetail,
+    FindingDetailKey,
+    KeptFinding,
+    KeptProof,
+    find_detail_key,
+)
 from orbit.agent.domain.finding_list import Landing, collect_landings
 from orbit.agent.domain.habitat_proofs import PROOFS_KEPT, HabitatProof
 from orbit.agent.domain.habitat_settings import HabitatSettings
@@ -858,6 +866,17 @@ ProofRead = Literal["kept", "path", "offered", "newest"]
 commands they offer, or the newest of given findings'."""
 
 
+def _keep_proof(proof: Proof) -> KeptProof:
+    return KeptProof(
+        proof.kind,
+        dict(proof.files),
+        proof.command,
+        proof.output,
+        proof.state,
+        "with_hidden_variant" if proof.hidden else "without_hidden_variant",
+    )
+
+
 class FakeStore:
     """Saved sessions, their events and the workspace's records kept in memory, each save, append,
     trim and lock noted in its public list, though no event is trimmed: tests of trimming use the
@@ -874,7 +893,10 @@ class FakeStore:
     changed, one entry per call, as ``scenario_state_writes`` keeps the ids each update of
     several scenarios' states changed, ``scenario_steps`` each one's history, added to as
     the database adds to it, and ``scenario_loads`` the id each load of a scenario with its files
-    asked for. A session in ``broken`` has both its record and its tasks
+    asked for; ``finding_details`` keeps each finding's detail by its key,
+    ``finding_detail_writes`` the details each save of them held, one entry per call, and
+    ``finding_details_failure`` is raised by that save as a :class:`StorageFailed`, as the
+    database's are, keeping none. A session in ``broken`` has both its record and its tasks
     unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
@@ -960,6 +982,10 @@ class FakeStore:
         self.scenario_state_writes: list[frozenset[int]] = []
         self.scenario_read_failure: str | None = None
         self.scenario_loads: list[int] = []
+        self.finding_details: dict[FindingDetailKey, FindingDetail] = {}
+        self.finding_detail_writes: list[tuple[FindingDetail, ...]] = []
+        self.finding_details_failure: str | None = None
+        self.finding_read_failure: str | None = None
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []
         self.fired_failure: str | None = None
@@ -1038,6 +1064,7 @@ class FakeStore:
         self.deleted.append(session_id)
         self.saved = [r for r in self.saved if r.id != session_id]
         self._forget_proofs(session_id)
+        self._forget_finding_details(session_id)
         self._forget_scenarios(session_id)
         self._forget_log(session_id)
         if self.lock_left is not None:
@@ -1049,6 +1076,13 @@ class FakeStore:
             proof_id: proof
             for proof_id, proof in self.finding_proofs.items()
             if proof.session_id != session_id
+        }
+
+    def _forget_finding_details(self, session_id: str) -> None:
+        self.finding_details = {
+            key: detail
+            for key, detail in self.finding_details.items()
+            if detail.session_id != session_id
         }
 
     def _forget_scenarios(self, session_id: str) -> None:
@@ -1398,6 +1432,25 @@ class FakeStore:
             (stored for key, stored in newest.items() if key in findings),
             key=lambda stored: stored.id,
         )
+
+    async def save_finding_details(self, details: Sequence[FindingDetail]) -> None:
+        await take_a_while()
+        self._fail_storage(self.finding_details_failure)
+        self.finding_detail_writes.append(tuple(details))
+        self.finding_details |= {find_detail_key(detail): detail for detail in details}
+
+    async def load_finding(self, session_id: str, task_id: str, finding: str) -> KeptFinding | None:
+        await self._read(self.finding_read_failure)
+        detail = self.finding_details.get((session_id, task_id, finding))
+        if detail is None:
+            return None
+        proofs = [
+            proof
+            for _, proof in sorted(self.finding_proofs.items())
+            if proof.session_id == session_id
+            and find_finding_key(proof) == (detail.review, finding)
+        ]
+        return KeptFinding(detail, _keep_proof(proofs[-1]) if proofs else None)
 
     async def set_proof_state(self, proof_id: int, state: ProofRecordState) -> bool:
         await take_a_while()
@@ -2140,6 +2193,7 @@ def review_hooks_for(desk: AgentDesk, tasks: Tasks, **given: Any) -> ReviewHooks
         "ready": lambda role: True,
         "proofs": None,
         "proof_store": None,
+        "details": FindingDetails(FakeStore(), lambda: "session-1"),
     }
     return ReviewHooks(**{**made, **given})
 

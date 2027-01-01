@@ -3,6 +3,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from functools import partial
+from typing import assert_never
 
 from orbit.agent.application.appeal_repairs import AppealRepairs, RepairSite
 from orbit.agent.application.appeals import AppealParts, Appeals
@@ -30,6 +31,7 @@ from orbit.agent.application.conversation_seats import ConversationSeats
 from orbit.agent.application.desk import AgentDesk, Agents, DeskWorkspace
 from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.fails_before import FailsBefore, FailsBeforeSite
+from orbit.agent.application.finding_details import FindingDetails, show_stored_finding
 from orbit.agent.application.finding_list import build_finding_list_tools
 from orbit.agent.application.habitat_builder import (
     ASKED,
@@ -276,6 +278,7 @@ from orbit.protocol import (
     Disposition,
     ErrorOccurred,
     Event,
+    FindingShown,
     History,
     ListReports,
     MemoryUse,
@@ -285,7 +288,9 @@ from orbit.protocol import (
     RenameSession,
     ResumeStorage,
     ScenarioApprover,
+    ScenarioShown,
     Settings,
+    ShowFinding,
     ShowReport,
     ShowScenario,
     ShowTask,
@@ -317,6 +322,7 @@ HostCommand = (
     | Attach
     | ReportCommand
     | ShowScenario
+    | ShowFinding
 )
 
 
@@ -1941,7 +1947,8 @@ class WorkspaceHost:
         | ShowTask
         | TakeOwnership
         | ReportCommand
-        | ShowScenario,
+        | ShowScenario
+        | ShowFinding,
         command_id: str,
         connection: SessionConnection,
     ) -> Disposition:
@@ -1949,8 +1956,8 @@ class WorkspaceHost:
             await self._answer_history(command)
         elif isinstance(command, ListReports | ShowReport | DeleteReport):
             await self._answer_reports(command, connection)
-        elif isinstance(command, ShowScenario):
-            await self._show_scenario(command, connection)
+        elif isinstance(command, ShowScenario | ShowFinding):
+            await self._show(command, connection)
         elif isinstance(command, RenameSession | DeleteSession):
             await self._change_saved(command)
         elif isinstance(command, TakeOwnership):
@@ -1977,11 +1984,25 @@ class WorkspaceHost:
     async def _answer_reports(self, command: ReportCommand, connection: SessionConnection) -> None:
         await self._reports.answer(command, connection.publish_here)
 
-    async def _show_scenario(self, command: ShowScenario, connection: SessionConnection) -> None:
-        current_span().set_attributes({AttributeKey.SCENARIO_ID: command.scenario_id})
+    async def _show(
+        self, command: ShowScenario | ShowFinding, connection: SessionConnection
+    ) -> None:
         viewing = connection.viewing
         session_id = self._keeper.id if viewing is None else viewing.id
-        await connection.publish_here(await self._scenarios.show(session_id, command))
+        await connection.publish_here(await self._read_shown(session_id, command))
+
+    async def _read_shown(
+        self, session_id: str, command: ShowScenario | ShowFinding
+    ) -> ScenarioShown | FindingShown:
+        match command:
+            case ShowScenario(scenario_id=scenario_id):
+                current_span().set_attributes({AttributeKey.SCENARIO_ID: scenario_id})
+                return await self._scenarios.show(session_id, command)
+            case ShowFinding(task_id=task_id):
+                current_span().set_attributes({AttributeKey.TASK_ID: task_id})
+                return await show_stored_finding(self._store, session_id, command)
+            case _:
+                assert_never(command)
 
     async def _change_saved(self, command: RenameSession | DeleteSession) -> None:
         if isinstance(command, RenameSession):
@@ -2034,6 +2055,7 @@ class WorkspaceHost:
             self._is_habitat_ready,
             self._make_proof_runs(parts, tree),
             self._make_proof_store(parts),
+            FindingDetails(parts.store, lambda: self._keeper.id),
         )
         lane = ReviewLane(desk, self._tasks, planner, hooks)
         desk.suggest = lane.suggest

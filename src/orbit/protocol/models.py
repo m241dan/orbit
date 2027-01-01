@@ -18,6 +18,7 @@ from orbit.protocol.names import (
     FindingKind,
     FindingOutcome,
     PauseReason,
+    ProofKindName,
     ProofState,
     TaskOrigin,
     WaitingWork,
@@ -261,7 +262,10 @@ class FindingState(_Message):
     the ``task`` filed for it, if any, the ``reason`` it was dismissed, if it was, and its
     ``kind``, the kind of mistake behind it (see :data:`FindingKind`): none for a finding reported
     before kinds were kept, and its ``proof``, the state of the proof of it (see
-    :data:`ProofState`): none when proving didn't run for it."""
+    :data:`ProofState`): none when proving didn't run for it. A proven finding's ``proof_kind``
+    says what proved it, ``test`` or ``rule`` (see :data:`ProofKindName`), and an unproven one's
+    ``proof_reason`` why it's unproven, cut to 200 characters; each is none otherwise, as for a
+    finding saved before they were kept."""
 
     id: str
     title: str
@@ -272,6 +276,12 @@ class FindingState(_Message):
     reason: str | None = None
     kind: FindingKind | None = Field(default=None, exclude_if=lambda kind: kind is None)
     proof: ProofState | None = Field(default=None, exclude_if=lambda proof: proof is None)
+    proof_kind: ProofKindName | None = Field(
+        default=None, exclude_if=lambda proof_kind: proof_kind is None
+    )
+    proof_reason: str | None = Field(
+        default=None, exclude_if=lambda proof_reason: proof_reason is None
+    )
 
 
 class ProvedFinding(_Message):

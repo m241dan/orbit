@@ -63,6 +63,8 @@ export interface ProtocolMessages {
   EditTask?: EditTask;
   ErrorOccurred?: ErrorOccurred;
   EventEnvelope?: EventEnvelope;
+  FindingProofState?: FindingProofState;
+  FindingShown?: FindingShown;
   FindingState?: FindingState;
   FireTrigger?: FireTrigger;
   HabitatAwaiting?: HabitatAwaiting;
@@ -120,6 +122,7 @@ export interface ProtocolMessages {
   SetPlannerDepth?: SetPlannerDepth;
   Settings?: Settings;
   SettingsChanged?: SettingsChanged;
+  ShowFinding?: ShowFinding;
   ShowReport?: ShowReport;
   ShowScenario?: ShowScenario;
   ShowTask?: ShowTask;
@@ -747,6 +750,7 @@ export interface CommandEnvelope {
     | RetireScenarios
     | AnswerScenario
     | ShowScenario
+    | ShowFinding
     | RemoveTask
     | CancelAgent
     | DecideApproval
@@ -885,6 +889,18 @@ export interface ShowScenario {
   scenario_id: number;
   test?: boolean;
   type: "show_scenario";
+}
+/**
+ * Ask for finding ``finding`` of lens review task ``task_id`` of the session this connection
+ * views, answered to this connection alone with ``FindingShown``: its body, its proof's note and
+ * the proof of it, never its hidden variant's files. A read-only view of a saved session asks
+ * for that session's. Refused with ``invalid`` when the store keeps no such finding, and with
+ * ``internal`` when it can't read it.
+ */
+export interface ShowFinding {
+  finding: string;
+  task_id: string;
+  type: "show_finding";
 }
 /**
  * Take task ``task_id`` off the list; rejected while it runs.
@@ -1358,6 +1374,7 @@ export interface EventEnvelope {
     | PeerMessageSent
     | ScenarioChanged
     | ScenarioShown
+    | FindingShown
     | Snapshot
     | HistoryPage
     | TaskShown
@@ -1553,7 +1570,10 @@ export interface TaskState {
  * the ``task`` filed for it, if any, the ``reason`` it was dismissed, if it was, and its
  * ``kind``, the kind of mistake behind it (see :data:`FindingKind`): none for a finding reported
  * before kinds were kept, and its ``proof``, the state of the proof of it (see
- * :data:`ProofState`): none when proving didn't run for it.
+ * :data:`ProofState`): none when proving didn't run for it. A proven finding's ``proof_kind``
+ * says what proved it, ``test`` or ``rule`` (see :data:`ProofKindName`), and an unproven one's
+ * ``proof_reason`` why it's unproven, cut to 200 characters; each is none otherwise, as for a
+ * finding saved before they were kept.
  */
 export interface FindingState {
   blocking?: boolean;
@@ -1562,6 +1582,8 @@ export interface FindingState {
   lens: string;
   outcome?: string;
   proof?: string | null;
+  proof_kind?: string | null;
+  proof_reason?: string | null;
   reason?: string | null;
   task?: string | null;
   title: string;
@@ -2014,6 +2036,38 @@ export interface HiddenTest {
     [k: string]: string;
   };
   last_output?: string | null;
+}
+/**
+ * Finding ``finding`` of lens review task ``task_id`` that ``ShowFinding`` asked for: its
+ * ``body``, its proof's ``note``, none before proving decided it, the newest ``proof`` of it, none
+ * when it has none, and whether that proof has a hidden variant, ``hidden_variant``, whose files
+ * are never sent; sent to the connection that asked alone and never logged.
+ */
+export interface FindingShown {
+  body?: string;
+  finding: string;
+  hidden_variant?: boolean;
+  note?: string | null;
+  proof?: FindingProofState | null;
+  task_id: string;
+  type: "finding_shown";
+}
+/**
+ * The newest proof of a finding as the store keeps it: its ``kind``, ``test`` or ``rule``,
+ * its ``files``, by their paths from the project's top level, the ``command`` that runs it, the
+ * ``output`` it failed with, its ``state`` (``confirmed``, ``landed`` or ``retired``) and its
+ * ``path``, its place in the spec folder: the folder its files share, or its one file; never its
+ * hidden variant's files.
+ */
+export interface FindingProofState {
+  command?: string[];
+  files?: {
+    [k: string]: string;
+  };
+  kind: string;
+  output?: string;
+  path: string;
+  state: string;
 }
 /**
  * The session a connection views as it stands, sent in answer to ``Attach`` and after every

@@ -185,6 +185,10 @@ span: it goes to log records tied to spans by trace and span id (see
   failing to make its checkout or Orbit stopping before its run finished, adds the same event to the span current as the review is queued,
   the task whose landing made it due; its lens then reviews as if it passed (see
   [Finding proofs](../reviews/proofs.md#after-the-batch-lands)).
+- A save of findings' bodies and proofs' notes that fails adds an
+  `orbit.findings.details_unsaved` event to the span current, its `error` the store's message; the
+  review carries on, and the next save tries them again (see
+  [Finding proofs](../reviews/proofs.md#whats-kept-of-a-finding-and-shown)).
 - A fix's new tests that can't start before it, as with no habitat or a project's setup that
   fails in their fresh checkout, add an `orbit.fails_before.unrun` event to the span current, its
   `error` the notice saying why; verification then goes on (see

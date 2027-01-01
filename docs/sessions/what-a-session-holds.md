@@ -100,8 +100,12 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 61 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves with each task the hidden scenarios it works on
+Each record carries a format version, 62 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with each finding of a task what proved it, when
+proven, and why it's unproven, when unproven (`proof_kind` and `proof_reason`, see
+[Finding proofs](../reviews/proofs.md#whats-kept-of-a-finding-and-shown)); version 61 kept
+neither, and its findings open with both none, every other field as saved. Since version 61 it
+saves with each task the hidden scenarios it works on
 (`scenarios`, see [Hidden scenarios](../verification/scenarios.md#the-scenario-writer)) and the
 finding a prover's task proves (`proves`, see [Provers](../reviews/provers.md)); version 60 kept
 neither, and its tasks open with both empty, every other field as saved, the scenario rules then

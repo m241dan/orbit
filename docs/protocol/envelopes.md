@@ -53,7 +53,7 @@ An event travels in an `EventEnvelope`:
   `BatchChanged`, `BatchDeleted`, `BatchFinished`, `AgentsChanged`, `UsageTotals`, `DirectoryListing`, `ReportsListed`, `ReportShown` and `MemoryUse`)
   belong to no session, carry `null` and are never logged, and every other event carries the
   open session's id, but for the answers to a connection viewing another session (its
-  `Snapshot`, `ScenarioShown`, `CommandAccepted` and `CommandRefused`), which carry that session's id and are
+  `Snapshot`, `ScenarioShown`, `FindingShown`, `CommandAccepted` and `CommandRefused`), which carry that session's id and are
   never logged. A connection's first `Attach` is answered as a part of its greeting, stamped as
   the open session: its `CommandAccepted` carries the open session's id, and only its `Snapshot`
   the id of the session it views. Events stamped by the control plane carry no session either,
@@ -63,8 +63,8 @@ An event travels in an `EventEnvelope`:
   `AddWorkspace`, `ReadMemoryUse` or `StartBatch` sent before `Attach`, carry `null`, and their `workspace` is
   `null` too. Every event of a session is kept in the store's event log but for
   `CONNECTION_EVENTS` (`Welcome`, `Catalog`, `Snapshot`, `HistoryPage`, `AgentsChanged`,
-  `UsageTotals`, `DirectoryListing`, `ReportsListed`, `ReportShown`, `ScenarioShown`, `MemoryUse`
-  and `TaskShown`),
+  `UsageTotals`, `DirectoryListing`, `ReportsListed`, `ReportShown`, `ScenarioShown`,
+  `FindingShown`, `MemoryUse` and `TaskShown`),
   which answer one connection or the connections watching a stream, and a connection's greeting (see
   [The handshake](handshake.md)).
 - `workspace`: the id of the workspace the event belongs to, but for the control plane's own

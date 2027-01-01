@@ -52,6 +52,7 @@ from orbit.protocol import (
 )
 from orbit.wording import (
     DIFF_CUT_MARK,
+    ELLIPSIS,
     MESSAGES_CUT_MARK,
     counted,
     join_in_words,
@@ -62,6 +63,7 @@ from orbit.wording import (
 
 MAX_DIFF_CHARACTERS = 30000
 MAX_MESSAGES_CHARACTERS = 30000
+MAX_PROOF_REASON_CHARACTERS = 200
 _ORBITS_ROLES = REVIEW_ROLES
 MAX_PENDING = 40
 MAX_LANDED = 40
@@ -439,7 +441,14 @@ def show_finding(finding: Finding) -> FindingState:
         reason=finding.reason,
         kind=finding.kind,
         proof=finding.proof,
+        proof_kind=finding.proof_kind if finding.proof == "proven" else None,
+        proof_reason=_word_proof_reason(finding) if finding.proof == "unproven" else None,
     )
+
+
+def _word_proof_reason(finding: Finding) -> str | None:
+    note = finding.proof_note
+    return None if note is None else keep_head(note, MAX_PROOF_REASON_CHARACTERS, ELLIPSIS)
 
 
 def blocking_roles(group: ReviewGroup) -> frozenset[str]:

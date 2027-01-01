@@ -112,7 +112,12 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   [Findings](../reviews/findings.md#proof)), left out when proving didn't run for it, as for every
   finding of a review that queued no prover, so a version-7 app sees it as before; it's an open set whose known values are
   `PROOF_STATES` in `orbit.protocol`: `not_applicable`, `pending`, `proven` and `unproven`, and a
-  newer peer may send others. An `outcome` is an open set whose known values
+  newer peer may send others. A `proven` finding's `proof_kind` says what proved it, an open set
+  whose known values are `TEST_PROOF` and `RULE_PROOF` in `orbit.protocol`, `test` and `rule`,
+  and an `unproven` one's `proof_reason` why, its proof's note cut to 200 characters; each is
+  left out when `null`, as for any other finding and one saved before they were kept (added to
+  version 7). The rest of what a prover found is asked for with `ShowFinding` (below,
+  [Showing a finding](#showing-a-finding)). An `outcome` is an open set whose known values
   are constants in `orbit.protocol`: `undecided` (none yet), `filed` as a task, `merged` into
   another finding's task, `dismissed`, `unanswered` (left undecided by a merge pass that ended),
   `fixed` by its task landing, `given_up` by its task, and `verified` or `reopened` by the
@@ -163,3 +168,23 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
 
 Each task's settings are a `Settings` (see [Settings](settings.md)), and stopping the work they
 start is told in [Stopping work](stopping-work.md).
+
+## Showing a finding
+
+`ShowFinding(task_id, finding)` asks for finding `finding` of the lens review task `task_id` of
+the session the connection views, and is answered to that connection alone with
+`FindingShown(task_id, finding, body, note, proof, hidden_variant)`: the finding's `body`, its
+proof's `note`, `null` before proving decided it, and the newest `proof` of it, `null` when it has
+none, a `FindingProofState(kind, files, command, output, state, path)`: its kind, its files by
+their paths from the project's top level with their text, the command that runs it, the output it
+failed with, its state (`confirmed`, `landed` or `retired`) and its `path`, its place in the spec
+folder. `hidden_variant` says whether that proof has a hidden variant, whose files are never read
+for it nor sent. They're read from the store, so a finding is shown after its review has forgotten
+it, and in a read-only view of a saved session that session's, since `ShowFinding` is one of the
+commands a view lets through (see [Read-only views](read-only-views.md)). `FindingShown` is one of
+`CONNECTION_EVENTS`, so it reaches the asking connection alone and is never logged; the command's
+span holds only `orbit.task.id`. It's refused coded `invalid`, sending nothing, for a finding the
+store keeps nothing of (`No finding <id> of task <task_id>.`), and coded `internal` when the store
+can't read it (`Orbit couldn't read finding <id> of task <task_id>: <why>`). See
+[Finding proofs](../reviews/proofs.md#whats-kept-of-a-finding-and-shown) for what's kept. The web
+app doesn't send it yet.

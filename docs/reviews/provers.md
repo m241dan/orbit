@@ -104,6 +104,11 @@ finding still `pending` becomes `unproven`, its note saying how its prover ended
 | was taken off the board | `The prover's task was removed.` |
 | completed without proving it | `The prover's task ended without proving it.` |
 
+Each note is saved with the finding's body in the store's `finding_details` as it's set, so it
+outlasts the review, and an unproven finding's task shows it as its `proof_reason`, cut to 200
+characters, a proven one's what proved it as its `proof_kind` (see
+[Finding proofs](proofs.md#whats-kept-of-a-finding-and-shown)).
+
 A prover stopped by a runtime's usage limit or an outage hasn't ended: it runs again once the
 pause ends, and its finding stays `pending`, the merge pass unqueued, until it does and ends. A
 restart that interrupted a prover leaves it stopped (`The prover's task was stopped: Interrupted:

@@ -19,6 +19,8 @@ exceptions, each left out at one value, which a reader must take the missing fie
   an empty list.
 - `kind`, on `FindingState`, is left out when it's `null`: missing means `null`.
 - `proof`, on `FindingState`, is left out when it's `null`: missing means `null`.
+- `proof_kind` and `proof_reason`, on `FindingState`, are left out when they're `null`: missing
+  means `null`.
 - `brief`, on `TaskState`, is left out when it's `false`: missing means `false`.
 
 `decode_command` and `decode_event` read it back. Both raise `ProtocolError` for text that

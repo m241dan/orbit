@@ -13,6 +13,9 @@ covers:
   - src/orbit/agent/application/spec_change.py
   - src/orbit/agent/application/spec_steps.py
   - src/orbit/agent/external/sqlite_proofs.py
+  - src/orbit/agent/domain/finding_details.py
+  - src/orbit/agent/application/finding_details.py
+  - src/orbit/agent/external/sqlite_finding_details.py
   - src/orbit/agent/external/spec_copy_files.py
   - src/orbit/agent/application/container_steps.py
   - src/orbit/execution/pending.py
@@ -85,6 +88,35 @@ proof fails to read, naming the proof. A hidden variant's files are kept in the 
 in the same transaction as its record, tasks and event log, leaving other sessions' proofs alone.
 [Purging](../serving/purging.md) or
 [forgetting](../storage/forgetting.md) a workspace deletes its proofs with its other records.
+
+## What's kept of a finding and shown
+
+A review forgets its findings' bodies and proofs' notes once it's over, so the store keeps them
+apart, in the `finding_details` table: one row per finding, by workspace, session, the lens review
+task that reported it and its id, holding the review's batch, the finding's body and its proof's
+note (`FindingDetail`, in `orbit.agent.domain.finding_details`). The review lane saves them
+through `FindingDetails` (in `orbit.agent.application.finding_details`) each time it shows its
+findings on their tasks: the details of its groups' findings that changed
+since the last save (`list_unsaved_details`), in one `save_finding_details` write, so a lens's
+report saves its new finding, and a note set as a finding is proven, made unproven, put past
+`proofs_per_review`, left with no prover or left pending as its prover ends saves that note. A save
+that fails adds an `orbit.findings.details_unsaved` event to the span current and changes nothing
+else: the review carries on, and the next save tries those details again. Deleting a session
+deletes its details with its proofs, and purging or forgetting a workspace deletes them too.
+
+On its task, a proven finding's `FindingState` says what proved it, `proof_kind` `test` or `rule`,
+and an unproven one why, `proof_reason`, its note cut to 200 characters; a finding still pending,
+not applicable or not proved has neither. `ShowFinding(task_id, finding)` asks for the rest, and
+is answered with `FindingShown` to the connection that asked alone, never logged, as
+`ShowScenario` is (see [Tasks on the wire](../protocol/tasks.md#showing-a-finding)): the body, the
+note, and from `finding_proofs` the newest proof of that review's finding, its kind, files,
+command, failing output, state and path, its place in the spec folder (`find_proof_path`: the
+folder its files share, or its one file), read by `load_finding` in one keyed read. A proof's
+hidden variant is never shown, only that there is one, `hidden_variant`: the read asks only
+whether the row's `hidden` column is set, never its files. A finding the store keeps no details of
+is refused `invalid`, `No finding <id> of task <task_id>.`, and a read that fails is refused
+`internal`, `Orbit couldn't read finding <id> of task <task_id>: <error>`. A read-only view of a
+saved session is answered with that session's finding.
 
 ## Carried by the fix task
 

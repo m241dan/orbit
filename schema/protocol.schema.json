@@ -1345,6 +1345,7 @@
               "run_tasks": "#/$defs/RunTasks",
               "send_message": "#/$defs/SendMessage",
               "set_planner_depth": "#/$defs/SetPlannerDepth",
+              "show_finding": "#/$defs/ShowFinding",
               "show_report": "#/$defs/ShowReport",
               "show_scenario": "#/$defs/ShowScenario",
               "show_task": "#/$defs/ShowTask",
@@ -1401,6 +1402,9 @@
             },
             {
               "$ref": "#/$defs/ShowScenario"
+            },
+            {
+              "$ref": "#/$defs/ShowFinding"
             },
             {
               "$ref": "#/$defs/RemoveTask"
@@ -2234,6 +2238,7 @@
               "conversation_reset": "#/$defs/ConversationReset",
               "directory_listing": "#/$defs/DirectoryListing",
               "error_occurred": "#/$defs/ErrorOccurred",
+              "finding_shown": "#/$defs/FindingShown",
               "habitat_changed": "#/$defs/HabitatChanged",
               "habitat_progress": "#/$defs/HabitatProgress",
               "history_page": "#/$defs/HistoryPage",
@@ -2430,6 +2435,9 @@
               "$ref": "#/$defs/ScenarioShown"
             },
             {
+              "$ref": "#/$defs/FindingShown"
+            },
+            {
               "$ref": "#/$defs/Snapshot"
             },
             {
@@ -2544,8 +2552,111 @@
       "title": "EventEnvelope",
       "type": "object"
     },
+    "FindingProofState": {
+      "description": "The newest proof of a finding as the store keeps it: its ``kind``, ``test`` or ``rule``,\nits ``files``, by their paths from the project's top level, the ``command`` that runs it, the\n``output`` it failed with, its ``state`` (``confirmed``, ``landed`` or ``retired``) and its\n``path``, its place in the spec folder: the folder its files share, or its one file; never its\nhidden variant's files.",
+      "properties": {
+        "command": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "object"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "output": {
+          "default": "",
+          "title": "Output",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "state",
+        "path"
+      ],
+      "title": "FindingProofState",
+      "type": "object"
+    },
+    "FindingShown": {
+      "description": "Finding ``finding`` of lens review task ``task_id`` that ``ShowFinding`` asked for: its\n``body``, its proof's ``note``, none before proving decided it, the newest ``proof`` of it, none\nwhen it has none, and whether that proof has a hidden variant, ``hidden_variant``, whose files\nare never sent; sent to the connection that asked alone and never logged.",
+      "properties": {
+        "body": {
+          "default": "",
+          "title": "Body",
+          "type": "string"
+        },
+        "finding": {
+          "title": "Finding",
+          "type": "string"
+        },
+        "hidden_variant": {
+          "default": false,
+          "title": "Hidden Variant",
+          "type": "boolean"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
+        "proof": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FindingProofState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "finding_shown",
+          "default": "finding_shown",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "finding",
+        "type"
+      ],
+      "title": "FindingShown",
+      "type": "object"
+    },
     "FindingState": {
-      "description": "A finding a lens review task reported: its ``id``, its ``title``, the ``lens``, the role\nthat reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),\nthe ``task`` filed for it, if any, the ``reason`` it was dismissed, if it was, and its\n``kind``, the kind of mistake behind it (see :data:`FindingKind`): none for a finding reported\nbefore kinds were kept, and its ``proof``, the state of the proof of it (see\n:data:`ProofState`): none when proving didn't run for it.",
+      "description": "A finding a lens review task reported: its ``id``, its ``title``, the ``lens``, the role\nthat reported it, whether it's ``blocking``, its ``outcome`` (see :data:`FindingOutcome`),\nthe ``task`` filed for it, if any, the ``reason`` it was dismissed, if it was, and its\n``kind``, the kind of mistake behind it (see :data:`FindingKind`): none for a finding reported\nbefore kinds were kept, and its ``proof``, the state of the proof of it (see\n:data:`ProofState`): none when proving didn't run for it. A proven finding's ``proof_kind``\nsays what proved it, ``test`` or ``rule`` (see :data:`ProofKindName`), and an unproven one's\n``proof_reason`` why it's unproven, cut to 200 characters; each is none otherwise, as for a\nfinding saved before they were kept.",
       "properties": {
         "blocking": {
           "default": false,
@@ -2588,6 +2699,30 @@
           ],
           "default": null,
           "title": "Proof"
+        },
+        "proof_kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proof Kind"
+        },
+        "proof_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proof Reason"
         },
         "reason": {
           "anyOf": [
@@ -5001,6 +5136,32 @@
         "type"
       ],
       "title": "SettingsChanged",
+      "type": "object"
+    },
+    "ShowFinding": {
+      "description": "Ask for finding ``finding`` of lens review task ``task_id`` of the session this connection\nviews, answered to this connection alone with ``FindingShown``: its body, its proof's note and\nthe proof of it, never its hidden variant's files. A read-only view of a saved session asks\nfor that session's. Refused with ``invalid`` when the store keeps no such finding, and with\n``internal`` when it can't read it.",
+      "properties": {
+        "finding": {
+          "title": "Finding",
+          "type": "string"
+        },
+        "task_id": {
+          "title": "Task Id",
+          "type": "string"
+        },
+        "type": {
+          "const": "show_finding",
+          "default": "show_finding",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id",
+        "finding",
+        "type"
+      ],
+      "title": "ShowFinding",
       "type": "object"
     },
     "ShowReport": {

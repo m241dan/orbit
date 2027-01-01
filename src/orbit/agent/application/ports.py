@@ -17,6 +17,7 @@ from orbit.agent.domain.commits import Commit
 from orbit.agent.domain.config_errors import ConfigError
 from orbit.agent.domain.containers import BuildSpec, ContainerSpec
 from orbit.agent.domain.file_patches import FilePatch
+from orbit.agent.domain.finding_details import FindingDetail, KeptFinding
 from orbit.agent.domain.finding_list import Landing
 from orbit.agent.domain.habitat_proofs import HabitatProof
 from orbit.agent.domain.habitat_proposals import HabitatProposal, ProposalVerdict
@@ -1741,6 +1742,19 @@ class SessionStore(EventLog, TurnMemoryStore, RecipeImageStore, Protocol):
         """The workspace's proofs of the session ``session_id`` whose task is one of
         ``task_ids``, confirmed or landed, oldest first. Raises :class:`ReadFailed` when they
         can't be read or one isn't a valid proof."""
+        ...
+
+    async def save_finding_details(self, details: Sequence[FindingDetail]) -> None:
+        """Keep ``details``, each in place of the one kept of the same finding of its session,
+        in one write. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database
+        failed, when it can't, keeping none of them."""
+        ...
+
+    async def load_finding(self, session_id: str, task_id: str, finding: str) -> KeptFinding | None:
+        """The detail of finding ``finding`` of lens review task ``task_id`` of the session
+        ``session_id`` with the newest proof of it, if any, read without its hidden variant's
+        files; none when the workspace keeps no detail of it. Raises :class:`ReadFailed` when it
+        can't be read or its proof isn't valid."""
         ...
 
 

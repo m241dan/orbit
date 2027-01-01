@@ -51,6 +51,7 @@ from orbit.agent.domain.sessions import (
 from orbit.protocol import (
     MISSED_USER_KIND,
     REOPENED_OUTCOME,
+    TEST_PROOF,
     VERIFIED_OUTCOME,
     FindingKind,
     FindingState,
@@ -88,9 +89,12 @@ SESSION_V58 = FIXTURES / "session-v58.json"
 SESSION_V59 = FIXTURES / "session-v59.json"
 SESSION_V60 = FIXTURES / "session-v60.json"
 SESSION_V61 = FIXTURES / "session-v61.json"
+SESSION_V62 = FIXTURES / "session-v62.json"
 UNCHECKED = ("6",)
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
+
+PROOF_REASON = "The case can't happen."
 
 APPEALS = (
     Appeal(
@@ -198,9 +202,15 @@ def landed(proof: ProofState | None, proofs: ProofsKept) -> TaskState:
             blocking=True,
             outcome="filed",
             proof=proof,
+            proof_kind=TEST_PROOF,
         ),
         FindingState(
-            id="f2", title="Rename it", lens="bugs-reviewer", outcome="dismissed", reason="Fine"
+            id="f2",
+            title="Rename it",
+            lens="bugs-reviewer",
+            outcome="dismissed",
+            reason="Fine",
+            proof_reason=PROOF_REASON,
         ),
         *(VERDICT_STATES if proofs in VERDICTS_KEPT else ()),
     )
@@ -469,7 +479,7 @@ def golden(
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=61,
+        version=62,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -501,8 +511,28 @@ def golden(
     )
 
 
+def unproving(tasks: tuple[TaskState, ...]) -> tuple[TaskState, ...]:
+    return tuple(
+        each.model_copy(
+            update={
+                "findings": tuple(
+                    finding.model_copy(update={"proof_kind": None, "proof_reason": None})
+                    for finding in each.findings
+                )
+            }
+        )
+        for each in tasks
+    )
+
+
+def unproved(record: SessionRecord) -> SessionRecord:
+    return record.model_copy(update={"tasks": unproving(record.tasks)})
+
+
 def unlinking(tasks: tuple[TaskState, ...]) -> tuple[TaskState, ...]:
-    return tuple(each.model_copy(update={"scenarios": (), "proves": None}) for each in tasks)
+    return unproving(
+        tuple(each.model_copy(update={"scenarios": (), "proves": None}) for each in tasks)
+    )
 
 
 def unskipping(tasks: tuple[TaskState, ...]) -> tuple[TaskState, ...]:
@@ -547,7 +577,7 @@ def undelivered(record: SessionRecord) -> SessionRecord:
     return unchanged(record.model_copy(update={"autopilot": kept}))
 
 
-def golden_rows(fixture: Path = SESSION_V61) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V62) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -557,14 +587,20 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_61_session_file_reads_as_its_record() -> None:
+def test_a_version_62_session_file_reads_as_its_record() -> None:
     assert read_golden(golden_rows()[0]) == golden()
 
 
-def test_a_session_record_is_written_in_the_version_61_format_its_tasks_in_rows() -> None:
+def test_a_session_record_is_written_in_the_version_62_format_its_tasks_in_rows() -> None:
     record = golden()
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V61.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V62.name)
+
+
+def test_a_version_61_session_file_reads_as_its_record_its_findings_without_proof_words() -> None:
+    record, rows = golden_rows(SESSION_V61)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == unproved(golden())
 
 
 def test_a_version_60_session_file_reads_as_its_record_its_tasks_linked_to_nothing() -> None:

@@ -271,20 +271,21 @@ VERDICT_COLUMNS = ("verdict_kind", "verdict_words", "stopped")
 UNRECORDED_COLUMNS = ("unrecorded_count", "unrecorded_since", "unrecorded_reason")
 
 
-HISTORY_MIGRATIONS = 1
+LATER_MIGRATIONS = 2
 
 
 def drop_columns(state: Path, columns: tuple[str, ...], migrations: int) -> None:
     """Take the store back to before the ``migrations`` that added ``columns`` to scenarios,
-    and the scenarios' histories after them."""
+    and the scenarios' histories and findings' details after them."""
     with database(state) as connection:
+        connection.execute("DROP TABLE finding_details")
         connection.execute("DROP TABLE scenario_history")
         for column in columns:
             connection.execute(f"ALTER TABLE scenarios DROP COLUMN {column}")
         connection.execute(
             "DELETE FROM schema_version WHERE version > (SELECT max(version) - ? FROM"
             " schema_version)",
-            (migrations + HISTORY_MIGRATIONS,),
+            (migrations + LATER_MIGRATIONS,),
         )
 
 

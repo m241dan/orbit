@@ -162,6 +162,18 @@ class ShowScenario(_Message):
     test: bool = False
 
 
+class ShowFinding(_Message):
+    """Ask for finding ``finding`` of lens review task ``task_id`` of the session this connection
+    views, answered to this connection alone with ``FindingShown``: its body, its proof's note and
+    the proof of it, never its hidden variant's files. A read-only view of a saved session asks
+    for that session's. Refused with ``invalid`` when the store keeps no such finding, and with
+    ``internal`` when it can't read it."""
+
+    type: Literal["show_finding"] = "show_finding"
+    task_id: str
+    finding: str
+
+
 class RemoveTask(_Message):
     """Take task ``task_id`` off the list; rejected while it runs."""
 
@@ -552,6 +564,7 @@ Command = Annotated[
     | RetireScenarios
     | AnswerScenario
     | ShowScenario
+    | ShowFinding
     | RemoveTask
     | CancelAgent
     | DecideApproval

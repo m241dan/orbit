@@ -185,6 +185,12 @@ PROOF_STATES: tuple[str, ...] = (
 )
 
 
+ProofKindName = str
+
+TEST_PROOF: Final = "test"
+RULE_PROOF: Final = "rule"
+
+
 PauseReason = str
 
 PAUSED_FOR_USAGE_LIMIT = "usage_limit"

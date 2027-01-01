@@ -126,7 +126,10 @@ counted on spans (see [Task spans](../telemetry/task-spans.md) and
 
 Findings reach frontends on the review task that reported them, as its `TaskState`'s `findings`
 (see [Tasks](../protocol/tasks.md)): each with its id, title, lens, whether it blocks, its outcome,
-the task filed for it, a dismissal's reason, its kind and its proof state, but not its body. Whenever a finding is reported or
+the task filed for it, a dismissal's reason, its kind and its proof state, a proven one's kind of
+proof and an unproven one's reason cut to 200 characters, but not its body, which, with its
+proof's note, the store keeps apart and `ShowFinding` sends on request (see
+[Finding proofs](proofs.md#whats-kept-of-a-finding-and-shown)). Whenever a finding is reported or
 its outcome changes, orbit sets that task's findings through the board, so its `TaskChanged` goes
 out, the next `Snapshot` carries them, and they're saved with the task. They stay there once the
 review forgets its findings, so frontends keep the history. A finding saved before orbit kept the

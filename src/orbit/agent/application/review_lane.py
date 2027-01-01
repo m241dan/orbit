@@ -16,6 +16,7 @@ from orbit.agent.application.carried_proofs import (
 )
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.diffs import show_diff
+from orbit.agent.application.finding_details import FindingDetails
 from orbit.agent.application.lane_runner import (
     LaneParts,
     LaneRunner,
@@ -358,6 +359,7 @@ class ReviewHooks:
     ready: Callable[[str], bool]
     proofs: ProofRuns | None
     proof_store: ProofStore | None
+    details: FindingDetails
 
 
 class ReviewLane:
@@ -670,6 +672,7 @@ class ReviewLane:
         )
         for task_id, findings in shown:
             await self._set_findings(task_id, findings, publishing)
+        await self._hooks.details.keep(self._group_by_batch)
 
     async def _set_findings(
         self, task_id: str, findings: tuple[FindingState, ...], publishing: Publishing

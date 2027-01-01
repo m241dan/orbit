@@ -420,6 +420,18 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """CREATE INDEX scenario_history_scenario
         ON scenario_history (workspace_id, session_id, scenario_id)""",
     ),
+    (
+        """CREATE TABLE finding_details (
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            session_id TEXT NOT NULL,
+            review TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            finding TEXT NOT NULL,
+            body TEXT NOT NULL,
+            note TEXT,
+            PRIMARY KEY (workspace_id, session_id, task_id, finding)
+        )""",
+    ),
 )
 
 

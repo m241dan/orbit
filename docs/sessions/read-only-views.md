@@ -28,7 +28,7 @@ that would change it or run work, such as a prompt, `ctrl+r` or editing a task, 
 error naming the active session and how to switch. In the protocol, a connection viewing a session
 that isn't the active one may attach, activate a session, start one, page through history, rename
 and delete sessions, resume storage, read and delete the workspace's reports, and show one of
-the viewed session's hidden scenarios; anything else
+the viewed session's hidden scenarios or findings; anything else
 is refused as `not_active` (see [Read-only views](../protocol/read-only-views.md)).
 
 A refused prompt leaves the conversation, and its text stays in the prompt box, which clears only

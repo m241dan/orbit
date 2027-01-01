@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.finding_details import show_stored_finding
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Reply, TreeFailed
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -44,11 +45,15 @@ from orbit.protocol import (
     PROVER,
     REVIEWER,
     STALE_DOCS_KIND,
+    TEST_PROOF,
     ActivateSession,
     Event,
+    FindingProofState,
+    FindingShown,
     ProvedFinding,
     RemoveTask,
     RunTasks,
+    ShowFinding,
     Snapshot,
     TaskSpec,
     TaskState,
@@ -1482,3 +1487,79 @@ async def test_a_prover_stopped_after_proving_and_run_again_ends_its_span_proven
         assert (span["orbit.proof.ending"], span["orbit.proof.kind"]) == ("proven", "test")
     [merge] = review_spans(traced, REVIEWER)
     assert merge[f"orbit.proofs.{BUGS}.proven_test"] == 1
+
+
+MARKER = "zebra-quartz-7"
+
+
+def show_kept(store: FakeStore, finding: str = "F1") -> Awaitable[FindingShown]:
+    return show_stored_finding(store, "session-1", ShowFinding(task_id="2", finding=finding))
+
+
+async def test_a_proven_findings_body_note_and_proof_are_shown_once_its_review_is_over() -> None:
+    replies: list[Reply] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    session, seen = proof_session(attaches(copy, replies, attach_test()), steps, copy, store)
+    events = await run_through(session)
+
+    [(_, _, note, _)] = notes(seen[0])
+    [found] = board(events)[1].findings
+    shown = await show_kept(store)
+    assert read_reviews(store).groups == {}
+    assert (found.proof_kind, found.proof_reason) == (TEST_PROOF, None)
+    assert shown == FindingShown(
+        task_id="2",
+        finding="F1",
+        body="Why.",
+        note=note,
+        proof=FindingProofState(
+            kind=TEST_PROOF,
+            files={TEST_FILE: TEST_TEXT},
+            command=PYTEST,
+            output=ASSERTED.output,
+            state="confirmed",
+            path=TEST_FILE,
+        ),
+    )
+
+
+async def test_a_shown_proof_says_it_has_a_hidden_variant_whose_text_reaches_nothing_sent() -> None:
+    replies: list[Reply] = []
+    steps, copy, store = ProofSteps(), ProverCopy(), FakeStore()
+    copy.changes[VARIANT_FILE] = f"def test_parse_boundary():\n    assert parse('{MARKER}')\n"
+    attached = {**attach_test(), "hidden": [VARIANT_FILE]}
+    session, _ = proof_session(attaches(copy, replies, attached), steps, copy, store)
+    events = await run_through(session)
+
+    shown = await show_kept(store)
+    [kept] = store.finding_proofs.values()
+    sent = [shown, *events, *store.logged]
+    assert shown.hidden_variant
+    assert MARKER in kept.hidden[VARIANT_FILE]
+    assert not any(MARKER in message.model_dump_json() for message in sent)
+
+
+async def test_an_unproven_findings_reason_is_shown_on_its_task_and_its_note_kept() -> None:
+    store = FakeStore()
+    session, _ = proving_session(finding_one(cannot_prove("F1")), claims_done, store=store)
+    events = await run_through(session)
+
+    [found] = board(events)[1].findings
+    shown = await show_kept(store)
+    assert (found.proof, found.proof_kind) == ("unproven", None)
+    assert found.proof_reason == "The case can't happen."
+    assert (shown.body, shown.note, shown.proof) == ("Why.", "The case can't happen.", None)
+
+
+async def test_findings_details_the_store_fails_to_save_leave_the_review_carrying_on() -> None:
+    store = FakeStore()
+    store.finding_details_failure = "disk full"
+    session, _ = proving_session(finding_one(cannot_prove("F1")), claims_done, store=store)
+    events = await run_through(session)
+
+    assert shown(board(events))[3:] == [
+        (PROVER, "prove", "completed"),
+        (REVIEWER, "merge", "completed"),
+    ]
+    assert proofs(board(events)[1]) == [("F1", "unproven")]
+    assert store.finding_details == {}

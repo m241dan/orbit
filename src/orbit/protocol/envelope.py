@@ -12,6 +12,7 @@ from orbit.protocol.events import (
     Catalog,
     DirectoryListing,
     Event,
+    FindingShown,
     HabitatChanged,
     HabitatProgress,
     HistoryPage,
@@ -59,6 +60,7 @@ CONNECTION_EVENTS: tuple[type[Event], ...] = (
     ReportsListed,
     ReportShown,
     ScenarioShown,
+    FindingShown,
     MemoryUse,
 )
 

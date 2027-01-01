@@ -60,6 +60,7 @@ class SpanEventName:
     TURN_MEMORY_UNRECORDED: Final = "orbit.habitat.turn_memory_unrecorded"
     PROOFS_UNREAD: Final = "orbit.proofs.unread"
     PROOF_UNRUN: Final = "orbit.proofs.unrun"
+    FINDING_DETAILS_UNSAVED: Final = "orbit.findings.details_unsaved"
     FAILS_BEFORE_UNRUN: Final = "orbit.fails_before.unrun"
     EGRESS_REFUSED: Final = "orbit.egress.refused"
     FETCH_PAGE: Final = "orbit.fetch_page"

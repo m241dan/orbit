@@ -19,9 +19,11 @@ for) and tasks, its `transcript`, its hidden scenarios read from the store (see
 events while it isn't the open one. On a view, `History`, `ShowTask`, `RenameSession`, `DeleteSession`,
 `Attach`, `ActivateSession` and `NewSession` work as usual, as does `ResumeStorage`, since a
 storage halt is the workspace's rather than the session's, and the report commands, as reports
-are the workspace's (see [Reports](reports.md)), and `ShowScenario`, answered with the viewed
+are the workspace's (see [Reports](reports.md)), `ShowScenario`, answered with the viewed
 session's scenario from the store (see
-[Showing a scenario](scenarios.md#showing-a-scenario)); every other command is refused with
+[Showing a scenario](scenarios.md#showing-a-scenario)), and `ShowFinding`, answered with the
+viewed session's finding from the store (see [Showing a finding](tasks.md#showing-a-finding));
+every other command is refused with
 `not_active`, its message naming the viewed session and the open one, such as `Session 'old
 work' isn't the active session; 'today' is. Activate it to work in it.` The answers to a viewing
 connection's commands reach it alone.

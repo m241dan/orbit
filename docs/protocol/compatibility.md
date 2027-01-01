@@ -236,3 +236,11 @@ test, and `ScenarioShown`, its answer, with its `ScenarioStepState` and `HiddenT
 version 7; an older backend doesn't know the command, and an older frontend never gets the
 event, which goes only to the connection that sent the command (see
 [Scenarios on the wire](scenarios.md#showing-a-scenario)).
+
+`FindingState`'s `proof_kind` and `proof_reason`, with `proof_kind` an open set whose known values
+are `TEST_PROOF` and `RULE_PROOF`, came within version 7, each left out when `null`; an older
+frontend ignores them, and a newer frontend joined to an older backend reads them as `null` (see
+[Tasks](tasks.md)). `ShowFinding`, the command asking for what a prover found of one finding, and
+`FindingShown`, its answer, with its `FindingProofState`, came within version 7 too; an older
+backend doesn't know the command, and an older frontend never gets the event, which goes only to
+the connection that sent the command (see [Showing a finding](tasks.md#showing-a-finding)).

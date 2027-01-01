@@ -45,6 +45,7 @@ from orbit.protocol import (
     ScenarioChanged,
     SessionRef,
     Settings,
+    ShowFinding,
     ShowReport,
     ShowScenario,
     ShowTask,
@@ -64,6 +65,7 @@ VIEW_COMMANDS = (
     ShowReport,
     DeleteReport,
     ShowScenario,
+    ShowFinding,
 )
 
 

@@ -56,6 +56,7 @@ from orbit.protocol.names import (
     BusyLane,
     Disposition,
     PauseReason,
+    ProofKindName,
     ScenarioApprovalName,
     ScenarioApprover,
     ScenarioAuthor,
@@ -764,6 +765,36 @@ class ScenarioShown(_Message):
     test: HiddenTest | None = None
 
 
+class FindingProofState(_Message):
+    """The newest proof of a finding as the store keeps it: its ``kind``, ``test`` or ``rule``,
+    its ``files``, by their paths from the project's top level, the ``command`` that runs it, the
+    ``output`` it failed with, its ``state`` (``confirmed``, ``landed`` or ``retired``) and its
+    ``path``, its place in the spec folder: the folder its files share, or its one file; never its
+    hidden variant's files."""
+
+    kind: ProofKindName
+    files: dict[str, str] = Field(default_factory=dict)
+    command: tuple[str, ...] = ()
+    output: str = ""
+    state: str
+    path: str
+
+
+class FindingShown(_Message):
+    """Finding ``finding`` of lens review task ``task_id`` that ``ShowFinding`` asked for: its
+    ``body``, its proof's ``note``, none before proving decided it, the newest ``proof`` of it, none
+    when it has none, and whether that proof has a hidden variant, ``hidden_variant``, whose files
+    are never sent; sent to the connection that asked alone and never logged."""
+
+    type: Literal["finding_shown"] = "finding_shown"
+    task_id: str
+    finding: str
+    body: str = ""
+    note: str | None = None
+    proof: FindingProofState | None = None
+    hidden_variant: bool = False
+
+
 class Snapshot(_Message):
     """The session a connection views as it stands, sent in answer to ``Attach`` and after every
     switch; its envelope's ``seq`` is the point it's current to.
@@ -1285,6 +1316,7 @@ Event = Annotated[
     | PeerMessageSent
     | ScenarioChanged
     | ScenarioShown
+    | FindingShown
     | Snapshot
     | HistoryPage
     | TaskShown

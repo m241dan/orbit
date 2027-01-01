@@ -8,6 +8,7 @@ covers:
   - src/orbit/agent/external/sqlite_sessions.py
   - src/orbit/agent/external/sqlite_reviews.py
   - src/orbit/agent/external/sqlite_scenarios.py
+  - src/orbit/agent/external/sqlite_finding_details.py
   - src/orbit/agent/external/sqlite_background_findings.py
   - src/orbit/agent/external/sqlite_turn_memory.py
   - src/orbit/agent/external/sqlite_recipe_images.py
@@ -22,7 +23,8 @@ Orbit keeps its saved sessions, their event logs, the super review count (the kn
 among it), the record moves, the reports, the schedules' last-fired times and each workspace's
 [habitat record](../habitats/records.md) with its proofs (the `habitats` and `habitat_proofs`
 tables), each workspace's [finding proofs](../reviews/proofs.md) (the `finding_proofs` and
-`proof_counters` tables), each workspace's [hidden scenarios](../verification/scenarios.md) (the
+`proof_counters` tables) and its findings' bodies and proofs' notes (the `finding_details`
+table), each workspace's [hidden scenarios](../verification/scenarios.md) (the
 `scenarios` and `scenario_counters` tables) with their histories (the `scenario_history` table), the keys each workspace's
 [background sets](../verification/background-sets.md#whats-remembered) reported (the
 `background_findings` table), the memory each workspace's newest turns used (the `turn_memory`
@@ -93,6 +95,19 @@ reads a scenario's rows oldest first; one that isn't a valid step fails the read
 scenario. Deleting a session deletes its rows in the transaction that deletes its scenarios, and
 purging a workspace deletes them with every other table's that has a `workspace_id`; stores from
 before it upgrade with every scenario kept and no history.
+
+The `finding_details` table (migration 51, which changes no other table or row) keeps what a
+review forgets of each finding once it's over (see
+[Finding proofs](../reviews/proofs.md#whats-kept-of-a-finding-and-shown)): a row per finding,
+keyed by its workspace, session, the lens review task that reported it and its id, holding its
+review's batch (`review`), its `body` and its proof's nullable `note`. `sqlite_finding_details`'s
+`save` writes given details in one transaction, each replacing the row of the same finding, and
+`load` reads one finding's row with the newest `finding_proofs` row of its review and finding,
+its kind, files, command, output and state, and only whether its `hidden` column is set, never
+the variant's files; a proof row that isn't valid fails the read, naming the proof. Deleting a
+session deletes its rows in the transaction that deletes its proofs, and purging a workspace
+deletes them with every other table's that has a `workspace_id`; stores from before it upgrade
+with every proof kept and no details.
 
 The `turn_memory` table (migration 43, which changes no other table or row) keeps a row a turn
 as it ends (see [How a turn runs in a container](../habitats/runs.md#the-memory-a-turn-used)):
