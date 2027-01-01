@@ -415,6 +415,22 @@ def test_the_landed_image_is_the_one_proven_for_the_bases_recipe_now() -> None:
     assert find_landed_image((other,), read_recipe(WITH_PROTOC)) is None
 
 
+def test_a_moved_image_is_the_newest_proven_for_the_works_recipe() -> None:
+    older = image_for(WITH_PROTOC)
+    newer = replace(older, slice_digest="sha256:slice-3")
+
+    assert (
+        find_moved_image((older, newer), read_recipe(WITH_PROTOC), read_recipe(MOVED_BASE)) == newer
+    )
+
+
+def test_the_landed_image_is_the_newest_proven_for_the_bases_recipe() -> None:
+    older = image_for(WITH_PROTOC)
+    newer = replace(older, slice_digest="sha256:slice-3")
+
+    assert find_landed_image((older, newer), read_recipe(WITH_PROTOC)) == newer
+
+
 def test_a_landed_image_proves_the_record_with_its_digests_hosts_and_recipe() -> None:
     image = replace(image_for(WITH_PROTOC), allowed_hosts=("pypi.org",), target="test")
     now = datetime(2026, 12, 30, tzinfo=UTC)

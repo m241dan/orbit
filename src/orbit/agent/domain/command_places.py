@@ -12,6 +12,7 @@ from orbit.agent.domain.command_endings import (
     OutputFile,
 )
 from orbit.agent.domain.habitat_waits import MISSING_EXIT_STATUS, find_missing_program
+from orbit.agent.domain.memory import name_memory_setting, word_memory_advice
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.tool_arguments import read_number, read_string
 from orbit.agent.domain.tools import NEEDS_HABITAT, RUN_COMMAND
@@ -116,8 +117,8 @@ def word_command_answer(
             return _word_exited(exited, run.output_file, asking)
         case CommandKilledForMemory(output=output):
             killed = (
-                "The command ran out of memory and was killed. Raise memory_mb under [habitats]"
-                " in Orbit's config.toml to give commands more."
+                "The command ran out of memory and was killed."
+                f" {word_memory_advice(name_memory_setting('shell'), 'commands')}"
             )
             return CommandAnswer(killed + _word_output(output, run.output_file), is_error=True)
         case CommandTimedOut(output=output):

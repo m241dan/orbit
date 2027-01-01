@@ -147,7 +147,7 @@ def choose_work_image(
         proven_slice = find_proven_slice(record)
         return proven_slice or StepsRefused(word_work_refusal(HABITAT_NOT_READY))
     name = name_recipe(work_recipe)
-    found = next((image for image in reversed(recipe_images) if image.name == name), None)
+    found = _find_newest(recipe_images, lambda image: image.name == name)
     return StepsRefused(UNPROVEN_RECIPE) if found is None else found.slice_digest
 
 
@@ -175,13 +175,8 @@ def choose_recipe_asker(
 def find_task_image(
     recipe_images: Sequence[RecipeImage], session_id: str, task_id: str
 ) -> RecipeImage | None:
-    return next(
-        (
-            image
-            for image in reversed(recipe_images)
-            if (image.session_id, image.task_id) == (session_id, task_id)
-        ),
-        None,
+    return _find_newest(
+        recipe_images, lambda image: (image.session_id, image.task_id) == (session_id, task_id)
     )
 
 
@@ -235,20 +230,21 @@ def find_moved_image(
     if work == base:
         return None
     work_name, base_name = name_recipe(work), name_recipe(base)
-    return next(
-        (
-            image
-            for image in reversed(task_images)
-            if image.name == work_name and image.base_recipe != base_name
-        ),
-        None,
+    return _find_newest(
+        task_images, lambda image: image.name == work_name and image.base_recipe != base_name
     )
 
 
 def find_landed_image(recipe_images: Sequence[RecipeImage], base: Recipe) -> RecipeImage | None:
     """The image proven for ``base``, the recipe a landing left on the base."""
     name = name_recipe(base)
-    return next((image for image in reversed(recipe_images) if image.name == name), None)
+    return _find_newest(recipe_images, lambda image: image.name == name)
+
+
+def _find_newest(
+    images: Sequence[RecipeImage], is_wanted: Callable[[RecipeImage], bool]
+) -> RecipeImage | None:
+    return next((image for image in reversed(images) if is_wanted(image)), None)
 
 
 def take_recipe_image(
