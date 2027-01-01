@@ -40,6 +40,7 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import PlacedSteps
 from tests.history_tree import HistoryTree
+from tests.lane_fakes import Hearing
 from tests.merge_hold_helpers import (
     FAILED,
     NO_REVIEW,
@@ -324,7 +325,7 @@ def test_work_saved_waiting_without_concerns_reopens_with_none() -> None:
     assert lane._interface_changes == {state.id: ("login takes a token",)}
 
 
-def parking_lane(*scripts: Script) -> tuple[WorkLane, list[str]]:
+def parking_lane(*scripts: Script) -> tuple[WorkLane, Hearing, list[str]]:
     tasks = Tasks(TaskBoard(), ignore_awaited)
     task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(len(scripts))]
     tree = HistoryTree(*(("src/api.py",), ("README.md",))[: len(scripts)])
@@ -342,14 +343,15 @@ def parking_lane(*scripts: Script) -> tuple[WorkLane, list[str]]:
         ignore_change,
         ignore_change,
     )
-    beside = beside_for(desk, tasks, holds=MergeHolds((), 3, parts))
-    return WorkLane(desk, tasks, verifier, beside), task_ids
+    review = Hearing(desk, tasks)
+    beside = beside_for(desk, tasks, holds=MergeHolds((), 3, parts), review=review)
+    return WorkLane(desk, tasks, verifier, beside), review, task_ids
 
 
-async def test_parked_work_keeps_its_concerns_across_a_restart_and_forgets_them_as_it_lands() -> (
+async def test_parked_work_keeps_its_concerns_across_a_restart_and_hands_them_to_its_review() -> (
     None
 ):
-    lane, [paired] = parking_lane(partial(claims_done, summary=SUMMARY))
+    lane, review, [paired] = parking_lane(partial(claims_done, summary=SUMMARY))
     assert await asyncio.wait_for(lane.run(), 5) == "finished"
     saved = lane.parked
     assert [each.concerns for each in saved] == [(CONCERN,)]
@@ -360,11 +362,12 @@ async def test_parked_work_keeps_its_concerns_across_a_restart_and_forgets_them_
     assert lane._concerns == {paired: (CONCERN,)}
     assert await lane.land_parked(paired) is None
 
+    assert review.concerns == {paired: (CONCERN,)}
     assert lane._concerns == {}
 
 
 async def test_parked_work_moved_onto_a_moved_base_keeps_its_concerns() -> None:
-    lane, [paired, _] = parking_lane(partial(claims_done, summary=SUMMARY), claims_done)
+    lane, _, [paired, _] = parking_lane(partial(claims_done, summary=SUMMARY), claims_done)
     assert await asyncio.wait_for(lane.run(), 5) == "finished"
 
     assert await lane.rebase_parked(paired) == "rebased"

@@ -31,18 +31,20 @@ def running(event: Event) -> bool:
 
 class Hearing(ReviewLane):
     """A review lane on :attr:`tasks` that notes how it hears each task ended, as which state,
-    and reviews none."""
+    and the concerns each landed task came with in :attr:`concerns`, and reviews none."""
 
     def __init__(self, desk: AgentDesk, tasks: Tasks) -> None:
         hooks = review_hooks_for(desk, tasks)
         super().__init__(desk, tasks, ReviewPlanner(ReviewLimits()), hooks)
         self.tasks = tasks
         self.heard: list[tuple[str, ...]] = []
+        self.concerns: dict[str, tuple[str, ...]] = {}
 
     async def landed(
         self, state: TaskState, commit: str, span: Span, concerns: tuple[str, ...]
     ) -> None:
         self.heard.append(("landed", state.id, commit))
+        self.concerns[state.id] = concerns
 
     async def ended(self, state: TaskState, stop: RuntimeStop | None = None) -> None:
         self.heard.append(("ended", state.id, state.status))
