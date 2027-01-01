@@ -22,7 +22,15 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from orbit.telemetry.otel import KILOBYTE, LogPipeline, OtelTelemetry, otel_telemetry
-from orbit.tracing import Attributes, AttributeValue, NoTelemetry, Severity, Span, SpanName
+from orbit.tracing import (
+    Attributes,
+    AttributeValue,
+    NoTelemetry,
+    Severity,
+    Span,
+    SpanName,
+    current_span,
+)
 
 _OPENED: list[Traced] = []
 """Every :class:`Traced` made since :func:`close_every_traced` last closed them."""
@@ -209,11 +217,12 @@ class GivenRecord:
     attributes: dict[str, AttributeValue]
     severity: Severity
     parent: Span | None
+    current: Span
 
 
 class RecordingRecords(NoTelemetry):
-    """Telemetry noting in :attr:`given` each log record it's given, kept or not, and saying it
-    keeps records as ``keeping`` says."""
+    """Telemetry noting in :attr:`given` each log record it's given, kept or not, with the span
+    current as it's given, and saying it keeps records as ``keeping`` says."""
 
     def __init__(self, keeping: Keeping) -> None:
         self.keeping = keeping
@@ -231,4 +240,6 @@ class RecordingRecords(NoTelemetry):
         severity: Severity = "info",
         parent: Span | None = None,
     ) -> None:
-        self.given.append(GivenRecord(name, body, dict(attributes or {}), severity, parent))
+        self.given.append(
+            GivenRecord(name, body, dict(attributes or {}), severity, parent, current_span())
+        )

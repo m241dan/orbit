@@ -1487,6 +1487,7 @@ async def test_an_unreadable_message_is_recorded_whole_under_the_turns_span_when
             {AttributeKey.AGENT_ID: CODER.id, AttributeKey.TURN_ID: CODER.id},
             "warn",
             None,
+            turn,
         )
     ]
 
