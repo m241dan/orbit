@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Scenarios on the wire
-description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs, the arbiter's question, whether its test is written, its runs in a row without a result, the need blocking it, what goes wrong without it, the rule it adds, its last verdict, why Orbit stopped on it, its fixes and writes against their limits and who approved it to frontends, never its files or command, STUCK_RUNS, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
+description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs, the arbiter's question, whether its test is written, its runs in a row without a result, the need blocking it, what goes wrong without it, the rule it adds, its last verdict, why Orbit stopped on it, its fixes and writes against their limits and who approved it to frontends, never its files or command, STUCK_RUNS, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, AnswerScenario, the command answering a question, and ShowScenario, answered to the asking connection alone with ScenarioShown, a scenario's interface, history and, on request, its hidden test, added within version 7.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/protocol/commands.py
@@ -11,6 +11,7 @@ covers:
   - web/src/link/scenarios.ts
   - src/orbit/agent/application/scenarios.py
   - src/orbit/agent/application/work_commands.py
+  - src/orbit/agent/application/views.py
 ---
 
 # Scenarios on the wire
@@ -64,7 +65,9 @@ The author, approval, status, unrecorded reason, verdict kind and approver are o
 rest), so a newer peer may add a value without breaking an older one. Those constants own the
 values: the domain's `ScenarioApproval`, `ScenarioStatus` and `ArbiterVerdict` compare and
 default with them, and a test fails when any of those types' values differ from them. A scenario's files, its
-command and its last run's output are never in the event, nor in any other protocol model: `describe_scenario`
+command and its last run's output are never in the event, nor in any other protocol model but
+the `HiddenTest` of a `ScenarioShown` the owner asked for (see
+[Showing a scenario](#showing-a-scenario)): `describe_scenario`
 (`orbit.agent.domain.scenarios`) builds the event field by field from the scenario.
 
 A `Snapshot`'s `scenarios` are the session's scenarios, oldest first, each as `ScenarioChanged`
@@ -89,8 +92,9 @@ The kinds of step a scenario's history holds (`ScenarioStepKind`: `PROPOSED_STEP
 `EDITED_STEP`, `APPROVED_STEP`, `WRITTEN_STEP`, `RAN_STEP`, `JUDGED_STEP`, `ASKED_STEP`,
 `ANSWERED_STEP`, `FIX_QUEUED_STEP`, `REWRITE_QUEUED_STEP`, `STOPPED_STEP` and `RETIRED_STEP`) and
 a run's results (`ScenarioRunResultName`: `PASSED_RESULT`, `FAILED_RESULT` and
-`UNRECORDED_RESULT`) are open sets whose values are constants in `orbit.protocol.scenarios`; no
-message carries a history yet (see [History](../verification/scenarios.md#history)).
+`UNRECORDED_RESULT`) are open sets whose values are constants in `orbit.protocol.scenarios`;
+`ScenarioShown` carries a history (see [Showing a scenario](#showing-a-scenario) and
+[History](../verification/scenarios.md#history)).
 
 A scenario goes by `S` and its decimal id, such as `S12`, in the scenarios panel, Flow's Trace,
 the `scenarios` set's step names and orbit's messages. That name is written once too:
@@ -183,3 +187,28 @@ waiting.`). Otherwise the scenario turns `failing` with no question, saved with 
 step holding the answer in its history, published as a `ScenarioChanged`, and an arbiter's task is queued to judge it again with the answer. A save that
 fails refuses it coded `internal`, the question still waiting and no arbiter queued. Its span's
 `orbit.decision` is `answered`.
+
+## Showing a scenario
+
+`ShowScenario(scenario_id, test=False)` asks for one scenario of the session the connection
+views, and is answered to that connection alone with `ScenarioShown(scenario_id, interface,
+history, test)`: the `interface` its test drives and its `history`, newest first, each step a
+`ScenarioStepState(at, kind, task_id, words, count, result)` as
+[History](../verification/scenarios.md#history) keeps it. With `test`, `test` is a
+`HiddenTest(files, command, last_output)`: its files by their paths inside the hidden folder,
+the command that runs them and the trimmed output of its last step that failed or couldn't
+start, none once it passes, as saved; never the seed that step was given. Without it, `test` is
+none and the store's files aren't read at all, only the scenario's state and history.
+`ScenarioShown` is one of `CONNECTION_EVENTS`, so, as `ReportShown` is, it reaches the asking
+connection alone and is never logged nor recorded as telemetry; the command's record holds only
+the id and the flag, and its span `orbit.scenario.id`. It's how the owner's frontend asks for a
+hidden test: no agent tool sends it, and the driving-orbit skill's driver doesn't.
+
+`Scenarios.show` answers it, with `show_scenario` (`orbit.agent.domain.scenario_history`)
+building the event: the open session's scenario as `Scenarios` holds it, and in a read-only view
+of a saved session that session's, read from the store by its id, since `ShowScenario` is one of
+the commands a view lets through (see [Read-only views](read-only-views.md)). A retired scenario
+is shown too. It's refused coded `invalid`, sending nothing, for an id the session hasn't (`No
+scenario S<id>.`), another session's included, and coded `internal` when the store can't read
+the scenario, its history or its test (`Orbit couldn't read S<id>: <why>`); it's refused while
+storage is halted, as every command but `ResumeStorage` is. The web app doesn't send it yet.

@@ -1346,6 +1346,7 @@
               "send_message": "#/$defs/SendMessage",
               "set_planner_depth": "#/$defs/SetPlannerDepth",
               "show_report": "#/$defs/ShowReport",
+              "show_scenario": "#/$defs/ShowScenario",
               "show_task": "#/$defs/ShowTask",
               "start_batch": "#/$defs/StartBatch",
               "stop_batch": "#/$defs/StopBatch",
@@ -1397,6 +1398,9 @@
             },
             {
               "$ref": "#/$defs/AnswerScenario"
+            },
+            {
+              "$ref": "#/$defs/ShowScenario"
             },
             {
               "$ref": "#/$defs/RemoveTask"
@@ -2249,6 +2253,7 @@
               "reports_listed": "#/$defs/ReportsListed",
               "review_status": "#/$defs/ReviewStatus",
               "scenario_changed": "#/$defs/ScenarioChanged",
+              "scenario_shown": "#/$defs/ScenarioShown",
               "session_state_changed": "#/$defs/SessionStateChanged",
               "settings_changed": "#/$defs/SettingsChanged",
               "snapshot": "#/$defs/Snapshot",
@@ -2420,6 +2425,9 @@
             },
             {
               "$ref": "#/$defs/ScenarioChanged"
+            },
+            {
+              "$ref": "#/$defs/ScenarioShown"
             },
             {
               "$ref": "#/$defs/Snapshot"
@@ -2937,6 +2945,40 @@
         "type"
       ],
       "title": "Hello",
+      "type": "object"
+    },
+    "HiddenTest": {
+      "description": "A hidden scenario's test as the store keeps it: its ``files``, by their paths inside the\nhidden folder, the ``command`` that runs them, and the trimmed output of its last step that\nfailed or couldn't start, ``last_output``, none once it passes; never the seed that step was\ngiven.",
+      "properties": {
+        "command": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Command",
+          "type": "array"
+        },
+        "files": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Files",
+          "type": "object"
+        },
+        "last_output": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Output"
+        }
+      },
+      "title": "HiddenTest",
       "type": "object"
     },
     "History": {
@@ -4337,6 +4379,114 @@
       "title": "ScenarioChanged",
       "type": "object"
     },
+    "ScenarioShown": {
+      "description": "The hidden scenario ``scenario_id`` that ``ShowScenario`` asked for: the ``interface``\nits test drives, its ``history``, newest first, and, when the test was asked for, its\n``test``, none otherwise; sent to the connection that asked alone and never logged.",
+      "properties": {
+        "history": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/ScenarioStepState"
+          },
+          "title": "History",
+          "type": "array"
+        },
+        "interface": {
+          "title": "Interface",
+          "type": "string"
+        },
+        "scenario_id": {
+          "minimum": 1,
+          "title": "Scenario Id",
+          "type": "integer"
+        },
+        "test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HiddenTest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "type": {
+          "const": "scenario_shown",
+          "default": "scenario_shown",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "interface",
+        "type"
+      ],
+      "title": "ScenarioShown",
+      "type": "object"
+    },
+    "ScenarioStepState": {
+      "description": "A step of a hidden scenario's history, as ``ScenarioShown`` has it: when it was taken,\n``at``, its ``kind``, the task behind it, ``task_id``, if any, its ``words``, never the\ntest's files, seed or output, how many runs in a row it stands for, ``count``, and, for a\nrun, its ``result``: ``passed``, ``failed`` or ``unrecorded``.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "title": "At",
+          "type": "string"
+        },
+        "count": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Count",
+          "type": "integer"
+        },
+        "kind": {
+          "title": "Kind",
+          "type": "string"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Result"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Id"
+        },
+        "words": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Words"
+        }
+      },
+      "required": [
+        "at",
+        "kind"
+      ],
+      "title": "ScenarioStepState",
+      "type": "object"
+    },
     "ScenarioVerdictState": {
       "description": "The arbiter's latest verdict acted on for a scenario, ``kind``: ``code``, ``scenario`` or\n``unclear``, in its ``words``, which were checked not to repeat the scenario's files or\noutput.",
       "properties": {
@@ -4874,6 +5024,33 @@
         "type"
       ],
       "title": "ShowReport",
+      "type": "object"
+    },
+    "ShowScenario": {
+      "description": "Ask for the hidden scenario ``scenario_id`` of the session this connection views, answered\nto this connection alone with ``ScenarioShown``: its interface and history, and with\n``test`` its hidden test's files, command and last output too. A read-only view of a saved\nsession asks for that session's. Refused with ``invalid`` when it isn't one of the session's\nscenarios, and with ``internal`` when the store can't read it.",
+      "properties": {
+        "scenario_id": {
+          "minimum": 1,
+          "title": "Scenario Id",
+          "type": "integer"
+        },
+        "test": {
+          "default": false,
+          "title": "Test",
+          "type": "boolean"
+        },
+        "type": {
+          "const": "show_scenario",
+          "default": "show_scenario",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "scenario_id",
+        "type"
+      ],
+      "title": "ShowScenario",
       "type": "object"
     },
     "ShowTask": {

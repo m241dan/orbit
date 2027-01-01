@@ -18,6 +18,7 @@ from orbit.protocol.events import (
     MemoryUse,
     ReportShown,
     ReportsListed,
+    ScenarioShown,
     SessionStateChanged,
     Snapshot,
     TaskShown,
@@ -57,6 +58,7 @@ CONNECTION_EVENTS: tuple[type[Event], ...] = (
     DirectoryListing,
     ReportsListed,
     ReportShown,
+    ScenarioShown,
     MemoryUse,
 )
 

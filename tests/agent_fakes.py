@@ -872,8 +872,9 @@ class FakeStore:
     whose ``writing`` is read from them, as the database does, ``scenario_outputs`` each one's
     last output and seed, and ``scenario_output_writes`` the outputs each save of outputs
     changed, one entry per call, as ``scenario_state_writes`` keeps the ids each update of
-    several scenarios' states changed, and ``scenario_steps`` each one's history, added to as
-    the database adds to it. A session in ``broken`` has both its record and its tasks
+    several scenarios' states changed, ``scenario_steps`` each one's history, added to as
+    the database adds to it, and ``scenario_loads`` the id each load of a scenario with its files
+    asked for. A session in ``broken`` has both its record and its tasks
     unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
@@ -958,6 +959,7 @@ class FakeStore:
         self.scenario_output_writes: list[dict[int, LastRun | None]] = []
         self.scenario_state_writes: list[frozenset[int]] = []
         self.scenario_read_failure: str | None = None
+        self.scenario_loads: list[int] = []
         self.fired: dict[str, datetime] = {}
         self.fired_saved: list[dict[str, datetime]] = []
         self.fired_failure: str | None = None
@@ -1538,6 +1540,7 @@ class FakeStore:
         }
 
     async def load_scenario(self, scenario_id: int) -> LoadedScenario | None:
+        self.scenario_loads.append(scenario_id)
         await self._read(self.scenario_read_failure)
         if scenario_id not in self.scenarios:
             return None

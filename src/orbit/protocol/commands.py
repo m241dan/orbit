@@ -150,6 +150,18 @@ class AnswerScenario(_Message):
     answer: str = Field(min_length=1, max_length=MAX_SCENARIO_ANSWER_CHARACTERS)
 
 
+class ShowScenario(_Message):
+    """Ask for the hidden scenario ``scenario_id`` of the session this connection views, answered
+    to this connection alone with ``ScenarioShown``: its interface and history, and with
+    ``test`` its hidden test's files, command and last output too. A read-only view of a saved
+    session asks for that session's. Refused with ``invalid`` when it isn't one of the session's
+    scenarios, and with ``internal`` when the store can't read it."""
+
+    type: Literal["show_scenario"] = "show_scenario"
+    scenario_id: int = Field(ge=1)
+    test: bool = False
+
+
 class RemoveTask(_Message):
     """Take task ``task_id`` off the list; rejected while it runs."""
 
@@ -539,6 +551,7 @@ Command = Annotated[
     | ApproveScenarios
     | RetireScenarios
     | AnswerScenario
+    | ShowScenario
     | RemoveTask
     | CancelAgent
     | DecideApproval

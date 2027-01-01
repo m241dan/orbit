@@ -72,6 +72,7 @@ from orbit.protocol import (
     HabitatProgress,
     HabitatStep,
     Hello,
+    HiddenTest,
     History,
     HistoryPage,
     ListDirectory,
@@ -109,6 +110,8 @@ from orbit.protocol import (
     RunningAgent,
     RunTasks,
     ScenarioChanged,
+    ScenarioShown,
+    ScenarioStepState,
     ScenarioVerdictState,
     SendMessage,
     SessionRef,
@@ -118,6 +121,7 @@ from orbit.protocol import (
     Settings,
     SettingsChanged,
     ShowReport,
+    ShowScenario,
     ShowTask,
     Snapshot,
     StartBatch,
@@ -389,6 +393,8 @@ COMMANDS: tuple[CommandEnvelope, ...] = (
     command(ApproveScenarios(scenario_ids=(4,), standing=True)),
     command(RetireScenarios(scenario_ids=(3,))),
     command(AnswerScenario(scenario_id=1, answer="Count the retries per upload.")),
+    command(ShowScenario(scenario_id=1)),
+    command(ShowScenario(scenario_id=1, test=True)),
     command(RemoveTask(task_id="t1")),
     command(CancelAgent(agent_id="agent-1")),
     command(DecideApproval(consultation=7, decision="allow_hour")),
@@ -660,6 +666,28 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(
         SCENARIO.model_copy(
             update={"status": "disputed", "question": "Is a token expired at its expiry second?"}
+        )
+    ),
+    event(
+        ScenarioShown(
+            scenario_id=1,
+            interface="POST /login with a token; the reply's status",
+            history=(
+                ScenarioStepState(at=WHEN, kind="ran", count=2, result="failed"),
+                ScenarioStepState(at=WHEN, kind="fix_queued", task_id="5"),
+                ScenarioStepState(at=WHEN, kind="proposed", words="planner"),
+            ),
+        )
+    ),
+    event(
+        ScenarioShown(
+            scenario_id=1,
+            interface="POST /login with a token; the reply's status",
+            test=HiddenTest(
+                files={"test_login.py": "def test_late_login(): ...\n"},
+                command=("pytest", "test_login.py"),
+                last_output="E   AssertionError: 200 != 401",
+            ),
         )
     ),
     event(

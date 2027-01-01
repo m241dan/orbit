@@ -230,3 +230,9 @@ who approved the scenario with `ScenarioApprover` an open set, defaulting to non
 version 7; an older backend drops `standing`, approving as the owner would, an older frontend
 ignores `approved_by`, and a newer frontend joined to an older backend, or shown a scenario
 approved before it was kept, reads it as none (see [Scenarios on the wire](scenarios.md)).
+
+`ShowScenario`, the command asking for one scenario with its history and, on request, its hidden
+test, and `ScenarioShown`, its answer, with its `ScenarioStepState` and `HiddenTest`, came within
+version 7; an older backend doesn't know the command, and an older frontend never gets the
+event, which goes only to the connection that sent the command (see
+[Scenarios on the wire](scenarios.md#showing-a-scenario)).

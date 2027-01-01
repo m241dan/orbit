@@ -12,6 +12,7 @@ from orbit.agent.domain.scenario_runs import (
 )
 from orbit.agent.domain.scenarios import (
     SETTLED_STATUSES,
+    LoadedScenario,
     Scenario,
     ScenarioRefused,
     ScenarioRunResult,
@@ -25,7 +26,15 @@ from orbit.agent.domain.scenarios import (
     mark_stopped,
     retire_scenario,
 )
-from orbit.protocol import CHANGED_RUN, UNCLEAR_VERDICT, UNSENT_RUN, ScenarioApprover
+from orbit.protocol import (
+    CHANGED_RUN,
+    UNCLEAR_VERDICT,
+    UNSENT_RUN,
+    HiddenTest,
+    ScenarioApprover,
+    ScenarioShown,
+    ScenarioStepState,
+)
 from orbit.protocol.scenarios import (
     ANSWERED_STEP,
     APPROVED_STEP,
@@ -244,6 +253,37 @@ def add_steps(
     """``history``, oldest first, with ``steps`` added in order, each run repeating the last
     step folded into it, keeping the newest :data:`MAX_SCENARIO_STEPS`."""
     return reduce(_add_step, steps, tuple(history))[-MAX_SCENARIO_STEPS:]
+
+
+def show_scenario(
+    stored: StoredScenario, history: Sequence[ScenarioStep], loaded: LoadedScenario | None
+) -> ScenarioShown:
+    """``stored`` as ``ShowScenario`` shows it: its interface, its ``history``, given oldest
+    first, newest first, and the test ``loaded`` holds when it was read, never its seed."""
+    return ScenarioShown(
+        scenario_id=stored.id,
+        interface=stored.scenario.interface,
+        history=tuple(describe_step(step) for step in reversed(history)),
+        test=None if loaded is None else describe_test(loaded),
+    )
+
+
+def describe_step(step: ScenarioStep) -> ScenarioStepState:
+    return ScenarioStepState(
+        at=step.at,
+        kind=step.kind,
+        task_id=step.task_id,
+        words=step.words,
+        count=step.count,
+        result=step.result,
+    )
+
+
+def describe_test(loaded: LoadedScenario) -> HiddenTest:
+    written = loaded.written
+    return HiddenTest(
+        files=dict(written.files), command=written.command, last_output=loaded.last_output
+    )
 
 
 def _add_step(kept: tuple[ScenarioStep, ...], step: ScenarioStep) -> tuple[ScenarioStep, ...]:

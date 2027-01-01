@@ -71,6 +71,7 @@ export interface ProtocolMessages {
   HabitatStep?: HabitatStep;
   HandoffCounts?: HandoffCounts;
   Hello?: Hello;
+  HiddenTest?: HiddenTest;
   History?: History;
   HistoryPage?: HistoryPage;
   ListDirectory?: ListDirectory;
@@ -109,6 +110,8 @@ export interface ProtocolMessages {
   RunTasks?: RunTasks;
   RunningAgent?: RunningAgent;
   ScenarioChanged?: ScenarioChanged;
+  ScenarioShown?: ScenarioShown;
+  ScenarioStepState?: ScenarioStepState;
   ScenarioVerdictState?: ScenarioVerdictState;
   SendMessage?: SendMessage;
   SessionRef?: SessionRef;
@@ -118,6 +121,7 @@ export interface ProtocolMessages {
   Settings?: Settings;
   SettingsChanged?: SettingsChanged;
   ShowReport?: ShowReport;
+  ShowScenario?: ShowScenario;
   ShowTask?: ShowTask;
   Snapshot?: Snapshot;
   StageSpec?: StageSpec;
@@ -742,6 +746,7 @@ export interface CommandEnvelope {
     | ApproveScenarios
     | RetireScenarios
     | AnswerScenario
+    | ShowScenario
     | RemoveTask
     | CancelAgent
     | DecideApproval
@@ -868,6 +873,18 @@ export interface RetireScenarios {
    */
   scenario_ids: [number, ...number[]];
   type: "retire_scenarios";
+}
+/**
+ * Ask for the hidden scenario ``scenario_id`` of the session this connection views, answered
+ * to this connection alone with ``ScenarioShown``: its interface and history, and with
+ * ``test`` its hidden test's files, command and last output too. A read-only view of a saved
+ * session asks for that session's. Refused with ``invalid`` when it isn't one of the session's
+ * scenarios, and with ``internal`` when the store can't read it.
+ */
+export interface ShowScenario {
+  scenario_id: number;
+  test?: boolean;
+  type: "show_scenario";
 }
 /**
  * Take task ``task_id`` off the list; rejected while it runs.
@@ -1340,6 +1357,7 @@ export interface EventEnvelope {
     | ContractChanged
     | PeerMessageSent
     | ScenarioChanged
+    | ScenarioShown
     | Snapshot
     | HistoryPage
     | TaskShown
@@ -1957,6 +1975,45 @@ export interface UnrecordedRunsState {
 export interface ScenarioVerdictState {
   kind: string;
   words: string;
+}
+/**
+ * The hidden scenario ``scenario_id`` that ``ShowScenario`` asked for: the ``interface``
+ * its test drives, its ``history``, newest first, and, when the test was asked for, its
+ * ``test``, none otherwise; sent to the connection that asked alone and never logged.
+ */
+export interface ScenarioShown {
+  history?: ScenarioStepState[];
+  interface: string;
+  scenario_id: number;
+  test?: HiddenTest | null;
+  type: "scenario_shown";
+}
+/**
+ * A step of a hidden scenario's history, as ``ScenarioShown`` has it: when it was taken,
+ * ``at``, its ``kind``, the task behind it, ``task_id``, if any, its ``words``, never the
+ * test's files, seed or output, how many runs in a row it stands for, ``count``, and, for a
+ * run, its ``result``: ``passed``, ``failed`` or ``unrecorded``.
+ */
+export interface ScenarioStepState {
+  at: string;
+  count?: number;
+  kind: string;
+  result?: string | null;
+  task_id?: string | null;
+  words?: string | null;
+}
+/**
+ * A hidden scenario's test as the store keeps it: its ``files``, by their paths inside the
+ * hidden folder, the ``command`` that runs them, and the trimmed output of its last step that
+ * failed or couldn't start, ``last_output``, none once it passes; never the seed that step was
+ * given.
+ */
+export interface HiddenTest {
+  command?: string[];
+  files?: {
+    [k: string]: string;
+  };
+  last_output?: string | null;
 }
 /**
  * The session a connection views as it stands, sent in answer to ``Attach`` and after every

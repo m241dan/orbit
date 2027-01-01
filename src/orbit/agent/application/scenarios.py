@@ -4,15 +4,17 @@ from itertools import groupby
 from operator import itemgetter
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore
+from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.scenario_history import (
     ScenarioStep,
     build_proposed_step,
     keep_state,
     list_taken_steps,
+    show_scenario,
     take_step,
 )
 from orbit.agent.domain.scenario_runs import find_blocking_need
-from orbit.agent.domain.scenario_tools import refuse_live_scenario
+from orbit.agent.domain.scenario_tools import refuse_live_scenario, word_scenario_unloaded
 from orbit.agent.domain.scenario_writing import decide_undecided_lines, find_unmarked_lines
 from orbit.agent.domain.scenarios import (
     LastRun,
@@ -32,9 +34,12 @@ from orbit.agent.domain.verification import MAX_FALLBACK_FIXES
 from orbit.execution import ignore_change
 from orbit.protocol import (
     INTERNAL,
+    INVALID,
     ErrorOccurred,
     Event,
     ScenarioChanged,
+    ScenarioShown,
+    ShowScenario,
     TaskChanged,
     TaskListChanged,
     TaskState,
@@ -176,6 +181,37 @@ class Scenarios:
         kept = () if isinstance(listed, ReadFailed) else listed
         fix_limit = self.fix_limit()
         return tuple(describe_scenario(stored, None, fix_limit) for stored in kept)
+
+    async def show(self, session_id: str, command: ShowScenario) -> ScenarioShown:
+        """The scenario ``command`` names of the session ``session_id`` as ``ShowScenario`` shows
+        it, its test read from the store only when ``command`` asks for it. Raises
+        :class:`Refused` as ``invalid`` when the session hasn't that scenario, and as
+        ``internal`` when the store can't read it."""
+        scenario_id = command.scenario_id
+        try:
+            shown = await self._read_shown(session_id, command)
+        except ReadFailed as error:
+            raise Refused(INTERNAL, word_scenario_unloaded(scenario_id, str(error))) from error
+        if shown is None:
+            raise Refused(INVALID, word_unknown_scenario(scenario_id))
+        return shown
+
+    async def _read_shown(self, session_id: str, command: ShowScenario) -> ScenarioShown | None:
+        scenario_id = command.scenario_id
+        stored = await self._find_in(session_id, scenario_id)
+        if stored is None:
+            return None
+        history = await self._store.list_scenario_steps(session_id, scenario_id)
+        if not command.test:
+            return show_scenario(stored, history, None)
+        loaded = await self._store.load_scenario(scenario_id)
+        return None if loaded is None else show_scenario(stored, history, loaded)
+
+    async def _find_in(self, session_id: str, scenario_id: int) -> StoredScenario | None:
+        if session_id == self._session_id:
+            return self.find(scenario_id)
+        listed = await self._store.list_scenarios(session_id)
+        return next((stored for stored in listed if stored.id == scenario_id), None)
 
     async def add(self, scenario: Scenario) -> StoredScenario | ScenarioRefused:
         """Store ``scenario`` and take it on, refused when the session keeps as many live

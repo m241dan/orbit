@@ -156,8 +156,10 @@ steps of each scenario it wrote (`MAX_SCENARIO_STEPS`), in one statement per sce
 cut to 2,000 characters (`MAX_STEP_WORDS`). A step whose task was later removed keeps its
 `task_id`. History never holds a test's files, command, seed or output: the arbiter's words have
 already passed the check that they don't repeat them. `list_scenario_steps(session_id,
-scenario_id)` reads a scenario's history, oldest first. Stores from before it upgrade with
-every scenario kept and no history, which starts at each scenario's next change.
+scenario_id)` reads a scenario's history, oldest first, and `ShowScenario` sends it to the
+frontend that asks, newest first, built by `show_scenario` (see
+[Showing a scenario](../protocol/scenarios.md#showing-a-scenario)). Stores from before it
+upgrade with every scenario kept and no history, which starts at each scenario's next change.
 
 ## Approval and status
 
@@ -972,18 +974,23 @@ last output is.
 ## Files stay in the store
 
 A scenario's files and command never leave the store but to run it, mounted only into its own
-step's sealed container, or for `read_scenario` to
-return them to a role granted it: no span or error message carries a file's text, no protocol
-model has a field for them, and `ScenarioFiles`' `repr` leaves both out. They aren't held in
+step's sealed container, for `read_scenario` to
+return them to a role granted it, or on the owner's `ShowScenario` with `test`, which sends
+them, with the last output, to the connection that asked alone, as a `ScenarioShown`'s
+`HiddenTest`, never logged nor recorded (see
+[Showing a scenario](../protocol/scenarios.md#showing-a-scenario)); no agent tool sends that
+command. No span or error message carries a file's text, no other protocol model has a field
+for them, and `ScenarioFiles`' `repr` leaves both out. They aren't held in
 memory either: `Scenarios` holds each scenario's state alone, and the files are read by id for
-`read_scenario` and for each step of a run, then dropped; firing a run reads only the
-commands. An agent's calls and
+`read_scenario`, for `ShowScenario` with `test` and for each step of a run, then dropped; firing
+a run, and `ShowScenario` without `test`, reads none of them. An agent's calls and
 orbit's replies reach the owner's frontends as every agent's do, so the scenario writer's
 `read_scenario` replies show there, to the owner, and never in a coder's prompt.
 
 A scenario's last output is kept the same way: it's saved and read only by id, and only
 `read_scenario` gives it to an agent, so only a role granted that tool, the scenario writer and
-the arbiter of the built-in roles, is given a hidden run's output. It never reaches an event, a snapshot, a notice, a
+the arbiter of the built-in roles, is given a hidden run's output. Beyond the owner's
+`ShowScenario` with `test`, it never reaches an event, a snapshot, a notice, a
 span, a task's prompt or a finding: the set run withholds it as every hidden set's output, the
 writer's repair prompt and the arbiter's prompt only tell them to read it, the fix task and a
 dispute carry only the arbiter's words, checked to repeat none of it, and `LoadedScenario`'s

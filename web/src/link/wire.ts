@@ -55,6 +55,7 @@ const EVENT_TYPES: Readonly<Record<EventType, true>> = {
   contract_changed: true,
   peer_message_sent: true,
   scenario_changed: true,
+  scenario_shown: true,
   snapshot: true,
   history_page: true,
   task_shown: true,

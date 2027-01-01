@@ -63,6 +63,7 @@ from orbit.protocol.names import (
     ScenarioVerdictName,
     UnrecordedReasonName,
 )
+from orbit.protocol.scenarios import ScenarioRunResultName, ScenarioStepKind
 
 if TYPE_CHECKING:
     from orbit.protocol.envelope import EventEnvelope
@@ -726,6 +727,43 @@ class ScenarioChanged(_Message):
     approved_by: ScenarioApprover | None = None
 
 
+class ScenarioStepState(_Message):
+    """A step of a hidden scenario's history, as ``ScenarioShown`` has it: when it was taken,
+    ``at``, its ``kind``, the task behind it, ``task_id``, if any, its ``words``, never the
+    test's files, seed or output, how many runs in a row it stands for, ``count``, and, for a
+    run, its ``result``: ``passed``, ``failed`` or ``unrecorded``."""
+
+    at: AwareDatetime
+    kind: ScenarioStepKind
+    task_id: str | None = None
+    words: str | None = None
+    count: int = Field(default=1, ge=1)
+    result: ScenarioRunResultName | None = None
+
+
+class HiddenTest(_Message):
+    """A hidden scenario's test as the store keeps it: its ``files``, by their paths inside the
+    hidden folder, the ``command`` that runs them, and the trimmed output of its last step that
+    failed or couldn't start, ``last_output``, none once it passes; never the seed that step was
+    given."""
+
+    files: dict[str, str] = Field(default_factory=dict)
+    command: tuple[str, ...] = ()
+    last_output: str | None = None
+
+
+class ScenarioShown(_Message):
+    """The hidden scenario ``scenario_id`` that ``ShowScenario`` asked for: the ``interface``
+    its test drives, its ``history``, newest first, and, when the test was asked for, its
+    ``test``, none otherwise; sent to the connection that asked alone and never logged."""
+
+    type: Literal["scenario_shown"] = "scenario_shown"
+    scenario_id: int = Field(ge=1)
+    interface: str
+    history: tuple[ScenarioStepState, ...] = ()
+    test: HiddenTest | None = None
+
+
 class Snapshot(_Message):
     """The session a connection views as it stands, sent in answer to ``Attach`` and after every
     switch; its envelope's ``seq`` is the point it's current to.
@@ -1246,6 +1284,7 @@ Event = Annotated[
     | ContractChanged
     | PeerMessageSent
     | ScenarioChanged
+    | ScenarioShown
     | Snapshot
     | HistoryPage
     | TaskShown

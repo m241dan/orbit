@@ -287,6 +287,7 @@ from orbit.protocol import (
     ScenarioApprover,
     Settings,
     ShowReport,
+    ShowScenario,
     ShowTask,
     TakeOwnership,
     TaskStatus,
@@ -315,6 +316,7 @@ HostCommand = (
     | TakeOwnership
     | Attach
     | ReportCommand
+    | ShowScenario
 )
 
 
@@ -1938,7 +1940,8 @@ class WorkspaceHost:
         | History
         | ShowTask
         | TakeOwnership
-        | ReportCommand,
+        | ReportCommand
+        | ShowScenario,
         command_id: str,
         connection: SessionConnection,
     ) -> Disposition:
@@ -1946,6 +1949,8 @@ class WorkspaceHost:
             await self._answer_history(command)
         elif isinstance(command, ListReports | ShowReport | DeleteReport):
             await self._answer_reports(command, connection)
+        elif isinstance(command, ShowScenario):
+            await self._show_scenario(command, connection)
         elif isinstance(command, RenameSession | DeleteSession):
             await self._change_saved(command)
         elif isinstance(command, TakeOwnership):
@@ -1971,6 +1976,12 @@ class WorkspaceHost:
 
     async def _answer_reports(self, command: ReportCommand, connection: SessionConnection) -> None:
         await self._reports.answer(command, connection.publish_here)
+
+    async def _show_scenario(self, command: ShowScenario, connection: SessionConnection) -> None:
+        current_span().set_attributes({AttributeKey.SCENARIO_ID: command.scenario_id})
+        viewing = connection.viewing
+        session_id = self._keeper.id if viewing is None else viewing.id
+        await connection.publish_here(await self._scenarios.show(session_id, command))
 
     async def _change_saved(self, command: RenameSession | DeleteSession) -> None:
         if isinstance(command, RenameSession):
