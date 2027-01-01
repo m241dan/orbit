@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Content logs
-description: The orbit.event log record orbit sends for every event it publishes, the orbit.command record for every command it handles, the orbit.agent.launch record for every launch an agent is handed the orbit.log record for each of its own warnings and errors, which events are left out, their bodies, attributes and severity, the spans they point at, redaction and cutting, and LogQL to find them in Loki.
+description: The orbit.event log record orbit sends for every event it publishes, the orbit.command record for every command it handles, the orbit.agent.launch record for every launch an agent is handed, the orbit.log record for each of its own warnings and errors, the orbit.kiro.unexpected_output record for each message Kiro sends that orbit can't read, which events are left out, their bodies, attributes and severity, the spans they point at, redaction and cutting, and LogQL to find them in Loki.
 covers:
   - src/orbit/agent/application/outbox.py
   - src/orbit/agent/application/content_trace.py
@@ -9,6 +9,7 @@ covers:
   - src/orbit/agent/application/desk.py
   - src/orbit/tracing/redaction.py
   - src/orbit/telemetry/log_lines.py
+  - src/orbit/agent/external/kiro_acp_runner.py
 ---
 
 # Content logs
@@ -153,6 +154,19 @@ before the pipeline shuts down; with no log pipeline none is attached.
 {service_name="orbit"} | orbit_logger=~"orbit.*" | severity_text="ERROR"
 ```
 
+## Kiro's unreadable messages
+
+Each message Kiro sends that orbit can't read, a known message missing what it must hold, is sent
+whole before its turn fails, as the turn's error names only the message's shape (see
+[Kiro's ACP updates](../runtimes/kiro-acp-updates.md)). It's log-only: nothing is stored or
+published beyond that error, and nothing of it goes to stderr or the `orbit` logger.
+
+- **Name**: `orbit.kiro.unexpected_output`.
+- **Body**: the message as Kiro sent it, whole; redacted and cut like every record.
+- **Parent**: orbit's current span as the turn reads the message.
+- **Severity**: `WARN`.
+- **Attributes**: `orbit.agent.id` and `orbit.turn.id`.
+
 ## Redaction and size
 
 The adapter applies [redaction and cutting](redaction.md) to every record: known secrets, live
@@ -167,8 +181,9 @@ refuse the whole push. Loki takes lines up to 1 MB (see
 (see [Turning telemetry on](turning-on.md)); they go to the `otlp` and `file` exporters, never
 `console`. With telemetry off nothing is recorded. Either way no record is built: the
 telemetry port's `keeps_records` is false for `NoTelemetry` and for `OtelTelemetry` without a log
-pipeline, and `record_event`, `record_command` and `record_launch` then return before dumping the
-event or command, composing the launch's body or looking up the agent, so stamping a
+pipeline, and `record_event`, `record_command`, `record_launch` and the Kiro runner then return
+before dumping the event or command, composing the launch's body, looking up the agent or
+recording Kiro's message, so stamping a
 `TaskListChanged`, whose `order` holds every task's id, costs about the same whatever the board's
 size. `benchmarks/test_stamp_board.py` times stamping a `TaskListChanged` of one finished task on
 boards of 50 and 500 tasks with content logs on and off.

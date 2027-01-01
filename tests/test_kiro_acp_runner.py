@@ -1,6 +1,7 @@
 import asyncio
 import gc
 import json
+import logging
 import os
 import re
 import sys
@@ -71,10 +72,25 @@ from orbit.protocol import (
     TurnStarted,
     Usage,
 )
-from orbit.tracing import AttributeKey, Attributes, AttributeValue, use_span
+from orbit.tracing import (
+    AttributeKey,
+    Attributes,
+    AttributeValue,
+    NoSpan,
+    NoTelemetry,
+    RecordName,
+    Telemetry,
+    use_span,
+)
 from tests.agent_fakes import ROLES, plan, read_notices, send, session_for
 from tests.fake_acp import read_calls
 from tests.fake_busybox import EXITS, LISTENS, REFUSES
+from tests.kiro_messages import (
+    PLANTED,
+    UNREADABLE_SHAPE,
+    build_unreadable_failed_call,
+    read_opened_then_unreadable,
+)
 from tests.process_checks import wait_until_gone
 from tests.runtime_fakes import FakeHabitatRuntime
 from tests.spawner_fakes import (
@@ -84,6 +100,7 @@ from tests.spawner_fakes import (
     Spawn,
     TrackingSpawner,
 )
+from tests.telemetry_helpers import GivenRecord, RecordingRecords
 from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
@@ -116,12 +133,19 @@ def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
 def make_runner_spawning(
     tmp_path: Path, spawner: Spawner, **scenario: Any
 ) -> tuple[KiroAcpRunner, Path]:
+    return make_runner_recording(tmp_path, spawner, NoTelemetry(), **scenario)
+
+
+def make_runner_recording(
+    tmp_path: Path, spawner: Spawner, telemetry: Telemetry, **scenario: Any
+) -> tuple[KiroAcpRunner, Path]:
     agents_dir = tmp_path / "agents"
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({**scenario, "agents_dir": str(agents_dir)}))
     command = (sys.executable, str(FAKE_ACP), str(scenario_path))
     return KiroAcpRunner(
         command=command,
+        telemetry=telemetry,
         files=KiroAgentFiles(agents_dir),
         spawner=spawner,
         forwarding=LISTENING,
@@ -344,7 +368,11 @@ async def test_a_missing_kiro_cli_fails_the_turn_with_kiros_tools_image_hint(
     missing = str(tmp_path / "no-such-kiro")
     files = KiroAgentFiles(tmp_path / "agents")
     runner = KiroAcpRunner(
-        command=(missing,), files=files, spawner=HereSpawner(), forwarding=LISTENING
+        telemetry=NoTelemetry(),
+        command=(missing,),
+        files=files,
+        spawner=HereSpawner(),
+        forwarding=LISTENING,
     )
     with pytest.raises(RuntimeError) as raised:
         await run_agent(runner, launch_of(CODER))
@@ -365,7 +393,13 @@ def tracked_runner(
     command = (sys.executable, str(FAKE_ACP), str(scenario_path))
     spawner = TrackingSpawner()
     files = KiroAgentFiles(tmp_path / "agents")
-    runner = KiroAcpRunner(command=command, files=files, spawner=spawner, forwarding=forwarding)
+    runner = KiroAcpRunner(
+        telemetry=NoTelemetry(),
+        command=command,
+        files=files,
+        spawner=spawner,
+        forwarding=forwarding,
+    )
     return runner, spawner, scenario_path
 
 
@@ -466,7 +500,9 @@ async def test_a_runner_forwards_with_the_tools_images_busybox_to_the_kiro_port(
     tmp_path: Path,
 ) -> None:
     spawner = RecordingSpawner()
-    runner = KiroAcpRunner(files=KiroAgentFiles(tmp_path / "agents"), spawner=spawner)
+    runner = KiroAcpRunner(
+        telemetry=NoTelemetry(), files=KiroAgentFiles(tmp_path / "agents"), spawner=spawner
+    )
     with pytest.raises(ForwarderFailed, match=r"^Could not start '/opt/orbit-tools/bin/busybox'"):
         await run_agent(runner, launch_of(CODER))
 
@@ -502,7 +538,9 @@ class ProbeRefusingSpawner(TrackingSpawner):
 async def test_a_probe_that_cant_start_fails_the_turn(tmp_path: Path) -> None:
     files = KiroAgentFiles(tmp_path / "agents")
     spawner = ProbeRefusingSpawner()
-    runner = KiroAcpRunner(files=files, spawner=spawner, forwarding=LISTENING)
+    runner = KiroAcpRunner(
+        telemetry=NoTelemetry(), files=files, spawner=spawner, forwarding=LISTENING
+    )
     with pytest.raises(ForwarderFailed, match=r"^Could not start .*: the probe can't start\.$"):
         await run_agent(runner, launch_of(CODER))
 
@@ -514,9 +552,9 @@ def test_kiros_config_names_the_forwarder_while_claudes_names_the_gateway(tmp_pa
     config = json.loads(runner.build_home_files(launch)[f".kiro/agents/{name}.json"])
 
     assert config["mcpServers"]["orbit"]["url"] == KIRO_URL
-    assert KiroAcpRunner(spawner=RecordingSpawner()).build_home_files(launch) == (
-        runner.build_home_files(launch)
-    )
+    assert KiroAcpRunner(telemetry=NoTelemetry(), spawner=RecordingSpawner()).build_home_files(
+        launch
+    ) == (runner.build_home_files(launch))
     argv = claude_cli.agent_args(launch)
     claude = json.loads(argv[argv.index("--mcp-config") + 1])
     assert claude["mcpServers"]["orbit"]["url"] == URL
@@ -525,7 +563,13 @@ def test_kiros_config_names_the_forwarder_while_claudes_names_the_gateway(tmp_pa
 async def test_a_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(tmp_path: Path) -> None:
     spawner = TrackingSpawner()
     files = KiroAgentFiles(tmp_path / "agents")
-    runner = KiroAcpRunner(command=("kiro-x",), files=files, spawner=spawner, forwarding=LISTENING)
+    runner = KiroAcpRunner(
+        telemetry=NoTelemetry(),
+        command=("kiro-x",),
+        files=files,
+        spawner=spawner,
+        forwarding=LISTENING,
+    )
     launch = launch_of(CODER, cwd=str(tmp_path))
     with pytest.raises(RuntimeError, match=r"^Could not start 'kiro-x'"):
         await converse(runner, launch)
@@ -544,7 +588,13 @@ async def test_a_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(tmp_pa
 async def test_a_launch_in_a_container_hands_the_spawner_that_place(tmp_path: Path) -> None:
     spawner = TrackingSpawner()
     files = KiroAgentFiles(tmp_path / "agents")
-    runner = KiroAcpRunner(command=("kiro-x",), files=files, spawner=spawner, forwarding=LISTENING)
+    runner = KiroAcpRunner(
+        telemetry=NoTelemetry(),
+        command=("kiro-x",),
+        files=files,
+        spawner=spawner,
+        forwarding=LISTENING,
+    )
     place = ContainerPlace("c1", "/work/repo")
     with pytest.raises(RuntimeError):
         await converse(runner, replace(launch_of(CODER), place=place))
@@ -561,7 +611,9 @@ def contained_runner(
     command = (sys.executable, str(FAKE_ACP), str(scenario_path))
     spawner = ContainerSpawner(runtime or FakeHabitatRuntime(ending=ending))
     files = KiroAgentFiles(tmp_path / "agents")
-    runner = KiroAcpRunner(command=command, files=files, spawner=spawner, forwarding=LISTENING)
+    runner = KiroAcpRunner(
+        telemetry=NoTelemetry(), command=command, files=files, spawner=spawner, forwarding=LISTENING
+    )
     return runner, scenario_path
 
 
@@ -1310,7 +1362,7 @@ def test_kiros_runner_keeps_no_usage_totals() -> None:
 
 
 def test_kiros_failures_are_told_from_its_errors() -> None:
-    runner = KiroAcpRunner(spawner=RecordingSpawner())
+    runner = KiroAcpRunner(telemetry=NoTelemetry(), spawner=RecordingSpawner())
     outage = (
         "Kiro could not load the available models. (ModelRegistryUnavailableError, SERVER_ERROR)"
     )
@@ -1327,5 +1379,44 @@ def test_sweeping_removes_the_configs_crashed_runs_left_over_a_day(tmp_path: Pat
     new.write_text("{}")
     stale = (now - timedelta(days=2)).timestamp()
     os.utime(old, (stale, stale))
-    KiroAcpRunner(files=files, spawner=RecordingSpawner()).sweep(now)
+    KiroAcpRunner(telemetry=NoTelemetry(), files=files, spawner=RecordingSpawner()).sweep(now)
     assert configs(tmp_path) == [new]
+
+
+async def test_an_unreadable_message_is_recorded_whole_under_the_turns_span_when_records_are_kept(
+    tmp_path: Path,
+) -> None:
+    telemetry = RecordingRecords("keeps records")
+    runner, _ = make_runner_recording(
+        tmp_path, HereSpawner(), telemetry, messages=read_opened_then_unreadable()
+    )
+    turn = NoSpan("turn")
+    with use_span(turn), pytest.raises(RuntimeError) as raised:
+        await run_agent(runner, launch_of(CODER))
+
+    assert str(raised.value) == f"Unexpected output from kiro-cli: {UNREADABLE_SHAPE}"
+    assert telemetry.given == [
+        GivenRecord(
+            RecordName.KIRO_UNEXPECTED_OUTPUT,
+            build_unreadable_failed_call(),
+            {AttributeKey.AGENT_ID: CODER.id, AttributeKey.TURN_ID: CODER.id},
+            "warn",
+            None,
+        )
+    ]
+
+
+async def test_an_unreadable_message_gives_no_record_nor_log_line_when_none_are_kept(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, capsys: pytest.CaptureFixture[str]
+) -> None:
+    telemetry = RecordingRecords("keeps none")
+    runner, _ = make_runner_recording(
+        tmp_path, HereSpawner(), telemetry, messages=read_opened_then_unreadable()
+    )
+    with caplog.at_level(logging.DEBUG), pytest.raises(RuntimeError) as raised:
+        await run_agent(runner, launch_of(CODER))
+
+    printed = capsys.readouterr()
+    assert str(raised.value) == f"Unexpected output from kiro-cli: {UNREADABLE_SHAPE}"
+    assert telemetry.given == []
+    assert PLANTED not in caplog.text + printed.out + printed.err

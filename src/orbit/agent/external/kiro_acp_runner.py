@@ -32,7 +32,7 @@ from orbit.agent.external.cli_turns import (
     crashed,
     started,
 )
-from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
+from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState, UnexpectedOutput
 from orbit.agent.external.kiro_agents import (
     KiroAgentFiles,
     build_kiro_acp_agent_config,
@@ -50,7 +50,7 @@ from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
 from orbit.protocol import Effort, Event, TurnStarted, WorkspaceLevel
 from orbit.protocol.attachments import AttachmentKind
-from orbit.tracing import AttributeKey, current_span
+from orbit.tracing import AttributeKey, RecordName, Telemetry, current_span
 
 _ENGINE_CAPTURED_ON = "v3"
 ACP_ARGS = ("acp", "--agent-engine", _ENGINE_CAPTURED_ON)
@@ -121,6 +121,7 @@ class _Kiro:
     files: KiroAgentFiles
     note_effort: Callable[[EffortUse], list[Event]]
     forwarding: KiroForwarding
+    telemetry: Telemetry
 
 
 class KiroAcpRunner(Conversations):
@@ -135,20 +136,26 @@ class KiroAcpRunner(Conversations):
         command: Sequence[str] = (DESCRIPTION.executable,),
         *,
         spawner: Spawner,
+        telemetry: Telemetry,
         files: KiroAgentFiles | None = None,
         forwarding: KiroForwarding = CONTAINED_FORWARDING,
     ) -> None:
         super().__init__()
         self._effort_told: EffortTold = frozenset()
         self._kiro = _Kiro(
-            tuple(command), spawner, files or KiroAgentFiles(), self._note_effort, forwarding
+            tuple(command),
+            spawner,
+            files or KiroAgentFiles(),
+            self._note_effort,
+            forwarding,
+            telemetry,
         )
 
     @classmethod
     def build(cls, wiring: RunnerWiring) -> Self:
         """A runner whose agents start through ``wiring``'s spawner, having swept away the
         configs crashed runs left behind before any of its agents starts."""
-        runner = cls(spawner=wiring.spawner)
+        runner = cls(spawner=wiring.spawner, telemetry=wiring.telemetry)
         runner.sweep(wiring.clock())
         return runner
 
@@ -208,12 +215,13 @@ class _Exchange:
         connection: AcpConnection,
         translation: KiroAcpTranslation,
         launch: AgentLaunch,
-        url: str,
+        kiro: _Kiro,
     ) -> None:
         self.connection = connection
         self.translation = translation
         self.launch = launch
-        self.url = url
+        self.url = kiro.forwarding.url
+        self.telemetry = kiro.telemetry
 
     def send(self, method: str, params: dict[str, Any]) -> asyncio.Task[dict[str, Any]]:
         return asyncio.create_task(self.connection.request(method, params))
@@ -259,10 +267,24 @@ class _Exchange:
             current_span().set_attributes(
                 {AttributeKey.PERMISSION_REJECTED: read_tool_title(message)}
             )
-        return [self.own(event) for event in self.translation.feed(message)]
+        try:
+            events = self.translation.feed(message)
+        except UnexpectedOutput:
+            self._record_unexpected(message)
+            raise
+        return [self.own(event) for event in events]
 
     def own(self, event: Event) -> Event:
         return event.model_copy(update={"agent_id": self.launch.agent.id})
+
+    def _record_unexpected(self, message: dict[str, Any]) -> None:
+        if not self.telemetry.keeps_records:
+            return
+        attributes = {
+            AttributeKey.AGENT_ID: self.launch.agent.id,
+            AttributeKey.TURN_ID: self.translation.turn_id,
+        }
+        self.telemetry.record(RecordName.KIRO_UNEXPECTED_OUTPUT, message, attributes, "warn")
 
     def _is_mcp_settled(self) -> bool:
         return self.translation.mcp_state in SETTLED_MCP_STATES
@@ -299,8 +321,7 @@ class _Turn:
             process = await self._start(stack)
             connection = await stack.enter_async_context(AcpConnection.open(process))
             translation = KiroAcpTranslation(self._turn_id)
-            url = self._kiro.forwarding.url
-            exchange = _Exchange(connection, translation, self._launch, url)
+            exchange = _Exchange(connection, translation, self._launch, self._kiro)
             try:
                 async for event in self._converse(exchange, name):
                     yield event

@@ -16,6 +16,7 @@ from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.external.processes import start_failure
 from orbit.execution.cancelling import stop
 from orbit.protocol import Event, TurnFinished
+from orbit.tracing import Telemetry
 
 MAX_TURN_LINE_BYTES = 64 * 1024 * 1024
 STDERR_TAIL = 64 * 1024
@@ -34,6 +35,7 @@ def _read_utc_clock() -> datetime:
 @dataclass(frozen=True)
 class RunnerWiring:
     spawner: Spawner
+    telemetry: Telemetry
     endpoint: str | None = None
     protocol: str = "http/protobuf"
     clock: Callable[[], datetime] = _read_utc_clock

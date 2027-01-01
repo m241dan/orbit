@@ -51,10 +51,12 @@ program (`Is the Kiro CLI (kiro-cli) in the habitat's tools image ([habitats] to
 built by `describe_missing_executable`) and the pause and outage notes all read the description
 from the launcher, so changing a runtime's executable is one edit in its launcher's module. Every launcher class builds its launcher with the same classmethod,
 `build(wiring)`, given a `RunnerWiring` (in `orbit.agent.external.cli_turns`): the spawner
-through which every agent process starts (required, with no default), the agents' telemetry
-collector's endpoint and protocol, and the clock start-up recovery reads, each runtime taking
-what it needs. Claude Code's wires its agents to the collector; Kiro's ignores it and
-sweeps leftover agent configs before any agent starts. The CLI's `build_launcher` is
+through which every agent process starts (required, with no default), orbit's own telemetry
+port (required, with no default), the agents' telemetry collector's endpoint and protocol, and
+the clock start-up recovery reads, each runtime taking what it needs. Claude Code's wires its
+agents to the collector; Kiro's ignores it, records a message it can't read on the telemetry
+port (see [Kiro's ACP updates](../runtimes/kiro-acp-updates.md)), and sweeps leftover agent
+configs before any agent starts. The CLI's `build_launcher` is
 `RUNNERS[name].build(...)`, knowing no runtime by name, so adding a runtime doesn't touch it.
 
 ## What a runtime can do

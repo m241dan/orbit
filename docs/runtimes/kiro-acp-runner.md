@@ -15,7 +15,10 @@ Protocol (see the [ACP runtime](../plans/00057-feature-acp-runtime.md)), through
 [Kiro's ACP updates](kiro-acp-updates.md). It is the launcher `runtime = "kiro"` builds, with
 `KiroAcpRunner.build(wiring)`, which sweeps configs an older orbit left as of the time the
 `RunnerWiring`'s clock tells before any agent starts, and ignores its collector, Kiro's agents
-sending no telemetry of their own (see [Running agents on Kiro](kiro.md)).
+sending no telemetry of their own (see [Running agents on Kiro](kiro.md)). It takes the wiring's
+telemetry port (required, with no default), on which a turn records a message Kiro sends that
+it can't read, as the `orbit.kiro.unexpected_output` log record, before the turn fails with the
+message's shape (see [Kiro's ACP updates](kiro-acp-updates.md)).
 
 ## A turn
 

@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 
 from opentelemetry.sdk._logs import ReadableLogRecord
 from opentelemetry.sdk._logs.export import (
@@ -21,7 +22,7 @@ from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from orbit.telemetry.otel import KILOBYTE, LogPipeline, OtelTelemetry, otel_telemetry
-from orbit.tracing import SpanName
+from orbit.tracing import Attributes, AttributeValue, NoTelemetry, Severity, Span, SpanName
 
 _OPENED: list[Traced] = []
 """Every :class:`Traced` made since :func:`close_every_traced` last closed them."""
@@ -196,3 +197,38 @@ class FailingLogs(LogRecordExporter):
 
     def force_flush(self, timeout_millis: int = 30000) -> bool:
         return True
+
+
+type Keeping = Literal["keeps records", "keeps none"]
+
+
+@dataclass(frozen=True)
+class GivenRecord:
+    name: str
+    body: object
+    attributes: dict[str, AttributeValue]
+    severity: Severity
+    parent: Span | None
+
+
+class RecordingRecords(NoTelemetry):
+    """Telemetry noting in :attr:`given` each log record it's given, kept or not, and saying it
+    keeps records as ``keeping`` says."""
+
+    def __init__(self, keeping: Keeping) -> None:
+        self.keeping = keeping
+        self.given: list[GivenRecord] = []
+
+    @property
+    def keeps_records(self) -> bool:
+        return self.keeping == "keeps records"
+
+    def record(
+        self,
+        name: str,
+        body: object,
+        attributes: Attributes | None = None,
+        severity: Severity = "info",
+        parent: Span | None = None,
+    ) -> None:
+        self.given.append(GivenRecord(name, body, dict(attributes or {}), severity, parent))

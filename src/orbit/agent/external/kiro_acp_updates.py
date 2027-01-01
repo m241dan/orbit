@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Literal
 
+from orbit.agent.domain.json_shapes import describe_json_shape
 from orbit.agent.external.acp_client import AcpError
 from orbit.protocol import (
     AGENT_FAILED,
@@ -45,6 +46,11 @@ type McpState = Literal["unknown", "connecting", "connected", "failed"]
 MCP_STATES: tuple[McpState, ...] = ("unknown", "connecting", "connected", "failed")
 
 
+class UnexpectedOutput(RuntimeError):
+    """Raised when Kiro sends a message that can't be read; it names the message's shape, never
+    its values."""
+
+
 @dataclass(frozen=True)
 class _Chunk:
     kind: str
@@ -82,13 +88,13 @@ class KiroAcpTranslation:
         self._note_config(result.get("configOptions"))
 
     def feed(self, message: dict[str, Any]) -> list[Event]:
-        """The events Kiro's ``message`` completes. Raises ``RuntimeError`` when a known message
-        is missing what it should hold."""
+        """The events Kiro's ``message`` completes. Raises :class:`UnexpectedOutput`, naming the
+        message's shape, when a known message is missing what it should hold."""
         try:
             pieces = self._pieces(message)
         except KeyError, TypeError, AttributeError, ValueError:
-            raise RuntimeError(
-                f"Unexpected output from kiro-cli: {json.dumps(message)[:200]}"
+            raise UnexpectedOutput(
+                f"Unexpected output from kiro-cli: {describe_json_shape(message)}"
             ) from None
         return [event for piece in pieces for event in self._joined(piece)]
 

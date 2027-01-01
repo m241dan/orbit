@@ -21,6 +21,7 @@ from orbit.protocol import (
     TurnFinished,
     Usage,
 )
+from tests.kiro_messages import PLANTED, UNREADABLE_SHAPE, build_unreadable_failed_call
 
 ACP = Path(__file__).parent / "fixtures" / "kiro" / "acp"
 ELAPSED = timedelta(seconds=2)
@@ -430,6 +431,16 @@ def test_turn_with_no_summary_costs_no_credits_and_takes_the_elapsed_time() -> N
 def test_known_message_missing_what_it_must_hold_raises(message: dict[str, Any]) -> None:
     with pytest.raises(RuntimeError, match=r"^Unexpected output from kiro-cli: "):
         KiroAcpTranslation("t").feed(message)
+
+
+def test_an_unreadable_messages_error_names_its_shape_past_200_characters_without_values() -> None:
+    with pytest.raises(RuntimeError) as raised:
+        KiroAcpTranslation("t").feed(build_unreadable_failed_call())
+
+    error = str(raised.value)
+    assert error == f"Unexpected output from kiro-cli: {UNREADABLE_SHAPE}"
+    assert PLANTED not in error
+    assert "failed" not in error
 
 
 def prompt_error(name: str) -> AcpError:

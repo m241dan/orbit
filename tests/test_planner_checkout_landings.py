@@ -18,6 +18,7 @@ from orbit.agent.external.kiro_acp_runner import KiroAcpRunner
 from orbit.agent.external.kiro_agents import KiroAgentFiles
 from orbit.agent.external.kiro_forwarding import KiroForwarding
 from orbit.protocol import PLANNER, TurnEndReason, TurnFinished
+from orbit.tracing import NoTelemetry
 from tests.agent_fakes import ROLES, Call, FakeTree, plan, session_for
 from tests.fake_acp import read_calls
 from tests.fake_busybox import LISTENS
@@ -94,6 +95,7 @@ def kiro_runner(tmp_path: Path, spawner: Spawner) -> tuple[KiroAcpRunner, Path]:
     scenario.write_text(json.dumps({"transcript": "plain.jsonl", "agents_dir": str(agents_dir)}))
     forwarding = KiroForwarding((sys.executable, str(FAKE_BUSYBOX), LISTENS), KIRO_MCP_PORT)
     runner = KiroAcpRunner(
+        telemetry=NoTelemetry(),
         command=(sys.executable, str(FAKE_ACP), str(scenario)),
         files=KiroAgentFiles(agents_dir),
         spawner=spawner,

@@ -448,7 +448,7 @@ def _agents(
     return functools.partial(
         Agents,
         McpHost(habitats.mcp_listen, reports),
-        build_runtimes(config.roles, spawner, backend.collector),
+        build_runtimes(config.roles, spawner, backend.telemetry, backend.collector),
         secrets.token_urlsafe,
         config.roles,
         config.limits,

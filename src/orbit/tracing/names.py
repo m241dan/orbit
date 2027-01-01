@@ -38,6 +38,7 @@ class RecordName:
     AGENT_LAUNCH: Final = "orbit.agent.launch"
     LOG_LINE: Final = "orbit.log"
     OVERSIZE: Final = "orbit.log.oversize"
+    KIRO_UNEXPECTED_OUTPUT: Final = "orbit.kiro.unexpected_output"
 
 
 class SpanEventName:

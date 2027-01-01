@@ -4,6 +4,7 @@ title: Kiro's ACP updates
 description: How the notifications Kiro sends over ACP on its V3 engine, and its session/prompt result or error, become orbit's events, with the turn's credits, MCP status, replay and model.
 covers:
   - src/orbit/agent/external/kiro_acp_updates.py
+  - src/orbit/agent/domain/json_shapes.py
 ---
 
 # Kiro's ACP updates
@@ -42,7 +43,20 @@ give none.
   to tell a resumed session from an empty one Kiro made in place of a lost one.
 
 A known message missing what it must hold, such as a `tool_call` without `toolCallId`, raises
-`RuntimeError("Unexpected output from kiro-cli: …")` with its first 200 characters.
+`UnexpectedOutput`, a `RuntimeError`, as `Unexpected output from kiro-cli: <shape>`, the shape
+alone: its key names and value types, nested, with none of its values, from
+`describe_json_shape` in `orbit.agent.domain.json_shapes`, as in
+`{"method": string, "params": {"update": {"rawOutput": string, "status": string}}}`. A list is
+the shapes of its items, each once, as `[number, string]`; an object shows its first 16 keys
+(`MAX_KEYS`), each cut to 40 characters (`MAX_KEY_CHARACTERS`), a list its first 8 items
+(`MAX_ITEMS`), each followed by `…` when there are more; a non-empty object or list 5 levels
+down (`MAX_DEPTH`) is `{…}` or `[…]`, and the whole shape is cut to 2000 characters
+(`MAX_SHAPE_CHARACTERS`). So the type of `rawOutput` can always be read from the error, and the
+error, stored and shown as the turn's `ErrorOccurred`, carries nothing of what Kiro sent. The
+whole message goes only to the `orbit.kiro.unexpected_output` log record [Running Kiro over
+ACP](kiro-acp-runner.md) sends where content logs are on (see
+[Content logs](../telemetry/content-logs.md#kiros-unreadable-messages)); never to stderr or the
+`orbit` logger.
 
 ## The turn's end and cost
 

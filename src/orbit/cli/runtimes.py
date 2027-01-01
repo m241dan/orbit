@@ -12,20 +12,27 @@ from orbit.agent.api import (
 )
 from orbit.cli.errors import refuse
 from orbit.telemetry import AgentCollector
+from orbit.tracing import Telemetry
 
 _NO_COLLECTOR = AgentCollector()
 
 
 def build_launcher(
-    name: str, spawner: Spawner, collector: AgentCollector = _NO_COLLECTOR
+    name: str, spawner: Spawner, telemetry: Telemetry, collector: AgentCollector = _NO_COLLECTOR
 ) -> AgentLauncher:
-    return RUNNERS[name].build(RunnerWiring(spawner, collector.endpoint, collector.protocol))
+    wiring = RunnerWiring(spawner, telemetry, collector.endpoint, collector.protocol)
+    return RUNNERS[name].build(wiring)
 
 
 def build_runtimes(
-    roles: Mapping[str, Role], spawner: Spawner, collector: AgentCollector = _NO_COLLECTOR
+    roles: Mapping[str, Role],
+    spawner: Spawner,
+    telemetry: Telemetry,
+    collector: AgentCollector = _NO_COLLECTOR,
 ) -> dict[str, AgentLauncher]:
-    return {name: build_launcher(name, spawner, collector) for name in runtime_roles(roles)}
+    return {
+        name: build_launcher(name, spawner, telemetry, collector) for name in runtime_roles(roles)
+    }
 
 
 def given_runtime(runtime: str | None) -> str | None:
