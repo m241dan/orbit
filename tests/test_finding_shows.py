@@ -97,13 +97,21 @@ async def test_showing_a_finding_records_its_task_id_and_none_of_its_words_on_it
     store = keep(FakeStore())
     marked = FindingDetail(OPEN, "batch-1", "t2", "F1", f"{MARKER} crashes.", f"{MARKER} proved.")
     store.finding_details[find_detail_key(marked)] = marked
+    store.finding_proofs[1] = replace(
+        store.finding_proofs[1],
+        files={TEST_FILE: f"def test_{MARKER}(): ...\n"},
+        note=f"{MARKER} noted.",
+        output=f"E   {MARKER}",
+    )
     host = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN, telemetry=traced.telemetry)
     served(host, parts=replace(PLANE_PARTS, telemetry=traced.telemetry))
     events = await show(host)
     await close(host)
 
     attributes = read_attributes(traced.command("show_finding"))
-    assert [(shown.body, shown.note) for shown in shown_in(events)] == [(marked.body, marked.note)]
+    [shown] = shown_in(events)
+    assert (shown.body, shown.note) == (marked.body, marked.note)
+    assert shown.proof is not None and MARKER in shown.proof.output
     assert attributes[AttributeKey.TASK_ID] == "t2"
     assert not any(MARKER in str(value) for value in attributes.values())
 
