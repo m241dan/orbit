@@ -232,7 +232,11 @@ class SessionConnection:
 
     @property
     def viewed_id(self) -> str | None:
-        return None if self.workspace is None else self._place.connections.viewed_by(self)
+        return None if self.workspace is None else self.viewed_session_id
+
+    @property
+    def viewed_session_id(self) -> str:
+        return self._place.connections.viewed_by(self)
 
     @property
     def attached_id(self) -> str | None:

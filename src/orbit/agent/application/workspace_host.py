@@ -1987,9 +1987,8 @@ class WorkspaceHost:
     async def _show(
         self, command: ShowScenario | ShowFinding, connection: SessionConnection
     ) -> None:
-        viewing = connection.viewing
-        session_id = self._keeper.id if viewing is None else viewing.id
-        await connection.publish_here(await self._read_shown(session_id, command))
+        shown = await self._read_shown(connection.viewed_session_id, command)
+        await connection.publish_here(shown)
 
     async def _read_shown(
         self, session_id: str, command: ShowScenario | ShowFinding

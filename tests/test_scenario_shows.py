@@ -25,11 +25,13 @@ from orbit.protocol import (
     ShowScenario,
     Snapshot,
 )
-from tests.agent_fakes import FakeStore
+from orbit.tracing import AttributeKey
+from tests.agent_fakes import PLANE_PARTS, FakeStore, Ticks, close, host_for, served
 from tests.attach_fakes import EARLIER, OPEN, outcome, stored, viewing
 from tests.attach_fakes import workspace as host_over
 from tests.connection_helpers import joined, received, say
 from tests.scenario_helpers import MARKER, SCENARIO
+from tests.telemetry_helpers import Traced, read_attributes
 from tests.waiting import eventually
 
 HOSTED = replace(SCENARIO, session_id=OPEN)
@@ -172,6 +174,22 @@ async def test_a_shown_test_reaches_no_logged_event_nor_a_later_snapshot() -> No
 
 def count_marked(messages: Sequence[Event | EventEnvelope]) -> int:
     return sum(MARKER in message.model_dump_json() for message in messages)
+
+
+async def test_showing_a_test_records_the_scenario_id_and_none_of_its_files_on_its_span() -> None:
+    traced = Traced()
+    store = with_test(FakeStore())
+    host = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN, telemetry=traced.telemetry)
+    await host.scenarios.add(HOSTED)
+    await host.scenarios.open(OPEN)
+    served(host, parts=replace(PLANE_PARTS, telemetry=traced.telemetry))
+    events = await show(host, ShowScenario(scenario_id=1, test=True))
+    await close(host)
+
+    attributes = read_attributes(traced.command("show_scenario"))
+    assert count_marked(shown_in(events)) == 1
+    assert attributes[AttributeKey.SCENARIO_ID] == 1
+    assert not any(MARKER in str(value) for value in attributes.values())
 
 
 async def test_a_retired_scenario_can_be_shown() -> None:
