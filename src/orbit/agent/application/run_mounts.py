@@ -80,13 +80,15 @@ NO_SPEC_COPY_FILES: SpecCopies = _NoSpecCopies()
 @dataclass(frozen=True)
 class RunPlace:
     """Where a run works; ``start`` is the commit its checkout starts on, the one Orbit vouches
-    for in the coder's tree, none without a checkout."""
+    for in the coder's tree, none without a checkout, and ``checkout`` the path of the run's own
+    checkout, which :meth:`RunMounts.move_checkout` can move, none in the coder's tree."""
 
     root: str
     workdir: str
     binds: tuple[BindMount, ...]
     uploads: str | None = None
     start: str | None = None
+    checkout: str | None = None
 
 
 @dataclass(frozen=True)
@@ -110,6 +112,13 @@ async def find_vouched_start(tree: CoderTree, held: Sequence[HeldPiece]) -> str:
     if not held:
         return base
     return find_held_tip(await tree.list_commits(base, await tree.head()), base, held)
+
+
+def _find_own_checkout(mounts: Sequence[Mount], checkouts: tuple[str, ...]) -> str | None:
+    checkout = next((mount for mount in mounts if isinstance(mount, CheckoutMount)), None)
+    if checkout is None or checkout.target == CODER:
+        return None
+    return checkouts[0]
 
 
 async def _find_start(mounts: Sequence[Mount], site: MountSite) -> str | None:
@@ -182,7 +191,8 @@ class RunMounts:
             paths = MountPaths(checkouts, self._mirror, uploads, workroom, contract, spec)
             place = place_mounts(placed, paths)
             root = checkouts[0] if workroom is None else workroom
-            yield RunPlace(root, place.workdir, place.binds, uploads, start)
+            own = _find_own_checkout(mounts, checkouts)
+            yield RunPlace(root, place.workdir, place.binds, uploads, start, own)
 
     async def _enter_checkouts(
         self, stack: AsyncExitStack, mounts: Sequence[Mount], site: MountSite, keep: bool
@@ -194,6 +204,12 @@ class RunMounts:
                 if isinstance(mount, CheckoutMount)
             ]
         )
+
+    async def move_checkout(self, path: str, commit: str) -> None:
+        """Move the run's own checkout at ``path`` to ``commit``, keeping its path, as
+        :meth:`Checkouts.move` does. Raises :class:`TreeFailed` when it can't be moved, the checkout
+        left at its old commit."""
+        await self._checkouts.move(path, commit)
 
     async def _make_uploads_for(self, mounts: Sequence[Mount]) -> str | None:
         wanted = any(isinstance(mount, UploadsMount) for mount in mounts)

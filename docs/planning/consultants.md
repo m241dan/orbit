@@ -32,8 +32,9 @@ their `title:` and `description:` lines (see
 turns run in its own `experimenter` lane, for at most 30 minutes each.
 
 Its copy is a writable checkout of the workspace's mirror, made at its conversation's first turn,
-kept for the turns after it and dropped when the conversation ends or is reset (see
-[Copies](../configuration/role-workspaces.md#copies)). It's never your checkout, and never
+kept for the turns after it, each bringing it up to the base first, and dropped when the
+conversation ends or is reset (see [Copies](../configuration/role-workspaces.md#copies) and
+[A conversation's directory](../configuration/role-workspaces.md#a-conversations-directory)). It's never your checkout, and never
 merged.
 
 ## Asking and hearing back

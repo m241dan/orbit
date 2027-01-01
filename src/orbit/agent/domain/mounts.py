@@ -151,6 +151,13 @@ def find_leftover_excludes(mounts: Sequence[Mount], configured: str | None) -> t
     return build_spec_excludes(configured) if is_kept else ()
 
 
+def word_stale_checkout(role: str, reason: str) -> str:
+    return (
+        f"The {role}'s files may be out of date: its checkout couldn't be brought up to the"
+        f" latest commit, so this turn reads it as it was, and the next tries again. {reason}"
+    )
+
+
 def choose_review_checkout(workspace: Workspace) -> Workspace:
     return "copy" if workspace == "copy" else "snapshot"
 

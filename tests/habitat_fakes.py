@@ -477,7 +477,9 @@ class FakeCheckouts:
     itself for one it doesn't name, :attr:`commit_files` gives the files each commit holds, by
     path, :attr:`committed_reads` notes the commit each read of one of them asked for, and
     :attr:`files` holds the bytes of the files written by path, as :meth:`write_in_tmp` writes
-    them."""
+    them. :attr:`heads` holds the commit each checkout is at by path, which each move notes in
+    :attr:`moves`; a :attr:`move_failure`, or a commit in :attr:`missing_commits`, has moving
+    raise :class:`TreeFailed`, the checkout left where it was."""
 
     def __init__(self, drop_failure: str | None = None, make_failure: str | None = None) -> None:
         self.drop_failure = drop_failure
@@ -502,6 +504,10 @@ class FakeCheckouts:
         self.committed_reads: list[str] = []
         self.files: dict[str, bytes] = {}
         self.ends_failure: str | None = None
+        self.heads: dict[str, str] = {}
+        self.moves: list[tuple[str, str]] = []
+        self.move_failure: str | None = None
+        self.missing_commits: set[str] = set()
 
     def write_in_tmp(self, path: str, data: bytes) -> None:
         """Write ``data`` to the file a container sees at ``path`` in the last tmp workroom."""
@@ -513,7 +519,18 @@ class FakeCheckouts:
         path = f"{CHECKOUTS}/{workspace_id}/{name}"
         self.calls.append(("make", path))
         self.made.append((path, commit))
+        self.heads[path] = commit
         return path
+
+    async def move(self, path: str, commit: str) -> None:
+        if path not in self.heads:
+            raise TreeFailed(f"{path} isn't a checkout.")
+        if self.move_failure is not None:
+            raise TreeFailed(self.move_failure)
+        if commit in self.missing_commits:
+            raise TreeFailed(f"The mirror has no commit {commit}.")
+        self.moves.append((path, commit))
+        self.heads[path] = commit
 
     async def make_workroom(self, workspace_id: str, name: str) -> str:
         if self.make_failure is not None:

@@ -45,7 +45,7 @@ a `reviewer` task you add works in its role's workspace at the base. Outside a g
 
 A task in a `copy` role gets a fresh checkout for each run, dropped after it. A conversational
 role's copy is a writable checkout of the mirror made at its conversation's first turn, reused by
-the turns after it and dropped when the conversation ends or is reset, as any other
+the turns after it, each bringing it up to the base first, and dropped when the conversation ends or is reset, as any other
 conversation's directory is; it isn't recorded in the session. A session an older orbit saved
 with a copy recorded, under `.git/orbit/copies` or `copies/<workspace id>` in orbit's state
 directory, still opens, and is saved without it from then on; such a copy still on disk in the
@@ -59,6 +59,23 @@ A conversational role's run, the planner's included, is its whole conversation: 
 directory is made on its first turn and kept for the turns after, as Claude Code resumes a
 conversation only from the directory it ran in, until the conversation ends with the session or a
 reset; a turn whose directory can't be made ends in error, and the next tries again.
+
+Before each turn after the first, the conversation's own checkout (`checkout` or `copy`) is
+brought up to the commit a first turn would start at now, the base's, in place: the path, and so
+the resumed conversation, Claude's or Kiro's, stays the same, and the place's other mounts
+(uploads, Orbit's copy of the spec folder, a pair's contract) are left as they were
+(`catch_up_place` in `orbit.agent.application.role_workspace`, through `Checkouts.move`, see
+[Checkouts](../habitats/mirrors.md#checkouts)). So the planner reviewing a phase reads what has
+landed since its conversation began, a fix's landing included; work waiting behind a merge hold
+isn't on the base, so it isn't there, as it isn't on a first turn. The move runs once, as the
+turn starts and before its agent does: a landing during a turn reaches the checkout at the next
+turn, never mid-turn. When the move fails, as when git fails or the mirror lacks the commit, the
+turn still runs, on the checkout as it was, after a notice (`The planner's files may be out of
+date: its checkout couldn't be brought up to the latest commit, so this turn reads it as it was,
+and the next tries again.` and git's reason), and the next turn tries again; a turn cancelled
+while moving leaves the checkout at its old commit or the new one, and the next moves it. A
+`none` workspace has no checkout to move, and a restarted orbit makes a fresh place on the first
+turn, as ever.
 
 `workspace = "checkout"` can't go with a workspace level that edits files, and
 `workspace = "worktree"` has rules of its own (see [Rules across a role's fields](role-rules.md)).

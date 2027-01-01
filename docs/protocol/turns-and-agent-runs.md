@@ -108,7 +108,9 @@ or fails before the runtime reported its end, orbit publishes `TurnFinished` wit
 `cancelled` is still counted as ended in `error`, with no second `TurnFinished`. When a saved conversation can't be resumed, the turn carries on in a
 fresh one after a `Notice`, under the same `turn_id`, with no second `TurnStarted`; it
 runs in a container of its own, which the `TurnStarted` already out doesn't
-name.
+name. A turn whose checkout can't be brought up to the base starts with a `Notice` saying its
+files may be out of date, before its `TurnStarted`, and runs on the checkout as it was (see
+[A conversation's directory](../configuration/role-workspaces.md#a-conversations-directory)).
 
 ## Open requests in the Snapshot
 

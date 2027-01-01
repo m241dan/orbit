@@ -18,8 +18,8 @@ from orbit.agent.application.desk import (
     report_progress,
 )
 from orbit.agent.application.planner_trace import turn_ended
-from orbit.agent.application.ports import KilledForMemory, Reply, ResumeFailed, Tool
-from orbit.agent.application.role_workspace import RunTask, place_for
+from orbit.agent.application.ports import KilledForMemory, Reply, ResumeFailed, Tool, TreeFailed
+from orbit.agent.application.role_workspace import RunTask, catch_up_place, place_for
 from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.scenario_tools import ScenarioProposals
 from orbit.agent.application.tasks import IdMaker, Tasks, make_id
@@ -51,7 +51,7 @@ from orbit.agent.domain.depth_notes import (
 )
 from orbit.agent.domain.endings import TurnFailure, timeout_ending
 from orbit.agent.domain.machine import append_machine_line
-from orbit.agent.domain.mounts import UPLOADS_TARGET, MountsFor
+from orbit.agent.domain.mounts import UPLOADS_TARGET, MountsFor, word_stale_checkout
 from orbit.agent.domain.pair_proposals import word_pair_proposed
 from orbit.agent.domain.refusals import ArgumentsRefused, Refused
 from orbit.agent.domain.runtimes import Failure
@@ -369,8 +369,18 @@ class PlannerChat:
     ) -> AsyncIterator[Event]:
         """Tell the planner ``prompt`` and yield what it does, ``line``, if given, told of its
         turns' waits for memory; if it can't resume a saved conversation, the prompt goes to a
-        fresh one, with a Notice."""
+        fresh one, with a Notice; a kept checkout that can't be brought up to date is read as it
+        was, with a Notice."""
         await self._open()
+        stale = await self._catch_up_place()
+        if stale is not None:
+            yield stale
+        async for event in self._resume(turn_id, prompt, settings, line):
+            yield event
+
+    async def _resume(
+        self, turn_id: str, prompt: str, settings: Settings, line: MemoryLineWatch
+    ) -> AsyncIterator[Event]:
         saved, self._saved_conversation = self._saved_conversation, None
         unheard = self._depth_notes
         try:
@@ -487,6 +497,15 @@ class PlannerChat:
             )
             self._place = await self._place_cleanup.enter_async_context(where)
         return self._place
+
+    async def _catch_up_place(self) -> Notice | None:
+        if self._place is None:
+            return None
+        try:
+            self._place = await catch_up_place(self._desk, self._place)
+        except TreeFailed as exc:
+            return Notice(message=word_stale_checkout(self._role, str(exc)))
+        return None
 
     def _compose_prompt(
         self, prompt: str, steps: tuple[str, ...], notes: tuple[str, ...], place: RunPlace

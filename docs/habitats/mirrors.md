@@ -113,6 +113,17 @@ an id or name that can't name one, and purging asks them rather than rebuilding 
   included, raises `CheckoutFailed`, the `TreeFailed` of Orbit's own checkout, with the same
   message; checking a claim tells it apart from the work's own failure (see
   [How work lands](../tasks/landing.md#work-orbit-couldnt-check)).
+- `move(path, commit)` brings an existing checkout to another commit in place, keeping its path,
+  as a conversation's checkout is caught up between turns (see
+  [A conversation's directory](../configuration/role-workspaces.md#a-conversations-directory)):
+  it syncs the mirror, refuses a commit the mirror lacks (`The mirror … has no commit …`),
+  points `refs/orbit/checkouts/<name>` at the commit, fetches that ref from the mirror only when
+  the checkout can't already see the commit through its alternates, and runs
+  `git checkout --detach`. Git checks for conflicts before touching a file, so a move it refuses,
+  such as over an untracked file in the way, leaves the checkout, its files and its ref as they
+  were; a move cancelled while git runs waits for git to finish, so the checkout ends at its old
+  commit or the new one, never between. Moves take turns with makes of the same checkout, and
+  any failure raises `TreeFailed`.
 - `make_workroom(workspace_id, name)` makes an empty directory at the checkout path `name`, for
   a run that works in no checkout (see [A run's mounts](mounts.md#making-them)): it deletes what
   an earlier orbit left there as `drop` does, then makes the directory under a hidden name

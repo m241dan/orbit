@@ -1022,6 +1022,13 @@ class Checkouts(Protocol):
         :class:`CheckoutFailed` when it can't be made."""
         ...
 
+    async def move(self, path: str, commit: str) -> None:
+        """Check out ``commit`` detached in the checkout at ``path``, keeping its path, from the
+        mirror caught up with the repository; one that fails or is cancelled partway leaves the
+        checkout at its old commit or at ``commit``, never between. Raises :class:`TreeFailed`
+        when the mirror lacks ``commit`` or git fails."""
+        ...
+
     async def make_workroom(self, workspace_id: str, name: str) -> str:
         """Make the empty directory ``name`` among the checkouts, replacing one an earlier orbit
         left; returns its path, which :meth:`drop` deletes."""

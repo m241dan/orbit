@@ -144,6 +144,27 @@ class GitCheckouts:
             await _claim_and_build(mirror, target, f"{CHECKOUT_REFS}{name}", resolved, branch)
         return str(target)
 
+    async def move(self, path: str, commit: str) -> None:
+        """Check out ``commit`` detached in the checkout at ``path``, from the mirror caught up
+        with the repository, fetching it first when the checkout can't see it, and point the
+        checkout's ref at it; a failure restores the ref, and git leaves the files as they were
+        when it refuses. Cancelled, it waits for git to finish. Moves and makes of one checkout
+        take turns."""
+        workspace_id, name = self._split_path(path)
+        tree = self._build_path(workspace_id, name)
+        async with _MAKE_LOCK_BY_CHECKOUT_PATH.setdefault(tree, asyncio.Lock()):
+            mirror = Path(await self._mirrors(workspace_id).sync())
+            resolved = await _resolve(mirror, commit)
+            pinned = await pin_config(tree)
+            ref = f"{CHECKOUT_REFS}{name}"
+            previous = await find_commit(mirror, ref)
+            await _write_ref(mirror, ref, resolved, previous)
+            try:
+                await waited_out(_check_out(mirror, tree, ref, resolved, pinned))
+            except BaseException:
+                await waited_out(_restore_ref(mirror, ref, resolved, previous))
+                raise
+
     async def make_workroom(self, workspace_id: str, name: str) -> str:
         """Make the empty directory ``name`` among the checkouts, deleting what an earlier orbit
         left under it first, and return its path. Makes of one name take turns."""
@@ -485,6 +506,14 @@ async def _clone(mirror: Path, target: Path, commit: str, branch: str | None) ->
     checking_out = ("--detach", commit) if branch is None else ("-b", branch, commit)
     await read_git(target, "checkout", "--quiet", *checking_out, env=await pin_config(target))
     check_alternates(target)
+
+
+async def _check_out(
+    mirror: Path, tree: Path, ref: str, commit: str, pinned: Mapping[str, str]
+) -> None:
+    if await find_commit(tree, commit, env=pinned) is None:
+        await read_git(tree, "fetch", "--quiet", "--no-tags", str(mirror), ref, env=pinned)
+    await read_git(tree, "checkout", "--quiet", "--detach", commit, env=pinned)
 
 
 async def _claim_and_build(

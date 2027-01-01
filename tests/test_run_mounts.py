@@ -119,6 +119,7 @@ async def test_a_snapshot_run_reads_a_fresh_checkout_of_the_base_and_the_mirror(
                 BindMount(habitats.mirror, habitats.mirror, "read-only"),
             ),
             start=git(repo, "rev-parse", "HEAD"),
+            checkout=path,
         )
         assert git(Path(path), "rev-parse", "HEAD") == git(repo, "rev-parse", "HEAD")
         assert (Path(path) / "a.txt").read_text() == "one\n"

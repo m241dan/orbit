@@ -74,7 +74,10 @@ a base with no work waiting gets the base's copy. The folder is found from a lis
 alone, `spec` and `orbit-spec`, or the configured one (`list_spec_candidates`,
 `list_tracked_under`), never of the whole tree. The place reads them only for such a run, as `place_for` and `enter_review_place` are told the
 run's task (`RunTask`: its role, its pair's contract and the proofs it carries); a
-conversational role's place, opened once for its conversation, is told `RunTask(<its name>)`, so
+conversational role's place, opened once for its conversation (its own checkout, named by the
+place's `checkout`, is caught up with the base before each later turn, its other mounts left as
+they were; see [A conversation's directory](../configuration/role-workspaces.md#a-conversations-directory)),
+is told `RunTask(<its name>)`, so
 the planner, or a role of your own, on a `worktree` or `copy` workspace gets that copy too,
 unless it's named `prover` or `experimenter`. A project with
 no spec folder, and a task with no proofs, mount nothing more; a read-only checkout never mounts

@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 
 from orbit.agent.application.carried_proofs import list_copy_session_commands
@@ -57,6 +57,20 @@ async def place_for(
     read_spec = partial(_read_spec_mounts, desk, site, where, task)
     async with mounts.materialize(chosen, site, keep, read_spec) as place:
         yield place
+
+
+async def catch_up_place(desk: AgentDesk, place: RunPlace) -> RunPlace:
+    """``place`` with its own checkout, if it has one, moved to the commit :func:`place_for` would
+    start it at now, keeping its path and its other mounts. Raises :class:`TreeFailed` when the
+    base can't be read or the checkout moved, the checkout left at its old commit."""
+    if place.checkout is None:
+        return place
+    mounts, site = _find_run_home(desk)
+    commit = await site.tree.base_commit()
+    if commit == place.start:
+        return place
+    await mounts.move_checkout(place.checkout, commit)
+    return replace(place, start=commit)
 
 
 @asynccontextmanager

@@ -39,7 +39,10 @@ remembers what you discussed. The conversation is its runtime's own, which the s
 the runtime can't find it any more, as after moving orbit to another machine or container without
 its agent CLI's files, the prompt goes to a fresh conversation, saying `Couldn't resume the
 planner's conversation; starting fresh.` It reads your checkout and can search the web but can't edit your
-checkout, and uses the model you picked with `ctrl+o`, which is saved with the session; with
+checkout; its own checkout is brought up to the base before each turn after the first, so it
+reads what has landed since its conversation began, and a turn whose checkout can't be brought up
+runs on it as it was, after a notice saying its files may be out of date (see
+[A conversation's directory](../configuration/role-workspaces.md#a-conversations-directory)). It uses the model you picked with `ctrl+o`, which is saved with the session; with
 `default` picked, it uses the planner role's model, if `.orbit/config.toml` or your `config.toml`
 sets one (see
 [Your machine's model, effort and runtime](../configuration/user-layer.md)).
