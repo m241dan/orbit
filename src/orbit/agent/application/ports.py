@@ -1025,7 +1025,8 @@ class Checkouts(Protocol):
     async def move(self, path: str, commit: str) -> None:
         """Check out ``commit`` detached in the checkout at ``path``, keeping its path, from the
         mirror caught up with the repository; one that fails or is cancelled partway leaves the
-        checkout at its old commit or at ``commit``, never between. Raises :class:`TreeFailed`
+        checkout at its old commit or at ``commit``, never between, with its ref naming the
+        commit it's at. Raises :class:`TreeFailed`
         when the mirror lacks ``commit`` or git fails."""
         ...
 

@@ -122,7 +122,9 @@ an id or name that can't name one, and purging asks them rather than rebuilding 
   `git checkout --detach`. Git checks for conflicts before touching a file, so a move it refuses,
   such as over an untracked file in the way, leaves the checkout, its files and its ref as they
   were; a move cancelled while git runs waits for git to finish, so the checkout ends at its old
-  commit or the new one, never between. Moves take turns with makes of the same checkout, and
+  commit or the new one, never between. After a move that fails or is cancelled, the ref names
+  the commit the checkout's HEAD ends at, so the mirror keeps the objects the checkout uses: the
+  new one when git finished checking it out, else the old one. Moves take turns with makes of the same checkout, and
   any failure raises `TreeFailed`.
 - `make_workroom(workspace_id, name)` makes an empty directory at the checkout path `name`, for
   a run that works in no checkout (see [A run's mounts](mounts.md#making-them)): it deletes what

@@ -3,7 +3,7 @@ import contextlib
 import os
 import tempfile
 import weakref
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from orbit.agent.application.ports import (
@@ -147,9 +147,9 @@ class GitCheckouts:
     async def move(self, path: str, commit: str) -> None:
         """Check out ``commit`` detached in the checkout at ``path``, from the mirror caught up
         with the repository, fetching it first when the checkout can't see it, and point the
-        checkout's ref at it; a failure restores the ref, and git leaves the files as they were
-        when it refuses. Cancelled, it waits for git to finish. Moves and makes of one checkout
-        take turns."""
+        checkout's ref at it; a failure or cancel leaves the ref naming the commit the
+        checkout's HEAD ends at, and git leaves the files as they were when it refuses.
+        Cancelled, it waits for git to finish. Moves and makes of one checkout take turns."""
         workspace_id, name = self._split_path(path)
         tree = self._build_path(workspace_id, name)
         async with _MAKE_LOCK_BY_CHECKOUT_PATH.setdefault(tree, asyncio.Lock()):
@@ -162,7 +162,8 @@ class GitCheckouts:
             try:
                 await waited_out(_check_out(mirror, tree, ref, resolved, pinned))
             except BaseException:
-                await waited_out(_restore_ref(mirror, ref, resolved, previous))
+                head = _find_head(tree, pinned)
+                await waited_out(_settle_ref(mirror, ref, resolved, previous, head))
                 raise
 
     async def make_workroom(self, workspace_id: str, name: str) -> str:
@@ -540,6 +541,20 @@ async def _restore_ref(mirror: Path, ref: str, commit: str, previous: str | None
     restoring = ("-d", ref, commit) if previous is None else (ref, previous, commit)
     with contextlib.suppress(TreeFailed):
         await read_git(mirror, "update-ref", *restoring)
+
+
+async def _find_head(tree: Path, pinned: Mapping[str, str]) -> str | None:
+    with contextlib.suppress(TreeFailed):
+        return await find_commit(tree, "HEAD", env=pinned)
+    return None
+
+
+async def _settle_ref(
+    mirror: Path, ref: str, commit: str, previous: str | None, head: Awaitable[str | None]
+) -> None:
+    found = await head
+    if found != commit:
+        await _restore_ref(mirror, ref, commit, found or previous)
 
 
 async def _resolve(mirror: Path, commit: str) -> str:
