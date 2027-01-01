@@ -76,6 +76,10 @@ the test, its text, the coder's reason and, for `change`, the planner's note.
 3. If the repair the coder asked for would change what the test means, call `refer_appeal` with
    the appeal's id and why; the planner answers the appeal instead, and your task ends. A
    `change` the planner asked for can't be passed back.
+4. When something outside the files you may change blocks a repair or a proof, such as another
+   test in the spec folder that fails to collect or a change the coder's work doesn't have yet,
+   call `give_up` straight away, naming the file or change that blocks it. Nothing you do lets
+   it land, so don't wait or sleep for it to change.
 
 Report your progress, in a few words, with `report_progress` as you move from stage to stage:
 reading, reproducing, proving, or reading, repairing.

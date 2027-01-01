@@ -101,6 +101,12 @@ Orbit refuses a proof, saying why, and you may fix it and attach it again, when:
   after `./` or after the checkout's absolute path and `/`, its flag example passes, or its
   accept example fails.
 
+A refusal for a test that failed before any test body ran names the files that failed to collect,
+when its output says which. When something outside the files you may change blocks a repair or a
+proof, such as another test in the spec folder that fails to collect or a change the coder's work
+doesn't have yet, call `give_up` straight away, naming the file or change that blocks it. Nothing
+you do lets it land, so don't wait or sleep for it to change.
+
 Your task is done once orbit confirms a proof. If you can't reproduce the finding, call
 `cannot_prove` with its id and the reason.
 

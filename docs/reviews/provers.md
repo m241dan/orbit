@@ -78,7 +78,10 @@ Its instructions, `prover.md`, tell it to work alone, to show the bug rather tha
 change nothing it isn't asked to; to ask first whether a linter the project already has could
 catch the bug, and otherwise to write a test that fails on an assertion, never one that fails to
 import or start; to attach its proof with `attach_proof`, saying what orbit runs and checks; and
-to call `cannot_prove` when it can't reproduce the finding. The `prove-finding` skill says how: a
+to call `cannot_prove` when it can't reproduce the finding. Both tell it, when something outside
+the files it may change blocks a repair or a proof, such as another spec test that fails to
+collect or a change the coder's work doesn't have yet, to call `give_up` straight away naming
+what blocks it, rather than wait for it to change. The `prove-finding` skill says how: a
 rule from a linter the project already has first, its settings in the spec folder's `lint/`
 folder, its command ignoring suppression comments and skipping the folder's examples over the
 project while still checking a path given to it, with its two examples; a test instead when the
@@ -225,7 +228,12 @@ failed on an assertion; else it refuses with the first failing run's reason:
 
 The markers, matched case-insensitively, are `error collecting`, `ImportError`,
 `ModuleNotFoundError`, `SyntaxError`, `no tests ran`, `collected 0 items`, `no test files found`,
-`Failed to load`, `Cannot find module` and `could not compile` (`NOTHING_RAN_MARKERS`). The runner
+`Failed to load`, `Cannot find module` and `could not compile` (`NOTHING_RAN_MARKERS`). When the
+output holds pytest's collection errors, lines such as `ERROR collecting <path>` and their
+`___ ERROR collecting <path> ___` headers, the refusal names those files in place of the marker,
+as `error collecting <path>, <path>`: each once, in order, five at most and then `and <n> more`,
+each path cut to 200 characters (`find_collection_errors`); no other output goes in. Repairs
+and new proofs both word it this way, through `check_test_ran` and `check_test_runs`. The runner
 is the first of the command's words, by its last path part, that the table knows: `pytest`,
 `vitest`, `jest`, `npm` and `go` fail tests with status 1, and `cargo` with 101
 (`TESTS_FAILED_STATUSES`); any other program may fail with any status but 0.

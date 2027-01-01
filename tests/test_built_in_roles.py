@@ -1261,6 +1261,19 @@ def test_code_style_has_a_visible_change_update_the_docs_bundle_in_the_same_chan
     assert DOCS_BUNDLE_IN_THE_SAME_CHANGE in skill_file_text("code-style", file)
 
 
+GIVE_UP_ON_OUTSIDE_BLOCKERS = (
+    "When something outside the files you may change blocks a repair or a proof, such as another"
+    " test in the spec folder that fails to collect or a change the coder's work doesn't have"
+    " yet, call `give_up` straight away, naming the file or change that blocks it. Nothing you do"
+    " lets it land, so don't wait or sleep for it to change."
+)
+
+
+def test_the_prover_gives_up_at_once_on_a_blocker_outside_its_files() -> None:
+    assert GIVE_UP_ON_OUTSIDE_BLOCKERS in role_text("prover")
+    assert GIVE_UP_ON_OUTSIDE_BLOCKERS in skill_file_text("prove-finding", "SKILL.md")
+
+
 def test_the_bugs_lens_measures_behaviour_against_the_docs_bundle() -> None:
     assert BUGS_LENS_CHECKS_THE_BUNDLE in lens_text("review-bugs")
 

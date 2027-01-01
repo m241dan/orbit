@@ -461,6 +461,49 @@ def test_a_test_that_failed_before_any_test_body_ran_is_refused_naming_the_marke
     assert refusal((failed,) * 3) == "The test failed before any test body ran: error collecting."
 
 
+def collection_failure(*paths: str) -> StepFailed:
+    headers = "".join(f"___ ERROR collecting {path} ___\nE   ImportError: no\n" for path in paths)
+    summary = "".join(f"ERROR collecting {path}\n" for path in paths)
+    return StepFailed(f"collecting ...\n{headers}\n{summary}Interrupted: errors", 1)
+
+
+def test_a_test_failing_to_collect_one_file_is_refused_naming_that_file() -> None:
+    failed = collection_failure("spec/x/test_a.py")
+    assert refusal((failed,) * 3) == (
+        "The test failed before any test body ran: error collecting spec/x/test_a.py."
+    )
+
+
+def test_a_test_failing_to_collect_two_files_is_refused_naming_both_in_order() -> None:
+    failed = collection_failure("spec/x/test_b.py", "spec/x/test_a.py")
+    assert refusal((failed,) * 3) == (
+        "The test failed before any test body ran: error collecting spec/x/test_b.py,"
+        " spec/x/test_a.py."
+    )
+
+
+def test_a_test_failing_to_collect_seven_files_is_refused_naming_five_and_the_rest_counted() -> (
+    None
+):
+    failed = collection_failure(*(f"spec/x/test_{n}.py" for n in range(7)))
+    named = ", ".join(f"spec/x/test_{n}.py" for n in range(5))
+    assert refusal((failed,) * 3) == (
+        f"The test failed before any test body ran: error collecting {named} and 2 more."
+    )
+
+
+def test_an_overlong_file_failing_to_collect_is_named_cut() -> None:
+    reason = refusal((collection_failure(f"spec/{'a' * 500}.py"),) * 3)
+    assert reason == (
+        f"The test failed before any test body ran: error collecting spec/{'a' * 194}…."
+    )
+
+
+def test_an_import_error_without_a_collection_error_is_refused_naming_the_marker() -> None:
+    failed = StepFailed("E   ImportError: cannot import name 'parse'\nspec/x/test_a.py:1", 1)
+    assert refusal((failed,) * 3) == "The test failed before any test body ran: ImportError."
+
+
 def test_a_test_failing_with_module_not_found_is_refused() -> None:
     failed = StepFailed("E   ModuleNotFoundError: No module named 'app'", 1)
     assert refusal((ASSERTED, failed, ASSERTED)) == (

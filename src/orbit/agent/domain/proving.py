@@ -56,7 +56,7 @@ from orbit.protocol import (
     extract_title,
 )
 from orbit.protocol.attachments import word_size
-from orbit.wording import shorten_commit
+from orbit.wording import ELLIPSIS, join_capped, keep_head, shorten_commit, strip_controls
 
 NO_FINDING = "Name the finding, such as F2."
 NO_REASON = "Say why you couldn't prove it."
@@ -817,7 +817,31 @@ def _word_passed(number: int, runs: _TestRuns) -> str:
 def _find_nothing_ran(output: str) -> str | None:
     lowered = output.lower()
     marker = next((m for m in NOTHING_RAN_MARKERS if m.lower() in lowered), None)
-    return None if marker is None else f"The test failed before any test body ran: {marker}."
+    if marker is None:
+        return None
+    return f"The test failed before any test body ran: {_word_nothing_ran(marker, output)}."
+
+
+def _word_nothing_ran(marker: str, output: str) -> str:
+    paths = find_collection_errors(output)
+    return (
+        f"error collecting {join_capped(paths, MAX_NAMED_COLLECTION_ERRORS)}" if paths else marker
+    )
+
+
+MAX_NAMED_COLLECTION_ERRORS: Final = 5
+MAX_COLLECTION_ERROR_PATH: Final = 200
+_COLLECTION_ERROR: Final = re.compile(r"^[_ ]*ERROR collecting (?P<path>[^\n]+?)[_ ]*$", re.M)
+
+
+def find_collection_errors(output: str) -> list[str]:
+    """The paths pytest's ``output`` says failed to collect, each once, in order, cut to
+    :data:`MAX_COLLECTION_ERROR_PATH` characters."""
+    paths = (
+        keep_head(strip_controls(match["path"]).strip(), MAX_COLLECTION_ERROR_PATH, ELLIPSIS)
+        for match in _COLLECTION_ERROR.finditer(output)
+    )
+    return list(dict.fromkeys(paths))
 
 
 def _check_status(status: int, runner: str | None) -> str | None:

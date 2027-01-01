@@ -730,6 +730,21 @@ async def test_a_repaired_landed_test_failing_to_start_on_the_coders_work_is_ref
     await rig.close()
 
 
+async def test_a_repair_refused_for_another_spec_files_collection_error_names_that_file() -> None:
+    other = "spec/bug-regression/test_other.py"
+    output = f"___ ERROR collecting {other} ___\nE   ImportError: cannot import name 'x'\n"
+    runs = Runs(repair=(StepFailed(output, 2),))
+
+    rig, reply = await refused_repair(
+        Repair({TEST_FILE: NEW_TEXT}), proof=replace(PROOF, state="landed"), runs=runs
+    )
+
+    assert reply == Reply(
+        f"The test failed before any test body ran: error collecting {other}.", is_error=True
+    )
+    await rig.close()
+
+
 async def test_a_rule_repair_whose_accept_example_is_flagged_is_refused() -> None:
     flagged = StepFailed("accept.py:1: E722", 1)
     runs = Runs(
