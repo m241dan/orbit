@@ -17,7 +17,7 @@ from orbit.agent.domain.verification import (
     word_retry,
 )
 from orbit.protocol import AgentExited, Event, Notice
-from tests.agent_fakes import FakeTree, Steps, trace_as
+from tests.agent_fakes import FakeTree, Steps, Ticks, trace_as
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
@@ -72,6 +72,7 @@ class HiddenRuns:
             build_images(),
             self.read_hidden,
             self.end,
+            clock=Ticks(),
         )
         self.runs = SetRuns((check_set,), site, trace_as(SetTracing))
 

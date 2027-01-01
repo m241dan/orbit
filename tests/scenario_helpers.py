@@ -40,7 +40,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.scenarios import REWRITE_QUEUED_STEP
 from orbit.tracing import SpanName
-from tests.agent_fakes import ROLES, FakeStore, FakeTree, count_seeds
+from tests.agent_fakes import ROLES, FakeStore, FakeTree, Ticks, count_seeds
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
@@ -190,6 +190,7 @@ class ScenarioSetRun[S: FakeStore]:
             self.read_hidden_files,
             self.hear,
             self.runs.read_hidden_variables,
+            clock=Ticks(),
         )
         self.firing = RecordingSetRuns(site, SetTracing(self.traced.telemetry, "ws"))
         self.sets: SetRuns | None = self.firing

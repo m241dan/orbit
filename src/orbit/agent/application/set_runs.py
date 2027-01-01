@@ -14,7 +14,7 @@ from orbit.agent.application.container_steps import (
     SetUpWork,
     StepImages,
 )
-from orbit.agent.application.keeper import Clock, local_now
+from orbit.agent.application.keeper import Clock
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
     CoderTree,
@@ -158,7 +158,7 @@ class SetSite:
     hidden_files: ReadHiddenFiles
     ended: Callable[[SetResult], Awaitable[None]]
     hidden_variables: ReadHiddenVariables = read_no_hidden_variables
-    clock: Clock = field(default=local_now, kw_only=True)
+    clock: Clock = field(kw_only=True)
 
 
 def _refuse_unprepared(name: str, exc: Exception) -> StepFailed:

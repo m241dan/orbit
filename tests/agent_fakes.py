@@ -3566,6 +3566,7 @@ def quiet_set_site(
         images,
         read_no_hidden_files,
         ignore_awaited,
+        clock=Ticks(),
     )
 
 

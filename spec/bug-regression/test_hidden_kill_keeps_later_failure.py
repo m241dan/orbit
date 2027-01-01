@@ -19,7 +19,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
 )
 from orbit.protocol import AgentExited, Event
-from tests.agent_fakes import FakeTree, Steps, trace_as
+from tests.agent_fakes import FakeTree, Steps, Ticks, trace_as
 from tests.conftest import orbit_directories, tmp_path  # noqa: F401
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
@@ -64,6 +64,7 @@ class HiddenRuns:
             StepImages(container_site),
             self.read_hidden,
             self.end,
+            clock=Ticks(),
         )
         self.runs = SetRuns((check_set,), site, trace_as(SetTracing))
 
