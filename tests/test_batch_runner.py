@@ -1,5 +1,8 @@
 import asyncio
+import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -17,8 +20,11 @@ from orbit.agent.domain.batches import (
     SWITCHED,
 )
 from orbit.agent.domain.ownership import WorkspaceOwner
+from orbit.agent.domain.runner_networks import KIRO_MCP_PORT
 from orbit.agent.domain.sessions import SessionRecord
+from orbit.agent.domain.usage_limits import word_mcp_unreachable
 from orbit.agent.domain.workspaces import PathKind, word_not_repository
+from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation
 from orbit.protocol import (
     PLANNER,
     ActivateSession,
@@ -60,6 +66,8 @@ from tests.telemetry_helpers import Traced
 from tests.waiting import eventually_awaited, pause_for
 
 WHEN = datetime(2026, 10, 1, 9, 0, tzinfo=UTC)
+
+KIRO_ACP = Path(__file__).parent / "fixtures" / "kiro" / "acp"
 
 
 def spec(*repos: str, parallel: int = 4, stages: int = 2) -> BatchSpec:
@@ -529,6 +537,41 @@ async def test_a_batch_session_that_cannot_be_reopened_has_the_repository_stuck(
     await running.close()
 
     assert batch.repos[0].reason == "Can't open \"batch: bug-sweep\": it's open in another orbit."
+
+
+def replay_kiro_failure() -> str:
+    """The error of a Kiro turn replaying ``mcp-unreachable.jsonl``, as Kiro's runner words it."""
+    lines = [
+        json.loads(line) for line in (KIRO_ACP / "mcp-unreachable.jsonl").read_text().splitlines()
+    ]
+    translation = KiroAcpTranslation("t")
+    for line in lines:
+        if line["direction"] == "out":
+            translation.feed(line["message"])
+    url = f"http://127.0.0.1:{KIRO_MCP_PORT}/mcp"
+    return word_mcp_unreachable(url, translation.mcp_error, "one-token")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [lambda: "Claude Code crashed.", replay_kiro_failure],
+    ids=["claude", "kiro"],
+)
+async def test_a_batch_whose_planners_turn_fails_has_its_repository_stuck_with_the_error(
+    error: Callable[[], str],
+) -> None:
+    host, launcher = batch_host("one")
+    launcher.planner_errors = [error()]
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    await running.start(spec("/src/one"))
+
+    started = await running.until(lambda batch: batch.repos[0].state == "running")
+    batch = await running.until(lambda batch: batch.repos[0].state == "stuck")
+    await running.close()
+
+    assert started.repos[0].reason == ""
+    assert batch.repos[0].reason == f"the planner's turn failed: {error()}"
 
 
 async def test_a_store_failing_as_a_repository_starts_is_logged_and_it_starts_on_retry(

@@ -20,6 +20,7 @@ from orbit.protocol import (
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
+    AUTO_PLANNER_FAILED,
     AUTO_SCENARIOS_STUCK,
     HANDLED,
     PLANNER,
@@ -476,6 +477,14 @@ def test_the_auto_outcomes_name_the_wire_strings() -> None:
         AUTO_NOTHING_LANDED,
         AUTO_PLANNED_NOTHING,
         AUTO_SCENARIOS_STUCK,
+        AUTO_PLANNER_FAILED,
     )
 
-    assert names == ("done", "phase_cap", "nothing_landed", "planned_nothing", "scenarios_stuck")
+    assert names == (
+        "done",
+        "phase_cap",
+        "nothing_landed",
+        "planned_nothing",
+        "scenarios_stuck",
+        "planner_failed",
+    )

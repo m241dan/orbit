@@ -132,12 +132,17 @@ When auto stops a runaway run instead, after 10 phases in a row with no message,
 that landed nothing, after a wake-up turn that planned nothing without saying the goal is
 done, or when an approved scenario holding a goal marked done can't get a result, the backend
 publishes the stop's `Notice` and `AutoEnded` with `outcome` `phase_cap`, `nothing_landed`,
-`planned_nothing` or `scenarios_stuck`, the phases so far, and an empty `summary`. The web app
+`planned_nothing` or `scenarios_stuck`, the phases so far, and an empty `summary`. When a
+planner turn ends in an error that isn't a usage limit or an outage, which pause and carry on
+instead, auto stops with `outcome` `planner_failed`, the phases so far, an empty `summary` and
+`reason`, the turn's error made one line, cleaned of bearer tokens and known secrets and cut to
+500 characters (`word_planner_failure`); `reason` is left out for every other outcome. The web app
 shows the notice in the conversation, and accepts `AutoEnded` and takes no action on it; a
 frontend may tell its user more from `AutoEnded`, as orbit-tui does with a toast wording the
-outcome.
+outcome, and the driving-orbit skill's driver does with a line giving the `reason`, when set, or
+else the `summary`.
 
 `AutoOutcome` is an open set, a plain string: `orbit.protocol` names the known outcomes
-`AUTO_DONE`, `AUTO_PHASE_CAP`, `AUTO_NOTHING_LANDED`, `AUTO_PLANNED_NOTHING` and
-`AUTO_SCENARIOS_STUCK`, and a newer
+`AUTO_DONE`, `AUTO_PHASE_CAP`, `AUTO_NOTHING_LANDED`, `AUTO_PLANNED_NOTHING`,
+`AUTO_SCENARIOS_STUCK` and `AUTO_PLANNER_FAILED`, and a newer
 peer may send others, which an older one decodes as they are rather than refusing the event.

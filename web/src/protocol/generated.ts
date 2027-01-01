@@ -454,12 +454,13 @@ export interface Attachment {
 }
 /**
  * The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the
- * planner's ``summary`` says, empty when auto stopped; sent to the connections viewing the
- * session.
+ * planner's ``summary`` says, empty when auto stopped, and why it stopped, ``reason``, when the
+ * outcome carries one; sent to the connections viewing the session.
  */
 export interface AutoEnded {
   outcome: string;
   phases: number;
+  reason?: string | null;
   summary: string;
   type: "auto_ended";
 }

@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Kiro connects requirements
-status: in-progress
+status: done
 date: 2027-01-01
 ---
 

@@ -101,7 +101,9 @@ scenario below 1 fails before anything is sent, with `There is no scenario <n>: 
 
 ## How watching ends
 
-`drive watch` prints messages, tasks changing status, merges, errors and notices as they come. It
+`drive watch` prints messages, tasks changing status, merges, errors and notices as they come,
+and auto's end as `auto ended, <outcome>: <text>`, the text its `reason` when it has one, such as
+`planner_failed`'s error, else its summary. It
 ends with status 3 as soon as a tool call or a consultation is held for the owner, a scenario's
 title newly asks for approval, a scenario's question is asked, or storage fails; a snapshot ends it only for a held tool call, a
 held consultation or a storage halt (`is_holding_work`), and the drafts it holds are printed and

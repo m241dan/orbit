@@ -225,9 +225,14 @@ def _word_merged(event: TaskMerged) -> str:
     return f"task {event.task_id} {event.result} {event.commit} {event.detail}".rstrip()
 
 
+def _word_auto_ended(event: AutoEnded) -> str:
+    said = event.summary if event.reason is None else event.reason
+    return f"auto ended, {event.outcome}: {said}"
+
+
 WORDS: dict[type[Event], Callable[[Any], str]] = {
     ApprovalRequested: word_held,
-    AutoEnded: lambda event: f"auto ended, {event.outcome}: {event.summary}",
+    AutoEnded: _word_auto_ended,
     ErrorOccurred: lambda event: f"error {event.code}: {event.message}",
     MessageSent: _word_sent,
     Notice: lambda event: f"notice: {event.message}",

@@ -796,7 +796,7 @@
       "type": "object"
     },
     "AutoEnded": {
-      "description": "The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the\nplanner's ``summary`` says, empty when auto stopped; sent to the connections viewing the\nsession.",
+      "description": "The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the\nplanner's ``summary`` says, empty when auto stopped, and why it stopped, ``reason``, when the\noutcome carries one; sent to the connections viewing the session.",
       "properties": {
         "outcome": {
           "title": "Outcome",
@@ -806,6 +806,18 @@
           "minimum": 0,
           "title": "Phases",
           "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
         },
         "summary": {
           "title": "Summary",

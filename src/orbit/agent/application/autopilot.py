@@ -89,8 +89,9 @@ class WorkLaneState(Protocol):
 
 
 def _word_stop(stop: StopAuto) -> tuple[Notice, AutoEnded]:
-    notice = Notice(message=word_stopped(stop.outcome, stop.phases, stop.stuck))
-    return notice, AutoEnded(outcome=stop.outcome, phases=stop.phases, summary="")
+    notice = Notice(message=word_stopped(stop.outcome, stop.phases, stop.stuck, stop.reason))
+    ended = AutoEnded(outcome=stop.outcome, phases=stop.phases, summary="", reason=stop.reason)
+    return notice, ended
 
 
 @dataclass(frozen=True)

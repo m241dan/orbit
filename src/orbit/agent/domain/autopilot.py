@@ -13,7 +13,7 @@ from orbit.agent.domain.scenarios import (
     is_retired,
 )
 from orbit.agent.domain.tool_arguments import read_text
-from orbit.agent.domain.usage_limits import RuntimeStop, word_time
+from orbit.agent.domain.usage_limits import RuntimeStop, clean_agent_error, word_time
 from orbit.protocol import (
     APPROVED_SCENARIO,
     FAILING_SCENARIO,
@@ -352,7 +352,13 @@ NO_SCENARIOS = ScenarioFacts((), 0)
 
 MAX_PHASES = 10
 
-StopOutcome = Literal["phase_cap", "nothing_landed", "planned_nothing", "scenarios_stuck"]
+StopOutcome = Literal[
+    "phase_cap", "nothing_landed", "planned_nothing", "scenarios_stuck", "planner_failed"
+]
+
+LONGEST_PLANNER_FAILURE = 500
+
+UNSAID_PLANNER_FAILURE = "it gave no error"
 
 PlannerTurn = Literal["prompted", "wake_up"]
 
@@ -425,12 +431,14 @@ class EndGoal:
 @dataclass(frozen=True)
 class StopAuto:
     """Auto stopped as ``outcome`` says after ``phases``, leaving ``goal``; ``stuck`` words the
-    approved scenarios that can't pass, when they stopped it."""
+    approved scenarios that can't pass, when they stopped it, and ``reason`` the planner turn's
+    error, when it failed."""
 
     outcome: StopOutcome
     phases: int
     goal: Goal
     stuck: str = ""
+    reason: str | None = None
 
 
 IdleDecision = Wake | EndGoal | StopAuto
@@ -488,22 +496,41 @@ def hear_message(goal: Goal) -> Goal:
     return replace(goal, in_a_row=0, turn="prompted", hold=hold)
 
 
-def stop_auto(outcome: StopOutcome, goal: Goal, phases: int, stuck: str = "") -> StopAuto:
+def stop_auto(
+    outcome: StopOutcome, goal: Goal, phases: int, stuck: str = "", reason: str | None = None
+) -> StopAuto:
     """Auto's stop as ``outcome`` says after ``phases``, keeping the tasks ``goal`` delivered for
     the goal a message carries on."""
-    return StopAuto(outcome, phases, Goal(finished=phases, delivered=goal.delivered), stuck)
+    kept = Goal(finished=phases, delivered=goal.delivered)
+    return StopAuto(outcome, phases, kept, stuck, reason)
 
 
 def end_turn(
     goal: Goal, turn: EndedTurn, decision: AutoDecision, awaiting_reply: bool = False
 ) -> Goal | StopAuto:
-    """``goal`` once ``turn`` ended as ``decision`` says, or auto's stop; a wake-up turn that
-    planned nothing while ``awaiting_reply`` leaves the turn hearing the reply to be judged."""
+    """``goal`` once ``turn`` ended as ``decision`` says, or auto's stop; a turn that failed
+    without a usage limit or an outage stops auto, and a wake-up turn that planned nothing while
+    ``awaiting_reply`` leaves the turn hearing the reply to be judged."""
+    if _is_failing(turn):
+        return stop_auto(
+            "planner_failed", goal, count_phases(goal), reason=word_planner_failure(turn.error)
+        )
     if isinstance(decision, CarryOn) or goal.turn != "wake_up":
         return goal
     if _is_planning_nothing(goal, turn, decision):
         return goal if awaiting_reply else stop_auto("planned_nothing", goal, goal.finished)
     return replace(goal, turn="prompted")
+
+
+def _is_failing(turn: EndedTurn) -> bool:
+    return turn.reason == "error" and turn.stop is None
+
+
+def word_planner_failure(error: str) -> str:
+    """The planner turn's untrusted ``error`` as :class:`StopAuto`'s reason: cleaned of bearer
+    tokens and known secrets, one line, cut to :data:`LONGEST_PLANNER_FAILURE` characters."""
+    cleaned = clean_agent_error(error, {}, LONGEST_PLANNER_FAILURE)
+    return cleaned or UNSAID_PLANNER_FAILURE
 
 
 def _is_planning_nothing(goal: Goal, turn: EndedTurn, decision: AutoDecision) -> bool:
@@ -591,11 +618,16 @@ _STOPPED: Mapping[StopOutcome, str] = {
     "scenarios_stuck": (
         "Auto stopped: approved scenarios can't pass: {stuck}. Send a message to carry on."
     ),
+    "planner_failed": (
+        "Auto stopped: the planner's turn failed ({reason}). Send a message to carry on."
+    ),
 }
 
 
-def word_stopped(outcome: StopOutcome, phases: int, stuck: str = "") -> str:
-    return _STOPPED[outcome].format(cap=MAX_PHASES, phases=phases, stuck=stuck)
+def word_stopped(
+    outcome: StopOutcome, phases: int, stuck: str = "", reason: str | None = None
+) -> str:
+    return _STOPPED[outcome].format(cap=MAX_PHASES, phases=phases, stuck=stuck, reason=reason)
 
 
 def word_phase(number: int, tasks: Sequence[TaskState]) -> str:

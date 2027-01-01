@@ -249,3 +249,9 @@ the connection that sent the command (see [Showing a finding](tasks.md#showing-a
 `AgentStarted` was published, each defaulting to `null`, came within version 7; an older frontend
 ignores the fields, and a newer frontend joined to an older backend reads them as `null` (see
 [Turns and agent runs](turns-and-agent-runs.md#open-requests-in-the-snapshot)).
+
+`AutoEnded`'s `reason`, why auto stopped, set only for the outcome `planner_failed`, left out
+when `null` and defaulting to `null`, came within version 7, and so did `planner_failed` in the
+open set `AutoOutcome`; an older frontend ignores the field and shows the outcome as any it
+doesn't know, and a newer frontend joined to an older backend reads `reason` as `null` (see
+[Conversations](conversations.md#the-auto-depths-goal-ending-or-stopping)).

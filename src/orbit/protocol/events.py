@@ -454,13 +454,14 @@ class ConversationReset(_Message):
 
 class AutoEnded(_Message):
     """The planner's auto depth ended its goal with ``outcome``, after ``phases`` phases, as the
-    planner's ``summary`` says, empty when auto stopped; sent to the connections viewing the
-    session."""
+    planner's ``summary`` says, empty when auto stopped, and why it stopped, ``reason``, when the
+    outcome carries one; sent to the connections viewing the session."""
 
     type: Literal["auto_ended"] = "auto_ended"
     outcome: AutoOutcome
     phases: int = Field(ge=0)
     summary: str
+    reason: str | None = Field(default=None, exclude_if=lambda reason: reason is None)
 
 
 class ConsultationAsked(_Message):

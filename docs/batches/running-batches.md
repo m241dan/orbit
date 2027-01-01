@@ -168,8 +168,11 @@ the same way, or, after the last, makes the repository `done`; a stage's goal ma
 only once its approved hidden scenarios pass (see [The auto
 depth](../planning/auto-depth.md#holding-the-goal-open-on-its-scenarios)). Any other ending makes
 it `stuck`, with the ending in words: `a phase landed nothing`, `the planner planned nothing
-more`, `auto reached its phase cap without a message from you`, or `approved scenarios couldn't
-pass`. Its `phase` is the phases auto ran, and starts
+more`, `auto reached its phase cap without a message from you`, `approved scenarios couldn't
+pass`, or, when a planner turn ended in an error that isn't a usage limit or an outage, `the
+planner's turn failed: ` followed by the error `AutoEnded` carries as its `reason`, such as `the
+planner's turn failed: Kiro couldn't connect to orbit's MCP server at …: fetch failed`
+(`word_outcome`). Its `phase` is the phases auto ran, and starts
 at 0 with each stage. Auto ending in another session of the same workspace, such as one you
 made there, moves no repository: only the repositories whose batch session it's of, as
 `SessionPlaces` indexes them, are moved, and `is_relaunched` says one left `running` gets its next stage. In a

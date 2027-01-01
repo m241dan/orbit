@@ -10,6 +10,7 @@ from orbit.protocol import (
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
+    AUTO_PLANNER_FAILED,
     AUTO_SCENARIOS_STUCK,
     BUSY,
     FINAL_STATUSES,
@@ -92,6 +93,7 @@ _OUTCOMES: Mapping[AutoOutcome, str] = {
     AUTO_NOTHING_LANDED: "a phase landed nothing",
     AUTO_PLANNED_NOTHING: "the planner planned nothing more",
     AUTO_SCENARIOS_STUCK: "approved scenarios couldn't pass",
+    AUTO_PLANNER_FAILED: "the planner's turn failed",
 }
 
 
@@ -289,8 +291,9 @@ def word_stage_message(stage: StageSpec) -> str:
     return f"{stage.goal}\n\nDefinition of done: {stage.done}"
 
 
-def word_outcome(outcome: AutoOutcome) -> str:
-    return _OUTCOMES.get(outcome, f"auto stopped: {outcome}")
+def word_outcome(outcome: AutoOutcome, reason: str | None = None) -> str:
+    words = _OUTCOMES.get(outcome, f"auto stopped: {outcome}")
+    return words if reason is None else f"{words}: {reason}"
 
 
 def pick_starts(batch: BatchSummary, starting: Collection[str]) -> tuple[RepoProgress, ...]:
@@ -385,12 +388,17 @@ def _requeue(progress: RepoProgress) -> RepoProgress:
 
 
 def end_stage(
-    progress: RepoProgress, outcome: AutoOutcome, phases: int, stages: int
+    progress: RepoProgress,
+    outcome: AutoOutcome,
+    phases: int,
+    stages: int,
+    reason: str | None = None,
 ) -> RepoProgress:
     if progress.state not in ("running", "stuck"):
         return progress
     if outcome != AUTO_DONE:
-        return mark(progress, "stuck", word_outcome(outcome)).model_copy(update={"phase": phases})
+        stuck = mark(progress, "stuck", word_outcome(outcome, reason))
+        return stuck.model_copy(update={"phase": phases})
     if progress.stage + 1 >= stages:
         return progress.model_copy(update={"state": "done", "reason": "", "phase": phases})
     state: RepoState = "running" if progress.state == "running" else "queued"
@@ -701,11 +709,17 @@ def hold_stopped(progress: RepoProgress) -> RepoProgress:
     return progress.model_copy(update={"state": "queued", "reason": ""})
 
 
-def end_repo(batch: BatchSummary, entry: str, outcome: AutoOutcome, phases: int) -> BatchSummary:
+def end_repo(
+    batch: BatchSummary,
+    entry: str,
+    outcome: AutoOutcome,
+    phases: int,
+    reason: str | None = None,
+) -> BatchSummary:
     stages = len(batch.spec.stages)
 
     def change(progress: RepoProgress) -> RepoProgress:
-        moved = end_stage(progress, outcome, phases, stages)
+        moved = end_stage(progress, outcome, phases, stages, reason)
         held = batch.state == "stopped" and is_relaunched(moved)
         return hold_stopped(moved) if held else moved
 
@@ -741,7 +755,7 @@ def _find_ended_stage(batch: BatchSummary, entry: str) -> StageSpec | None:
 
 def end_handing_off(batch: BatchSummary, entry: str, ended: AutoEnded, path: str) -> BatchSummary:
     handed = queue_stage_handoff(batch, entry, ended, path)
-    return end_repo(handed, entry, ended.outcome, ended.phases)
+    return end_repo(handed, entry, ended.outcome, ended.phases, ended.reason)
 
 
 def queue_handoff(batch: BatchSummary, prompt: str) -> BatchSummary:

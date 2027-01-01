@@ -4,8 +4,10 @@ import pytest
 
 from orbit.agent.domain.autopilot import (
     FINISH_GOAL_REFUSAL,
+    LONGEST_PLANNER_FAILURE,
     MAX_PHASES,
     NO_CARRIED,
+    UNSAID_PLANNER_FAILURE,
     AcceptDrafts,
     AutoDecision,
     AutoState,
@@ -33,6 +35,7 @@ from orbit.agent.domain.autopilot import (
     stop_goal,
     word_done,
     word_phase,
+    word_planner_failure,
     word_stopped,
 )
 from orbit.agent.domain.runtimes import Failure
@@ -41,6 +44,7 @@ from orbit.protocol import (
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
+    AUTO_PLANNER_FAILED,
     AUTO_SCENARIOS_STUCK,
     PLANNER,
     SCENARIO_WRITER,
@@ -133,7 +137,13 @@ def test_the_wake_up_note_names_tasks_by_their_first_non_blank_line_stripped() -
 
 
 def test_the_stop_outcomes_are_the_protocols_auto_stop_outcomes() -> None:
-    stops = {AUTO_PHASE_CAP, AUTO_NOTHING_LANDED, AUTO_PLANNED_NOTHING, AUTO_SCENARIOS_STUCK}
+    stops = {
+        AUTO_PHASE_CAP,
+        AUTO_NOTHING_LANDED,
+        AUTO_PLANNED_NOTHING,
+        AUTO_SCENARIOS_STUCK,
+        AUTO_PLANNER_FAILED,
+    }
     assert set(get_args(StopOutcome)) == stops
 
 
@@ -438,6 +448,46 @@ def test_a_wake_up_turn_cut_off_and_carrying_on_leaves_the_goal_waiting_on_it() 
     goal = Goal(finished=4, turn="wake_up")
     turn = EndedTurn(PLANNER, "error", (), stop=LIMITED)
     assert end_turn(goal, turn, CarryOn(LIMITED, ())) == goal
+
+
+@pytest.mark.parametrize(
+    "goal",
+    [
+        Goal(finished=4, in_a_row=2, turn="wake_up"),
+        Goal(finished=4, armed=("1",), delivered=("1",)),
+    ],
+)
+def test_a_turn_failing_without_a_stop_stops_auto_with_its_error(goal: Goal) -> None:
+    turn = EndedTurn(PLANNER, "error", ("2",), error="It crashed.")
+    phases = count_phases(goal)
+    kept = Goal(finished=phases, delivered=goal.delivered)
+    expected = StopAuto("planner_failed", phases, kept, reason="It crashed.")
+    assert end_turn(goal, turn, LeaveDrafts("Not accepted.")) == expected
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        ("It crashed.", "It crashed."),
+        ("  Line one\nline two\x07  ", "Line one line two"),
+        ("", UNSAID_PLANNER_FAILURE),
+        ("x" * (LONGEST_PLANNER_FAILURE * 2), "x" * (LONGEST_PLANNER_FAILURE - 1) + "…"),
+        (
+            "failed: Bearer made-up-token-1234 refused",
+            "failed: Bearer [redacted:bearer-token] refused",
+        ),
+        ("key sk-ant-madeuptoken123 leaked", "key [redacted:anthropic-key] leaked"),
+    ],
+)
+def test_a_failed_turns_reason_is_its_error_cleaned_and_cut(error: str, reason: str) -> None:
+    assert word_planner_failure(error) == reason
+
+
+def test_a_failure_stop_notice_gives_the_reason() -> None:
+    said = word_stopped("planner_failed", 2, reason="It crashed.")
+    assert said == (
+        "Auto stopped: the planner's turn failed (It crashed.). Send a message to carry on."
+    )
 
 
 @pytest.mark.parametrize(

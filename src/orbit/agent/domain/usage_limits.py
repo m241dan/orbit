@@ -1,4 +1,5 @@
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
@@ -156,15 +157,17 @@ def word_mcp_unreachable(url: str, reason: str | None, token: str) -> str:
     """The error of a Kiro turn that couldn't reach orbit's MCP server at ``url``, with Kiro's
     untrusted ``reason`` cleaned of the agent's ``token``, bearer tokens and known secrets, made
     one line and cut to :data:`LONGEST_MCP_ERROR` characters."""
-    cleaned = _clean_mcp_error(reason or "", token)
+    cleaned = clean_agent_error(reason or "", {token: AGENT_TOKEN_KIND}, LONGEST_MCP_ERROR)
     return (
         f"{KIRO_MCP_UNREACHABLE} {url}: {cleaned}" if cleaned else f"{KIRO_MCP_UNREACHABLE} {url}"
     )
 
 
-def _clean_mcp_error(error: str, token: str) -> str:
-    redacted = redact_bare_bearer(redact_text(error, {token: AGENT_TOKEN_KIND}))
-    return keep_head(strip_controls(redacted).strip(), LONGEST_MCP_ERROR, ELLIPSIS)
+def clean_agent_error(error: str, secrets: Mapping[str, str], longest: int) -> str:
+    """``error``, untrusted, cleaned of ``secrets``, each mapped to its kind, bearer tokens and
+    known secrets, made one line and cut to ``longest`` characters."""
+    redacted = redact_bare_bearer(redact_text(error, secrets))
+    return keep_head(strip_controls(redacted).strip(), longest, ELLIPSIS)
 
 
 def outage_after(last: Outage | None, runtime: str, error: str) -> Outage:

@@ -322,6 +322,11 @@ def test_events_are_worded_one_line_each() -> None:
     ]
 
 
+def test_a_failed_planners_auto_end_is_told_with_its_reason() -> None:
+    ended = AutoEnded(outcome="planner_failed", phases=1, summary="", reason="It crashed.")
+    assert word_event(ended) == ("auto ended, planner_failed: It crashed.",)
+
+
 def test_the_teller_names_a_started_agent_by_its_role_and_gives_the_planner_in_full() -> None:
     started, said = Teller().tell(AgentStarted(agent_id="p", role=PLANNER, task_id="plan"))
     message = AssistantMessage(turn_id="t", agent_id="p", text="Planned.\nTwo tasks.")

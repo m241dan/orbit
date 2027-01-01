@@ -19,6 +19,7 @@ from orbit.agent.domain.runtimes import CLAUDE, Failure
 from orbit.agent.domain.usage_limits import Outages, Paused, RuntimeStop, outage_delay
 from orbit.execution import ignore_change
 from orbit.protocol import (
+    AUTO_PLANNER_FAILED,
     HANDLED,
     NOT_CONFIGURED,
     PAUSED_FOR_USAGE_LIMIT,
@@ -26,6 +27,7 @@ from orbit.protocol import (
     QUEUED_UNTIL_OWNED,
     STORAGE_FAILED,
     AcceptTask,
+    AutoEnded,
     Disposition,
     Event,
     Notice,
@@ -172,6 +174,9 @@ class Piloted:
     def notices(self) -> list[str]:
         return [event.message for event in self.posted if isinstance(event, Notice)]
 
+    def ended(self) -> list[AutoEnded]:
+        return [event for event in self.posted if isinstance(event, AutoEnded)]
+
     async def end(self, reason: TurnEndReason = "completed", role: str = PLANNER) -> None:
         await self.autopilot.turn_ended(EndedTurn(role, reason, PROPOSED, runtime=CLAUDE))
 
@@ -253,7 +258,40 @@ async def test_a_turn_that_didnt_complete_accepts_nothing_and_says_why() -> None
         assert set(pilot.statuses().values()) == {"draft"}
         assert pilot.commands.runs == 0
         expected = f"The planner's turn ended ({reason}), so its 2 drafts weren't accepted."
-        assert pilot.notices() == [expected]
+        assert pilot.notices()[0] == expected
+
+
+async def test_a_failed_auto_turn_stops_auto_with_its_error_as_the_reason() -> None:
+    pilot = piloted()
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "error", PROPOSED, error="It crashed."))
+    assert set(pilot.statuses().values()) == {"draft"}
+    assert pilot.ended() == [
+        AutoEnded(outcome=AUTO_PLANNER_FAILED, phases=0, summary="", reason="It crashed.")
+    ]
+    assert pilot.notices() == [
+        "The planner's turn ended (error), so its 2 drafts weren't accepted.",
+        "Auto stopped: the planner's turn failed (It crashed.). Send a message to carry on.",
+    ]
+
+
+async def test_a_failed_auto_turn_leaves_auto_off_so_idle_wakes_nothing() -> None:
+    pilot = piloted()
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "completed", ("1",)))
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "error", (), error="It crashed."))
+    pilot.board.finish("1", "completed", NOW, "")
+    pilot.autopilot.note_idle()
+    assert pilot.carried_on == []
+    assert [event.phases for event in pilot.ended()] == [1]
+
+
+async def test_a_failed_auto_turns_reason_holds_no_token() -> None:
+    pilot = piloted()
+    error = "Request failed: Authorization: Bearer made-up-token-123456 was refused"
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "error", (), error=error))
+    [ended] = pilot.ended()
+    assert ended.reason is not None
+    assert "made-up-token-123456" not in ended.reason
+    assert ended.reason.startswith("Request failed: Authorization: Bearer [redacted")
 
 
 async def test_at_another_depth_nothing_is_accepted() -> None:
@@ -261,6 +299,12 @@ async def test_at_another_depth_nothing_is_accepted() -> None:
     await pilot.end()
     assert set(pilot.statuses().values()) == {"draft"}
     assert (pilot.commands.runs, pilot.posted) == (0, [])
+
+
+async def test_at_another_depth_a_failed_turn_says_nothing() -> None:
+    pilot = piloted("behaviour")
+    await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "error", PROPOSED, error="It crashed."))
+    assert pilot.posted == []
 
 
 async def test_another_roles_turn_accepts_nothing() -> None:

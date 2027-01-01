@@ -232,7 +232,7 @@ way, once its approved scenarios pass.
 
 Auto stops instead of waking the planner in three cases, besides a goal marked done whose
 scenarios can't pass (see [Holding the goal open on its
-scenarios](#holding-the-goal-open-on-its-scenarios)):
+scenarios](#holding-the-goal-open-on-its-scenarios)) and a planner turn that fails:
 
 - Ten phases in a row have finished with no message from you: once the 10th phase's tasks have
   ended and the session is idle, orbit says `Auto stopped after 10 phases without a message from
@@ -249,9 +249,18 @@ scenarios](#holding-the-goal-open-on-its-scenarios)):
   its reply still to hear, is judged by the turn hearing the last reply, which
   `ConversationSeats.is_awaiting_reply` tells.
 
+A planner turn that ends in an error that isn't a usage limit or an outage, on Claude or Kiro
+alike, whether you prompted it or orbit woke it, also stops auto, at once rather than once the
+session is idle (`end_turn`): orbit says its drafts weren't accepted, then `Auto stopped: the
+planner's turn failed (Kiro couldn't connect to orbit's MCP server at …: fetch failed). Send a
+message to carry on.`, and publishes `AutoEnded` with the outcome `planner_failed` and the error
+as its `reason`, made one line, cleaned of bearer tokens and known secrets and cut to 500
+characters (`word_planner_failure`, `LONGEST_PLANNER_FAILURE`). A turn cut off by a usage limit
+or an outage still waits and carries on, and a turn you cancel isn't an error.
+
 A goal marked done ends as done even if its last phase landed nothing. Each stop publishes
-`AutoEnded` with its outcome, `phase_cap`, `nothing_landed`, `planned_nothing` or
-`scenarios_stuck`, the phases so far and an empty summary, and nothing is armed, so orbit doesn't wake the planner again by
+`AutoEnded` with its outcome, `phase_cap`, `nothing_landed`, `planned_nothing`,
+`scenarios_stuck` or `planner_failed`, the phases so far and an empty summary, and nothing is armed, so orbit doesn't wake the planner again by
 itself. Your next message carries on: its turn's drafts are accepted and run and arm the wake-up
 again, the phase count going on from where it was and the count toward the cap starting afresh.
 The cap, `MAX_PHASES`, is in `orbit.agent.domain.autopilot`.
@@ -262,8 +271,8 @@ The backend sends `AutoEnded` beside the notice to every connection viewing the 
 read-only ones included, and to no other. The notice is what the web app shows, in the
 conversation; it accepts `AutoEnded` and takes no action on it. A frontend may tell its user
 more from `AutoEnded`, as orbit-tui does with a toast wording the outcome: a goal done with its
-summary, or a stop by its outcome, `phase_cap`, `nothing_landed`, `planned_nothing` or
-`scenarios_stuck`, or one a newer backend names.
+summary, or a stop by its outcome, `phase_cap`, `nothing_landed`, `planned_nothing`,
+`scenarios_stuck` or `planner_failed`, with its `reason`, or one a newer backend names.
 
 ## Switching sessions and quitting
 

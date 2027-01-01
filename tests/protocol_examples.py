@@ -565,6 +565,7 @@ EVENTS: tuple[EventEnvelope, ...] = (
     ),
     event(ConversationReset(agent=PLANNER)),
     event(AutoEnded(outcome="done", phases=2, summary="The flag works.")),
+    event(AutoEnded(outcome="planner_failed", phases=1, summary="", reason="Claude Code crashed.")),
     event(
         ConsultationAsked(
             consultation=1, asker=PLANNER, consultant="experimenter", title="Check X", position=2

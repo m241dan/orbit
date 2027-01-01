@@ -264,6 +264,7 @@ AUTO_PHASE_CAP = "phase_cap"
 AUTO_NOTHING_LANDED = "nothing_landed"
 AUTO_PLANNED_NOTHING = "planned_nothing"
 AUTO_SCENARIOS_STUCK = "scenarios_stuck"
+AUTO_PLANNER_FAILED = "planner_failed"
 
 
 STARTUP_TASK = "startup"

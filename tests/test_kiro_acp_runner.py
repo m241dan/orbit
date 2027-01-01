@@ -57,10 +57,13 @@ from orbit.agent.external.kiro_forwarding import (
     KiroForwarding,
 )
 from orbit.protocol import (
+    AUTO_PLANNER_FAILED,
     PLANNER,
     AssistantMessage,
+    AutoEnded,
     ErrorOccurred,
     Event,
+    SetPlannerDepth,
     Settings,
     ToolCallFinished,
     ToolCallStarted,
@@ -69,7 +72,7 @@ from orbit.protocol import (
     Usage,
 )
 from orbit.tracing import AttributeKey, Attributes, AttributeValue, use_span
-from tests.agent_fakes import ROLES, plan, read_notices, session_for
+from tests.agent_fakes import ROLES, plan, read_notices, send, session_for
 from tests.fake_acp import read_calls
 from tests.fake_busybox import EXITS, LISTENS, REFUSES
 from tests.process_checks import wait_until_gone
@@ -1232,6 +1235,24 @@ async def test_the_planners_message_after_a_failed_connection_opens_a_new_sessio
     assert "session/load" not in methods_of(second)
     assert word_errors(answered) == []
     assert list_turn_endings(answered) == ["completed"]
+
+
+async def test_a_planner_at_auto_failing_to_connect_ends_auto_with_kiros_reason(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner_spawning(
+        tmp_path, MovedSpawner(str(tmp_path)), transcript="mcp-unreachable.jsonl"
+    )
+    roles = {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"runtime": KIRO})}
+    session, _, _ = session_for(roles=roles, launchers={KIRO: runner})
+    await send(session, SetPlannerDepth(depth="auto"))
+    events = await plan(session, "Plan.")
+    await session.close()
+
+    [error] = word_errors(events)
+    [ended] = [event for event in events if isinstance(event, AutoEnded)]
+    assert (ended.outcome, ended.reason) == (AUTO_PLANNER_FAILED, error)
+    assert error.endswith("fetch failed")
 
 
 def test_kiro_over_acp_can_do_what_kiro_can() -> None:

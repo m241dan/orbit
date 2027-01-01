@@ -34,6 +34,7 @@ from orbit.protocol import (
     AUTO_NOTHING_LANDED,
     AUTO_PHASE_CAP,
     AUTO_PLANNED_NOTHING,
+    AUTO_PLANNER_FAILED,
     AUTO_SCENARIOS_STUCK,
     BUSY,
     UNKNOWN,
@@ -130,11 +131,22 @@ def test_auto_ending_a_stage_moves_the_repository_on(
         (AUTO_NOTHING_LANDED, "a phase landed nothing"),
         (AUTO_PLANNED_NOTHING, "the planner planned nothing more"),
         (AUTO_SCENARIOS_STUCK, "approved scenarios couldn't pass"),
+        (AUTO_PLANNER_FAILED, "the planner's turn failed"),
         ("depth_changed", "auto stopped: depth_changed"),
     ],
 )
 def test_each_way_auto_stops_short_is_put_in_words(outcome: str, words: str) -> None:
     assert word_outcome(outcome) == words
+
+
+def test_an_outcome_with_a_reason_is_worded_with_it() -> None:
+    words = word_outcome(AUTO_PLANNER_FAILED, "It crashed.")
+    assert words == "the planner's turn failed: It crashed."
+
+
+def test_a_failed_planner_marks_its_running_repository_stuck_with_the_error() -> None:
+    moved = end_stage(progress("/a", "running"), AUTO_PLANNER_FAILED, 1, len(STAGES), "Boom.")
+    assert moved == progress("/a", "stuck", "the planner's turn failed: Boom.", phase=1)
 
 
 def test_a_stage_message_is_its_goal_then_its_definition_of_done() -> None:
