@@ -1,5 +1,4 @@
 import shlex
-import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -10,14 +9,15 @@ from orbit.agent.domain.spec_folder import SpecCommands, list_spec_steps, read_s
 from orbit.agent.domain.verification import VerificationStep
 
 ROOT = Path(__file__).parent.parent
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+
+from tools.background_round import run_in  # noqa: E402
+
 MARKER = find_marker_path(SPEC_FOLDER)
 NO_SPEC_FOLDER = "No spec folder; nothing to run."
 
 type Run = Callable[[Sequence[str]], int]
-
-
-def run_in(root: Path, command: Sequence[str]) -> int:
-    return subprocess.run(command, cwd=root, check=False).returncode
 
 
 def read_marker(root: Path) -> SpecCommands | str | None:

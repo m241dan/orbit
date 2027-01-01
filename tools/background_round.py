@@ -159,6 +159,23 @@ def stop_group(process: subprocess.Popen[str], stopping: Stopping) -> None:
         process.communicate()
 
 
+class GitFailed(Exception):
+    def __init__(self, command: str, first_line: str) -> None:
+        super().__init__(f"git {command} failed: {first_line}")
+        self.first_line = first_line
+
+
+def run_in(root: Path, command: Sequence[str]) -> int:
+    return subprocess.run(command, cwd=root, check=False).returncode
+
+
+def read_git(root: Path, *args: str) -> str:
+    result = subprocess.run(["git", *args], cwd=root, check=False, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise GitFailed(args[0], next(iter(result.stderr.splitlines()), ""))
+    return result.stdout
+
+
 def read_monotonic() -> timedelta:
     return timedelta(seconds=time.monotonic())
 

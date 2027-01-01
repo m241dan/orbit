@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from tests.command_fakes import FakeRun
-from tools.spec_checks import NO_SPEC_FOLDER, main, run_in
+from tools.spec_checks import NO_SPEC_FOLDER, main
 
 LINT = ["uv", "run", "python", "spec/lint/run.py"]
 TESTS = ["uv", "run", "pytest", "spec/bug-regression"]
@@ -82,12 +82,6 @@ def test_a_malformed_marker_fails_saying_why_and_runs_nothing(
     assert main(write_marker(tmp_path, text), run) == 1
     assert reason in capsys.readouterr().err
     assert run.commands == []
-
-
-def test_a_command_runs_in_the_root_and_gives_its_exit_code(tmp_path: Path) -> None:
-    command = [sys.executable, "-c", "open('ran', 'w'); raise SystemExit(2)"]
-    assert run_in(tmp_path, command) == 2
-    assert (tmp_path / "ran").exists()
 
 
 def test_without_a_runner_the_commands_run_in_the_root(tmp_path: Path) -> None:

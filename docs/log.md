@@ -2,6 +2,8 @@
 
 ## 2027-01-01
 
+- The tools scripts share one `run_in` and one git reader, `read_git` with its `GitFailed` carrying git's first line of refusal, in `tools/background_round.py`: `tools/spec_checks.py` and `tools/affected_tests.py` no longer keep their own `run_in`, and `affected_tests`' change listing and `mutation_round` read git through it. Behaviour is unchanged ([Orbit's mutation and fuzz rounds](development/mutation-round.md)).
+
 - A chain of fixes' two roots live together in `orbit.agent.domain.fix_chains`, named for their rules: `find_root_on_board` (moved from `merge_holds`' `find_fix_root`), the deepest task still on the board or the task itself, which merge holds use, and `find_root_id_even_removed` (was `find_root_id`), the root's id even once it's removed, which pairing uses. The proofs a task carries are read up `list_fixed_chain` directly; its alias `find_carrying_tasks` is gone. Behaviour is unchanged ([Fixes](verification/fixes.md), [Pairs](habitats/pairs.md#paired-coders), [Proofs](reviews/proofs.md)).
 
 - The advice to raise a memory setting is worded once, by `word_memory_advice` in `orbit.agent.domain.memory`, which both an agent's memory kill (`word_memory_kill`) and a command's (`word_command_answer`, with `name_memory_setting("shell")`) call, so renaming a `[habitats]` key changes both; the wording is unchanged. The recipes' four searches for the newest matching image (`choose_work_image`, `find_task_image`, `find_moved_image`, `find_landed_image`) share one helper.

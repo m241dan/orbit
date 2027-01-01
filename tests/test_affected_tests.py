@@ -29,7 +29,6 @@ from tools.affected_tests import (
     pick_tests,
     read_reads,
     read_tree,
-    run_in,
     run_selection,
     turn_edges,
     walk_edges,
@@ -595,16 +594,6 @@ def test_no_affected_tests_run_nothing() -> None:
     run = FakeRun()
     assert run_selection(RunNone(), run) == 0
     assert run.commands == []
-
-
-def test_a_command_runs_in_the_root_and_gives_its_exit_code(tmp_path: Path) -> None:
-    command = [
-        sys.executable,
-        "-c",
-        "import pathlib, sys; pathlib.Path('ran').touch(); sys.exit(4)",
-    ]
-    assert run_in(tmp_path, command) == 4
-    assert (tmp_path / "ran").exists()
 
 
 @pytest.fixture(scope="session")

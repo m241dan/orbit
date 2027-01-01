@@ -1,7 +1,6 @@
 import ast
 import os
 import re
-import subprocess
 import sys
 import tomllib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -22,13 +21,18 @@ from grimp.exceptions import GrimpException
 from orbit.agent.domain.proofs import SPEC_FOLDER, is_spec_path
 from orbit.wording import join_capped
 
+ROOT = Path(__file__).parent.parent
+if __name__ == "__main__":
+    sys.path.insert(0, str(ROOT))
+
+from tools.background_round import GitFailed, read_git, run_in  # noqa: E402
+
 CONFTEST = "tests.conftest"
 CONFTEST_PATH = "tests/conftest.py"
 DRIVING_TEST = "tests.test_driving_skill"
 DRIVER = "skills/driving-orbit/scripts/drive.py"
 PROJECT_FILES = frozenset({"pyproject.toml", "uv.lock"})
 MODULE_ROOTS = frozenset({"src", "tests", "docs", "web"})
-ROOT = Path(__file__).parent.parent
 PACKAGES = ("orbit", "tests")
 CHANGED_SINCE = "ORBIT_CHANGED_SINCE"
 SPAWN_MARK = "sys.executable"
@@ -511,10 +515,6 @@ class Source:
     reads: tuple[str, ...]
 
 
-def run_in(root: Path, command: Sequence[str]) -> int:
-    return subprocess.run(command, cwd=root, check=False).returncode
-
-
 RUN_IN_ROOT: Run = partial(run_in, ROOT)
 
 
@@ -548,17 +548,15 @@ def list_changes(since: str, root: Path) -> Changes | RunAll:
         paths = list_git_paths(
             root, "diff", "--name-only", "--no-renames", "-z", "--end-of-options", since, "--"
         ) | list_git_paths(root, "ls-files", "--others", "--exclude-standard", "-z")
-    except subprocess.CalledProcessError as error:
-        first_line = next(iter(error.stderr.splitlines()), "")
-        return RunAll(f"git couldn't list the changes since {since}: {first_line}")
+    except GitFailed as error:
+        return RunAll(f"git couldn't list the changes since {since}: {error.first_line}")
     return Changes(
         paths=paths, deleted=frozenset(path for path in paths if not (root / path).exists())
     )
 
 
 def list_git_paths(root: Path, *args: str) -> frozenset[str]:
-    result = subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True)
-    return frozenset(path for path in result.stdout.split("\0") if path)
+    return frozenset(path for path in read_git(root, *args).split("\0") if path)
 
 
 def read_tree_or_reason(root: Path) -> TestTree | RunAll:

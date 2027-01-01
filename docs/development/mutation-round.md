@@ -27,7 +27,11 @@ it isn't whole seconds, finding the kept folder, then printing the round's outco
 its code, so each script's `main` names only its own outcome's wording and exit code), finding a
 tool installed beside the running Python (`find_sibling_command`), running a command in a process
 group of its own and stopping it, the findings folder in the kept folder (`find_findings`), and
-keying a finding and writing it under a `.` temporary name before renaming it.
+keying a finding and writing it under a `.` temporary name before renaming it. It also holds
+the plumbing the round scripts share with `tools/affected_tests.py` and `tools/spec_checks.py`:
+`run_in`, which runs a command in a root and gives its exit code, and `read_git`, which gives what
+a git command prints or raises `GitFailed`, `git <command> failed: <first line>`, carrying git's
+first line of refusal as `first_line`.
 
 ## The mutation round
 

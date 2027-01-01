@@ -4,7 +4,6 @@ import math
 import os
 import re
 import signal
-import subprocess
 import sys
 import tomllib
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -44,6 +43,7 @@ from tools.background_round import (  # noqa: E402
     Clock,
     CommandResult,
     Finished,
+    GitFailed,
     Ran,
     Stopping,
     TimedOut,
@@ -51,6 +51,7 @@ from tools.background_round import (  # noqa: E402
     find_findings,
     find_sibling_command,
     make_key,
+    read_git,
     read_monotonic,
     run_entry,
     run_process,
@@ -195,10 +196,6 @@ type RoundOutcome = RoundFinished | RoundMore | Broken
 
 type RunCommand = Callable[[Sequence[str], Path, timedelta], CommandResult]
 type ReadTree = Callable[[Path], TestTree]
-
-
-class GitFailed(Exception):
-    pass
 
 
 def list_domain_modules(pyproject: str) -> tuple[str, ...]:
@@ -695,14 +692,6 @@ def judge_mutmut(result: CommandResult, step: str) -> MutmutOutcome:
 
 def run_command(command: Sequence[str], cwd: Path, timeout: timedelta) -> CommandResult:
     return run_process(command, cwd, timeout, None, INTERRUPT)
-
-
-def read_git(root: Path, *args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=root, check=False, capture_output=True, text=True)
-    if result.returncode != 0:
-        first_line = next(iter(result.stderr.splitlines()), "")
-        raise GitFailed(f"git {args[0]} failed: {first_line}")
-    return result.stdout
 
 
 def read_blobs(root: Path, commit: str) -> dict[str, str]:
