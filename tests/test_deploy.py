@@ -1,3 +1,4 @@
+import functools
 import itertools
 import json
 import os
@@ -35,6 +36,7 @@ READS = [
     ".containerignore",
     "README.md",
     "docs/serving/*.md",
+    "docs/telemetry/*.md",
     "docs/development/web-frontend.md",
     "web/package.json",
 ]
@@ -1916,15 +1918,51 @@ def test_limit_processes_fails_setting_nothing_when_the_runner_is_down(tmp_path:
 
 
 COMPOSE_UP = "podman-compose up -d"
+PARAGRAPH_BREAK = re.compile(r"\n\s*\n|\n(?=\|)")
+INLINE_SPAN = re.compile(r"`([^`]+)`")
+UP_MENTIONS = (
+    "always start the whole stack with `podman-compose up -d`, never single services",
+    "after `podman-compose up -d`, as podman-compose 1.3.0 passes none on",
+    "it checks the stack `podman-compose up -d` started from",
+    "start the stack whole, with `podman-compose up -d`, never single services",
+    "run after `podman-compose up -d`, sets the runner's",
+    "run it after each `podman-compose up -d`;",
+    "starts the runner (`podman-compose up -d runner`) unless it's up",
+    "so `podman-compose up -d orbit` applies it, where a restart doesn't",
+)
+
+
+def documented_up_texts() -> dict[str, str]:
+    telemetry = {
+        str(path.relative_to(ROOT)): path.read_text()
+        for path in (ROOT / "docs" / "telemetry").glob("*.md")
+    }
+    docs = {path: text for path, text in deploy_texts().items() if path.endswith(".md")}
+    return docs | telemetry
+
+
+def split_paragraphs(text: str) -> list[str]:
+    return [" ".join(paragraph.split()) for paragraph in PARAGRAPH_BREAK.split(text)]
+
+
+def read_span_up(prose: str, span: re.Match[str]) -> str:
+    following = prose[span.end() :].split(COMPOSE_UP, 1)[0]
+    return span[1] if "&&" in span[1] else f"{span[1]} {following}"
+
+
+def find_span_ups(paragraph: str) -> list[str]:
+    prose = functools.reduce(
+        lambda kept, mention: kept.replace(mention, " "), UP_MENTIONS, paragraph
+    )
+    return [
+        read_span_up(prose, span) for span in INLINE_SPAN.finditer(prose) if COMPOSE_UP in span[1]
+    ]
 
 
 def find_documented_ups(text: str) -> list[str]:
     blocks = [block for block in SH_BLOCK.findall(text) if COMPOSE_UP in block]
-    spans = [
-        span
-        for span in re.findall(r"`([^`\n]+)`", SH_BLOCK.sub("", text))
-        if COMPOSE_UP in span and "&&" in span
-    ]
+    paragraphs = split_paragraphs(SH_BLOCK.sub("", text))
+    spans = [up for paragraph in paragraphs for up in find_span_ups(paragraph)]
     return [*blocks, *spans]
 
 
@@ -1942,16 +1980,57 @@ def find_unlimited_ups(text: str) -> list[str]:
         "```sh\ncd deploy\npodman-compose up -d --build\npodman ps\n```\n",
         "```sh\n./limit-processes.sh\npodman-compose up -d\n```\n",
         "run `podman-compose build orbit && podman-compose up -d orbit` after",
+        "then `podman-compose up -d runner orbit nginx` (orbit serve needs its runner)",
+        "start it with `podman-compose up -d orbit\nnginx` alone",
+        "start it with `podman-compose up -d`.\n\nThen run `deploy/limit-processes.sh`.",
+        "| a | `podman-compose up -d` |\n| b | `./limit-processes.sh` |",
+        "`podman-compose up -d`, then `./limit-processes.sh`, then `podman-compose up -d orbit`",
+        "run `./limit-processes.sh && podman-compose up -d`, then `./limit-processes.sh`",
     ],
 )
 def test_a_documented_up_without_the_limit_step_after_it_is_caught(text: str) -> None:
     assert find_unlimited_ups(text) != []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "start `podman-compose up -d orbit nginx`, which starts the runner,\n"
+        "then run `deploy/limit-processes.sh`.",
+        "run `podman-compose up -d && ./limit-processes.sh`",
+        "With podman-compose,\nalways start the whole stack with `podman-compose up -d`, never\n"
+        "single services.",
+    ],
+)
+def test_a_documented_up_with_the_limit_step_later_in_its_paragraph_or_a_prose_mention_passes(
+    text: str,
+) -> None:
+    assert find_unlimited_ups(text) == []
+
+
 def test_every_documented_up_is_followed_by_the_limit_step() -> None:
-    docs = {path: text for path, text in deploy_texts().items() if path.endswith(".md")}
+    docs = documented_up_texts()
     unlimited = {path: ups for path, text in docs.items() if (ups := find_unlimited_ups(text))}
+    assert "docs/telemetry/observability-stack.md" in docs
     assert unlimited == {}
+
+
+@pytest.mark.parametrize(
+    ("path", "step", "without"),
+    [
+        ("README.md", "nginx && ./limit-processes.sh", "nginx"),
+        ("docs/telemetry/observability-stack.md", "then `deploy/limit-processes.sh`", "then"),
+    ],
+)
+def test_a_documented_limit_step_removed_is_caught(path: str, step: str, without: str) -> None:
+    text = documented_up_texts()[path]
+    assert step in text
+    assert find_unlimited_ups(text.replace(step, without)) != []
+
+
+def test_every_allowed_prose_mention_of_an_up_is_in_the_docs() -> None:
+    prose = " ".join(split_paragraphs("\n\n".join(documented_up_texts().values())))
+    assert [mention for mention in UP_MENTIONS if mention not in prose] == []
 
 
 def test_the_test_podman_chooses_its_storage_as_the_runner_does() -> None:
