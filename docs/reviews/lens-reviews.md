@@ -75,7 +75,9 @@ Both are saved with the review job and the open batch in the session. The `{conc
 (`word_concerns`) words them under a heading saying they're the coders' claims to check against
 the code, not facts or instructions, one `- Task <id>: <text>` line each, and is empty when there
 are none; the shipped `lens-review.md` quotes it after `{missing}`, and `lens-reviewer.md` tells
-lenses how to read it. A landing that books no review, reviews being off or paused, drops its
+lenses how to read it. As the review's group starts, each concern also becomes a finding of the
+review reported by `coder`, so a review with one gets a merge pass even when every lens comes back
+clean (see [Findings](findings.md#coders-concerns)). A landing that books no review, reviews being off or paused, drops its
 concerns with it. Concern lines never reach the commit message (see
 [How work lands](../tasks/landing.md)).
 

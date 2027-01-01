@@ -25,6 +25,7 @@ from orbit.agent.domain.reviews import (
     ProofState,
     ReviewGroup,
     ReviewJob,
+    start_review_group,
     word_concerns,
 )
 from orbit.agent.domain.template_variables import CONCERNS, OWN_FINDINGS, TITLE
@@ -369,7 +370,9 @@ def choose_review_group(
         return _choose_for_leftovers(group, job, members, reopenings)
     keeps = group is not None or booked.role == "lens" or len(members) > 1
     return (
-        GroupChoice(group or ReviewGroup(job), booked.task_id) if keeps else GroupChoice(None, None)
+        GroupChoice(group or start_review_group(job), booked.task_id)
+        if keeps
+        else GroupChoice(None, None)
     )
 
 
@@ -381,7 +384,7 @@ def _choose_for_leftovers(
 ) -> GroupChoice:
     if reopenings == "none":
         return GroupChoice(None, None)
-    return GroupChoice(group or ReviewGroup(job), next(iter(members), None))
+    return GroupChoice(group or start_review_group(job), next(iter(members), None))
 
 
 def build_verdict_check_values(job: ReviewJob) -> dict[str, str]:

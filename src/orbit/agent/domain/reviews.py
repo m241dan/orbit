@@ -37,6 +37,7 @@ from orbit.agent.domain.template_variables import (
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.agent.domain.verification import BackgroundSwitch, CheckSet
 from orbit.protocol import (
+    CODER,
     ENDED_FOR_GOOD_STATUSES,
     FINDING_KINDS,
     MANUAL_ORIGIN,
@@ -279,6 +280,8 @@ VERDICT_CHECK_REFUSED = (
     "This is a verdict-only check of fixes at the last round: give verdicts, report nothing new."
 )
 
+CONCERN_REPORTER = CODER
+
 BLOCKING_REFUSED = (
     "Only a role with blocking_findings = true may report a blocking finding; report it as normal."
 )
@@ -437,6 +440,33 @@ def with_finding(
         kind=report.kind,
     )
     return replace(group, findings=(*group.findings, finding)), finding
+
+
+def start_review_group(job: ReviewJob) -> ReviewGroup:
+    """The group ``job``'s review starts with: a finding by :data:`CONCERN_REPORTER` for each
+    concern ``job`` carries, numbered before any lens reports."""
+    findings = tuple(
+        _raise_concern(number, concern) for number, concern in enumerate(job.concerns, start=1)
+    )
+    return ReviewGroup(job, findings=findings)
+
+
+def _raise_concern(number: int, concern: Concern) -> Finding:
+    return Finding(
+        id=f"F{number}",
+        role=CONCERN_REPORTER,
+        title=concern.text,
+        body=word_concern_body(concern.task),
+        severity="normal",
+        reported_in=concern.task,
+    )
+
+
+def word_concern_body(task_id: str) -> str:
+    return (
+        f"A concern task {task_id}'s coder raised as it finished: its claim to check against the"
+        " code, not a fact."
+    )
 
 
 def list_findings_by_task(group: ReviewGroup) -> dict[str, tuple[FindingState, ...]]:

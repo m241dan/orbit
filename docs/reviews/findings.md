@@ -43,6 +43,21 @@ normal rather than refused (`cap_report`, with `find_review_background` and `cap
 file its fix as blocking and it never holds merges (see [Set reports](#set-reports)). An ordinary
 set's report keeps the severity its lens gave.
 
+## Coders' concerns
+
+A commit or batch review's findings start with its coders' concerns (see
+[Lens reviews](lens-reviews.md#what-a-lens-reviewer-reads)): as its group starts
+(`start_review_group` in `orbit.agent.domain.reviews`, used wherever `choose_review_group` starts
+one), each concern its job carries becomes a finding reported by `coder` (`CONCERN_REPORTER`),
+severity `normal`, of no kind, titled the concern's text and reported in the task whose coder
+raised it, its body saying it's a concern that task's coder raised as it finished, its claim to
+check against the code and not a fact. They're numbered `F1`, `F2`, … before any lens reports, a
+lens's findings after them. `coder` isn't a provable role, so a concern is never proved, it's never
+blocking, and no lens gives it a verdict in a later round; a fix filed for one lands in a batch
+reviewed by the lenses that review every batch, and is recorded `fixed` as any filed finding. A
+review that books no group, its lens roles all disabled, drops its concerns with it, and a group
+saved before concerns became findings has none.
+
 ## Proof
 
 Each finding has a proof state, one of `not_applicable`, `pending`, `proven` or `unproven`

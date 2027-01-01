@@ -120,7 +120,8 @@ On `reviews_finished`, `{title}` is the merge's first line (`Merge the findings 
 commit 1a2b3c4`, `Merge the findings of the review of the 3 commits made for review batch-2`, or
 `Merge the findings of the super review at 1a2b3c4`, or, for a set report, `Merge the findings of
 the mutation report at 1a2b3c4`), `{commit}` the review's last commit, `{findings}` a paragraph for
-each finding in id order, `F1 · bugs-reviewer · blocking: <title>`, then, for a finding with a proof state, `Proof: proven.` or
+each finding in id order, `F1 · bugs-reviewer · blocking: <title>`, a coder's concern among them
+as `F1 · coder · normal: <concern>` (see [Findings](../reviews/findings.md#coders-concerns)), then, for a finding with a proof state, `Proof: proven.` or
 `Proof: unproven.` with its note, or the not-applicable line (see
 [The merge pass](../reviews/merge-pass.md#proof-lines)), then its body, `{cap}` the
 suggestions its batch takes (`review_suggestions`, or `super_review_suggestions` for a super

@@ -12,7 +12,9 @@ why it matters. When provers tried to reproduce the review's findings, a `Proof:
 finding's heading says what came of it: `Proof: proven.` with a note on the test or rule that
 shows it, `Proof: unproven.` with a note saying why it couldn't be shown, or `Proof: not
 applicable` when its lens's findings, or its kind, aren't proved. A finding with no `Proof:` line
-had no proving. It says how many tasks you may file, and lists the tasks already queued or
+had no proving. A finding from `coder` is a concern the reviewed task's coder raised as it
+finished: its claim, not a fact; check it against the code and file or dismiss it as any other
+finding. It says how many tasks you may file, and lists the tasks already queued or
 running and the commits landed since the change was reviewed. When the review was of tasks'
 commits, it quotes each reviewed commit's message under `Reviewed commit <id>:`; the message's
 body is the prompt the coder was given, so you know what was asked. A super review or a set

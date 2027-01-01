@@ -17,7 +17,10 @@ Once all its lenses have ended (see [Lens reviews](lens-reviews.md)), and every
 **merge pass**, a `reviewer` task handed every finding of the review and the reviewed
 commits' messages, whose bodies are the prompts their coders were given (`merge-pass.md`), but only
 if they reported at least one (`when = { findings = "some", review = ["commit", "batch", "set"]
-}`): a review whose lenses all came back clean queues no merge pass and files nothing. A finding
+}`): a review whose lenses all came back clean queues no merge pass and files nothing, unless its
+coders raised a concern: each concern is a finding of the review reported by `coder` (see
+[Findings](findings.md#coders-concerns)), so a review with one gets a merge pass, which must file
+or dismiss it as any other finding, even when every lens came back clean. A finding
 a batch review's lens reopened with an `unresolved` verdict, `Reopened: <title>`, counts as one
 the review reported, so its merge pass is queued even when the lenses reported nothing new (see
 [Lens reviews](lens-reviews.md#verdicts-on-your-own-findings)), as does one reopened because its

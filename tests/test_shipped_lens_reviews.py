@@ -443,16 +443,22 @@ CONCERN = "retries aren't bounded"
 
 async def test_a_coders_concern_is_in_the_prompt_of_each_lens_review_of_its_commit() -> None:
     lenses = [reports() for _ in LENS_REVIEWERS]
-    session = shipped(partial(claims_done, summary=f"Add the widget\nConcern: {CONCERN}"), *lenses)
+    session = shipped(
+        partial(claims_done, summary=f"Add the widget\nConcern: {CONCERN}"),
+        *lenses,
+        reviewers=(dismisses("F1"),),
+    )
     await start(session)
     events = await asyncio.wait_for(settle(session), 10)
     await session.close()
 
-    reviews = board(events)[1:]
-    assert shown(reviews) == LENS_TASKS
+    *reviews, merge = board(events)[1:]
+    assert shown(tuple(reviews)) == LENS_TASKS
     assert [f"{CONCERNS_HEADING}\n- Task 1: {CONCERN}" in t.task.prompt for t in reviews] == [
         True
     ] * len(LENS_REVIEWERS)
+    assert (merge.task.role, merge.origin, merge.status) == (REVIEWER, "merge-pass", "completed")
+    assert f"F1 · coder · normal: {CONCERN}" in merge.task.prompt
 
 
 async def test_a_summary_without_a_concern_gives_the_lens_prompts_no_concerns() -> None:
@@ -475,7 +481,7 @@ async def test_a_fix_batchs_review_lists_its_own_tasks_concerns_not_the_fixed_ta
         partial(claims_done, summary="Add a test\nConcern: the fixture is shared"),
         reports(),
         reports(),
-        reviewers=(files("Add a test", ["F1"], []),),
+        reviewers=(files("Add a test", ["F2"], ["F1"]), dismisses("F1")),
         review_limits=TWO_ROUNDS,
     )
     await start(session)
@@ -484,7 +490,8 @@ async def test_a_fix_batchs_review_lists_its_own_tasks_concerns_not_the_fixed_ta
 
     fix = board(events)[8]
     assert (fix.id, fix.batch) == ("9", "batch-1")
-    prompts = [t.task.prompt for t in board(events)[9:]]
+    *prompts, merge = [t.task.prompt for t in board(events)[9:]]
     assert len(prompts) == 2
     assert all("- Task 9: the fixture is shared" in prompt for prompt in prompts)
-    assert not any(CONCERN in prompt for prompt in prompts)
+    assert "F1 · coder · normal: the fixture is shared" in merge
+    assert not any(CONCERN in prompt for prompt in (*prompts, merge))
