@@ -34,6 +34,7 @@ from orbit.protocol import (
     KILLED_RUN,
     UNCONFIRMED_RUN,
     UNPREPARED_RUN,
+    UNSENT_RUN,
     UNSTARTED_RUN,
     TaskState,
 )
@@ -515,12 +516,14 @@ _UNRECORDED_VERDICTS: Mapping[RunVerdict, UnrecordedRunReason] = {
     "killed": KILLED_RUN,
     "unprepared": UNPREPARED_RUN,
 }
-_RETRIED_REASONS: frozenset[UnrecordedRunReason] = frozenset({KILLED_RUN, UNPREPARED_RUN})
+_RETRIED_REASONS: frozenset[UnrecordedRunReason] = frozenset(
+    {KILLED_RUN, UNPREPARED_RUN, UNSENT_RUN}
+)
 
 
 def is_retried_run(stored: StoredScenario) -> bool:
-    """Whether ``stored`` gets one more run, as its last one was killed or unprepared, below
-    :data:`STUCK_RUNS` runs in a row without a result, while a step may run it."""
+    """Whether ``stored`` gets one more run, as its last one was killed, unprepared or never sent
+    to a set, below :data:`STUCK_RUNS` runs in a row without a result, while a step may run it."""
     unrecorded = stored.scenario.unrecorded
     return (
         unrecorded is not None
@@ -528,6 +531,24 @@ def is_retried_run(stored: StoredScenario) -> bool:
         and unrecorded.count < STUCK_RUNS
         and can_run_scenario(stored)
     )
+
+
+def list_retried_scenarios(
+    scenarios: Sequence[StoredScenario], running: Collection[int]
+) -> tuple[StoredScenario, ...]:
+    """The ``scenarios`` that get one more run and that no run holds, being ``running``."""
+    return tuple(
+        stored for stored in scenarios if is_retried_run(stored) and stored.id not in running
+    )
+
+
+def count_unsent_run(stored: StoredScenario, at: datetime) -> StoredScenario:
+    """``stored`` once a run fired for it at ``at`` was never sent to a set, its command unread
+    or no set there to run it, counted as :data:`UNSENT_RUN`; as it was when no step may run
+    it."""
+    if not can_run_scenario(stored):
+        return stored
+    return count_unrecorded_run(stored, UNSENT_RUN, at)
 
 
 def is_confirmed_failure(stored: StoredScenario, result: ScenarioRunResult) -> bool:

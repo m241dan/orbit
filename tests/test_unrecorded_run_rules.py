@@ -13,9 +13,11 @@ from orbit.agent.domain.scenario_runs import (
     RunVerdict,
     ScenarioVersion,
     ask_retried_versions,
+    count_unsent_run,
     find_blocking_need,
     find_unrecorded_reason,
     is_retried_run,
+    list_retried_scenarios,
     record_or_count_version,
 )
 from orbit.agent.domain.scenarios import (
@@ -140,8 +142,8 @@ def counted(count: int, reason: UnrecordedRunReason) -> UnrecordedRuns:
     return UnrecordedRuns(count, NOW, reason)
 
 
-@pytest.mark.parametrize("reason", ["killed", "unprepared"])
-def test_a_killed_or_unprepared_run_below_stuck_runs_runs_again(
+@pytest.mark.parametrize("reason", ["killed", "unprepared", "unsent"])
+def test_a_killed_unprepared_or_unsent_run_below_stuck_runs_runs_again(
     reason: UnrecordedRunReason,
 ) -> None:
     assert is_retried_run(runnable(unrecorded=counted(STUCK_RUNS - 1, reason)))
@@ -162,6 +164,24 @@ def test_a_killed_or_unprepared_run_below_stuck_runs_runs_again(
 )
 def test_no_other_run_without_a_result_runs_again(stored: StoredScenario) -> None:
     assert not is_retried_run(stored)
+
+
+def test_only_retried_scenarios_no_run_holds_are_listed_to_run_again() -> None:
+    killed = runnable(unrecorded=counted(1, "killed"))
+    held = StoredScenario(2, killed.scenario)
+    stuck = StoredScenario(3, replace(killed.scenario, unrecorded=counted(STUCK_RUNS, "killed")))
+    assert list_retried_scenarios([killed, held, stuck, runnable()], {2}) == (killed,)
+
+
+def test_an_unsent_run_is_counted_after_the_runs_before_it() -> None:
+    stored = runnable(unrecorded=counted(1, "killed"))
+    later = NOW + timedelta(minutes=5)
+    assert count_unsent_run(stored, later).scenario.unrecorded == counted(2, "unsent")
+
+
+def test_an_unsent_run_of_a_scenario_no_step_may_run_counts_nothing() -> None:
+    stored = runnable("disputed", unrecorded=counted(1, "killed"))
+    assert count_unsent_run(stored, NOW) == stored
 
 
 def test_a_retried_scenario_is_asked_again_the_version_last_asked_while_it_still_is() -> None:

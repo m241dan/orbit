@@ -203,7 +203,9 @@ never gets the event, which goes only to the connection that sent the command (s
 `UnrecordedRunsState` of runs in a row without a result with `UnrecordedReasonName` an open set,
 and `blocked_by`, a needed task that ended without landing, each defaulting to none, came within
 version 7; an older frontend ignores the fields, and a newer frontend joined to an older backend
-reads them as none (see [Scenarios on the wire](scenarios.md)).
+reads them as none (see [Scenarios on the wire](scenarios.md)). The `unsent` reason, a run whose
+commands couldn't be read or that found no set to run, came within version 7 in that open set; a
+frontend that doesn't know it shows it as any reason it doesn't know.
 
 `ScenarioChanged`'s `without`, what goes wrong if the scenario's behaviour doesn't hold, and
 `adds`, the rule it adds to the owner's design, each defaulting to none, came within version 7

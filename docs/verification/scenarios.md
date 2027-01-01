@@ -55,7 +55,7 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
   `unlisted` while undecided (see [The scenario writer](#the-scenario-writer));
 - `unrecorded`, an `UnrecordedRuns(count, since, reason)`: how many of its runs in a row gave no
   result, the time the first of them was heard, and why the last gave none (`unconfirmed`,
-  `changed`, `unsaved`, `killed`, `unprepared` or `unstarted`, the `UnrecordedRunReason` codes,
+  `changed`, `unsaved`, `killed`, `unprepared`, `unstarted` or `unsent`, the `UnrecordedRunReason` codes,
   never a test's files, command, seed or output); none since its last result, rewrite or edit
   (see [Running them](#running-them)). It's kept in three nullable columns,
   `unrecorded_count`, `unrecorded_since` (ISO text in UTC, as `at`) and `unrecorded_reason`,
@@ -523,7 +523,8 @@ false. Otherwise it returns true and, in the background, reads the ready scenari
 commands from the store in one read, without their files (`Scenarios.read_commands`, through the
 store's `read_scenario_commands`); a read that fails starts no run, noted once as
 `orbit.scenario.unread` with `orbit.scenario.count`, the number of scenarios ready, and the error
-on the span current where it was fired, and a scenario gone by then, or no longer runnable
+on the span current where it was fired, and counts each of them `unsent` (see
+[Running them](#running-them)), and a scenario gone by then, or no longer runnable
 (disputed, retired or unwritten, as `can_run_scenario` says), is left out. Then
 `build_scenario_set` makes a hidden set that reports, one step per scenario named `S<id>` and
 running its command, and the set is given to the session's set runs and run, as a fired set is;
@@ -639,7 +640,16 @@ confirming run killed or unprepared running again as that confirmation, at its s
 scenario is still the version asked (`ask_retried_versions`), so a
 killed or unprepared run that nothing else would fire again runs until it gives a result or
 reaches `STUCK_RUNS`, where auto counts it stuck (see
-[Holding the goal open](#holding-the-goal-open)).
+[Holding the goal open](#holding-the-goal-open)). A fired run, a retry or a confirmation
+included, whose commands can't be read (`ReadFailed`, noted as `orbit.scenario.unread`) or that
+finds no set runs is never sent to a set: each scenario it held that a step may still run is
+counted `unsent` (`count_unsent_run`) in one `change_many`, and runs once more as a killed one
+does, so repeated failures climb to `STUCK_RUNS` rather than loop; a count the store refuses is
+only noted as `orbit.scenario.unsaved`. Since a retry lives only in memory, each time the
+session's scenarios open, at start-up after recovery, on a switch and on taking over, the owner
+fires a run of those `is_retried_run` picks out that no run holds (`ScenarioRuns.fire_retried`,
+`list_retried_scenarios`), with the versions they were asked to confirm, unless no set runs; a
+read-only or closing host fires none.
 
 Each failed or unstarted step's output, trimmed (`read_scenario_outputs`), is saved as its
 scenario's last output, with the seed its run fired it with, as a failure is recorded, confirmed

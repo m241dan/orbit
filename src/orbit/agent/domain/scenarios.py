@@ -22,7 +22,7 @@ ScenarioRunResult = Literal["passed", "failed"]
 ScenarioWriting = Literal["unwritten", "written"]
 ScenarioListing = Literal["unlisted", "on_time", "late", "listed"]
 UnrecordedRunReason = Literal[
-    "unconfirmed", "changed", "unsaved", "killed", "unprepared", "unstarted"
+    "unconfirmed", "changed", "unsaved", "killed", "unprepared", "unstarted", "unsent"
 ]
 
 NO_FILES = "Give the scenario at least one file."

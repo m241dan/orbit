@@ -47,6 +47,7 @@ from orbit.protocol import (
     UNCONFIRMED_RUN,
     UNPREPARED_RUN,
     UNSAVED_RUN,
+    UNSENT_RUN,
     UNSTARTED_RUN,
     WAITING_SCENARIO,
     WRITER_SCENARIO_AUTHOR,
@@ -444,6 +445,7 @@ def test_the_domain_reasons_for_no_result_are_the_protocols() -> None:
         KILLED_RUN,
         UNPREPARED_RUN,
         UNSTARTED_RUN,
+        UNSENT_RUN,
     }
 
 

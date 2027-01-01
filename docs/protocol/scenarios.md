@@ -29,8 +29,8 @@ to frontends, as it now stands:
 - `written`, whether its test is saved;
 - `unrecorded`, an `UnrecordedRunsState(count, since, reason)`: how many of its runs in a row
   gave no result, from 1, the aware time the first of them was heard, and why the last gave
-  none, an `UnrecordedReasonName` (`unconfirmed`, `changed`, `unsaved`, `killed`, `unprepared`
-  or `unstarted`, as `UNCONFIRMED_RUN` and the rest); none while its last run gave a result, and
+  none, an `UnrecordedReasonName` (`unconfirmed`, `changed`, `unsaved`, `killed`, `unprepared`,
+  `unstarted` or `unsent`, as `UNCONFIRMED_RUN` and the rest); none while its last run gave a result, and
   once it's rewritten or edited;
 - `blocked_by`, the id of a task it needs that ended without landing, none while none did; it's
   worked out from the board, never stored, and the scenario goes out again whenever it changes

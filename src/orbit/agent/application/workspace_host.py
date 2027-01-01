@@ -2116,6 +2116,7 @@ class WorkspaceHost:
     async def _reopen_scenarios(self) -> None:
         await self._scenarios.reopen(self._keeper.id)
         await self._queue_undecided_lines()
+        self._fire_retried_scenarios()
 
     async def _reopen(self, session_id: str) -> None:
         await self._open_scenarios(session_id)
@@ -2124,11 +2125,16 @@ class WorkspaceHost:
     async def _open_scenarios(self, session_id: str) -> None:
         await self._scenarios.open(session_id)
         await self._queue_undecided_lines()
+        self._fire_retried_scenarios()
 
     async def _queue_undecided_lines(self) -> None:
         if not self._closing and not self._takeover.read_only:
             await self._decide_listings()
         await self._queue_late_lines()
+
+    def _fire_retried_scenarios(self) -> None:
+        if not self._closing and not self._takeover.read_only:
+            self._scenario_runs.fire_retried(SCENARIO_SET)
 
     async def _decide_listings(self) -> None:
         try:

@@ -210,11 +210,13 @@ auto instead of holding the goal without end (`find_stuck_scenarios`):
 - it doesn't pass after three writes, with no repair going: `couldn't be written in 3 tries`;
 - it has no files, with no `scenario-writer` task going: `was never written`;
 - its last `STUCK_RUNS` (3) runs or more in a row gave no result, as the count kept with it
-  says (`Scenario.unrecorded`: a failure still to confirm, a changed version, a failed save, or a
-  step killed, unprepared or unable to start), with no writer, repair, arbiter or fix going for
-  it: `gave no result in its last 3 runs`. The count outlives a restart, and a run that leaves a
-  scenario killed or unprepared below `STUCK_RUNS` fires one more run for it, so auto never waits
-  on a run nothing would fire again. A scenario merely waiting between steps, its failure just
+  says (`Scenario.unrecorded`: a failure still to confirm, a changed version, a failed save, a
+  step killed, unprepared or unable to start, or a run never sent to a set, its commands unread
+  or no set to run them), with no writer, repair, arbiter or fix going for it: `gave no result
+  in its last 3 runs`. The count outlives a restart, and a run that leaves a scenario killed,
+  unprepared or unsent below `STUCK_RUNS` fires one more run for it, fired again when the
+  session's scenarios open after a restart if it was lost, so auto never waits on a run nothing
+  would fire again. A scenario merely waiting between steps, its failure just
   confirmed and its arbiter not yet queued, or reopened as its fix lands and its rerun not yet
   fired, isn't stuck.
 

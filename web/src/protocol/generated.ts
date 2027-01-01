@@ -1909,7 +1909,7 @@ export interface ScenarioChanged {
 /**
  * How many of a scenario's runs in a row gave no result, ``count``, the time the first of
  * them was heard, ``since``, and the last one's ``reason``: ``unconfirmed``, ``changed``,
- * ``unsaved``, ``killed``, ``unprepared`` or ``unstarted``.
+ * ``unsaved``, ``killed``, ``unprepared``, ``unstarted`` or ``unsent``.
  */
 export interface UnrecordedRunsState {
   count: number;

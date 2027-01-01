@@ -35,6 +35,7 @@ from orbit.agent.domain.scenario_runs import (
     can_run_scenario,
     capture_versions,
     choose_seeds,
+    count_unsent_run,
     decide_run,
     drop_asked_versions,
     find_ready_scenarios,
@@ -50,6 +51,7 @@ from orbit.agent.domain.scenario_runs import (
     is_same_version,
     list_landed_tasks,
     list_removed_needs,
+    list_retried_scenarios,
     list_seed_variables,
     list_unrun_scenarios,
     merge_due_fire,
@@ -94,6 +96,13 @@ def _count_as(reason: UnrecordedRunReason, at: datetime) -> ScenarioTransition[S
     return count
 
 
+def _count_unsent_as(at: datetime) -> ScenarioTransition[ScenarioRefused]:
+    def count(stored: StoredScenario) -> StoredScenario:
+        return count_unsent_run(stored, at)
+
+    return count
+
+
 type RepairScenario = Callable[[StoredScenario], Awaitable[None]]
 """Sends a scenario whose run couldn't start back to its writer."""
 
@@ -133,7 +142,8 @@ class ScenarioRunParts:
 class ScenarioRuns:
     """Runs orbit's own ``scenarios`` set, confirming each first failure with a second run before
     it counts; a verdict counts only for the scenario version its run fired. Each run that gives
-    a scenario no result is counted with it, and one killed or unprepared runs once more until
+    a scenario no result is counted with it, one whose commands can't be read or finds no set
+    runs included, and one killed, unprepared or never sent to a set runs once more until
     :data:`STUCK_RUNS` of them in a row gave none. Its background reads stop on
     :meth:`close`."""
 
@@ -192,6 +202,16 @@ class ScenarioRuns:
         self._start_run(ready, trigger, {})
         return True
 
+    def fire_retried(self, trigger: str) -> bool:
+        """Run each held scenario whose last run was killed, unprepared or never sent to a set,
+        below :data:`STUCK_RUNS`, that no run holds, as :meth:`hear` would have, so one whose
+        retry was lost, as orbit closed first, runs; and say whether any did."""
+        retried = list_retried_scenarios(self._scenarios.stored, self.running)
+        if self._sets() is None or not retried:
+            return False
+        self._start_run(retried, trigger, ask_retried_versions(self._asked, retried))
+        return True
+
     @property
     def running(self) -> frozenset[int]:
         """The ids of the scenarios whose commands are read to run, or that the run going or the
@@ -233,8 +253,18 @@ class ScenarioRuns:
     ) -> None:
         commands = await self._read_commands(ready)
         sets = self._sets()
-        if sets is None or not commands:
-            return
+        if sets is None or commands is None:
+            await self._count_unsent(ready, trigger)
+        elif commands:
+            self._send(commands, sets, trigger, asked)
+
+    def _send(
+        self,
+        commands: Sequence[ScenarioCommand],
+        sets: SetRuns,
+        trigger: str,
+        asked: Mapping[int, ScenarioVersion],
+    ) -> None:
         built = build_scenario_set(commands)
         due = sets.find_due_set(SCENARIO_SET)
         due_steps = None if due is None else due.steps
@@ -251,7 +281,10 @@ class ScenarioRuns:
         sets.use_sets((replace(built, steps=fired.steps),))
         sets.run(SCENARIO_SET, trigger)
 
-    async def _read_commands(self, ready: Sequence[StoredScenario]) -> tuple[ScenarioCommand, ...]:
+    async def _read_commands(
+        self, ready: Sequence[StoredScenario]
+    ) -> tuple[ScenarioCommand, ...] | None:
+        """The commands of those of ``ready`` a step may run, or none when they can't be read."""
         try:
             commands = await self._scenarios.read_commands([stored.id for stored in ready])
         except ReadFailed as error:
@@ -259,8 +292,21 @@ class ScenarioRuns:
                 SpanEventName.SCENARIO_UNREAD,
                 {AttributeKey.SCENARIO_COUNT: len(ready), AttributeKey.ERROR_MESSAGE: str(error)},
             )
-            return ()
+            return None
         return tuple(command for command in commands if can_run_scenario(command.stored))
+
+    async def _count_unsent(self, ready: Sequence[StoredScenario], trigger: str) -> None:
+        """Count a run of each of ``ready`` never sent to a set, then run once more each that
+        still gets a retry, as :meth:`hear` does; every count moves toward :data:`STUCK_RUNS`,
+        past which none is retried. A count that can't be saved is only noted."""
+        count = _count_unsent_as(self._clock())
+        scenario_ids = [stored.id for stored in ready]
+        try:
+            saved = await self._scenarios.change_many(dict.fromkeys(scenario_ids, count))
+        except StoreFailed as error:
+            _note_all_unsaved(scenario_ids, error)
+            return
+        await self._follow_up((), _list_retried(saved), trigger)
 
     def count_ready(self) -> int:
         return len(self._find_ready())

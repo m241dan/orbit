@@ -226,6 +226,7 @@ UNSAVED_RUN: Final = "unsaved"
 KILLED_RUN: Final = "killed"
 UNPREPARED_RUN: Final = "unprepared"
 UNSTARTED_RUN: Final = "unstarted"
+UNSENT_RUN: Final = "unsent"
 
 
 PAIR_INTEGRATION = "pair-integration"

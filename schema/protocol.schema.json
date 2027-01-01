@@ -6015,7 +6015,7 @@
       "type": "object"
     },
     "UnrecordedRunsState": {
-      "description": "How many of a scenario's runs in a row gave no result, ``count``, the time the first of\nthem was heard, ``since``, and the last one's ``reason``: ``unconfirmed``, ``changed``,\n``unsaved``, ``killed``, ``unprepared`` or ``unstarted``.",
+      "description": "How many of a scenario's runs in a row gave no result, ``count``, the time the first of\nthem was heard, ``since``, and the last one's ``reason``: ``unconfirmed``, ``changed``,\n``unsaved``, ``killed``, ``unprepared``, ``unstarted`` or ``unsent``.",
       "properties": {
         "count": {
           "minimum": 1,
