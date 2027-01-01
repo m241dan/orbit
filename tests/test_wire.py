@@ -7,6 +7,7 @@ from hypothesis import strategies as st
 from pydantic import BaseModel, ValidationError
 
 from orbit.protocol import (
+    AddTask,
     AnswerScenario,
     ApproveScenarios,
     AutoEnded,
@@ -253,6 +254,21 @@ def test_decode_command_reads_a_command() -> None:
     text = '{"command_id":"c1","payload":{"type":"run_tasks"},"extra":1}'
 
     assert decode_command(text).command_id == "c1"
+
+
+def decoded_task(task: dict[str, Any]) -> TaskSpec:
+    text = json.dumps({"command_id": "c", "payload": {"type": "add_task", "task": task}})
+    payload = decode_command(text).payload
+    assert isinstance(payload, AddTask)
+    return payload.task
+
+
+def test_a_decoded_add_task_without_settings_leaves_them_unset() -> None:
+    assert "settings" not in decoded_task({"prompt": "x"}).model_fields_set
+
+
+def test_a_decoded_add_task_with_empty_settings_counts_them_as_given() -> None:
+    assert "settings" in decoded_task({"prompt": "x", "settings": {}}).model_fields_set
 
 
 def test_an_invalid_known_command_carries_its_command_id() -> None:
