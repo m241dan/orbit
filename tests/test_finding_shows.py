@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -15,10 +16,12 @@ from orbit.protocol import (
     ShowFinding,
     Snapshot,
 )
-from tests.agent_fakes import FakeStore
+from orbit.tracing import AttributeKey
+from tests.agent_fakes import PLANE_PARTS, FakeStore, Ticks, close, host_for, served
 from tests.attach_fakes import EARLIER, OPEN, outcome, stored, viewing
 from tests.attach_fakes import workspace as host_over
 from tests.connection_helpers import joined, received, say
+from tests.telemetry_helpers import Traced, read_attributes
 
 AT = datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
 MARKER = "zebra-quartz-7"
@@ -87,6 +90,22 @@ async def test_showing_a_finding_answers_the_asking_connection_alone_and_logs_no
     assert shown_in(others) == []
     assert not any(isinstance(envelope.payload, FindingShown) for envelope in store.logged)
     assert not any(MARKER in e.model_dump_json() for e in [*events, *others, snapshot])
+
+
+async def test_showing_a_finding_records_its_task_id_and_none_of_its_words_on_its_span() -> None:
+    traced = Traced()
+    store = keep(FakeStore())
+    marked = FindingDetail(OPEN, "batch-1", "t2", "F1", f"{MARKER} crashes.", f"{MARKER} proved.")
+    store.finding_details[find_detail_key(marked)] = marked
+    host = host_for(store=store, clock=Ticks(), new_id=lambda: OPEN, telemetry=traced.telemetry)
+    served(host, parts=replace(PLANE_PARTS, telemetry=traced.telemetry))
+    events = await show(host)
+    await close(host)
+
+    attributes = read_attributes(traced.command("show_finding"))
+    assert [(shown.body, shown.note) for shown in shown_in(events)] == [(marked.body, marked.note)]
+    assert attributes[AttributeKey.TASK_ID] == "t2"
+    assert not any(MARKER in str(value) for value in attributes.values())
 
 
 def test_a_shown_finding_is_one_of_the_events_answering_one_connection() -> None:
