@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.merge_holds import find_fix_root
+from orbit.agent.domain.fix_chains import find_root_on_board
 from orbit.agent.domain.reviews import CommitReview, Finding, ReviewGroup, ReviewJob
 from orbit.protocol import BUGS_REVIEWER, TaskSpec, TaskState
 from orbit.tracing import NoSpan
@@ -47,7 +47,7 @@ def test_a_removed_fix_of_a_fix_lists_the_whole_chain_still_on_the_board() -> No
 
 def test_the_root_of_a_removed_fix_of_a_fix_is_the_root_still_on_the_board() -> None:
     board, removed, _, need = removed_fix_of_a_fix()
-    assert find_fix_root(removed, board.find).id == need
+    assert find_root_on_board(removed, board.find).id == need
 
 
 def test_a_chain_from_a_removed_task_through_a_cycle_back_to_it_ends_before_it_repeats() -> None:

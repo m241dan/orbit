@@ -185,7 +185,7 @@ from orbit.agent.domain.catalog import ListedRole, list_roles, trigger_entries
 from orbit.agent.domain.command_places import is_pod_workspace
 from orbit.agent.domain.containers import UNNAMED_ORBIT
 from orbit.agent.domain.contract_changes import SideEnd, SideStop, find_side_end
-from orbit.agent.domain.fix_chains import find_root_id
+from orbit.agent.domain.fix_chains import find_root_id_even_removed
 from orbit.agent.domain.habitat_proofs import choose_test_access, choose_tmp_size
 from orbit.agent.domain.habitat_settings import (
     HabitatConfig,
@@ -1091,7 +1091,7 @@ class WorkspaceHost:
         return self._desk.agents.limits.contract_revisions
 
     def _find_pairing_root(self, task_id: str) -> str:
-        return find_root_id(task_id, self._board.find)
+        return find_root_id_even_removed(task_id, self._board.find)
 
     def _make_mount_contract(self) -> MountContract:
         mounts = self._desk.agents.mounts

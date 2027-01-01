@@ -1,6 +1,7 @@
 import pytest
 
 from orbit.agent.domain.commits import Commit
+from orbit.agent.domain.fix_chains import find_root_on_board
 from orbit.agent.domain.merge_holds import (
     NONE_LIFTED,
     Beneath,
@@ -12,7 +13,6 @@ from orbit.agent.domain.merge_holds import (
     choose_rechecked,
     decide_failure,
     decide_unlanded_fix,
-    find_fix_root,
     find_fixed_set,
     find_held_tip,
     find_hold,
@@ -214,8 +214,8 @@ def task(task_id: str, fixes: str | None = None) -> TaskState:
 
 def test_a_chain_of_fixes_starts_from_the_first_task_found() -> None:
     tasks = {state.id: state for state in (task("1"), task("2", "1"), task("3", "2"))}
-    assert find_fix_root(tasks["3"], tasks.get).id == "1"
-    assert find_fix_root(task("4", "gone"), tasks.get).id == "4"
+    assert find_root_on_board(tasks["3"], tasks.get).id == "1"
+    assert find_root_on_board(task("4", "gone"), tasks.get).id == "4"
 
 
 def history(*subjects: str) -> tuple[Commit, ...]:

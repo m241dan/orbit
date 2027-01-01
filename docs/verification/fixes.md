@@ -51,11 +51,11 @@ task first, then each task it fixes toward the root, stopping before a task no l
 or one already passed, so a cycle of fixes ends. `list_fixed_from` starts the same walk from a
 task's own state, which heads the chain even once it's removed from the board; `list_fixed_chain`
 starts from an id, and lists nothing for one no longer on the board. The board's `list_fixed` and
-a merge hold's fix root (`find_fix_root`, the chain's last task, or the task itself when it fixes
-nothing) start from the state, so a fix removed after it completed still marks the findings filed
+a merge hold's fix root (`find_root_on_board`, in `fix_chains` too: the deepest task up the chain
+still on the board, or the task itself when it finds none) start from the state, so a fix removed after it completed still marks the findings filed
 in it and in the tasks it fixes fixed when it lands, and a removed fix of a fix still finds the
 root on the board. `mark_fixed`, a batch review's tasks and the proofs a task carries
-(`find_carrying_tasks`) start from an id. `find_root_id` walks the same chain from an id but keeps
+(`list_fixed_chain` itself) start from an id. `find_root_id_even_removed` walks the same chain from an id but keeps
 the first task it doesn't find (`MissingLink`, `kept` rather than `left_out`), naming the root even
 once it's removed from the board: a fix finds its [pair](../habitats/pairs.md#paired-coders) by
 it, since a pair names its sides by id. Removing a task makes its fixes fix what it fixed, each

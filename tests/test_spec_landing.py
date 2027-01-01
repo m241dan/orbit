@@ -25,6 +25,7 @@ from orbit.agent.domain.appeals import NO_APPEALS_BOOK, Appeal, AppealBook
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.changed_files import ChangedFiles
 from orbit.agent.domain.checks import CONFIG_PATH
+from orbit.agent.domain.fix_chains import list_fixed_chain
 from orbit.agent.domain.habitat_waits import MissingTool
 from orbit.agent.domain.habitats import (
     HABITAT_CONFIG_REFUSAL,
@@ -41,7 +42,6 @@ from orbit.agent.domain.proofs import (
     Proof,
     ProofsUnread,
     StoredProof,
-    find_carrying_tasks,
     list_offered_commands,
 )
 from orbit.agent.domain.spec_folder import (
@@ -169,7 +169,7 @@ async def carry(
 ) -> tuple[StoredProof, ...]:
     """The proofs ``task_id`` carries, its own and those of every task it fixes, as the session's
     store gives them."""
-    carrying = find_carrying_tasks(task_id, board.find)
+    carrying = list_fixed_chain(task_id, board.find)
     return tuple(stored for each in carrying for stored in proofs.get(each, ()))
 
 

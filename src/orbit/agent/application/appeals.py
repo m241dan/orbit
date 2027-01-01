@@ -78,7 +78,8 @@ from orbit.agent.domain.appeals import (
     word_test_unread,
     word_work_undropped,
 )
-from orbit.agent.domain.proofs import ProofsUnread, StoredProof, find_carrying_tasks
+from orbit.agent.domain.fix_chains import list_fixed_chain
+from orbit.agent.domain.proofs import ProofsUnread, StoredProof
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.repairs import Referral, VariantChange, word_variant_unsaved
 from orbit.agent.domain.spec_folder import choose_guarded_folder
@@ -155,7 +156,7 @@ class Appeals:
         self._book = book
 
     def _find_chain(self, task_id: str) -> tuple[str, ...]:
-        return find_carrying_tasks(task_id, self._parts.tasks.board.find)
+        return list_fixed_chain(task_id, self._parts.tasks.board.find)
 
     def collect_agreed(self, task_ids: Collection[str]) -> dict[str, str | None]:
         """The changes to the spec folder the appeals of ``task_ids`` and the tasks they fix

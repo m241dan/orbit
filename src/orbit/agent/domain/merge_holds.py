@@ -1,11 +1,10 @@
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal, assert_never
 
 from pydantic import NonNegativeInt
 
 from orbit.agent.domain.commits import Commit
-from orbit.agent.domain.fix_chains import list_fixed_from
 from orbit.agent.domain.roles import SuggestionMode
 from orbit.agent.domain.verification import (
     CheckSet,
@@ -13,7 +12,7 @@ from orbit.agent.domain.verification import (
     VerificationStep,
     choose_visibility,
 )
-from orbit.protocol import MergeHold, TaskState, extract_title
+from orbit.protocol import MergeHold, extract_title
 from orbit.wording import counted, shorten_commit, word_undone
 
 FIX_TITLE = "Fix the failing set: "
@@ -444,11 +443,6 @@ def set_fix_prompt(hold: Hold, subjects: Sequence[str] | None, report: str) -> s
 def find_fixed_set(prompt: str) -> str | None:
     title = extract_title(prompt)
     return title.removeprefix(FIX_TITLE) if title.startswith(FIX_TITLE) else None
-
-
-def find_fix_root(state: TaskState, find: Callable[[str], TaskState | None]) -> TaskState:
-    root = find(list_fixed_from(state, find)[-1])
-    return state if root is None else root
 
 
 Beneath = Literal["kept", "set_aside"]

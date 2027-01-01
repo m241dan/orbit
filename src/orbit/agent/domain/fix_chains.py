@@ -20,7 +20,14 @@ def list_fixed_from(state: TaskState, find: Callable[[str], TaskState | None]) -
     return _follow_fixes(state.fixes, find, (state.id,), "left_out")
 
 
-def find_root_id(task_id: str, find: Callable[[str], TaskState | None]) -> str:
+def find_root_on_board(state: TaskState, find: Callable[[str], TaskState | None]) -> TaskState:
+    """The deepest task up the chain of fixes from ``state`` that ``find`` still finds, or
+    ``state`` itself when it finds none of them."""
+    root = find(_follow_fixes(state.fixes, find, (state.id,), "left_out")[-1])
+    return state if root is None else root
+
+
+def find_root_id_even_removed(task_id: str, find: Callable[[str], TaskState | None]) -> str:
     """The id of the task the chain of fixes from task ``task_id`` started from: the chain's
     last, or the first task up it that ``find`` doesn't find, since a task removed from the board
     still keeps its id where others, such as a pair, recorded it."""

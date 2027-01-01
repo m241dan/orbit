@@ -7,6 +7,7 @@ from orbit.agent.application.failures import outcome
 from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore, StoreFailed
 from orbit.agent.application.storage_halt import Halting, written
+from orbit.agent.domain.fix_chains import list_fixed_chain
 from orbit.agent.domain.merge_pass import find_proven_filings
 from orbit.agent.domain.proofs import (
     FindingKey,
@@ -15,7 +16,6 @@ from orbit.agent.domain.proofs import (
     ProofFiling,
     ProofsUnread,
     StoredProof,
-    find_carrying_tasks,
     word_carried_proofs_unread,
     word_proofs_unlanded,
 )
@@ -98,7 +98,7 @@ async def read_carried_proofs(
     """The proofs task ``task_id`` of the session ``session_id`` carries, its own and those of
     every task it fixes up its chain, once the proofs being given those tasks in ``carries`` are
     written; or why they can't be read, recorded on the span current."""
-    carrying = find_carrying_tasks(task_id, find)
+    carrying = list_fixed_chain(task_id, find)
     await carries.wait_for(carrying)
     carried = await read_session_proofs(
         partial(store.list_task_proofs, session_id, carrying),

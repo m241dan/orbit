@@ -192,12 +192,12 @@ A coder whose task is a side of a `working` pair, or fixes one, is that side's c
 task's place in the pair (`Pairing`, in `orbit.agent.domain.peer_mail`: the pair, its task, its
 side, `provider` or `consumer`, and the contract's latest version) is found as each agent is
 launched (`find_pairing`). A fix's place is that of the task its chain of fixes started from
-(`find_root_id`, in `orbit.agent.domain.fix_chains`, the one walk up a chain of fixes, which the
+(`find_root_id_even_removed`, in `orbit.agent.domain.fix_chains`, the one walk up a chain of fixes, which the
 workspace host gives the board's tasks), so a fix's agent works to the same contract and reads the
 same mail. A cycle of fixes ends at the last task before it repeats. A pair keeps its sides by
 task id, and removing a task that's no longer a draft leaves its pair as it is, so a fix whose root
 was removed from the board still finds the root's pairing by the removed root's id, where a merge
-hold's `find_fix_root` stops at the last task still on the board.
+hold's `find_root_on_board` stops at the last task still on the board.
 `WorkspacePairs` (in `orbit.agent.application.workspace_pairs`), one per workspace host, finds it
 through the control plane's `TaskPairs`, in the workspace's open session; the desk keeps it for
 the agent while it runs. The same facade carries the planner's proposals and revisions, the

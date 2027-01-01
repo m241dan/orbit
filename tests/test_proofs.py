@@ -30,7 +30,6 @@ from orbit.agent.domain.proofs import (
     classify_prerun,
     classify_proof_step,
     classify_step,
-    find_carrying_tasks,
     find_earliest_commit,
     find_hidden_variant,
     find_spec_folder,
@@ -56,7 +55,6 @@ from orbit.agent.domain.verification import (
     Verdicts,
     VerificationStep,
 )
-from orbit.protocol import TaskSpec, TaskState
 
 TEST_PROOF = Proof(
     session_id="s1",
@@ -141,31 +139,6 @@ def test_each_kind_of_proof_has_its_own_folder_in_the_spec_folder(
     kind: ProofKind, folder: str
 ) -> None:
     assert build_kind_folder("orbit-spec", kind) == folder
-
-
-def chain(*links: tuple[str, str | None]) -> dict[str, TaskState]:
-    return {
-        task_id: TaskState(id=task_id, task=TaskSpec(prompt="Fix it."), fixes=fixes)
-        for task_id, fixes in links
-    }
-
-
-@pytest.mark.parametrize(
-    ("tasks", "carrying"),
-    [
-        (chain(("7", None)), ("7",)),
-        (chain(("7", "6"), ("6", "5"), ("5", None)), ("7", "6", "5")),
-        (chain(("7", "6"), ("6", "7")), ("7", "6")),
-        (chain(("7", "7")), ("7",)),
-        (chain(("7", "6"), ("6", "5")), ("7", "6")),
-        (chain(), ()),
-    ],
-    ids=["no fixes", "a chain", "a cycle", "fixing itself", "a missing task", "missing itself"],
-)
-def test_a_task_carries_the_proofs_of_every_task_up_its_fixes_chain(
-    tasks: dict[str, TaskState], carrying: tuple[str, ...]
-) -> None:
-    assert find_carrying_tasks("7", tasks.get) == carrying
 
 
 def test_carried_proofs_are_worded_with_their_files_and_command_and_a_rules_place() -> None:

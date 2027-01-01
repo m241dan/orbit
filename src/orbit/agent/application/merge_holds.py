@@ -9,6 +9,7 @@ from orbit.agent.application.ports import CoderTree, Publish, SessionStore, Stor
 from orbit.agent.application.set_runs import SetResult
 from orbit.agent.application.storage_halt import Halting, written
 from orbit.agent.application.tasks import Tasks
+from orbit.agent.domain.fix_chains import find_root_on_board
 from orbit.agent.domain.merge_holds import (
     NONE_LIFTED,
     AnyHold,
@@ -32,7 +33,6 @@ from orbit.agent.domain.merge_holds import (
     filter_finding_holds,
     filter_set_holds,
     filter_unchecked_holds,
-    find_fix_root,
     find_fixed_set,
     find_hold,
     find_visibility,
@@ -210,7 +210,7 @@ class MergeHolds:
     def is_fix(self, state: TaskState) -> bool:
         """Whether the task that is ``state`` is, or carries on from, the latest fix for a hold on,
         whose work lands despite the holds."""
-        root = find_fix_root(state, self._board.find).id
+        root = find_root_on_board(state, self._board.find).id
         fixing = any(hold.task == root for hold in filter_finding_holds(self._holds))
         return fixing or self.fix_of(state) is not None
 
@@ -301,7 +301,7 @@ class MergeHolds:
         )
 
     def _fixes(self, state: TaskState) -> str | None:
-        return find_fixed_set(find_fix_root(state, self._board.find).task.prompt)
+        return find_fixed_set(find_root_on_board(state, self._board.find).task.prompt)
 
     async def _queue_fix(
         self, hold: Hold, step: VerificationStep, trigger: str, visibility: SetVisibility

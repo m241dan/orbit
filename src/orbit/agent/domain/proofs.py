@@ -1,9 +1,8 @@
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, assert_never
 
-from orbit.agent.domain.fix_chains import list_fixed_chain
 from orbit.agent.domain.verification import (
     StepFailed,
     StepKilled,
@@ -140,10 +139,6 @@ def has_landed_work(state: TaskState) -> bool:
     return state.status == "completed" and (
         state.commit is not None or state.reason == ALREADY_FIXED or state.landed_fix is not None
     )
-
-
-def find_carrying_tasks(task_id: str, find: Callable[[str], TaskState | None]) -> tuple[str, ...]:
-    return list_fixed_chain(task_id, find)
 
 
 def word_carried_proofs(proofs: Sequence[Proof]) -> str:

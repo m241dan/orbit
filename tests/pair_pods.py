@@ -20,7 +20,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.run_mounts import HandedFiles, RunMounts
 from orbit.agent.application.turn_containers import TurnContainers
 from orbit.agent.application.workspace_pairs import WorkspacePairs
-from orbit.agent.domain.fix_chains import find_root_id
+from orbit.agent.domain.fix_chains import find_root_id_even_removed
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import Pairing
 from orbit.execution import ignore_change
@@ -216,13 +216,15 @@ class PairedMail(WorkspacePairs):
     working pair; each task whose work it's told is parked is noted in :attr:`parked`."""
 
     def __init__(self, paired: set[str], find: Callable[[str], TaskState | None]) -> None:
-        super().__init__("w1", lambda: "s1", ignore_change, partial(find_root_id, find=find))
+        super().__init__(
+            "w1", lambda: "s1", ignore_change, partial(find_root_id_even_removed, find=find)
+        )
         self.paired = paired
         self.find = find
         self.parked: list[str] = []
 
     async def find_pairing(self, task_id: str) -> Pairing | None:
-        first = find_root_id(task_id, self.find)
+        first = find_root_id_even_removed(task_id, self.find)
         if first not in self.paired:
             return None
         task = TaskRef("w1", "s1", first)

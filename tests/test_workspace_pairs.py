@@ -7,7 +7,7 @@ from orbit.agent.application.outbox import PairsRead
 from orbit.agent.application.task_pairs import TaskPairs
 from orbit.agent.application.workspace_pairs import NO_WORKSPACE_PAIRS, WorkspacePairs
 from orbit.agent.domain.contract_changes import REQUEST_GONE, ChangeRequest
-from orbit.agent.domain.fix_chains import find_root_id
+from orbit.agent.domain.fix_chains import find_root_id_even_removed
 from orbit.agent.domain.pair_proposals import PAIRS_UNAVAILABLE, PairProposed
 from orbit.agent.domain.pairs import Contract, TaskPair, TaskRef
 from orbit.agent.domain.peer_mail import NO_MAIL, PAIR_GONE, Pairing
@@ -97,7 +97,7 @@ def given(pairs: TaskPairs | None, board: Mapping[str, str | None] | None = None
         task_id: TaskState(id=task_id, task=TaskSpec(prompt="Fix it."), fixes=fixes)
         for task_id, fixes in (board or {}).items()
     }
-    find_root = partial(find_root_id, find=found.get)
+    find_root = partial(find_root_id_even_removed, find=found.get)
     return WorkspacePairs("api", lambda: "api-1", lambda: pairs, find_root, lambda: 3)
 
 

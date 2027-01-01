@@ -3,8 +3,11 @@ from datetime import UTC, datetime
 import pytest
 
 from orbit.agent.domain.board import TaskBoard
-from orbit.agent.domain.fix_chains import find_root_id, list_fixed_chain
-from orbit.agent.domain.merge_holds import find_fix_root
+from orbit.agent.domain.fix_chains import (
+    find_root_id_even_removed,
+    find_root_on_board,
+    list_fixed_chain,
+)
 from orbit.protocol import TaskSpec, TaskState
 
 NOW = datetime(2026, 12, 30, tzinfo=UTC)
@@ -60,7 +63,7 @@ def test_a_fix_completing_in_a_cycle_completes_the_others_once_each() -> None:
 
 def test_the_root_of_a_cycle_of_fixes_is_the_last_task_before_it_repeats() -> None:
     tasks = chain(("1", "3"), ("2", "1"), ("3", "2"))
-    assert find_fix_root(tasks["3"], tasks.get).id == "1"
+    assert find_root_on_board(tasks["3"], tasks.get).id == "1"
 
 
 @pytest.mark.parametrize(
@@ -78,14 +81,40 @@ def test_the_root_of_a_cycle_of_fixes_is_the_last_task_before_it_repeats() -> No
 def test_the_root_id_of_a_chain_of_fixes_is_its_last_task_or_the_first_removed_one(
     tasks: dict[str, TaskState], root: str
 ) -> None:
-    assert find_root_id("7", tasks.get) == root
+    assert find_root_id_even_removed("7", tasks.get) == root
 
 
 def test_the_root_id_and_the_fix_root_agree_while_every_link_is_on_the_board() -> None:
     tasks = chain(("7", "6"), ("6", "5"), ("5", None))
-    assert find_root_id("7", tasks.get) == find_fix_root(tasks["7"], tasks.get).id
+    assert find_root_id_even_removed("7", tasks.get) == find_root_on_board(tasks["7"], tasks.get).id
 
 
 def test_the_root_id_keeps_a_removed_root_the_fix_root_stops_before() -> None:
     tasks = chain(("7", "6"), ("6", "5"))
-    assert (find_root_id("7", tasks.get), find_fix_root(tasks["7"], tasks.get).id) == ("5", "6")
+    assert (
+        find_root_id_even_removed("7", tasks.get),
+        find_root_on_board(tasks["7"], tasks.get).id,
+    ) == ("5", "6")
+
+
+@pytest.mark.parametrize(
+    ("tasks", "root"),
+    [
+        (chain(("7", None)), "7"),
+        (chain(("7", "6"), ("6", "5"), ("5", None)), "5"),
+        (chain(("7", "6"), ("6", "5")), "6"),
+        (chain(("6", "5")), "6"),
+        (chain(("7", "7")), "7"),
+    ],
+    ids=["no fixes", "a chain of three", "a removed root", "removed itself", "fixing itself"],
+)
+def test_the_root_on_the_board_is_the_deepest_task_found_or_the_task_itself(
+    tasks: dict[str, TaskState], root: str
+) -> None:
+    start = tasks.get("7", TaskState(id="7", task=TaskSpec(prompt="Fix it."), fixes="6"))
+    assert find_root_on_board(start, tasks.get).id == root
+
+
+def test_a_task_fixing_a_task_no_longer_on_the_board_is_its_own_root() -> None:
+    start = TaskState(id="7", task=TaskSpec(prompt="Fix it."), fixes="6")
+    assert find_root_on_board(start, chain().get) == start
