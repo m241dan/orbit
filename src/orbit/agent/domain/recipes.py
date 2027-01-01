@@ -250,6 +250,16 @@ def _find_newest(
     return next((image for image in reversed(images) if is_wanted(image)), None)
 
 
+def is_new_to_record(record: HabitatRecord, image: RecipeImage) -> bool:
+    """Whether the landed ``image`` tells ``record`` something it lacks, and must be taken into it:
+    another slice, verify steps confirmed with it other than ``record``'s, or other hosts."""
+    return (
+        image.slice_digest != record.slice_digest
+        or (image.verify is not None and image.verify != record.verify)
+        or image.allowed_hosts != record.allowed_hosts
+    )
+
+
 def take_recipe_image(
     record: HabitatRecord, image: RecipeImage, landed: tuple[str, Mapping[str, str]], now: datetime
 ) -> HabitatRecord:

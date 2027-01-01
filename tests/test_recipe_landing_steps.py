@@ -140,6 +140,25 @@ async def test_a_landed_recipe_kept_without_verify_steps_keeps_the_records() -> 
     assert made.record.verify == PROVEN.verify
 
 
+async def test_a_landed_recipe_kept_without_steps_and_with_the_records_slice_is_only_dropped() -> (
+    None
+):
+    made = await landings_over(
+        replace(
+            image_of("1"),
+            habitat_digest="sha256:habitat",
+            slice_digest="sha256:slice",
+            allowed_hosts=PROVEN.allowed_hosts,
+        )
+    )
+    land(made, {"Dockerfile": PROTOC})
+
+    await made.landings.take()
+
+    assert made.record == PROVEN
+    assert made.store.recipe_images == ()
+
+
 async def test_a_base_without_a_proven_recipe_takes_nothing() -> None:
     made = await landings_over(image_of("1"))
 

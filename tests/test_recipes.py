@@ -21,6 +21,7 @@ from orbit.agent.domain.recipes import (
     find_landed_image,
     find_moved_image,
     find_task_image,
+    is_new_to_record,
     is_waiting_for_rebase,
     keep_recipe_image,
     list_ended_images,
@@ -473,6 +474,27 @@ def test_an_image_kept_without_verify_steps_proves_the_record_with_its_own() -> 
     )
 
     assert taken.verify == own
+
+
+RECORDS_STEPS = (VerificationStep("Old", ("old",)),)
+RECORDS_IMAGE = replace(image_for(WITH_PROTOC), slice_digest="sha256:slice")
+
+
+@pytest.mark.parametrize(
+    ("image", "is_new"),
+    [
+        (image_for(WITH_PROTOC), True),
+        (replace(RECORDS_IMAGE, verify=(VerificationStep("New", ("new",)),)), True),
+        (RECORDS_IMAGE, False),
+        (replace(RECORDS_IMAGE, verify=RECORDS_STEPS), False),
+        (replace(RECORDS_IMAGE, verify=RECORDS_STEPS, allowed_hosts=("pypi.org",)), True),
+    ],
+    ids=["slice differs", "verify differs", "verify none", "verify equal", "hosts differ"],
+)
+def test_a_landed_image_is_new_to_the_record_when_its_slice_steps_or_hosts_differ(
+    image: RecipeImage, is_new: bool
+) -> None:
+    assert is_new_to_record(replace(PROVEN, verify=RECORDS_STEPS), image) is is_new
 
 
 LIVE_IMAGE = image_for(WITH_PROTOC, "3")

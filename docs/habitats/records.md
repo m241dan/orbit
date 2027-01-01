@@ -163,7 +163,11 @@ choose as `choose_image` does.
 [Landing the recipe](needs.md#landing-the-recipe)). After every landing in a listed workspace,
 and whenever it checks ended tasks, it takes the image proven for the recipe the base now has,
 any session's (`find_landed_image`), as the repository's: the record proven with it
-(`take_recipe_image`) unless it already has its slice, then the image deleted, then the images
+(`take_recipe_image`) when the image tells the record something it lacks (`is_new_to_record`):
+another slice, verify steps confirmed with it other than the record's, or other allowed hosts. An
+image kept with a confirmation whose slice equalled the record's is still taken for its steps,
+while one kept without steps and with the record's slice and hosts isn't. Then the image is
+deleted, then the images
 no one holds removed (`HabitatBuilder.remove_superseded`). Each step comes after the one that can
 fail before it, so a record that couldn't be saved keeps the image for the next try, and an image
 that couldn't be deleted is only deleted next time.

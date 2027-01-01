@@ -19,6 +19,7 @@ from orbit.agent.domain.recipes import (
     RecipeImage,
     find_landed_image,
     find_moved_image,
+    is_new_to_record,
     list_ended_images,
     list_landable_recipes,
     list_recipe_carriers,
@@ -158,7 +159,7 @@ class RecipeLandings:
         record = parts.detection.record
         if landed is None or record is None:
             return
-        if record.slice_digest != landed.slice_digest:
+        if is_new_to_record(record, landed):
             tree = parts.recipes.tree
             inputs = await read_habitat_inputs(
                 tree, base.commit, landed.dockerfile_path, parts.config

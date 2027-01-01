@@ -222,7 +222,8 @@ any other change to the habitat's Dockerfile or keys. Once the merge succeeds, t
 record takes the recipe's image (`RecipeLandings.take`, from the work lane right after the
 landing): the record proven with its digests, hosts, Dockerfile, target and the verify steps
 confirmed with it (the record's own for an image kept without them), the landing's commit
-and the inputs there (`take_recipe_image`), saved, and then the recipe image deleted, so the next
+and the inputs there (`take_recipe_image`), saved when the image's slice, confirmed steps or hosts
+differ from the record's (`is_new_to_record`), and then the recipe image deleted, so the next
 coder's work, carrying the base's recipe again, runs on it, and the landing's input check finds
 nothing stale to rebuild. Runs that started before, a prover's or a reviewer's, keep the image
 they hold until they end (`HeldImages`), and the images no one holds then go (see
