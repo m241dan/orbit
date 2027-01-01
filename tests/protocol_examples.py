@@ -322,6 +322,8 @@ SCENARIO = ScenarioChanged(
     written=True,
     unrecorded=UnrecordedRunsState(count=2, since=WHEN, reason="killed"),
     blocked_by="4",
+    without="someone types 10,000 hours and one test runs for over a year",
+    adds="a limit of one week",
 )
 
 HABITAT = HabitatChanged(

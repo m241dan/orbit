@@ -59,7 +59,12 @@ state (`Scenario`, in `orbit.agent.domain.scenarios`) holds:
   never a test's files, command, seed or output); none since its last result, rewrite or edit
   (see [Running them](#running-them)). It's kept in three nullable columns,
   `unrecorded_count`, `unrecorded_since` (ISO text in UTC, as `at`) and `unrecorded_reason`,
-  which rows written before they were kept read as none.
+  which rows written before they were kept read as none;
+- `without`, one line on what goes wrong if its behaviour doesn't hold, and `adds`, one line
+  naming the rule it adds to the owner's design, none when it adds none, both as its proposer
+  gave them (see [The scenario tools](#the-scenario-tools)). They're kept in two nullable
+  columns of the same names, which rows written before they were kept read as none, so a
+  scenario proposed before then goes out with neither.
 
 Its files, each by path with its text, and the `command` that runs them are kept apart, as
 `ScenarioFiles`, in the same row, with its `last_output`: the trimmed output (`trim_output`) of
@@ -292,7 +297,8 @@ to the interface the plan declares, to bring the system up and down exactly as t
 says, through the helpers and signatures it names, checked against the code in its copy, and,
 when that part is missing or doesn't match the code, to write no scenario that depends on a
 guess and say what's missing or wrong, naming the plan's record, in its `complete_task` summary,
-or in `give_up`'s reason when no scenario its task names can be written, a repair included; to propose what the plan requires that no line covers, to
+or in `give_up`'s reason when no scenario its task names can be written, a repair included; to propose what the plan requires that no line covers, with its `without`
+line and, when the record doesn't state the rule, its `adds` line, to
 write plain tests under `.orbit-hidden/` whose docstrings are the scenarios' sentences, to need
 no network, and to keep every file, value and output out of its reports, notes and summary,
 which name scenarios by title only.
@@ -358,13 +364,18 @@ calling one is refused as for any tool it hasn't. Each is answered by `ScenarioT
 (`orbit.agent.application.scenario_tools`), which each workspace's host gives its desk over its
 `Scenarios`; its arguments are parsed by `orbit.agent.domain.scenario_tools`.
 
-- `propose_scenario(title, sentence, needs, interface)`: one behaviour, as a scenario drafted
-  for the owner to approve. `title` is one line of at most 120 characters; `sentence` one line
-  of at most 500 holding `Given`, `When` and `Then` in that order, in any case (otherwise
-  `Write the sentence as one line: Given …, When …, Then ….`); `needs` the ids of tasks on the
-  board, an unknown one refused by name; `interface` the part of the interface the plan declares
-  that the scenario calls, its commands, events, CLI or signatures, at most 2000 characters. The
-  scenario is added as a waiting draft of the session, its author the calling role's name and its
+- `propose_scenario(title, sentence, needs, interface, without, adds=None)`: one behaviour, as a
+  scenario drafted for the owner to approve. `title` is one line of at most 120 characters;
+  `sentence` one line of at most 500 holding `Given`, `When` and `Then` in that order, in any
+  case (otherwise `Write the sentence as one line: Given …, When …, Then ….`); `needs` the ids of
+  tasks on the board, an unknown one refused by name; `interface` the part of the interface the
+  plan declares that the scenario calls, its commands, events, CLI or signatures, at most 2000
+  characters; `without`, required, one line of at most 200 characters (`MAX_WHY_CHARACTERS`) on
+  what goes wrong if the behaviour doesn't hold (otherwise `Say in one line of at most 200
+  characters what goes wrong without this behaviour.`); and `adds`, optional, one line of at most
+  200 naming the rule the owner's design doesn't state (otherwise `Name in one line of at most
+  200 characters the rule your design doesn't state, or leave adds out.`), an empty or blank one
+  read as none. Both are stripped and kept with the scenario. The scenario is added as a waiting draft of the session, its author the calling role's name and its
   time the host's clock, and is published; the reply is `Proposed S<id>: <title>. It counts once
   the owner approves its title.` A task's run, or a turn of the planner's, proposes at most 30
   (`MAX_SCENARIO_PROPOSALS`, counted by `ScenarioProposals`); the 31st is refused, and a proposal
@@ -417,8 +428,13 @@ changes any of it updates the interface in the record in the same task, besides 
 started control plane over the workspace host, with a proven habitat, through the test helpers
 `.orbit/skills/orbit/SKILL.md` names, whose module paths, parameters and return types a test
 checks against the helpers' code. After proposing a phase's tasks, it calls
-`propose_scenario` once per line, `needs` naming the draft ids of the tasks that deliver it and
-`interface` what it calls, so each line is stored with author `planner`, as a waiting draft. The
+`propose_scenario` once per line, `needs` naming the draft ids of the tasks that deliver it,
+`interface` what it calls, `without` what goes wrong if the behaviour doesn't hold and, only when
+the record doesn't state the rule the line checks, `adds` naming it, so each line is stored with
+author `planner`, as a waiting draft. Its instructions, and the scenario writer's for the lines it
+proposes, give the example: without "someone types 10,000 hours and one test runs for over a
+year", adds "a limit of one week"; like the sentence, neither gives a value or a step from the
+test. The
 **Done** part of each task's prompt cites the sentences of the scenarios it helps deliver. The
 sentence is shared and the examples hidden: a scenario's step code, fixtures and example values
 are never in a prompt or record. The planner never consults or messages the scenario writer,

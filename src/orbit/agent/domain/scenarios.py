@@ -59,8 +59,10 @@ class Scenario:
     ever listed it, kept when that task is removed, or, as it was approved, it was found late
     and waits for a writer's task of its own or on time for its phase's writer, unlisted until
     then, ``question`` is the arbiter's question waiting for the owner's answer, if one is,
-    and ``unrecorded`` counts its runs in a row that gave no result, none since its last result,
-    rewrite or edit."""
+    ``unrecorded`` counts its runs in a row that gave no result, none since its last result,
+    rewrite or edit, and ``without`` says what goes wrong if its behaviour doesn't hold and
+    ``adds`` the rule it adds to the owner's design, each as its proposer gave it, none for one
+    proposed before they were kept or, for ``adds``, when it adds none."""
 
     session_id: str
     title: str
@@ -77,6 +79,8 @@ class Scenario:
     question: str | None = None
     listing: ScenarioListing = UNLISTED_SCENARIO
     unrecorded: UnrecordedRuns | None = None
+    without: str | None = None
+    adds: str | None = None
 
 
 @dataclass(frozen=True)
@@ -146,6 +150,8 @@ def describe_scenario(stored: StoredScenario, blocked_by: str | None) -> Scenari
         written=scenario.writing == WRITTEN_SCENARIO,
         unrecorded=_describe_unrecorded(scenario.unrecorded),
         blocked_by=blocked_by,
+        without=scenario.without,
+        adds=scenario.adds,
     )
 
 

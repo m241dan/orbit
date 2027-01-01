@@ -68,7 +68,10 @@ every scenario `unlisted` (migration 42), and the workspace host decides each ap
 as it next opens the session's scenarios. Three nullable columns of the state keep a scenario's runs in a row without a result (`unrecorded_count`, `unrecorded_since`
 as ISO text in UTC, and `unrecorded_reason`), written with every state write and cleared to
 none with it; stores from before them upgrade with every scenario kept and none counted
-(migration 46, which changes only this table).
+(migration 46, which changes only this table). Two more nullable columns keep what goes wrong
+without a scenario's behaviour (`without`) and the rule it adds to the owner's design (`adds`),
+written with every state write; stores from before them upgrade with every scenario kept and
+both read as none (migration 47, which changes only this table).
 
 The `turn_memory` table (migration 43, which changes no other table or row) keeps a row a turn
 as it ends (see [How a turn runs in a container](../habitats/runs.md#the-memory-a-turn-used)):

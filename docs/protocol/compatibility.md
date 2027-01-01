@@ -204,3 +204,9 @@ never gets the event, which goes only to the connection that sent the command (s
 and `blocked_by`, a needed task that ended without landing, each defaulting to none, came within
 version 7; an older frontend ignores the fields, and a newer frontend joined to an older backend
 reads them as none (see [Scenarios on the wire](scenarios.md)).
+
+`ScenarioChanged`'s `without`, what goes wrong if the scenario's behaviour doesn't hold, and
+`adds`, the rule it adds to the owner's design, each defaulting to none, came within version 7
+with `propose_scenario`'s arguments of the same names; an older frontend ignores the fields, and
+a newer frontend joined to an older backend, or shown a scenario proposed before they were kept,
+reads them as none (see [Scenarios on the wire](scenarios.md)).

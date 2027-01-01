@@ -20,7 +20,12 @@ from orbit.agent.domain.scenarios import (
     is_retired,
     refuse_scenario_save,
 )
-from orbit.agent.domain.tool_arguments import read_integer, read_strings, read_text
+from orbit.agent.domain.tool_arguments import (
+    read_integer,
+    read_optional_text,
+    read_strings,
+    read_text,
+)
 from orbit.protocol.scenarios import name_scenario
 from orbit.wording import counted
 
@@ -28,6 +33,7 @@ MAX_SCENARIO_PROPOSALS: Final = 30
 MAX_LIVE_SCENARIOS: Final = 300
 MAX_TITLE_CHARACTERS: Final = 120
 MAX_SENTENCE_CHARACTERS: Final = 500
+MAX_WHY_CHARACTERS: Final = 200
 MAX_INTERFACE_CHARACTERS: Final = 2000
 LARGEST_SCENARIO_ID: Final = 2**63 - 1
 HIDDEN_PREFIX: Final = f"{HIDDEN_FOLDER}/"
@@ -37,6 +43,14 @@ SENTENCE_SHAPE: Final = re.compile(r"\bgiven\b.*\bwhen\b.*\bthen\b", re.IGNORECA
 
 NO_TITLE = f"Give the scenario a title: one line of at most {MAX_TITLE_CHARACTERS} characters."
 BAD_SENTENCE = "Write the sentence as one line: Given …, When …, Then …."
+NO_WITHOUT = (
+    f"Say in one line of at most {MAX_WHY_CHARACTERS} characters what goes wrong without this"
+    " behaviour."
+)
+BAD_ADDS = (
+    f"Name in one line of at most {MAX_WHY_CHARACTERS} characters the rule your design doesn't"
+    " state, or leave adds out."
+)
 NO_NEEDS = "Name the tasks that deliver the scenario in needs, as a list of their ids."
 NO_INTERFACE = (
     "Say which declared interface the scenario calls, in at most"
@@ -56,10 +70,15 @@ NO_SCENARIOS_YET = "No scenarios yet."
 
 @dataclass(frozen=True)
 class ScenarioProposal:
+    """A proposed scenario: its ``title``, ``sentence``, ``needs`` and ``interface``, what goes
+    wrong ``without`` its behaviour and the rule it ``adds`` to the owner's design, if one."""
+
     title: str
     sentence: str
     needs: tuple[str, ...]
     interface: str
+    without: str | None = None
+    adds: str | None = None
 
 
 @dataclass(frozen=True)
@@ -77,19 +96,27 @@ def read_scenario_proposal(
 ) -> ScenarioProposal | ArgumentsRefused:
     """The proposal ``arguments`` make, whose needs are among ``tasks``, the ids of the tasks on
     the board, or why it's refused."""
-    title = read_text(arguments, "title").strip()
-    sentence = read_text(arguments, "sentence").strip()
-    needs = _read_needs(arguments)
-    interface = read_text(arguments, "interface").strip()
-    refusal = (
-        _refuse_title(title)
-        or _refuse_sentence(sentence)
-        or _refuse_needs(needs, tasks)
-        or _refuse_interface(interface)
+    proposal = ScenarioProposal(
+        title=read_text(arguments, "title").strip(),
+        sentence=read_text(arguments, "sentence").strip(),
+        needs=_read_needs(arguments),
+        interface=read_text(arguments, "interface").strip(),
+        without=_read_line(arguments, "without"),
+        adds=_read_line(arguments, "adds"),
     )
-    if refusal is not None:
-        return ArgumentsRefused(refusal)
-    return ScenarioProposal(title, sentence, needs, interface)
+    refusal = _refuse_proposal(proposal, tasks)
+    return proposal if refusal is None else ArgumentsRefused(refusal)
+
+
+def _refuse_proposal(proposal: ScenarioProposal, tasks: Collection[str]) -> str | None:
+    return (
+        _refuse_title(proposal.title)
+        or _refuse_sentence(proposal.sentence)
+        or _refuse_needs(proposal.needs, tasks)
+        or _refuse_interface(proposal.interface)
+        or _refuse_why(proposal.without, NO_WITHOUT)
+        or _refuse_adds(proposal.adds)
+    )
 
 
 def _read_needs(arguments: Mapping[str, Any]) -> tuple[str, ...]:
@@ -97,8 +124,22 @@ def _read_needs(arguments: Mapping[str, Any]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(need for need in given if need))
 
 
+def _read_line(arguments: Mapping[str, Any], name: str) -> str | None:
+    line = (read_optional_text(arguments, name) or "").strip()
+    return line or None
+
+
 def _is_one_line(text: str) -> bool:
     return text.splitlines() == [text]
+
+
+def _refuse_why(line: str | None, refusal: str) -> str | None:
+    fits = line is not None and _is_one_line(line) and len(line) <= MAX_WHY_CHARACTERS
+    return None if fits else refusal
+
+
+def _refuse_adds(adds: str | None) -> str | None:
+    return None if adds is None else _refuse_why(adds, BAD_ADDS)
 
 
 def _refuse_title(title: str) -> str | None:

@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Scenarios on the wire
-description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs, the arbiter's question, whether its test is written, its runs in a row without a result and the need blocking it to frontends, never its files or command, STUCK_RUNS, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
+description: ScenarioChanged, the event that carries a hidden scenario's title, sentence, author, approval, status, needs, the arbiter's question, whether its test is written, its runs in a row without a result, the need blocking it, what goes wrong without it and the rule it adds to frontends, never its files or command, STUCK_RUNS, the Snapshot's scenarios, ApproveScenarios, the command approving titles, RetireScenarios, the command retiring scenarios, and AnswerScenario, the command answering a question, added within version 7.
 covers:
   - src/orbit/protocol/events.py
   - src/orbit/protocol/commands.py
@@ -34,10 +34,14 @@ to frontends, as it now stands:
   once it's rewritten or edited;
 - `blocked_by`, the id of a task it needs that ended without landing, none while none did; it's
   worked out from the board, never stored, and the scenario goes out again whenever it changes
-  (see [How they reach frontends](../verification/scenarios.md#how-they-reach-frontends)).
+  (see [How they reach frontends](../verification/scenarios.md#how-they-reach-frontends));
+- `without`, one line on what goes wrong if its behaviour doesn't hold, and `adds`, one line
+  naming the rule it adds to the owner's design, as the agent proposing it gave them with
+  `propose_scenario`; `adds` is none when it adds none, and both are none for a scenario
+  proposed before they were kept.
 
-`written`, `unrecorded` and `blocked_by` came within version 7, each none by default, so an older
-frontend ignores them and an older orbit's events read as none (see
+`written`, `unrecorded`, `blocked_by`, `without` and `adds` came within version 7, each none by
+default, so an older frontend ignores them and an older orbit's events read as none (see
 [Compatibility](compatibility.md)).
 
 The author, approval, status and unrecorded reason are open sets, plain strings with their known values as constants in

@@ -172,6 +172,8 @@ class ScenarioTools:
             needs=proposal.needs,
             author=author,
             at=self._clock(),
+            without=proposal.without,
+            adds=proposal.adds,
         )
         try:
             stored = await self._scenarios.add(scenario)

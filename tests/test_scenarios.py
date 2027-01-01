@@ -412,6 +412,24 @@ def test_a_scenarios_description_carries_its_runs_without_a_result() -> None:
     assert describe_scenario(stored(), None).unrecorded is None
 
 
+def test_a_scenarios_description_carries_why_it_matters_and_what_it_adds() -> None:
+    explained = changed(stored(), without="one test runs for a year", adds="a week's limit")
+    described = describe_scenario(explained, None)
+    assert (described.without, described.adds) == ("one test runs for a year", "a week's limit")
+    unexplained = describe_scenario(stored(), None)
+    assert (unexplained.without, unexplained.adds) == (None, None)
+
+
+def test_an_edit_keeps_why_a_scenario_matters_and_what_it_adds() -> None:
+    explained = changed(stored(), without="one test runs for a year", adds="a week's limit")
+    edited = edit_scenario(explained, "T", "S")
+    assert isinstance(edited, StoredScenario)
+    assert (edited.scenario.without, edited.scenario.adds) == (
+        "one test runs for a year",
+        "a week's limit",
+    )
+
+
 def test_a_scenarios_description_holds_none_of_its_files_or_command() -> None:
     described = describe_scenario(changed(stored(), writing="written"), None)
     assert "test_login" not in described.model_dump_json()

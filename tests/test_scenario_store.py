@@ -251,16 +251,64 @@ async def test_a_store_from_before_runs_were_counted_opens_with_its_scenarios_co
     asked = replace(WRITTEN, status="disputed", question=QUESTION, listing="listed")
     await store.update_scenario(StoredScenario(scenario_id, asked))
     await store.close()
-    with database(state) as connection:
-        for column in ("unrecorded_count", "unrecorded_since", "unrecorded_reason"):
-            connection.execute(f"ALTER TABLE scenarios DROP COLUMN {column}")
-        connection.execute(
-            "DELETE FROM schema_version WHERE version = (SELECT max(version) FROM schema_version)"
-        )
+    drop_columns(
+        state, ("without", "adds", "unrecorded_count", "unrecorded_since", "unrecorded_reason"), 2
+    )
 
     reopened = await open_store(workspace)
 
     assert await reopened.load_scenario(scenario_id) == written(scenario_id, asked)
+
+
+def drop_columns(state: Path, columns: tuple[str, ...], migrations: int) -> None:
+    with database(state) as connection:
+        for column in columns:
+            connection.execute(f"ALTER TABLE scenarios DROP COLUMN {column}")
+        connection.execute(
+            "DELETE FROM schema_version WHERE version > (SELECT max(version) - ? FROM"
+            " schema_version)",
+            (migrations,),
+        )
+
+
+WITHOUT = "someone types 10,000 hours and one test runs for over a year"
+ADDS = "a limit of one week"
+
+
+async def test_why_a_scenario_matters_and_what_it_adds_load_and_list_with_it(
+    stores: Stores,
+) -> None:
+    explained = replace(SCENARIO, without=WITHOUT, adds=ADDS)
+    scenario_id = await stores.store.add_scenario(explained)
+    only_without = await stores.store.add_scenario(replace(SCENARIO, without=WITHOUT))
+
+    assert await stores.store.load_scenario(scenario_id) == unwritten(scenario_id, explained)
+    [first, second] = await stores.store.list_scenarios("s1")
+    assert (first.scenario.without, first.scenario.adds) == (WITHOUT, ADDS)
+    assert (second.id, second.scenario.without, second.scenario.adds) == (
+        only_without,
+        WITHOUT,
+        None,
+    )
+
+
+async def test_a_store_from_before_why_lines_were_kept_opens_with_its_scenarios_reading_none(
+    open_store: Opener, state: Path, workspace: Path
+) -> None:
+    store = await open_store(workspace)
+    scenario_id = await add_written(store)
+    await store.close()
+    drop_columns(state, ("without", "adds"), 1)
+
+    reopened = await open_store(workspace)
+    loaded = await reopened.load_scenario(scenario_id)
+
+    assert loaded == written(scenario_id)
+    assert loaded is not None
+    assert (loaded.stored.scenario.without, loaded.stored.scenario.adds) == (None, None)
+    explained = replace(WRITTEN, without=WITHOUT, adds=ADDS)
+    assert await reopened.update_scenario(StoredScenario(scenario_id, explained))
+    assert await reopened.list_scenarios("s1") == (StoredScenario(scenario_id, explained),)
 
 
 @pytest.mark.parametrize(

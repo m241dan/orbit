@@ -23,7 +23,12 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.proving import MAX_PROOF_BYTES
 from orbit.agent.domain.roles import Role, Workspace
-from orbit.agent.domain.scenario_tools import MAX_LIVE_SCENARIOS, ScenarioProposal, ScenarioSave
+from orbit.agent.domain.scenario_tools import (
+    MAX_LIVE_SCENARIOS,
+    NO_WITHOUT,
+    ScenarioProposal,
+    ScenarioSave,
+)
 from orbit.agent.domain.scenarios import (
     Scenario,
     ScenarioFiles,
@@ -70,6 +75,7 @@ PROPOSAL: dict[str, Any] = {
     "sentence": "Given an expired token, When a user logs in, Then the login is refused.",
     "needs": ["1"],
     "interface": "POST /login",
+    "without": "a user whose token ran out still logs in",
 }
 
 SAVE: dict[str, Any] = {
@@ -91,6 +97,7 @@ SCENARIO = replace(
     interface="POST /login",
     at=AT,
 )
+PROPOSED = replace(SCENARIO, without=PROPOSAL["without"])
 
 
 def make_writer_role(workspace: Workspace = "copy") -> Role:
@@ -185,10 +192,31 @@ async def test_a_proposal_is_stored_as_a_waiting_draft_by_the_calling_role() -> 
     assert written.replies == [
         "Proposed S1: A late login is refused. It counts once the owner approves its title."
     ]
-    assert store.scenarios == {1: replace(SCENARIO, author=WRITER)}
+    assert store.scenarios == {1: replace(PROPOSED, author=WRITER)}
     [changed] = find_changes(written.published)
     assert (changed.scenario_id, changed.approval, changed.status) == (1, "draft", "waiting")
+    assert (changed.without, changed.adds) == (PROPOSAL["without"], None)
     assert written.proposals == 1
+
+
+async def test_a_proposal_with_without_and_adds_stores_both_and_sends_them() -> None:
+    store = FakeStore()
+    adds = "a token expires at the second it names"
+    written = await write(Writing([("propose_scenario", {**PROPOSAL, "adds": adds})], store))
+    assert store.scenarios == {1: replace(PROPOSED, author=WRITER, adds=adds)}
+    [changed] = find_changes(written.published)
+    assert (changed.without, changed.adds) == (PROPOSAL["without"], adds)
+
+
+async def test_a_proposal_without_a_without_line_is_refused_stored_and_counted_never() -> None:
+    store = FakeStore()
+    unexplained = {key: value for key, value in PROPOSAL.items() if key != "without"}
+    calls = [("propose_scenario", unexplained)] + [
+        ("propose_scenario", {**PROPOSAL, "title": f"Case {n}"}) for n in range(30)
+    ]
+    written = await write(Writing(calls, store=store))
+    assert (written.replies[0], written.errors) == (NO_WITHOUT, [True] + [False] * 30)
+    assert (len(store.scenarios), written.proposals) == (30, 30)
 
 
 async def test_a_proposal_needing_a_task_not_on_the_board_is_refused_naming_it() -> None:

@@ -817,6 +817,8 @@ async def test_the_scenario_tools_pass_their_arguments_to_the_handler() -> None:
         "sentence": "Given an expired token, When a user logs in, Then the login is refused.",
         "needs": ["3"],
         "interface": "POST /login",
+        "without": "an expired token still logs in",
+        "adds": "a token expires at the second it names",
     }
     save = {"id": 1, "files": [".orbit-hidden/test_x.py"], "command": ["pytest"]}
     judgement = {"scenario": 1, "verdict": "code", "words": "It lets the login in."}

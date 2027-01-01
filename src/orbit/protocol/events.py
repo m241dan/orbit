@@ -680,9 +680,11 @@ class ScenarioChanged(_Message):
     ``status``, the tasks it ``needs`` and the arbiter's ``question`` waiting for the owner's
     answer, if one is; ``written`` says whether its test is saved, ``unrecorded`` how many of
     its runs in a row gave no result, none since its last result, and ``blocked_by`` names a
-    task it needs that ended without landing, if one did; none of the three from an older
-    orbit. Its files and command are never sent. Sent to the connections of its workspace, and
-    logged in its session."""
+    task it needs that ended without landing, if one did; ``without`` says in one line what
+    goes wrong if its behaviour doesn't hold, and ``adds`` names in one line the rule it adds to
+    the owner's design, if it adds one; none of these five from an older orbit, nor ``without``
+    for a scenario proposed before it was kept. Its files and command are never sent. Sent to
+    the connections of its workspace, and logged in its session."""
 
     type: Literal["scenario_changed"] = "scenario_changed"
     scenario_id: int = Field(ge=1)
@@ -696,6 +698,8 @@ class ScenarioChanged(_Message):
     written: bool | None = None
     unrecorded: UnrecordedRunsState | None = None
     blocked_by: str | None = None
+    without: str | None = None
+    adds: str | None = None
 
 
 class Snapshot(_Message):

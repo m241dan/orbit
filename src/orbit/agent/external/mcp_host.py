@@ -38,7 +38,7 @@ from orbit.agent.domain.egress import (
 from orbit.agent.domain.finding_list import FINDINGS_PER_PAGE
 from orbit.agent.domain.mcp_proxy import ProxiedTool, is_proxied
 from orbit.agent.domain.reviews import FINDING_KINDS_IN_WORDS
-from orbit.agent.domain.scenario_tools import MAX_SCENARIO_PROPOSALS
+from orbit.agent.domain.scenario_tools import MAX_SCENARIO_PROPOSALS, MAX_WHY_CHARACTERS
 from orbit.agent.domain.tools import (
     ANSWER_APPEAL,
     APPEAL_SPEC,
@@ -267,8 +267,13 @@ PROPOSE_SCENARIO_DESCRIPTION = (
     " without the coders seeing it. title, one line naming the behaviour; sentence, the behaviour"
     " as one line, Given …, When …, Then …; needs, the ids of the tasks on the board that deliver"
     " it; and interface, which part of the interface the plan declares it calls, its commands,"
-    " events, CLI or signatures, and nothing else. It's a draft until the owner approves its"
-    f" title; a task proposes at most {MAX_SCENARIO_PROPOSALS}."
+    " events, CLI or signatures, and nothing else; without, one line of at most"
+    f" {MAX_WHY_CHARACTERS} characters on what goes wrong if the behaviour doesn't hold, such as"
+    " someone types 10,000 hours and one test runs for over a year; and adds, only when the"
+    " plan's record doesn't state the rule the scenario checks, one line of at most"
+    f" {MAX_WHY_CHARACTERS} characters naming it, such as a limit of one week, left out otherwise."
+    " Like the sentence, neither gives a value or a step from the test. It's a draft until the"
+    f" owner approves its title; a task proposes at most {MAX_SCENARIO_PROPOSALS}."
 )
 
 SAVE_SCENARIO_DESCRIPTION = (
@@ -473,9 +478,23 @@ def _add_scenario_tools(server: MCPServer, call: ToolCall) -> None:
         name=PROPOSE_SCENARIO, structured_output=False, description=PROPOSE_SCENARIO_DESCRIPTION
     )
     async def propose_scenario(
-        title: str, sentence: str, needs: list[str], interface: str, ctx: Context
+        # #lizard forgives(parameter_count): the SDK takes each of the tool's arguments.
+        title: str,
+        sentence: str,
+        needs: list[str],
+        interface: str,
+        without: str,
+        ctx: Context,
+        adds: str | None = None,
     ) -> str:
-        arguments = {"title": title, "sentence": sentence, "needs": needs, "interface": interface}
+        arguments = {
+            "title": title,
+            "sentence": sentence,
+            "needs": needs,
+            "interface": interface,
+            "without": without,
+            "adds": adds,
+        }
         return await call(ctx, PROPOSE_SCENARIO, arguments)
 
     @server.tool(name=SAVE_SCENARIO, structured_output=False, description=SAVE_SCENARIO_DESCRIPTION)

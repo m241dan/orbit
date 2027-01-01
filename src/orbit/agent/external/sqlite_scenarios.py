@@ -37,6 +37,8 @@ _STATE_COLUMNS = (
     "unrecorded_count",
     "unrecorded_since",
     "unrecorded_reason",
+    "without",
+    "adds",
 )
 _UNRECORDED_COLUMNS = {
     "unrecorded_count": "count",
@@ -256,6 +258,8 @@ def _encode(scenario: Scenario) -> tuple[str | int | None, ...]:
         scenario.question,
         scenario.listing,
         *_encode_unrecorded(scenario.unrecorded),
+        scenario.without,
+        scenario.adds,
     )
 
 

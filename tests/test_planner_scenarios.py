@@ -1,9 +1,10 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from orbit.agent.application.ports import Reply
 from orbit.agent.domain.scenarios import Scenario
-from orbit.protocol import PLANNER_SCENARIO_AUTHOR, TurnEndReason
+from orbit.protocol import PLANNER_SCENARIO_AUTHOR, ScenarioChanged, TurnEndReason
 from tests.agent_fakes import Call, FakeStore, plan, session_for
 
 AT = datetime(2026, 12, 28, 9, 30, tzinfo=UTC)
@@ -13,10 +14,19 @@ PROPOSAL: dict[str, Any] = {
     "sentence": "Given an expired token, When a user logs in, Then the login is refused.",
     "needs": ["1"],
     "interface": "POST /login",
+    "without": "a user whose token ran out still logs in",
+    "adds": "a token expires at the second it names",
 }
 
 
-async def plan_with(*calls: tuple[str, dict[str, Any]]) -> tuple[list[Reply], FakeStore]:
+@dataclass(frozen=True)
+class Planned:
+    replies: list[Reply]
+    store: FakeStore
+    shown: tuple[ScenarioChanged, ...]
+
+
+async def plan_with(*calls: tuple[str, dict[str, Any]]) -> Planned:
     replies: list[Reply] = []
 
     async def proposes(call: Call) -> TurnEndReason:
@@ -29,12 +39,21 @@ async def plan_with(*calls: tuple[str, dict[str, Any]]) -> tuple[list[Reply], Fa
     session, _, launcher = session_for(store=store, clock=lambda: AT)
     launcher.planner_turns = [proposes]
     await plan(session, "Refuse late logins.")
+    shown = tuple(session.scenarios.snapshot)
     await session.close()
-    return replies, store
+    return Planned(replies, store, shown)
+
+
+async def test_a_planners_scenario_carries_why_it_matters_and_what_it_adds_to_frontends() -> None:
+    planned = await plan_with(("propose_scenario", PROPOSAL))
+
+    [shown] = planned.shown
+    assert (shown.without, shown.adds) == (PROPOSAL["without"], PROPOSAL["adds"])
 
 
 async def test_a_planners_scenario_needing_its_draft_is_stored_as_the_planners_draft() -> None:
-    replies, store = await plan_with(("propose_scenario", PROPOSAL))
+    planned = await plan_with(("propose_scenario", PROPOSAL))
+    replies, store = planned.replies, planned.store
 
     assert replies == [
         Reply("Proposed S1: A late login is refused. It counts once the owner approves its title.")
@@ -48,21 +67,25 @@ async def test_a_planners_scenario_needing_its_draft_is_stored_as_the_planners_d
             needs=("1",),
             author=PLANNER_SCENARIO_AUTHOR,
             at=AT,
+            without=PROPOSAL["without"],
+            adds=PROPOSAL["adds"],
         )
     }
     assert (store.scenarios[1].approval, store.scenarios[1].status) == ("draft", "waiting")
 
 
 async def test_a_planners_scenario_needing_a_task_not_on_the_board_is_refused() -> None:
-    replies, store = await plan_with(("propose_scenario", {**PROPOSAL, "needs": ["9"]}))
+    planned = await plan_with(("propose_scenario", {**PROPOSAL, "needs": ["9"]}))
 
-    assert replies == [Reply("Task 9 isn't on the board; needs names its tasks.", is_error=True)]
-    assert store.scenarios == {}
+    assert planned.replies == [
+        Reply("Task 9 isn't on the board; needs names its tasks.", is_error=True)
+    ]
+    assert planned.store.scenarios == {}
 
 
 async def test_the_planner_cant_save_list_or_read_scenarios() -> None:
     tools = ("save_scenario", "list_scenarios", "read_scenario")
-    replies, _ = await plan_with(*((tool, {"id": 1}) for tool in tools))
+    replies = (await plan_with(*((tool, {"id": 1}) for tool in tools))).replies
 
     assert replies == [
         Reply(f"Your role (planner) can't use {tool}.", is_error=True) for tool in tools

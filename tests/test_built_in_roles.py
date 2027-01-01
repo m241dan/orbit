@@ -1603,3 +1603,20 @@ def test_the_planner_proposes_a_line_per_behaviour_and_cites_it_in_the_done_part
         "a scenario's step code, fixtures and example values never go in a prompt or the record"
         in text
     )
+
+
+WHY_A_SCENARIO_MATTERS = (
+    "`without`, one line on what goes wrong if the behaviour doesn't hold",
+    "the owner's design, doesn't state",
+    'without "someone types 10,000 hours and one test runs for over a year", adds "a limit of'
+    ' one week".',
+    "Like the sentence, neither gives a value or a step from the test.",
+)
+
+
+@pytest.mark.parametrize("role", ["planner.md", "scenario-writer.md"])
+def test_the_proposers_say_why_a_scenario_matters_and_what_it_adds(role: str) -> None:
+    text = " ".join((FOLDER / role).read_text(encoding="utf-8").split())
+    for passage in WHY_A_SCENARIO_MATTERS:
+        assert passage in text, passage
+    assert "`adds`" in text

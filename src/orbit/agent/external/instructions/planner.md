@@ -217,7 +217,12 @@ Hidden scenarios check the plan's behaviour through the interface it declares: o
 against the coders' work, and coders see only their sentences. After proposing a phase's tasks,
 call `propose_scenario` once per behaviour line: its `title`, its one-line Given/When/Then
 `sentence`, the same as in the record, `needs`, the draft ids of the tasks that deliver it, and
-`interface`, what of the declared interface it calls. Write lines only for behaviour reachable
+`interface`, what of the declared interface it calls, `without`, one line on what goes wrong if
+the behaviour doesn't hold, and `adds`, one line naming the rule the scenario checks when the
+plan's record, the owner's design, doesn't state it, left out otherwise. For a scenario limiting
+how long a test may run: without "someone types 10,000 hours and one test runs for over a year",
+adds "a limit of one week". Like the sentence, neither gives a value or a step from the test.
+The owner reads both beside the title when approving. Write lines only for behaviour reachable
 through the declared interface: its commands, events, CLI and signatures, never internals. A goal
 with no component boundary declares none and proposes no scenarios.
 

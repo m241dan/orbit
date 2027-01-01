@@ -43,9 +43,14 @@ they don't copy one reading of it.
    `give_up`'s reason when no scenario your task names can be written, without any scenario's
    code or values.
 3. When the plan requires a behaviour that no line covers, propose it with `propose_scenario`,
-   with its own title and sentence, naming in `needs` the tasks that deliver it. It needs the
-   owner's approval like the others. When the plan declares no interface to test, propose
-   nothing.
+   with its own title and sentence, naming in `needs` the tasks that deliver it. Give it
+   `without`, one line on what goes wrong if the behaviour doesn't hold, and `adds`, one line
+   naming the rule it checks when the plan's record, the owner's design, doesn't state that
+   rule; leave `adds` out when the record states it. For a scenario limiting how long a test may
+   run: without "someone types 10,000 hours and one test runs for over a year", adds "a limit
+   of one week". Like the sentence, neither gives a value or a step from the test. It needs the
+   owner's approval like the others, who reads both beside its title. When the plan declares no
+   interface to test, propose nothing.
 4. For each scenario your task names, write one or more plain tests in the project's own test
    framework under `.orbit-hidden/`, each test's docstring being the scenario's sentence. Then
    call `save_scenario` with the scenario's id, the files and a command that runs them from the
@@ -83,8 +88,9 @@ can't run, orbit stops sending it back and tells the owner.
 A task titled `Start a hidden scenario from finding <finding>` carries a review finding whose
 bug a prover proved with a failing test, the paths of that test in the project's spec folder,
 and the task fixing it. When the bug is behaviour a declared interface shows, propose one
-scenario for it with `propose_scenario`, naming the fix task in `needs`, then write and save it
-as above; when it isn't, propose nothing. Agents can read the proof, so the scenario uses
+scenario for it with `propose_scenario`, naming the fix task in `needs`, with its `without` and,
+when the plan's record doesn't state the rule the fix keeps, its `adds`, then write and save
+it, all as above; when it isn't, propose nothing. Agents can read the proof, so the scenario uses
 different values from it, drawn from `ORBIT_SCENARIO_SEED`. The proof's hidden variant isn't
 yours to see: your task never carries it, and you don't look for it or ask for it.
 

@@ -7,6 +7,7 @@ import pytest
 from orbit.agent.domain.proving import MAX_PROOF_BYTES
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.scenario_tools import (
+    BAD_ADDS,
     BAD_SENTENCE,
     MAX_LIVE_SCENARIOS,
     MAX_SCENARIO_PROPOSALS,
@@ -15,6 +16,7 @@ from orbit.agent.domain.scenario_tools import (
     NO_NEEDS,
     NO_SCENARIO_ID,
     NO_TITLE,
+    NO_WITHOUT,
     TOO_MANY_FILES,
     TOO_MANY_LIVE,
     TOO_MANY_PROPOSALS,
@@ -50,6 +52,7 @@ PROPOSAL: dict[str, Any] = {
     "sentence": "Given an expired token, When a user logs in, Then the login is refused.",
     "needs": ["2", "3"],
     "interface": "POST /login",
+    "without": "someone types 10,000 hours and one test runs for over a year",
 }
 
 SAVE: dict[str, Any] = {
@@ -73,7 +76,21 @@ def test_a_valid_proposal_parses() -> None:
         "Given an expired token, When a user logs in, Then the login is refused.",
         ("2", "3"),
         "POST /login",
+        "someone types 10,000 hours and one test runs for over a year",
     )
+
+
+def test_a_proposal_keeps_the_rule_it_adds_stripped() -> None:
+    proposal = read_scenario_proposal({**PROPOSAL, "adds": "  a limit of one week "}, TASKS)
+    assert isinstance(proposal, ScenarioProposal)
+    assert proposal.adds == "a limit of one week"
+
+
+@pytest.mark.parametrize("adds", [None, "", "   "])
+def test_a_proposal_with_an_empty_or_blank_adds_adds_none(adds: str | None) -> None:
+    proposal = read_scenario_proposal({**PROPOSAL, "adds": adds}, TASKS)
+    assert isinstance(proposal, ScenarioProposal)
+    assert proposal.adds is None
 
 
 def test_a_proposal_takes_the_sentences_words_in_any_case() -> None:
@@ -107,15 +124,43 @@ def test_a_proposal_names_each_needed_task_once() -> None:
         ({"needs": "2"}, NO_NEEDS),
         ({"interface": ""}, NO_INTERFACE),
         ({"interface": "x" * 2001}, NO_INTERFACE),
+        ({"without": None}, NO_WITHOUT),
+        ({"without": ""}, NO_WITHOUT),
+        ({"without": "   "}, NO_WITHOUT),
+        ({"without": "one test\nruns for a year"}, NO_WITHOUT),
+        ({"without": "x" * 201}, NO_WITHOUT),
+        ({"adds": "a limit\nof one week"}, BAD_ADDS),
+        ({"adds": "x" * 201}, BAD_ADDS),
     ],
 )
 def test_a_proposal_is_refused(change: dict[str, Any], refusal: str) -> None:
     assert read_scenario_proposal({**PROPOSAL, **change}, TASKS) == ArgumentsRefused(refusal)
 
 
+def test_a_proposal_left_without_its_without_line_is_refused() -> None:
+    unexplained = {key: value for key, value in PROPOSAL.items() if key != "without"}
+    assert read_scenario_proposal(unexplained, TASKS) == ArgumentsRefused(NO_WITHOUT)
+
+
+def test_the_why_refusals_name_their_limit() -> None:
+    assert NO_WITHOUT == (
+        "Say in one line of at most 200 characters what goes wrong without this behaviour."
+    )
+    assert BAD_ADDS == (
+        "Name in one line of at most 200 characters the rule your design doesn't state, or leave"
+        " adds out."
+    )
+
+
 def test_a_proposal_at_the_limits_parses() -> None:
     sentence = "Given a token, When it logs in, Then " + "x" * (500 - 37)
-    limits = {"title": "x" * 120, "sentence": sentence, "interface": "x" * 2000}
+    limits = {
+        "title": "x" * 120,
+        "sentence": sentence,
+        "interface": "x" * 2000,
+        "without": "x" * 200,
+        "adds": "x" * 200,
+    }
     assert len(sentence) == 500
     assert isinstance(read_scenario_proposal({**PROPOSAL, **limits}, TASKS), ScenarioProposal)
 
