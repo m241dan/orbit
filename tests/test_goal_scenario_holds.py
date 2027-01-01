@@ -10,7 +10,14 @@ from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.set_runs import SetResult
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.autopilot import FINISHED_GOAL, AutoState, EndedTurn, FinishAnswer, Goal
+from orbit.agent.domain.autopilot import (
+    ENDED_GOAL,
+    FINISHED_GOAL,
+    AutoState,
+    EndedTurn,
+    FinishAnswer,
+    Goal,
+)
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.scenarios import (
     WRITTEN_SCENARIO,
@@ -139,7 +146,7 @@ async def test_a_goal_whose_approved_scenario_fails_ends_once_its_fix_lands_and_
     autopilot.note_idle()
     assert held.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
     assert len(held.woken) == 1
-    assert autopilot.state.goal == Goal()
+    assert autopilot.state.goal == ENDED_GOAL
 
 
 async def test_a_goal_with_no_scenarios_ends_at_idle_as_before() -> None:
@@ -159,7 +166,7 @@ async def test_a_scenario_out_of_fixes_stops_auto_and_tells_the_owner_why() -> N
         "Auto stopped: approved scenarios can't pass: S1 (A late login is refused) still fails"
         " after 2 fixes. Send a message to carry on."
     )
-    assert autopilot.state.goal == Goal(finished=1, delivered=(task_id,))
+    assert autopilot.state.goal == Goal(finished=1, delivered=(task_id,), hold="ended")
 
 
 async def test_a_scenario_a_run_is_going_for_holds_the_goal_open_without_stopping_it() -> None:
@@ -360,7 +367,7 @@ async def test_a_held_goal_ends_as_its_scenario_passes_without_another_planner_t
     host._autopilot.note_idle()
     assert host._autopilot.state.goal.summary == "Built."
     await host.scenarios.change(added.id, lambda stored: record_scenario_run(stored, "passed"))
-    assert host._autopilot.state.goal == Goal()
+    assert host._autopilot.state.goal == ENDED_GOAL
     await host.close()
 
 
@@ -370,7 +377,7 @@ async def test_the_end_of_a_scenarios_run_decides_the_held_goal_afresh() -> None
     host._autopilot.restore(AutoState(Goal(summary="Built.", delivered=(task_id,))))
     host._autopilot.note_run()
     await host._hear_set_ended(SetResult(CheckSet(SCENARIO_SET, ()), "c1", "landed"))
-    assert host._autopilot.state.goal == Goal(delivered=(task_id,))
+    assert host._autopilot.state.goal == Goal(delivered=(task_id,), hold="ended")
     await host.close()
 
 
@@ -381,7 +388,7 @@ async def test_the_host_stops_a_held_goal_once_its_scenarios_run_cant_be_prepare
     host._autopilot.restore(AutoState(Goal(summary="Built.", delivered=(task_id,))))
     host._autopilot.note_run()
     assert host._scenario_runs.fire("scenarios") is True
-    await eventually(lambda: host._autopilot.state.goal == Goal(delivered=(task_id,)))
+    await eventually(lambda: host._autopilot.state.goal == Goal(delivered=(task_id,), hold="ended"))
     found = host.scenarios.find(added.id)
     assert found is not None
     assert found.scenario.unrecorded == UnrecordedRuns(STUCK_RUNS, NOW, "unprepared")
@@ -412,7 +419,7 @@ async def test_the_hosts_held_goal_stops_at_the_fix_cap_of_its_verification_sett
     host._autopilot.restore(AutoState(Goal(summary="Built.", delivered=(task_id,))))
     host._autopilot.note_run()
     await host.scenarios.change(added.id, lambda stored: record_scenario_run(stored, "failed"))
-    assert host._autopilot.state.goal == Goal(delivered=(task_id,))
+    assert host._autopilot.state.goal == Goal(delivered=(task_id,), hold="ended")
     await host.close()
 
 
@@ -432,7 +439,7 @@ async def test_the_host_holds_a_capped_goal_open_while_a_scenarios_run_for_it_is
     store.gate.set()
     await eventually(lambda: host._scenario_runs.running == frozenset())
     host._autopilot.note_scenarios()
-    assert host._autopilot.state.goal == Goal(delivered=(task_id,))
+    assert host._autopilot.state.goal == Goal(delivered=(task_id,), hold="ended")
     await host.close()
 
 
@@ -442,7 +449,7 @@ async def test_the_scenarios_change_hook_ends_a_goal_held_open_once_its_scenario
     host._autopilot.restore(AutoState(Goal(summary="Built.", delivered=(task_id,))))
     host._autopilot.note_run()
     host.scenarios.changed(added)
-    assert host._autopilot.state.goal == Goal()
+    assert host._autopilot.state.goal == ENDED_GOAL
     await host.close()
 
 

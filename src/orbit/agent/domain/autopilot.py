@@ -362,7 +362,7 @@ UNSAID_PLANNER_FAILURE = "it gave no error"
 
 PlannerTurn = Literal["prompted", "wake_up"]
 
-GoalHold = Literal["live", "until_run", "until_message"]
+GoalHold = Literal["live", "until_run", "until_message", "ended"]
 
 CarryOnStage = Literal["none", "waiting"]
 
@@ -486,14 +486,21 @@ def mark_done(goal: Goal, turn: EndedTurn, decision: AutoDecision, carried: Carr
     done = carried.summary if turn.done is None else turn.done
     if isinstance(decision, CarryOn) or turn.reason != "completed" or done is None:
         return goal
-    return run_goal(replace(goal, summary=done))
+    return run_goal(replace(goal, summary=done, hold=_lift_ended(goal.hold)))
 
 
 def hear_message(goal: Goal) -> Goal:
     if goal.summary is not None:
         return Goal()
-    hold = "live" if goal.hold == "until_message" else goal.hold
+    hold = "live" if goal.hold == "until_message" else _lift_ended(goal.hold)
     return replace(goal, in_a_row=0, turn="prompted", hold=hold)
+
+
+def _lift_ended(hold: GoalHold) -> GoalHold:
+    return "live" if hold == "ended" else hold
+
+
+ENDED_GOAL = Goal(hold="ended")
 
 
 def stop_auto(
@@ -501,7 +508,7 @@ def stop_auto(
 ) -> StopAuto:
     """Auto's stop as ``outcome`` says after ``phases``, keeping the tasks ``goal`` delivered for
     the goal a message carries on."""
-    kept = Goal(finished=phases, delivered=goal.delivered)
+    kept = replace(ENDED_GOAL, finished=phases, delivered=goal.delivered)
     return StopAuto(outcome, phases, kept, stuck, reason)
 
 
@@ -509,9 +516,10 @@ def end_turn(
     goal: Goal, turn: EndedTurn, decision: AutoDecision, awaiting_reply: bool = False
 ) -> Goal | StopAuto:
     """``goal`` once ``turn`` ended as ``decision`` says, or auto's stop; a turn that failed
-    without a usage limit or an outage stops auto, and a wake-up turn that planned nothing while
-    ``awaiting_reply`` leaves the turn hearing the reply to be judged."""
-    if _is_failing(turn):
+    without a usage limit or an outage stops auto while the goal is live and not marked done, and
+    a wake-up turn that planned nothing while ``awaiting_reply`` leaves the turn hearing the reply
+    to be judged."""
+    if _is_failing(goal, turn):
         return stop_auto(
             "planner_failed", goal, count_phases(goal), reason=word_planner_failure(turn.error)
         )
@@ -522,8 +530,9 @@ def end_turn(
     return replace(goal, turn="prompted")
 
 
-def _is_failing(turn: EndedTurn) -> bool:
-    return turn.reason == "error" and turn.stop is None
+def _is_failing(goal: Goal, turn: EndedTurn) -> bool:
+    is_error = turn.reason == "error" and turn.stop is None
+    return is_error and goal.summary is None and goal.hold != "ended"
 
 
 def word_planner_failure(error: str) -> str:

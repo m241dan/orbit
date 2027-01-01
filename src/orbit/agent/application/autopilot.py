@@ -9,6 +9,7 @@ from orbit.agent.domain.autopilot import (
     CARRY_ON_CANCELLED_NOTE,
     CARRY_ON_DROPPED_NOTE,
     CARRYING_ON_NOTE,
+    ENDED_GOAL,
     AcceptDrafts,
     AutoDecision,
     AutoStart,
@@ -269,7 +270,7 @@ class Autopilot:
                 self._goal = goal
                 self._parts.carry_on(note)
             case EndGoal(phases=phases, summary=summary):
-                self._goal = Goal()
+                self._goal = ENDED_GOAL
                 self._parts.announce(Notice(message=word_done(phases, summary)))
                 self._parts.announce(AutoEnded(outcome=AUTO_DONE, phases=phases, summary=summary))
             case StopAuto(goal=goal):

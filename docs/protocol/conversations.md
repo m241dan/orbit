@@ -134,7 +134,7 @@ done, or when an approved scenario holding a goal marked done can't get a result
 publishes the stop's `Notice` and `AutoEnded` with `outcome` `phase_cap`, `nothing_landed`,
 `planned_nothing` or `scenarios_stuck`, the phases so far, and an empty `summary`. When a
 planner turn ends in an error that isn't a usage limit or an outage, which pause and carry on
-instead, auto stops with `outcome` `planner_failed`, the phases so far, an empty `summary` and
+instead, while the goal is live and not marked done, auto stops with `outcome` `planner_failed`, the phases so far, an empty `summary` and
 `reason`, the turn's error made one line, cleaned of bearer tokens and known secrets and cut to
 500 characters (`word_planner_failure`); `reason` is left out for every other outcome. The web app
 shows the notice in the conversation, and accepts `AutoEnded` and takes no action on it; a

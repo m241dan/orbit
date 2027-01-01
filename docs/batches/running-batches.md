@@ -172,7 +172,9 @@ more`, `auto reached its phase cap without a message from you`, `approved scenar
 pass`, or, when a planner turn ended in an error that isn't a usage limit or an outage, `the
 planner's turn failed: ` followed by the error `AutoEnded` carries as its `reason`, such as `the
 planner's turn failed: Kiro couldn't connect to orbit's MCP server at …: fetch failed`
-(`word_outcome`). Its `phase` is the phases auto ran, and starts
+(`word_outcome`); a planner turn failing after the stage's goal was marked done, or after auto
+already ended, ends nothing, so the stage still ends as done. Its `phase` is the phases auto
+ran, and starts
 at 0 with each stage. Auto ending in another session of the same workspace, such as one you
 made there, moves no repository: only the repositories whose batch session it's of, as
 `SessionPlaces` indexes them, are moved, and `is_relaunched` says one left `running` gets its next stage. In a

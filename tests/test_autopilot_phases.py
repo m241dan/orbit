@@ -1,8 +1,10 @@
+from dataclasses import replace
 from typing import get_args
 
 import pytest
 
 from orbit.agent.domain.autopilot import (
+    ENDED_GOAL,
     FINISH_GOAL_REFUSAL,
     LONGEST_PLANNER_FAILURE,
     MAX_PHASES,
@@ -32,6 +34,7 @@ from orbit.agent.domain.autopilot import (
     refuse_finish_goal,
     reopen_auto,
     run_goal,
+    stop_auto,
     stop_goal,
     word_done,
     word_phase,
@@ -353,7 +356,7 @@ def test_the_finish_goal_refusal_says_who_it_works_for() -> None:
 def test_the_phase_caps_idle_in_a_row_stops_auto_instead_of_waking() -> None:
     goal = Goal(finished=12, in_a_row=MAX_PHASES - 1, armed=("1",))
     decision = decide_idle(goal, [task("1", "completed")])
-    assert decision == StopAuto("phase_cap", 13, Goal(finished=13))
+    assert decision == StopAuto("phase_cap", 13, Goal(finished=13, hold="ended"))
 
 
 def test_a_phase_short_of_the_cap_wakes_the_planner() -> None:
@@ -367,7 +370,7 @@ def test_a_phase_short_of_the_cap_wakes_the_planner() -> None:
 def test_a_phase_whose_tasks_all_failed_to_land_stops_auto(status: TaskStatus) -> None:
     goal = Goal(finished=2, in_a_row=2, armed=("1", "2"))
     decision = decide_idle(goal, [task("1", status), task("2", "gave_up")])
-    assert decision == StopAuto("nothing_landed", 3, Goal(finished=3))
+    assert decision == StopAuto("nothing_landed", 3, Goal(finished=3, hold="ended"))
 
 
 def test_a_phase_with_one_task_landed_and_one_failed_wakes_the_planner() -> None:
@@ -399,7 +402,7 @@ def test_a_message_after_the_goal_was_marked_done_starts_a_new_goal() -> None:
         (
             EndedTurn(PLANNER, "completed", ()),
             LeaveDrafts(),
-            StopAuto("planned_nothing", 4, Goal(finished=4)),
+            StopAuto("planned_nothing", 4, Goal(finished=4, hold="ended")),
         ),
         (
             EndedTurn(PLANNER, "completed", ("1",)),
@@ -455,14 +458,54 @@ def test_a_wake_up_turn_cut_off_and_carrying_on_leaves_the_goal_waiting_on_it() 
     [
         Goal(finished=4, in_a_row=2, turn="wake_up"),
         Goal(finished=4, armed=("1",), delivered=("1",)),
+        Goal(),
+        hold_goal(Goal(finished=2)),
+        stop_goal(Goal(finished=2)),
     ],
 )
 def test_a_turn_failing_without_a_stop_stops_auto_with_its_error(goal: Goal) -> None:
     turn = EndedTurn(PLANNER, "error", ("2",), error="It crashed.")
     phases = count_phases(goal)
-    kept = Goal(finished=phases, delivered=goal.delivered)
+    kept = Goal(finished=phases, delivered=goal.delivered, hold="ended")
     expected = StopAuto("planner_failed", phases, kept, reason="It crashed.")
     assert end_turn(goal, turn, LeaveDrafts("Not accepted.")) == expected
+
+
+@pytest.mark.parametrize(
+    "goal",
+    [
+        Goal(finished=3, hold="ended"),
+        replace(ENDED_GOAL, finished=2, delivered=("1",)),
+        ENDED_GOAL,
+    ],
+)
+def test_a_turn_failing_on_an_ended_goal_leaves_it_unchanged(goal: Goal) -> None:
+    turn = EndedTurn(PLANNER, "error", (), error="It crashed.")
+    assert end_turn(goal, turn, LeaveDrafts()) == goal
+
+
+def test_each_stop_leaves_the_goal_ended() -> None:
+    goal = Goal(finished=2, in_a_row=2, armed=("1",), delivered=("1",), turn="wake_up")
+    stop = stop_auto("phase_cap", goal, 3)
+    assert stop.goal == Goal(finished=3, delivered=("1",), hold="ended")
+
+
+def test_a_message_revives_an_ended_goal() -> None:
+    ended = Goal(finished=3, in_a_row=3, delivered=("1",), hold="ended")
+    assert hear_message(ended) == Goal(finished=3, delivered=("1",))
+
+
+def test_an_ended_goal_is_armed_again_by_the_drafts_a_turn_accepts() -> None:
+    ended = Goal(finished=3, hold="ended")
+    assert arm_goal(ended, ["2"]) == Goal(finished=3, armed=("2",), delivered=("2",))
+    assert arm_goal(ended, []) == ended
+
+
+def test_a_turn_marking_an_ended_goal_done_revives_it_to_end_as_done() -> None:
+    turn = EndedTurn(PLANNER, "completed", (), done="Built.")
+    marked = mark_done(Goal(finished=3, hold="ended"), turn, LeaveDrafts(), NO_CARRIED)
+    assert marked == Goal(finished=3, summary="Built.")
+    assert decide_idle(marked, []) == EndGoal(3, "Built.")
 
 
 @pytest.mark.parametrize(

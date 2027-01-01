@@ -256,13 +256,19 @@ planner's turn failed (Kiro couldn't connect to orbit's MCP server at …: fetch
 message to carry on.`, and publishes `AutoEnded` with the outcome `planner_failed` and the error
 as its `reason`, made one line, cleaned of bearer tokens and known secrets and cut to 500
 characters (`word_planner_failure`, `LONGEST_PLANNER_FAILURE`). A turn cut off by a usage limit
-or an outage still waits and carries on, and a turn you cancel isn't an error.
+or an outage still waits and carries on, and a turn you cancel isn't an error. Only a live goal
+not yet marked done stops this way: once the planner has called `finish_goal`, a later turn
+that fails, such as one hearing a consultation's reply, leaves the goal to end as done once its
+approved scenarios pass, and once auto has stopped or ended, a failing turn says nothing more
+and publishes no second `AutoEnded`, until a message carries the goal on.
 
 A goal marked done ends as done even if its last phase landed nothing. Each stop publishes
 `AutoEnded` with its outcome, `phase_cap`, `nothing_landed`, `planned_nothing`,
 `scenarios_stuck` or `planner_failed`, the phases so far and an empty summary, and nothing is armed, so orbit doesn't wake the planner again by
-itself. Your next message carries on: its turn's drafts are accepted and run and arm the wake-up
-again, the phase count going on from where it was and the count toward the cap starting afresh.
+itself. A stop, like a goal ending as done, leaves the goal held as ended (`ENDED_GOAL`) until a
+message, drafts accepted or `finish_goal` takes it up again. Your next message carries on: its
+turn's drafts are accepted and run and arm the wake-up again, the phase count going on from
+where it was and the count toward the cap starting afresh.
 The cap, `MAX_PHASES`, is in `orbit.agent.domain.autopilot`.
 
 ### Telling you

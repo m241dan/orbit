@@ -1,6 +1,6 @@
 import asyncio
 import itertools
-from collections.abc import AsyncIterator, Callable, Collection, Sequence
+from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 
@@ -13,6 +13,7 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.ports import RepositoryLock
 from orbit.agent.application.workspace_host import HostParts, WorkspaceHost
 from orbit.agent.domain.ownership import WorkspaceOwner
+from orbit.agent.domain.roles import Role
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.execution.sleeping import Sleep
 from orbit.protocol import (
@@ -66,8 +67,18 @@ def batch_host(
     store = FakeStore(workspace_id=name)
     store.saved.extend(saved)
     store.elsewhere.update(elsewhere)
+    return batch_host_over(name, store, owner, lock)
+
+
+def batch_host_over(
+    name: str,
+    store: FakeStore,
+    owner: WorkspaceOwner | None = None,
+    lock: RepositoryLock | None = None,
+    roles: Mapping[str, Role] = ROLES,
+) -> tuple[WorkspaceHost, ScriptedLauncher]:
     agent_options, host_options = split_on_habitat_path(
-        {"root": f"/src/{name}", "workspace_id": name, "store": store}
+        {"root": f"/src/{name}", "workspace_id": name, "store": store, "roles": roles}
     )
     agents, launcher = agents_for(tokens=f"{name}-token", **agent_options)
     launcher.planner_turns = [chats] * TURNS

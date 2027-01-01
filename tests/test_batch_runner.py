@@ -25,6 +25,7 @@ from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.usage_limits import word_mcp_unreachable
 from orbit.agent.domain.workspaces import PathKind, word_not_repository
 from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     PLANNER,
     ActivateSession,
@@ -49,7 +50,17 @@ from orbit.protocol import (
 )
 from orbit.protocol.batches import BatchSpec, BatchSummary, RepoProgress
 from orbit.tracing import SpanName
-from tests.agent_fakes import HELLO, Call, FakeLock, attach_to, host_for, of_type
+from tests.agent_fakes import (
+    HELLO,
+    ROLES,
+    Call,
+    FakeLock,
+    FakeStore,
+    attach_to,
+    chats,
+    host_for,
+    of_type,
+)
 from tests.batch_fakes import (
     STAGES,
     FakeBatchStore,
@@ -58,7 +69,14 @@ from tests.batch_fakes import (
     progress,
     summary,
 )
-from tests.batch_runner_fakes import AgentSource, EndedSpans, Running, batch_host
+from tests.batch_runner_fakes import (
+    AgentSource,
+    EndedSpans,
+    Running,
+    batch_host,
+    batch_host_over,
+    launched,
+)
 from tests.connection_helpers import say, taken, until
 from tests.loop_quiet import quiet_within
 from tests.plane_fakes import FakeSource, offered, payloads, welcomed
@@ -572,6 +590,45 @@ async def test_a_batch_whose_planners_turn_fails_has_its_repository_stuck_with_t
 
     assert started.repos[0].reason == ""
     assert batch.repos[0].reason == f"the planner's turn failed: {error()}"
+
+
+EXPERIMENTER = "experimenter"
+CONSULTING = {
+    **ROLES,
+    PLANNER: ROLES[PLANNER].model_copy(update={"consults": (EXPERIMENTER,)}),
+    EXPERIMENTER: ROLES[PLANNER].model_copy(
+        update={"instructions": "You experiment.", "lane": EXPERIMENTER}
+    ),
+}
+
+
+async def consults_and_finishes(call: Call) -> TurnEndReason:
+    await call("consult", role=EXPERIMENTER, message="Check X")
+    await call("finish_goal", summary="Built.")
+    return "completed"
+
+
+async def test_a_goal_marked_done_whose_reply_turn_fails_ends_its_stage_as_done() -> None:
+    host, launcher = batch_host_over("one", FakeStore(workspace_id="one"), roles=CONSULTING)
+    launcher.planner_turns = [consults_and_finishes, chats, chats]
+
+    async def fail_the_reply_turn() -> None:
+        launcher.planner_errors.append("Kiro can't reach orbit's tools.")
+
+    launcher.planner_afters = [ignore_awaited, fail_the_reply_turn]
+    running = Running(AgentSource(), hosts=(host,))
+    await running.begin()
+    await running.start(spec("/src/one", stages=1))
+
+    await running.until(lambda batch: batch.state == "finished")
+    await asyncio.wait_for(launched(launcher, 3), 5)
+    assert await quiet_within(1.0)
+    kept = running.store.kept["bug-sweep"].repos[0]
+    await running.close()
+
+    assert (kept.state, kept.reason) == ("done", "")
+    assert "stuck" not in [seen.repos[0].state for seen in running.seen]
+    assert launcher.planner_turns == [] and launcher.planner_errors == []
 
 
 async def test_a_store_failing_as_a_repository_starts_is_logged_and_it_starts_on_retry(

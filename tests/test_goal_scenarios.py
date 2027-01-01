@@ -208,7 +208,7 @@ def test_the_stop_names_every_stuck_scenario_and_keeps_what_the_goal_delivered()
     assert decision.stuck == (
         "S1 (Behaviour 1) still fails after 3 fixes; S2 (Behaviour 2) waits for your answer"
     )
-    assert decision.goal == Goal(finished=1, delivered=("1",))
+    assert decision.goal == Goal(finished=1, delivered=("1",), hold="ended")
 
 
 def test_a_goal_stopped_on_its_scenarios_is_carried_on_by_a_message_keeping_its_tasks() -> None:

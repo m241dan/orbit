@@ -434,6 +434,63 @@ async def test_a_phase_ending_while_a_carry_on_waits_wakes_after_the_carried_on_
     assert run.woken == [f"Phase 1 has finished. Landed: Task 1; Task 2. {CHECK}"]
 
 
+async def fail(run: Phases) -> None:
+    await run.autopilot.turn_ended(EndedTurn(PLANNER, "error", (), error="It crashed."))
+
+
+def posted_outcomes(run: Phases) -> list[str]:
+    return [event.outcome for event in run.posted if isinstance(event, AutoEnded)]
+
+
+def posted_notices(run: Phases) -> list[str]:
+    return [event.message for event in run.posted if isinstance(event, Notice)]
+
+
+async def test_a_failed_turn_after_auto_stopped_tells_nothing_more() -> None:
+    run = phases()
+    await run.run_phase(status="gave_up")
+    await fail(run)
+    assert [type(event) for event in run.announced] == [Notice, AutoEnded]
+    assert posted_outcomes(run) == []
+    assert not any("Auto stopped" in notice for notice in posted_notices(run))
+
+
+async def test_a_failed_turn_after_the_goal_ended_as_done_tells_nothing_more() -> None:
+    run = phases()
+    await run.end("1", done="Built.")
+    run.finish("1")
+    run.autopilot.note_idle()
+    await fail(run)
+    assert run.ended() == [AutoEnded(outcome=AUTO_DONE, phases=1, summary="Built.")]
+    assert run.posted_ends() == []
+
+
+async def test_a_failed_turn_after_a_stop_for_it_tells_nothing_more() -> None:
+    run = phases()
+    await fail(run)
+    await fail(run)
+    assert posted_outcomes(run) == [AUTO_PLANNER_FAILED]
+    assert sum("Auto stopped" in notice for notice in posted_notices(run)) == 1
+
+
+async def test_a_goal_marked_done_whose_later_turn_fails_still_ends_as_done() -> None:
+    run = phases()
+    await run.end("1", done="Built.")
+    await fail(run)
+    run.finish("1")
+    run.autopilot.note_idle()
+    assert run.posted_ends() == []
+    assert run.ended() == [AutoEnded(outcome=AUTO_DONE, phases=1, summary="Built.")]
+
+
+async def test_a_message_after_auto_stopped_lets_a_failed_turn_stop_it_again() -> None:
+    run = phases()
+    await run.run_phase(status="gave_up")
+    run.autopilot.hear_message(PLANNER)
+    await fail(run)
+    assert posted_outcomes(run) == [AUTO_PLANNER_FAILED]
+
+
 CARRIED_ON = carry_on_note(LIMITED)
 
 
