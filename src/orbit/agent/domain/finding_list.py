@@ -15,7 +15,7 @@ from orbit.agent.domain.paging import (
     word_page_past_end,
 )
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.agent.domain.reviews import refuse_kind
+from orbit.agent.domain.reviews import CONCERN_REPORTER, refuse_kind
 from orbit.agent.domain.tool_arguments import read_optional_text
 from orbit.agent.domain.tools import LIST_FINDINGS
 from orbit.protocol import FINDING_KINDS, PLANNER_ORIGIN, FindingKind, FindingState, TaskState
@@ -73,6 +73,7 @@ class FindingCounts:
     planned_commits: int
     kinds: Mapping[FindingKind, int]
     unkinded: int
+    concerns: int
 
 
 def read_finding_query(arguments: Mapping[str, Any]) -> FindingQuery | ArgumentsRefused:
@@ -145,7 +146,7 @@ def _list_entries(
             session_id,
             review,
             finding,
-            _find_reviewed_commit(review, by_id),
+            _find_commit(review, finding, by_id),
             None if finding.task is None else by_id.get(finding.task),
         )
         for review in tasks
@@ -156,6 +157,16 @@ def _list_entries(
 
 def _is_after(when: datetime | None, cutoff: datetime | None) -> bool:
     return cutoff is None or (when is not None and when > cutoff)
+
+
+def _is_concern(finding: FindingState) -> bool:
+    return finding.lens == CONCERN_REPORTER
+
+
+def _find_commit(
+    holder: TaskState, finding: FindingState, by_id: Mapping[str, TaskState]
+) -> str | None:
+    return holder.commit if _is_concern(finding) else _find_reviewed_commit(holder, by_id)
 
 
 def _find_reviewed_commit(review: TaskState, by_id: Mapping[str, TaskState]) -> str | None:
@@ -181,10 +192,16 @@ def count_planned_commits(sessions: Sequence[SessionTasks], cutoff: datetime | N
 
 
 def count_kinds(entries: Iterable[FindingEntry], planned_commits: int) -> FindingCounts:
-    kinds = Counter(entry.finding.kind for entry in entries)
+    findings = tuple(entry.finding for entry in entries)
+    kinds = _count_lens_kinds(findings)
+    concerns = sum(1 for finding in findings if _is_concern(finding))
     return FindingCounts(
-        planned_commits, {kind: kinds[kind] for kind in FINDING_KINDS}, kinds[None]
+        planned_commits, {kind: kinds[kind] for kind in FINDING_KINDS}, kinds[None], concerns
     )
+
+
+def _count_lens_kinds(findings: Iterable[FindingState]) -> Counter[FindingKind | None]:
+    return Counter(finding.kind for finding in findings if not _is_concern(finding))
 
 
 def word_counts(counts: FindingCounts) -> str:
@@ -197,6 +214,7 @@ def word_counts(counts: FindingCounts) -> str:
             f"Planned commits: {counts.planned_commits}",
             *kinds,
             f"No kind (reported before kinds were kept): {counts.unkinded}",
+            f"Coders' concerns: {counts.concerns}",
         )
     )
 

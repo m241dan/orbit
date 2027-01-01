@@ -148,11 +148,13 @@ def counts_with(planned: int, **kinds: int) -> str:
         for name, count in ((name, kinds.get(name, 0)) for name in names)
     )
     unkinded = kinds.get("unkinded", 0)
+    concerns = kinds.get("concerns", 0)
     return "\n".join(
         (
             f"Planned commits: {planned}",
             *lines,
             f"No kind (reported before kinds were kept): {unkinded}",
+            f"Coders' concerns: {concerns}",
         )
     )
 

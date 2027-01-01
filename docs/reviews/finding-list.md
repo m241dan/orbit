@@ -17,14 +17,17 @@ nothing. It's granted through a role's `tools` like any other orbit tool (see
 [What a role's agents may use](../runtimes/role-tools.md)); the built-in `lessons-writer` has it (see
 [The lessons writer](lessons.md)), and a role without it is refused (`Your role (coder) can't use list_findings.`).
 
-The findings are those kept on each review task's `TaskState.findings`, which keep no body. Each
-is one entry:
+The findings are those kept on each review task's `TaskState.findings`, and on each coder task's
+for its coders' concerns, which keep no body. Each is one entry:
 
 - `<session id> · task <review task id> · <finding id> · <title> · <lens> · <kind> · <outcome> ·
   commit <reviewed commit>`, the kind reading `no kind` for a finding reported before kinds were
   kept. The reviewed commit is the first 7 characters of the `commit` of the first task in the
   review task's `reviewed`, in the same session, that has one; a whole-codebase review names no
   task, so it shows `—`.
+  A coder's concern (a finding by `coder`, `CONCERN_REPORTER`; see
+  [Coders' concerns](findings.md#coders-concerns)) is kept on the coder task it was raised on, so
+  its entry names that task and that task's own `commit`.
 - When the task filed for the finding is in the same session, a line `Filed as task <id>:` and
   that task's prompt, indented four spaces and cut to 1000 characters, ending `[… cut]` when cut.
 
@@ -33,7 +36,8 @@ is one entry:
 Every page opens with the counts over the whole window, `since` applied and `kind` not:
 `Planned commits: N`, the tasks of origin `planner` with a commit; then each of the nine kinds, in
 order and zero included, with its count per planned commit (`missed_user: 2 (0.50 per planned
-commit)`, `—` with no planned commits); then `No kind (reported before kinds were kept): N`. The
+commit)`, `—` with no planned commits); then `No kind (reported before kinds were kept): N`, the
+lens findings without a kind; then `Coders' concerns: N`, counted apart from the kinds. The
 entries follow after a blank line, or `No findings yet.` (`No weak_test findings yet.` for a
 kind).
 
