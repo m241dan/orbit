@@ -52,7 +52,13 @@ has none:
 7. Send `session/prompt` with the launch's prompt, giving the events of Kiro's notifications as
    they arrive, each as the agent's. The result ends the turn by Kiro's stop reason, with its
    credits and duration (the prompt's own time when Kiro reports none); an ACP error ends it in
-   error with Kiro's message and types.
+   error with Kiro's message and types. A turn that ends before the result, by a crash, a message
+   that can't be read, a failed MCP wait or a cancel, finishes first with a `TurnFinished`
+   (`error`, or `cancelled` for a cancel) carrying the credits and duration Kiro reported so far,
+   then raises; with none reported, or once the turn has finished, nothing more is given. As for
+   Claude's uncounted turns, `finish_uncounted` in `orbit.agent.external.cli_turns` tells the
+   launch's `note_incomplete_usage` of the turn first, so its span is marked
+   `orbit.turn.usage_incomplete` (see [Agent spans](../telemetry/agent-spans.md#orbitagentturn)).
 
 Every notification throughout the turn goes to the translation, those that arrived before a
 request's response first. Once the turn's end is given, the process is stopped with SIGTERM rather
@@ -92,7 +98,8 @@ memory kill, starts its own.
 When the turn's task is cancelled while its `session/prompt` is in flight, the runner sends
 `session/cancel` with the session's id and gives Kiro up to 5 s (`CANCEL_GRACE`) to end the
 prompt, shielded so the wait runs to its end however often the task is cancelled meanwhile. Then
-the process is stopped (SIGTERM, then SIGKILL after the process group's grace) and the `CancelledError` re-raised; no events follow the cancellation. Kiro may thereby
+the process is stopped (SIGTERM, then SIGKILL after the process group's grace) and the `CancelledError` re-raised; only the turn's `TurnFinished(reason="cancelled")` with the
+credits Kiro reported so far, if it reported any, follows the cancellation. Kiro may thereby
 keep the cancelled turn's tail in its session.
 
 Cancelled before the prompt is sent, during `initialize`, opening the session or the MCP wait, the

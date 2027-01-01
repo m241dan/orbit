@@ -695,15 +695,23 @@ OwnProcessNote = Callable[[ProcessIdentity], None]
 """Tells the turn of a process Orbit started in its container for it, as the container sees it, so
 neither it nor any process under it counts as one the agent left running."""
 
+IncompleteUsageNote = Callable[[str], None]
+"""Tells the id of a turn about to be finished with only the usage its runtime reported before
+the turn crashed or was stopped, so its cost is marked incomplete."""
+
 
 @dataclass(frozen=True)
 class AgentLaunch(LaunchPlan):
     """A :class:`LaunchPlan` placed in the container the desk houses the agent in; a runtime
     starts only this, so every agent runs in a container, and tells ``note_own_process`` of each
-    process it starts there beside the agent's."""
+    process it starts there beside the agent's, and ``note_incomplete_usage`` of each turn it
+    finishes with only the usage reported before the turn crashed or was stopped."""
 
     place: ContainerPlace = field(kw_only=True)
     note_own_process: OwnProcessNote = field(default=ignore_change, kw_only=True, compare=False)
+    note_incomplete_usage: IncompleteUsageNote = field(
+        default=ignore_change, kw_only=True, compare=False
+    )
 
     @property
     def workdir(self) -> str:

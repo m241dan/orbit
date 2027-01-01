@@ -719,3 +719,37 @@ def test_options_without_a_model_option_keep_the_model() -> None:
 
     assert translation.model == "a"
     assert translation.ignores_effort
+
+
+def test_a_turn_ending_unfinished_has_the_credits_and_duration_reported_so_far() -> None:
+    translation = fed_translation(
+        completion(("credit", 0.25)), completion(("credit", 0.5), elapsedTime=1140)
+    )
+
+    assert translation.read_uncounted_usage() == Usage(credits=0.75, duration_ms=1140)
+
+
+def test_a_turn_ending_unfinished_before_any_summary_has_no_usage() -> None:
+    translation = fed_translation(chunk("agent_message_chunk", "Half"))
+
+    assert translation.read_uncounted_usage() is None
+
+
+def test_a_summary_without_credits_still_reports_its_duration() -> None:
+    translation = fed_translation(completion(("token", 100), elapsedTime=300))
+
+    assert translation.read_uncounted_usage() == Usage(credits=0, duration_ms=300)
+
+
+def test_a_finished_turn_has_no_usage_left_uncounted() -> None:
+    translation = fed_translation(completion(("credit", 0.5)))
+    translation.finish({"stopReason": "end_turn"}, ELAPSED)
+
+    assert translation.read_uncounted_usage() is None
+
+
+def test_a_failed_turn_has_no_usage_left_uncounted() -> None:
+    translation = fed_translation(completion(("credit", 0.5)))
+    translation.fail(AcpError(-32000, "Boom", {}))
+
+    assert translation.read_uncounted_usage() is None

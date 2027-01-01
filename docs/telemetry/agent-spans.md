@@ -53,6 +53,7 @@ its own `TurnStarted`, which isn't published again, and carries the turn's reaso
 | `orbit.runtime` | string | The runtime the agent's role runs on. |
 | `orbit.turn.reason` | string | How the turn ended: its `TurnFinished`'s reason (`completed`, `cancelled`, `max_steps` or `error`), or `unfinished` when the process ended, or started another turn, before the turn's `TurnFinished`. |
 | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `orbit.cost.usd`, `orbit.cost.credits` | int, float | What the turn cost, as its `TurnFinished`'s usage says, recorded as an `orbit.task` span records its usage (see [Task spans](task-spans.md)); absent when the event has no usage, or the turn is `unfinished`. |
+| `orbit.turn.usage_incomplete` | boolean | `true` when the turn's runtime finished it with only the usage reported before it crashed, sent output orbit couldn't read or was stopped, so its cost is a floor (a Claude turn without its result, a Kiro turn without its prompt's result; the launch's `note_incomplete_usage`, which the desk's `give_launch` binds to the process's `note_incomplete_usage`); absent for a turn that finished normally. |
 
 A turn ending in `error` has the span's error status. A turn left open as its process ends is
 ended, `unfinished`, before the process span.

@@ -42,6 +42,7 @@ MODEL_OPTION = "model"
 ERROR_TYPE_KEYS = ("errorType", "retryErrorType")
 
 type McpState = Literal["unknown", "connecting", "connected", "failed"]
+type TurnEnding = Literal["open", "finished"]
 
 MCP_STATES: tuple[McpState, ...] = ("unknown", "connecting", "connected", "failed")
 
@@ -65,7 +66,8 @@ class KiroAcpTranslation:
         self.mcp_error: str | None = None
         self.replayed = False
         self._joining: _Chunk | None = None
-        self._credits = 0.0
+        self._ending: TurnEnding = "open"
+        self._credits: float | None = None
         self._kiro_duration_ms: int | None = None
         self._model_config_option: dict[str, Any] = {}
 
@@ -107,16 +109,28 @@ class KiroAcpTranslation:
             if self._kiro_duration_ms is not None
             else int(elapsed / timedelta(milliseconds=1))
         )
-        usage = Usage(credits=self._credits, duration_ms=duration_ms)
+        self._ending = "finished"
+        usage = Usage(credits=self._credits or 0.0, duration_ms=duration_ms)
         return [*self._release(), TurnFinished(turn_id=self.turn_id, reason=reason, usage=usage)]
 
     def fail(self, error: AcpError) -> list[Event]:
-        usage = Usage(credits=self._credits, duration_ms=self._kiro_duration_ms or 0)
+        self._ending = "finished"
+        usage = self._count_reported()
         return [
             *self._release(),
             ErrorOccurred(turn_id=self.turn_id, code=AGENT_FAILED, message=describe_error(error)),
             TurnFinished(turn_id=self.turn_id, reason="error", usage=usage),
         ]
+
+    def read_uncounted_usage(self) -> Usage | None:
+        """The credits and duration Kiro reported for a turn that ends without its prompt's
+        result; none when it reported none, or the turn already finished."""
+        if self._ending == "finished" or self._credits is None:
+            return None
+        return self._count_reported()
+
+    def _count_reported(self) -> Usage:
+        return Usage(credits=self._credits or 0.0, duration_ms=self._kiro_duration_ms or 0)
 
     def _joined(self, piece: Event | _Chunk) -> list[Event]:
         if isinstance(piece, _Chunk) and self._joining and piece.kind == self._joining.kind:
@@ -196,7 +210,7 @@ class KiroAcpTranslation:
         if meta.get("kind") != TURN_COMPLETION:
             return
         summaries = meta["promptTurnSummaries"]
-        self._credits += sum(
+        self._credits = (self._credits or 0.0) + sum(
             _parse_credits(summary["usage"])
             for summary in summaries
             if summary.get("unit") == CREDIT

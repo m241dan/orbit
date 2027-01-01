@@ -68,6 +68,12 @@ follows `stopReason`: `end_turn` completes the turn, `cancelled` cancels it, `ma
 `max_turn_requests` end it at `max_steps`, and any other completes it. `stop_reason` keeps Kiro's
 reason for the runner's span.
 
+A turn that ends without its prompt's result, because Kiro crashed, sent a message that can't be
+read or the turn was cancelled, isn't lost: `read_uncounted_usage` gives the credits and duration
+the `turn_completion` summaries reported so far (duration `0` when none gave one), for the runner to
+finish the turn with. It gives none when no summary came, or once `finish` or `fail` has ended the
+turn.
+
 ## Errors
 
 `fail(error)` releases the message held, then emits `ErrorOccurred(code=AGENT_FAILED)` and

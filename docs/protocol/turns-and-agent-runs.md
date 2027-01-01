@@ -89,7 +89,9 @@ A turn is one prompt to the agent and what it does with it, every event of it ca
   [Spending](../tasks/spending.md)), and it is added to the task's total. A Claude turn whose CLI
   is stopped or fails before its result finishes with what its runner counted of it so far,
   `cancelled` or `error`, ahead of the failure's `ErrorOccurred` (see
-  [The claude CLI](../runtimes/claude.md)).
+  [The claude CLI](../runtimes/claude.md)); so does a Kiro turn that crashes, sends a message
+  orbit can't read or is cancelled before its prompt's result, with the credits Kiro reported so
+  far (see [Running Kiro over ACP](../runtimes/kiro-acp-runner.md)).
 
 The Claude CLI and Kiro runners translate their runtime's output into these (see
 [The claude CLI](../runtimes/claude.md) and [Running Kiro over ACP](../runtimes/kiro-acp-runner.md)).

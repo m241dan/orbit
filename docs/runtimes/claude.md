@@ -117,7 +117,10 @@ by its id, its latest usage kept, as the CLI prints each of an API message's con
 message of its own carrying that message's usage (`count_assistant_usage`). A turn that ends
 without a result finishes with a `TurnFinished` carrying that count (`sum_running_count`), `error`
 when the CLI failed and `cancelled` when it was stopped, before the failure is raised or the
-cancellation goes on; with no count, it finishes none, as before. Its cost is `0`: orbit keeps no
+cancellation goes on; with no count, it finishes none, as before. Before it, the runner tells the
+launch's `note_incomplete_usage` of the turn, through `finish_uncounted` in
+`orbit.agent.external.cli_turns`, which the Kiro runner shares, so its `orbit.agent.turn` span is
+marked `orbit.turn.usage_incomplete` (see [Agent spans](../telemetry/agent-spans.md#orbitagentturn)). Its cost is `0`: orbit keeps no
 model prices, and `Usage` has no unknown cost. A started result replaces the count with its own totals
 and starts it afresh, so a turn stopped after its result reports nothing more. An unstarted one,
 which brings no totals, keeps the count, so a CLI that fails after it still finishes with what its

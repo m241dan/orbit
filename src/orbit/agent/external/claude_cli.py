@@ -51,6 +51,7 @@ from orbit.agent.external.cli_turns import (
     Crashed,
     RunnerWiring,
     crashed,
+    finish_uncounted,
     followed,
     started,
 )
@@ -476,7 +477,7 @@ class ClaudeCliRunner:
             place=launch.place,
             process_tag=launch.process_tag,
         )
-        turn = _Turn(self._spawner, command, launch.prompt, launch.agent.id, baseline)
+        turn = _Turn(self._spawner, command, launch, baseline)
         turn.reconnect_waits = self._reconnect_waits
         return turn
 
@@ -498,14 +499,14 @@ class _Turn:
         self,
         spawner: Spawner,
         command: CliCommand,
-        prompt: str,
-        agent_id: str,
+        launch: AgentLaunch,
         start_baseline: Baseline,
     ):
         self._spawner = spawner
         self._command = command
-        self._prompt = prompt
-        self._agent_id = agent_id
+        self._prompt = launch.prompt
+        self._agent_id = launch.agent.id
+        self._note_incomplete_usage = launch.note_incomplete_usage
         self.reconnect_waits: tuple[float, ...] = ()
         self.session_id: str | None = None
         self._start_baseline = start_baseline
@@ -534,7 +535,7 @@ class _Turn:
 
     def _finish_uncounted(self, turn_id: str, reason: TurnEndReason) -> list[Event]:
         usage = sum_running_count(self._running_count)
-        return [] if usage is None else [TurnFinished(turn_id=turn_id, reason=reason, usage=usage)]
+        return finish_uncounted(self._note_incomplete_usage, turn_id, reason, usage)
 
     async def _launch_reaching_orbit(self, turn_id: str) -> AsyncIterator[Event]:
         waits = iter(self.reconnect_waits)

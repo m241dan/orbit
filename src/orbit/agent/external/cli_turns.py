@@ -7,6 +7,7 @@ from typing import assert_never
 
 from orbit.agent.application.ports import (
     ContainerPlace,
+    IncompleteUsageNote,
     KilledForMemory,
     RunningProcess,
     Spawner,
@@ -15,7 +16,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.external.processes import start_failure
 from orbit.execution.cancelling import stop
-from orbit.protocol import Event, TurnFinished
+from orbit.protocol import Event, TurnEndReason, TurnFinished, Usage
 from orbit.tracing import Telemetry
 
 MAX_TURN_LINE_BYTES = 64 * 1024 * 1024
@@ -158,3 +159,15 @@ def crashed(
             return Crashed(stderr or f"{program} exited with status {status}")
         case _:
             assert_never(ending)
+
+
+def finish_uncounted(
+    note: IncompleteUsageNote, turn_id: str, reason: TurnEndReason, usage: Usage | None
+) -> list[Event]:
+    """The ``TurnFinished`` of a turn ending before its runtime counted it, carrying the
+    ``usage`` reported so far, after telling ``note`` its usage is incomplete; none when nothing
+    was reported."""
+    if usage is None:
+        return []
+    note(turn_id)
+    return [TurnFinished(turn_id=turn_id, reason=reason, usage=usage)]

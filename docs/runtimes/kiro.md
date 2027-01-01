@@ -88,6 +88,9 @@ Kiro charges in credits, not tokens or dollars: a Kiro turn's cost is the credit
 counted apart from dollars and never converted, so a task row shows `0.62 credits` and a total
 holding both `$0.84 · 0.62 credits` (see [What tasks spend](../tasks/spending.md)). Spans carry
 them as `orbit.cost.credits` and metrics as `orbit.credits` (see [Metrics](../telemetry/metrics.md)).
+A turn that crashes, sends a message orbit can't read or is cancelled before it finishes still
+counts the credits Kiro reported before then, as Claude's uncounted turns do, its span marked
+`orbit.turn.usage_incomplete` (see [Running Kiro over ACP](kiro-acp-runner.md)).
 
 ## Attached files
 

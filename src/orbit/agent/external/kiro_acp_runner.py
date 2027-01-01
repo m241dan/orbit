@@ -30,6 +30,7 @@ from orbit.agent.external.cli_turns import (
     Conversations,
     RunnerWiring,
     crashed,
+    finish_uncounted,
     started,
 )
 from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState, UnexpectedOutput
@@ -48,7 +49,7 @@ from orbit.agent.external.kiro_forwarding import (
 from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
-from orbit.protocol import Effort, Event, TurnStarted, WorkspaceLevel
+from orbit.protocol import Effort, Event, TurnEndReason, TurnStarted, WorkspaceLevel
 from orbit.protocol.attachments import AttachmentKind
 from orbit.tracing import AttributeKey, RecordName, Telemetry, current_span
 
@@ -327,12 +328,34 @@ class _Turn:
             translation = KiroAcpTranslation(self._turn_id)
             exchange = _Exchange(connection, translation, self._launch, self._kiro)
             try:
-                async for event in self._converse(exchange, name):
+                async for event in self._finish_uncounted(exchange, self._converse(exchange, name)):
                     yield event
             except AcpClosed:
                 status = await process.wait()
                 stderr = connection.read_stderr()
                 raise crashed(DESCRIPTION.executable, status, stderr, process.ending) from None
+
+    async def _finish_uncounted(
+        self, exchange: _Exchange, events: AsyncIterator[Event]
+    ) -> AsyncIterator[Event]:
+        """Yield ``events``; stopped or failing before the prompt's result, the turn is finished
+        first with the credits Kiro reported so far, if it reported any."""
+        try:
+            async for event in events:
+                yield event
+        except asyncio.CancelledError:
+            for event in self._end_uncounted(exchange, "cancelled"):
+                yield event
+            raise
+        except Exception:
+            for event in self._end_uncounted(exchange, "error"):
+                yield event
+            raise
+
+    def _end_uncounted(self, exchange: _Exchange, reason: TurnEndReason) -> list[Event]:
+        usage = exchange.translation.read_uncounted_usage()
+        ending = finish_uncounted(self._launch.note_incomplete_usage, self._turn_id, reason, usage)
+        return [exchange.own(event) for event in ending]
 
     async def _start(self, stack: contextlib.AsyncExitStack) -> RunningProcess:
         """The running ``kiro-cli acp``, stopped when ``stack`` closes."""

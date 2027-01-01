@@ -79,10 +79,20 @@ class TurnsLauncher(ScriptedLauncher):
             yield TurnFinished(turn_id=turn_id, agent_id=agent.id, reason=reason, usage=USAGE)
 
 
+class UncountedLauncher(TurnsLauncher):
+    async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
+        async for event in super().run_agent(launch):
+            if isinstance(event, TurnFinished):
+                launch.note_incomplete_usage(event.turn_id)
+            yield event
+
+
 def turns_session(
-    telemetry: Telemetry, turns: list[tuple[str, TurnEndReason]]
+    telemetry: Telemetry,
+    turns: list[tuple[str, TurnEndReason]],
+    kind: type[TurnsLauncher] = TurnsLauncher,
 ) -> tuple[WorkspaceHost, TurnsLauncher]:
-    launcher = TurnsLauncher(FakeHost(), turns)
+    launcher = kind(FakeHost(), turns)
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"runtime": "fake"})}
     session, _, _ = session_for(
         telemetry=telemetry, host=launcher.host, roles=roles, launchers={"fake": launcher}
@@ -131,6 +141,31 @@ async def test_a_coders_turn_is_a_span_under_its_process_carried_by_its_events()
     events = of_turn(sent, "t1")
     assert [type(e.payload) for e in events] == [TurnStarted, AssistantMessage, TurnFinished]
     assert {e.traceparent for e in events} == {traceparent_of(turn)}
+
+
+async def test_a_turn_its_runtime_finished_uncounted_is_marked_incomplete_on_its_span() -> None:
+    traced = Traced()
+    session, _ = turns_session(traced.telemetry, [("t1", "cancelled")], UncountedLauncher)
+    await run_enveloped(session)
+    await close(session)
+
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert read_attributes(turn)["orbit.turn.usage_incomplete"] is True
+    assert read_attributes(turn)["gen_ai.usage.input_tokens"] == 10
+
+
+def test_incomplete_usage_noted_for_another_turn_leaves_the_open_turn_unmarked() -> None:
+    traced = Traced()
+    tracing = AgentTracing(traced.telemetry)
+
+    with tracing.process(AGENT, "claude", (), current_span()) as process:
+        process.note_incomplete_usage("t0")
+        with process.trace_publishing(TurnStarted(turn_id="t1", agent_id=AGENT.id)):
+            pass
+        process.note_incomplete_usage("t0")
+
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert "orbit.turn.usage_incomplete" not in read_attributes(turn)
 
 
 async def test_two_turns_are_sibling_spans_in_order() -> None:

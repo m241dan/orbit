@@ -176,6 +176,7 @@ class AttributeKey:
     SKILL_NAME: Final = "orbit.skill.name"
     SKILL_FILE: Final = "orbit.skill.file"
     TURN_REASON: Final = "orbit.turn.reason"
+    TURN_USAGE_INCOMPLETE: Final = "orbit.turn.usage_incomplete"
     TOOL_OUTCOME: Final = "orbit.tool.outcome"
     TOOL_PROGRAM: Final = "orbit.tool.program"
     PERMISSION_REJECTED: Final = "orbit.agent.permission_rejected"

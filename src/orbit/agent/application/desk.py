@@ -864,8 +864,9 @@ class AgentDesk:
         skills = self._delivery.delivered(role, agent.id)
         telemetry = self._tracing.telemetry
         record_launch(telemetry, launch, role.runtime, skills, process.span)
+        noting = replace(launch, note_incomplete_usage=process.note_incomplete_usage)
         with use_span(process.span):
-            return telemetry.carry(launch)
+            return telemetry.carry(noting)
 
     async def list_tools(self, token: str) -> ToolListing:
         agent = self.registry.by_token(token)

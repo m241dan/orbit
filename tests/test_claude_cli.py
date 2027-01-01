@@ -1784,12 +1784,25 @@ async def test_a_run_killed_for_memory_and_resumed_records_both_processes_in_ful
     assert finished_usages(seen) == [SPOKEN_USAGE, Usage(input_tokens=400, cost_usd=1.5)]
 
 
+class IncompleteTurns:
+    def __init__(self) -> None:
+        self.noted: list[str] = []
+
+    def note(self, turn_id: str) -> None:
+        self.noted.append(turn_id)
+
+
+def noting_incomplete(turns: IncompleteTurns) -> AgentLaunch:
+    return replace(resumed_launch("Go."), note_incomplete_usage=turns.note)
+
+
 async def test_a_cli_stopped_before_its_result_finishes_cancelled_with_what_its_messages_reported(
     tmp_path: Path,
 ) -> None:
     runner, _ = make_runner(tmp_path, stdout=[*lines(INIT), *SPOKEN], hang=True)
+    turns = IncompleteTurns()
     seen: list[Event] = []
-    turn = asyncio.create_task(collect(runner.run_agent(resumed_launch("Go.")), seen))
+    turn = asyncio.create_task(collect(runner.run_agent(noting_incomplete(turns)), seen))
     await eventually(lambda: len([e for e in seen if isinstance(e, AssistantMessage)]) == 3)
 
     turn.cancel()
@@ -1799,12 +1812,14 @@ async def test_a_cli_stopped_before_its_result_finishes_cancelled_with_what_its_
     assert seen[-1] == TurnFinished(
         turn_id="agent-3", agent_id="agent-3", reason="cancelled", usage=SPOKEN_USAGE
     )
+    assert turns.noted == ["agent-3"]
 
 
 async def test_a_cli_stopped_with_no_usage_reported_finishes_no_turn(tmp_path: Path) -> None:
     runner, _ = make_runner(tmp_path, stdout=lines(INIT, TEXT), hang=True)
+    turns = IncompleteTurns()
     seen: list[Event] = []
-    turn = asyncio.create_task(collect(runner.run_agent(resumed_launch("Go.")), seen))
+    turn = asyncio.create_task(collect(runner.run_agent(noting_incomplete(turns)), seen))
     await eventually(lambda: any(isinstance(e, AssistantMessage) for e in seen))
 
     turn.cancel()
@@ -1812,6 +1827,7 @@ async def test_a_cli_stopped_with_no_usage_reported_finishes_no_turn(tmp_path: P
         await asyncio.wait_for(turn, 5)
 
     assert finished_usages(seen) == []
+    assert turns.noted == []
 
 
 async def test_a_result_replaces_the_running_count_rather_than_adding_to_it(
@@ -1825,8 +1841,9 @@ async def test_a_result_replaces_the_running_count_rather_than_adding_to_it(
 async def test_a_cli_stopped_after_its_result_reports_nothing_more(tmp_path: Path) -> None:
     stdout = [*lines(INIT), *SPOKEN, *lines(priced(1.0, 100))]
     runner, _ = make_runner(tmp_path, stdout=stdout, hang=True)
+    turns = IncompleteTurns()
     seen: list[Event] = []
-    turn = asyncio.create_task(collect(runner.run_agent(resumed_launch("Go.")), seen))
+    turn = asyncio.create_task(collect(runner.run_agent(noting_incomplete(turns)), seen))
     await eventually(lambda: any(isinstance(e, TurnFinished) for e in seen))
 
     turn.cancel()
@@ -1834,3 +1851,4 @@ async def test_a_cli_stopped_after_its_result_reports_nothing_more(tmp_path: Pat
         await asyncio.wait_for(turn, 5)
 
     assert finished_usages(seen) == [Usage(input_tokens=100, cost_usd=1.0)]
+    assert turns.noted == []

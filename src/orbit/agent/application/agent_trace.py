@@ -183,6 +183,11 @@ class AgentProcess:
             )
         self._turn = _Turn(turn_id, span)
 
+    def note_incomplete_usage(self, turn_id: str) -> None:
+        turn = self._turn
+        if turn is not None and turn.id == turn_id:
+            turn.span.set_attributes({AttributeKey.TURN_USAGE_INCOMPLETE: True})
+
     def _end_turn(self, reason: TurnSpanReason, usage: Usage | None = None) -> None:
         turn, self._turn = self._turn, None
         if turn is None:

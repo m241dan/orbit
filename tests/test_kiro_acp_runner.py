@@ -1506,3 +1506,127 @@ async def test_an_unreadable_message_gives_no_record_nor_log_line_when_none_are_
     assert str(raised.value) == f"Unexpected output from kiro-cli: {UNREADABLE_SHAPE}"
     assert telemetry.given == []
     assert PLANTED not in caplog.text + printed.out + printed.err
+
+
+PLAIN_USAGE = Usage(credits=PLAIN_CREDITS, duration_ms=PLAIN_DURATION_MS)
+
+
+class IncompleteTurns:
+    def __init__(self) -> None:
+        self.noted: list[str] = []
+
+    def note(self, turn_id: str) -> None:
+        self.noted.append(turn_id)
+
+
+def noting_incomplete(turns: IncompleteTurns) -> AgentLaunch:
+    return replace(launch_of(CODER), note_incomplete_usage=turns.note)
+
+
+def plain_through_its_credits() -> list[dict[str, Any]]:
+    lines = recorded("plain.jsonl")
+    summary = index_of_text(lines, "turn_completion")
+    return lines[: summary + 1]
+
+
+def turn_endings(events: list[Event]) -> list[TurnFinished]:
+    return [event for event in events if isinstance(event, TurnFinished)]
+
+
+async def collect(turn: AsyncIterator[Event], seen: list[Event]) -> None:
+    async for event in turn:
+        seen.append(event)
+
+
+async def test_kiro_crashing_after_reporting_credits_finishes_the_turn_with_them_first(
+    tmp_path: Path,
+) -> None:
+    messages = plain_through_its_credits()
+    runner, _ = make_runner(tmp_path, messages=messages, exit_at=len(messages), stderr="boom")
+    turns = IncompleteTurns()
+    seen: list[Event] = []
+
+    with pytest.raises(Crashed, match=r"^boom$"):
+        await collect(runner.run_agent(noting_incomplete(turns)), seen)
+
+    assert seen[-1] == TurnFinished(
+        turn_id="agent-3", agent_id="agent-3", reason="error", usage=PLAIN_USAGE
+    )
+    assert turn_endings(seen) == [seen[-1]]
+    assert turns.noted == ["agent-3"]
+
+
+async def test_an_unreadable_message_after_credits_finishes_the_turn_in_error_with_them(
+    tmp_path: Path,
+) -> None:
+    messages = [
+        *plain_through_its_credits(),
+        {"direction": "out", "message": build_unreadable_failed_call()},
+    ]
+    runner, _ = make_runner(tmp_path, messages=messages)
+    turns = IncompleteTurns()
+    seen: list[Event] = []
+
+    with pytest.raises(RuntimeError, match="Unexpected output from kiro-cli"):
+        await collect(runner.run_agent(noting_incomplete(turns)), seen)
+
+    assert turn_endings(seen) == [
+        TurnFinished(turn_id="agent-3", agent_id="agent-3", reason="error", usage=PLAIN_USAGE)
+    ]
+    assert turns.noted == ["agent-3"]
+
+
+async def test_a_turn_cancelled_after_credits_finishes_cancelled_with_them_before_the_cancel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=0.2))
+    started_call = {
+        "direction": "out",
+        "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": SESSION_ID,
+                "update": {"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "Reading"},
+            },
+        },
+    }
+    runner, _ = make_runner(tmp_path, messages=[*plain_through_its_credits(), started_call])
+    turns = IncompleteTurns()
+    seen: list[Event] = []
+    task = asyncio.create_task(collect(runner.run_agent(noting_incomplete(turns)), seen))
+    await eventually(lambda: calls_started(seen) != [])
+
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert seen[-1] == TurnFinished(
+        turn_id="agent-3", agent_id="agent-3", reason="cancelled", usage=PLAIN_USAGE
+    )
+    assert turns.noted == ["agent-3"]
+
+
+async def test_kiro_crashing_before_reporting_any_credits_finishes_no_turn(
+    tmp_path: Path,
+) -> None:
+    exit_at = index_of(recorded("plain.jsonl"), "session/prompt") + 1
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl", exit_at=exit_at, exit=3)
+    turns = IncompleteTurns()
+    seen: list[Event] = []
+
+    with pytest.raises(Crashed):
+        await collect(runner.run_agent(noting_incomplete(turns)), seen)
+
+    assert turn_endings(seen) == []
+    assert turns.noted == []
+
+
+async def test_a_turn_kiro_finishes_is_not_noted_incomplete(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, transcript="plain.jsonl")
+    turns = IncompleteTurns()
+
+    events = await run_agent(runner, noting_incomplete(turns))
+
+    assert turn_endings(events)[-1].usage == PLAIN_USAGE
+    assert turns.noted == []
