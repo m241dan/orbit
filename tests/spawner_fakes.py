@@ -116,6 +116,19 @@ class HereSpawner:
         return spawn_running_here(command, options)
 
 
+class MovedSpawner:
+    """Starts each command here in ``cwd``, whatever directory it's asked for, as a fake tree's
+    checkouts don't exist on the machine running the tests."""
+
+    def __init__(self, cwd: str) -> None:
+        self.cwd = cwd
+
+    def spawn(
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
+    ) -> AbstractAsyncContextManager[RunningProcess]:
+        return spawn_running_here(command, replace(options, cwd=self.cwd))
+
+
 class TrackingSpawner:
     """Starts each command here, as :class:`HereSpawner` does, recording it in :attr:`spawns` as
     it's asked to start and in :attr:`stopped` once its block is left and it's stopped."""

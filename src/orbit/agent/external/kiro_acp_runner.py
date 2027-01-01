@@ -4,7 +4,7 @@ import time
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Self, get_args
+from typing import Any, Literal, Self, get_args
 
 from orbit.agent.application.ports import (
     AgentLaunch,
@@ -74,6 +74,7 @@ READ_ONLY_TOOLS = (
     "file_search",
     "grep_search",
 )
+type PromptSent = Literal["unsent", "sent"]
 DESCRIPTION = RuntimeDescription("Kiro", "kiro-cli")
 MISSING_HINT = describe_missing_executable(DESCRIPTION)
 
@@ -188,7 +189,7 @@ class KiroAcpRunner(Conversations):
             async for event in turn.run():
                 yield event
         finally:
-            self.remember(agent_id, turn.session_id)
+            self.remember(agent_id, turn.find_kept_session())
 
     def failure(self, message: str) -> Failure | None:
         return kiro_failure(message)
@@ -282,7 +283,14 @@ class _Turn:
         self._launch = launch
         self._turn_id = turn_id
         self._resumed = resumed
+        self._prompt_sent: PromptSent = "unsent"
         self.session_id: str | None = None
+
+    def find_kept_session(self) -> str | None:
+        """The session to remember for the agent's next turn, once its prompt was sent: a new
+        session whose turn never began leaves the next turn to open another, and a resumed one
+        stays remembered as it was."""
+        return self.session_id if self._prompt_sent == "sent" else None
 
     async def run(self) -> AsyncIterator[Event]:
         """Yield the turn's events, raising the crash error when Kiro's output ends early."""
@@ -364,6 +372,7 @@ class _Turn:
         }
         began = time.monotonic()
         prompting = exchange.send("session/prompt", params)
+        self._prompt_sent = "sent"
         shielded = asyncio.shield(prompting)
         shielded.add_done_callback(_read_outcome)
         try:

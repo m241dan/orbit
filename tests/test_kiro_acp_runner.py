@@ -20,6 +20,7 @@ from orbit.agent.application.ports import (
     KilledForMemory,
     ResumeFailed,
     RunningProcess,
+    Spawner,
     SpawnOptions,
 )
 from orbit.agent.application.tasks import make_id
@@ -32,7 +33,7 @@ from orbit.agent.domain.kiro_forwarder import (
 )
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runner_networks import KIRO_MCP_PORT
-from orbit.agent.domain.runtimes import Failure
+from orbit.agent.domain.runtimes import KIRO, Failure
 from orbit.agent.external import claude_cli, kiro_acp_runner, kiro_forwarding
 from orbit.agent.external.cli_turns import Crashed
 from orbit.agent.external.container_spawner import ContainerSpawner
@@ -56,6 +57,7 @@ from orbit.agent.external.kiro_forwarding import (
     KiroForwarding,
 )
 from orbit.protocol import (
+    PLANNER,
     AssistantMessage,
     ErrorOccurred,
     Event,
@@ -67,12 +69,18 @@ from orbit.protocol import (
     Usage,
 )
 from orbit.tracing import AttributeKey, Attributes, AttributeValue, use_span
-from tests.agent_fakes import read_notices
+from tests.agent_fakes import ROLES, plan, read_notices, session_for
 from tests.fake_acp import read_calls
 from tests.fake_busybox import EXITS, LISTENS, REFUSES
 from tests.process_checks import wait_until_gone
 from tests.runtime_fakes import FakeHabitatRuntime
-from tests.spawner_fakes import HereSpawner, RecordingSpawner, Spawn, TrackingSpawner
+from tests.spawner_fakes import (
+    HereSpawner,
+    MovedSpawner,
+    RecordingSpawner,
+    Spawn,
+    TrackingSpawner,
+)
 from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
@@ -99,6 +107,12 @@ LISTENING = forwarding_as(LISTENS)
 
 
 def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
+    return make_runner_spawning(tmp_path, HereSpawner(), **scenario)
+
+
+def make_runner_spawning(
+    tmp_path: Path, spawner: Spawner, **scenario: Any
+) -> tuple[KiroAcpRunner, Path]:
     agents_dir = tmp_path / "agents"
     scenario_path = tmp_path / "scenario.json"
     scenario_path.write_text(json.dumps({**scenario, "agents_dir": str(agents_dir)}))
@@ -106,7 +120,7 @@ def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
     return KiroAcpRunner(
         command=command,
         files=KiroAgentFiles(agents_dir),
-        spawner=HereSpawner(),
+        spawner=spawner,
         forwarding=LISTENING,
     ), scenario_path
 
@@ -1121,6 +1135,103 @@ async def test_a_cancelled_conversation_turn_still_remembers_kiros_session(
         )
 
     assert runner.conversation("agent-3") == SESSION_ID
+
+
+def replay_next(scenario: Path, **replayed: Any) -> None:
+    agents_dir = json.loads(scenario.read_text())["agents_dir"]
+    scenario.write_text(json.dumps({**replayed, "agents_dir": agents_dir}))
+
+
+def methods_of(call: dict[str, Any]) -> list[str]:
+    return [message.get("method", "reply") for message in call["received"]]
+
+
+async def test_a_new_session_that_never_got_its_prompt_is_forgotten_for_a_new_one(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner(tmp_path, transcript="mcp-unreachable.jsonl")
+    with pytest.raises(RuntimeError, match=FETCH_FAILED):
+        await converse(runner, launch_of(CODER), turn_id="turn-1")
+    assert runner.conversation("agent-3") is None
+
+    replay_next(scenario, transcript="plain.jsonl")
+    events = await converse(runner, launch_of(CODER), turn_id="turn-2")
+
+    _, second = read_calls(scenario)
+    assert "session/new" in methods_of(second)
+    assert "session/load" not in methods_of(second)
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
+    assert runner.conversation("agent-3") == SESSION_ID
+
+
+async def test_a_resumed_session_whose_mcp_server_fails_is_loaded_again_next_turn(
+    tmp_path: Path,
+) -> None:
+    lines = recorded("resume-second.jsonl")
+    moved = index_of_response(lines, 3) + 1
+    runner, scenario = make_runner(tmp_path, messages=[*lines[:moved], orbit_failed_with("")])
+    runner.set_conversation("agent-3", SESSION_ID)
+    with pytest.raises(RuntimeError, match=UNREACHABLE):
+        await converse(runner, launch_of(RESUMED), turn_id="turn-1")
+    assert runner.conversation("agent-3") == SESSION_ID
+
+    replay_next(scenario, transcript="resume-second.jsonl")
+    events = await converse(runner, launch_of(RESUMED), turn_id="turn-2")
+
+    _, second = read_calls(scenario)
+    assert methods_of(second)[:2] == ["initialize", "session/load"]
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
+
+
+async def test_a_conversation_turn_cancelled_waiting_for_its_mcp_server_remembers_no_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waiting = asyncio.Event()
+
+    async def waits_for_mcp(_: timedelta) -> None:
+        waiting.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(kiro_acp_runner, "sleep_for", waits_for_mcp)
+    lines = recorded("plain.jsonl")
+    opened = index_of_response(lines, 2) + 1
+    runner, _ = make_runner(tmp_path, messages=lines[:opened])
+    task = asyncio.create_task(converse(runner, launch_of(CODER), turn_id="turn-1"))
+    await asyncio.wait_for(waiting.wait(), timeout=10)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert runner.conversation("agent-3") is None
+
+
+def word_errors(events: list[Event]) -> list[str]:
+    return [event.message for event in events if isinstance(event, ErrorOccurred)]
+
+
+def list_turn_endings(events: list[Event]) -> list[str]:
+    return [event.reason for event in events if isinstance(event, TurnFinished)]
+
+
+async def test_the_planners_message_after_a_failed_connection_opens_a_new_session(
+    tmp_path: Path,
+) -> None:
+    runner, scenario = make_runner_spawning(
+        tmp_path, MovedSpawner(str(tmp_path)), transcript="mcp-unreachable.jsonl"
+    )
+    roles = {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"runtime": KIRO})}
+    session, _, _ = session_for(roles=roles, launchers={KIRO: runner})
+    [error] = word_errors(await plan(session, "Plan."))
+    assert error.endswith("fetch failed")
+
+    replay_next(scenario, transcript="plain.jsonl")
+    answered = await plan(session, "Plan again.")
+
+    _, second = read_calls(scenario)
+    assert "session/new" in methods_of(second)
+    assert "session/load" not in methods_of(second)
+    assert word_errors(answered) == []
+    assert list_turn_endings(answered) == ["completed"]
 
 
 def test_kiro_over_acp_can_do_what_kiro_can() -> None:

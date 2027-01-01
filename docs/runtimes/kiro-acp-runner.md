@@ -20,7 +20,7 @@ sending no telemetry of their own (see [Running agents on Kiro](kiro.md)).
 ## A turn
 
 `run_agent(launch)`, and `converse` for a conversation's first turn, each run one turn as a new
-Kiro session, which both remember for the agent; `resume_agent` carries a run's session on with
+Kiro session, which both remember for the agent once its prompt has been sent; `resume_agent` carries a run's session on with
 `session/load`, as a later turn of a conversation does, raising `ResumeFailed` when the agent
 has none:
 
@@ -82,8 +82,8 @@ keep the cancelled turn's tail in its session.
 
 Cancelled before the prompt is sent, during `initialize`, opening the session or the MCP wait, the
 turn has nothing to cancel in Kiro: the process is stopped at once and the cancellation re-raised.
-A conversation still remembers its session after a cancelled turn, so its next turn carries the
-same Kiro session on.
+A conversation still remembers its session after a turn cancelled once its prompt was sent, so its
+next turn carries the same Kiro session on.
 
 ## Failures
 
@@ -97,7 +97,12 @@ same Kiro session on.
 
 ## Carrying a conversation on
 
-`converse` remembers the session's id under the agent. A later `converse` for that agent carries
+`converse` remembers the session's id under the agent once the turn has sent its prompt, on every
+path after that, completed, failed, cancelled or crashed. A new session whose turn ends before its
+prompt, as when orbit's MCP server can't be reached or the turn is cancelled first, is forgotten,
+so the agent's next turn, such as the planner's next message, opens a new session with
+`session/new` rather than loading one that never got a prompt; a loaded session stays remembered
+however its turn ends, as it had worked before. A later `converse` for that agent carries
 the session on in a new process, with a new config and its new token: steps 1 to 3 and 5 to 7 run as
 above, but in place of `session/new` it
 

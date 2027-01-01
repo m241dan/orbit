@@ -44,7 +44,9 @@ session is gone, as Kiro replays none of its history, starts afresh.
 Before the prompt is sent, orbit waits up to 30 s for Kiro to report orbit's MCP server connected.
 If it doesn't, no prompt is sent, spending no credits: the agent crashes with `Kiro couldn't
 connect to orbit's MCP server at <url>`, followed by `: <reason>` when Kiro gave one (such as
-`fetch failed`), with no token in it, which never pauses the run. A permission Kiro asks for,
+`fetch failed`), with no token in it, which never pauses the run. A new session whose prompt was
+never sent isn't kept, so a conversation's next turn, such as the planner's next message, opens a
+new session; a resumed session is kept. A permission Kiro asks for,
 for a tool the agent wasn't given, is rejected and the turn carries on. Cancelling a turn sends
 Kiro `session/cancel` and stops the process if the turn hasn't ended within 5 s. Once the turn
 ends, however it ends, the process is stopped rather than left to exit on its own. `kiro-cli`
