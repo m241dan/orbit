@@ -37,11 +37,12 @@ has none:
 5. Wait up to 30 s (`MCP_WAIT`) for Kiro to report orbit's MCP server `connected`. If it reports
    it `failed`, the wait runs out, or Kiro's output ends first, no prompt is sent and the turn
    raises `Kiro couldn't connect to orbit's MCP server at <url>`, naming the forwarder's address
-   the config gives, spending no credits. When Kiro gave a reason (the translation's
-   `mcp_error`), the error ends `: <reason>`, as in `…at http://127.0.0.1:<port>/mcp: fetch
-   failed`, cleaned by `clean_mcp_error`: the agent's token, bearer tokens and known secrets
-   redacted, line breaks made spaces, and cut to 300 characters (`LONGEST_MCP_ERROR`). A wait
-   that runs out while Kiro still reports `connecting` has no reason.
+   the config gives, spending no credits. The runner only passes the translation's `mcp_error`
+   and the agent's token to `word_mcp_unreachable` (see
+   [Kiro's limits and errors](kiro-errors.md#when-orbits-tools-cant-be-reached)), which words
+   the error: when Kiro gave a reason, it ends `: <reason>`, as in
+   `…at http://127.0.0.1:<port>/mcp: fetch failed`. A wait that runs out while Kiro still
+   reports `connecting` has no reason.
 6. If the agent has an effort and the session's model takes none, give the notice of
    [Kiro's models and effort](kiro-models.md), once per role in each session, naming the
    session's model (`auto` when Kiro names none).

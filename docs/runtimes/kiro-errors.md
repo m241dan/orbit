@@ -31,4 +31,17 @@ its message. `Kiro couldn't connect to orbit's MCP server at <url>` is orbit's o
 Kiro's, so it never pauses the run, whatever the reason Kiro gave after it (`: fetch failed`, or a
 `HTTP 503` from orbit's side) says. Which runtime's work a pause stops is in [Pauses](../tasks/pauses.md).
 
+## When orbit's tools can't be reached
+
+`word_mcp_unreachable(url, reason, token)` in `orbit.agent.domain.usage_limits` words that error
+in full, beside the `KIRO_MCP_UNREACHABLE` prefix `kiro_failure` looks for:
+`Kiro couldn't connect to orbit's MCP server at <url>: <reason>`, without `: <reason>` when Kiro
+gave none or it cleans to nothing. Kiro's reason is untrusted, so it's cleaned first: the agent's
+`token` and [known secrets](../telemetry/redaction.md) redacted by `redact_text`, any `Bearer <x>`,
+with or without `Authorization:` before it, by `redact_bare_bearer`, both from
+`orbit.tracing.redaction` and writing its one `[redacted:bearer-token]` mark, control characters
+dropped and line breaks made spaces, and cut to 300 characters (`LONGEST_MCP_ERROR`) with `…`.
+[Running Kiro over ACP](kiro-acp-runner.md) raises it, with the translation's `mcp_error` as the
+reason.
+
 The [Kiro runtime plan](../plans/00032-feature-kiro-runtime.md) records the requirements.

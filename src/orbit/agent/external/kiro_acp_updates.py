@@ -1,6 +1,5 @@
 import json
 import math
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -19,8 +18,6 @@ from orbit.protocol import (
     TurnFinished,
     Usage,
 )
-from orbit.tracing import redact_text
-from orbit.wording import ELLIPSIS, keep_head, strip_controls
 
 STOP_REASONS: dict[str, TurnEndReason] = {
     "end_turn": "completed",
@@ -40,10 +37,6 @@ MCP_STATUS_METHOD = "_kiro/mcp/status"
 ORBIT_SERVER = "orbit"
 MCP_CONNECTION_ERROR = "mcp_connection_error"
 CONNECT_FAILURE = "failed to connect:"
-LONGEST_MCP_ERROR = 300
-AGENT_TOKEN_KIND = "agent-token"
-BEARER_MARK = "[redacted:bearer-token]"
-_BARE_BEARER = re.compile(r"(?i)(\bbearer\s+)[^\s\"',;]+")
 MODEL_OPTION = "model"
 ERROR_TYPE_KEYS = ("errorType", "retryErrorType")
 
@@ -218,14 +211,6 @@ def _list_orbit_servers(servers: object) -> list[dict[str, Any]]:
 def _read_error_message(report: dict[str, Any], kept: str | None) -> str | None:
     message = report.get("errorMessage")
     return message if isinstance(message, str) and message.strip() else kept
-
-
-def clean_mcp_error(error: str, token: str) -> str:
-    """Kiro's untrusted ``error`` as one line of at most :data:`LONGEST_MCP_ERROR` characters,
-    without the agent's ``token``, a bearer token or a known secret."""
-    redacted = redact_text(error, {token: AGENT_TOKEN_KIND})
-    unbearered = _BARE_BEARER.sub(rf"\1{BEARER_MARK}", redacted)
-    return keep_head(strip_controls(unbearered).strip(), LONGEST_MCP_ERROR, ELLIPSIS)
 
 
 def describe_error(error: AcpError) -> str:

@@ -23,7 +23,7 @@ from orbit.agent.domain.runtimes import (
     describe_missing_executable,
 )
 from orbit.agent.domain.tools import name_orbit_tools
-from orbit.agent.domain.usage_limits import KIRO_MCP_UNREACHABLE, kiro_failure
+from orbit.agent.domain.usage_limits import kiro_failure, word_mcp_unreachable
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
 from orbit.agent.external.cli_turns import (
     CliCommand,
@@ -32,7 +32,7 @@ from orbit.agent.external.cli_turns import (
     crashed,
     started,
 )
-from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState, clean_mcp_error
+from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
 from orbit.agent.external.kiro_agents import (
     KiroAgentFiles,
     build_kiro_acp_agent_config,
@@ -249,12 +249,10 @@ class _Exchange:
         finally:
             await stop(deadline)
         if self.translation.mcp_state != "connected":
-            raise RuntimeError(f"{KIRO_MCP_UNREACHABLE} {self.url}{self._word_mcp_error()}")
+            raise RuntimeError(
+                word_mcp_unreachable(self.url, self.translation.mcp_error, self.launch.agent.token)
+            )
         return events
-
-    def _word_mcp_error(self) -> str:
-        reason = clean_mcp_error(self.translation.mcp_error or "", self.launch.agent.token)
-        return f": {reason}" if reason else ""
 
     def read(self, message: dict[str, Any]) -> list[Event]:
         if message.get("method") == PERMISSION_METHOD:

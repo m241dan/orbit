@@ -49,6 +49,14 @@ megabytes of BEGIN lines without one take linear time.
 
 There are no shape or entropy rules, so commit SHAs, UUIDs and ordinary words stay as they are.
 
+A `Bearer <x>` without an `Authorization` header before it stays as it is in telemetry.
+`redact_bare_bearer(text)` redacts that too: the credential after every `bearer`, any case, up to
+whitespace, a quote, `,` or `;`, header or not. Both write the one mark `BEARER_MARK`,
+`[redacted:bearer-token]`. The Domain's wording of Kiro's MCP error cleans Kiro's reason with
+both (see [Kiro's limits and errors](../runtimes/kiro-errors.md#when-orbits-tools-cant-be-reached)),
+the one Domain module importing this one, by an ignored import in the "Neither the domain nor the
+protocol traces" and "Domain does no I/O" contracts.
+
 ## Cutting
 
 `cut_text(text, limit_bytes, setting)` returns `text` whole if it's no longer than `limit_bytes`

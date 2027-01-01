@@ -18,6 +18,7 @@ from orbit.tracing import (
     prepare_record,
     redact_text,
 )
+from orbit.tracing.redaction import BEARER_MARK, redact_bare_bearer
 
 GITHUB_TOKEN = "ghp_" + "a1B2c3D4e5" * 3 + "f6G7h8"
 PRIVATE_KEY = (
@@ -77,6 +78,32 @@ PRIVATE_KEY = (
 )
 def test_redact_text_replaces_each_secret_pattern_with_its_kind(text: str, expected: str) -> None:
     assert redact_text(text, {}) == expected
+
+
+@pytest.mark.parametrize("text", ["got Bearer abc back", "bearer: x", "token Bearer x"])
+def test_redact_text_leaves_a_bearer_token_without_an_authorization_header(text: str) -> None:
+    assert redact_text(text, {}) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("got Bearer abc.def-123 back", f"got Bearer {BEARER_MARK} back"),
+        ("BEARER abc;x", f"BEARER {BEARER_MARK};x"),
+        ("'Bearer abc', then bearer def", f"'Bearer {BEARER_MARK}', then bearer {BEARER_MARK}"),
+        ("Authorization: Bearer abc", f"Authorization: Bearer {BEARER_MARK}"),
+        (f"Authorization: Bearer {BEARER_MARK}", f"Authorization: Bearer {BEARER_MARK}"),
+        ("unbearerable abc", "unbearerable abc"),
+        ("no token here", "no token here"),
+    ],
+)
+def test_redact_bare_bearer_redacts_every_bearer_token(text: str, expected: str) -> None:
+    assert redact_bare_bearer(text) == expected
+
+
+def test_the_bearer_mark_is_the_one_redact_text_writes() -> None:
+    assert redact_text("Authorization: Bearer abc", {}) == f"Authorization: Bearer {BEARER_MARK}"
+    assert BEARER_MARK == "[redacted:bearer-token]"
 
 
 @pytest.mark.parametrize(

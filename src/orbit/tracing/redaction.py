@@ -62,7 +62,11 @@ _USERINFO_RUN_BEFORE = re.compile(rf"(?:[A-Za-z0-9_.:-]*\])?{_USERINFO_CHAR}*")
 _USERINFO_RUN_AFTER = re.compile(rf"{_USERINFO_CHAR}*(?:\[[A-Za-z0-9_.:-]*)?")
 _BEARER_ANCHOR_ENDS = frozenset("nNrR\"'\\:=")
 
+BEARER_KIND = "bearer-token"
+BEARER_MARK = f"[redacted:{BEARER_KIND}]"
+
 _BEARER = re.compile(r"(?i:(authorization\\?[\"']?\s*[:=]\s*\\?[\"']?bearer\s+))[^\s\"',;\\]+")
+_BARE_BEARER = re.compile(r"(?i)(\bbearer\s+)[^\s\"',;]+")
 _HEADER_CREDENTIAL = re.compile(r"^(\s*([A-Za-z][A-Za-z0-9._-]*\s+)?)[^\s\"',;]+")
 _AUTHORIZATION_HEADERS = frozenset({"authorization", "proxy-authorization"})
 
@@ -73,7 +77,14 @@ def redact_text(text: str, secrets: Mapping[str, str]) -> str:
     known = _redact_known(text, secrets)
     keyless = _redact_private_keys(known)
     patterned = _redact_patterns(keyless)
-    return _BEARER.sub(lambda match: f"{match.group(1)}[redacted:bearer-token]", patterned)
+    return _BEARER.sub(lambda match: f"{match.group(1)}{BEARER_MARK}", patterned)
+
+
+def redact_bare_bearer(text: str) -> str:
+    """``text`` with the credential after every ``Bearer``, any case, replaced by
+    :data:`BEARER_MARK`, with or without ``Authorization:`` before it, where :func:`redact_text`
+    needs the header."""
+    return _BARE_BEARER.sub(lambda match: f"{match.group(1)}{BEARER_MARK}", text)
 
 
 @dataclass(frozen=True)
@@ -388,7 +399,7 @@ def _redact_header(value: object) -> object:
 
 def _replace_credential(match: re.Match[str]) -> str:
     scheme = (match.group(2) or "").strip().lower()
-    kind = "bearer-token" if scheme == "bearer" else "authorization-credential"
+    kind = BEARER_KIND if scheme == "bearer" else "authorization-credential"
     return f"{match.group(1)}[redacted:{kind}]"
 
 
