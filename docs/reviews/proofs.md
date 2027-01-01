@@ -97,11 +97,14 @@ task that reported it and its id, holding the review's batch, the finding's body
 note (`FindingDetail`, in `orbit.agent.domain.finding_details`). The review lane saves them
 through `FindingDetails` (in `orbit.agent.application.finding_details`) each time it shows its
 findings on their tasks: the details of its groups' findings that changed
-since the last save (`list_unsaved_details`), in one `save_finding_details` write, so a lens's
+since the last save, with those a failed save left pending (`list_pending_details`), in one
+`save_finding_details` write, so a lens's
 report saves its new finding, and a note set as a finding is proven, made unproven, put past
 `proofs_per_review`, left with no prover or left pending as its prover ends saves that note. A save
 that fails adds an `orbit.findings.details_unsaved` event to the span current and changes nothing
-else: the review carries on, and the next save tries those details again. Deleting a session
+else: the review carries on, and the next save tries those details again, even once their
+batch's group is pruned, a newer detail of the same finding taking the pending one's place.
+Deleting a session
 deletes its details with its proofs, and purging or forgetting a workspace deletes them too.
 
 On its task, a proven finding's `FindingState` says what proved it, `proof_kind` `test` or `rule`,

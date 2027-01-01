@@ -11,7 +11,7 @@ from orbit.agent.domain.finding_details import (
     KeptProof,
     find_proof_path,
     list_finding_details,
-    list_unsaved_details,
+    list_pending_details,
     show_kept_finding,
 )
 from orbit.agent.domain.proofs import Proof, ProofKind
@@ -119,16 +119,49 @@ def test_a_groups_findings_reported_by_a_lens_task_are_listed_by_session_task_an
     assert details == {("s1", "2", "F1"): FindingDetail("s1", "batch-1", "2", "F1", "Why.", "No.")}
 
 
-def test_only_details_that_changed_or_are_new_are_unsaved() -> None:
-    noted = replace(DETAIL, note="A new note.")
-    other = replace(DETAIL, finding="F2")
-    saved = {("s1", "2", "F1"): DETAIL, ("s1", "2", "F2"): other}
+NOTED = replace(DETAIL, note="A new note.")
+OTHER = replace(DETAIL, finding="F2")
+PRUNED = replace(DETAIL, review="batch-0", task_id="1")
 
-    unsaved = list_unsaved_details(
-        {("s1", "2", "F1"): noted, ("s1", "2", "F2"): other, ("s1", "2", "F3"): DETAIL}, saved
-    )
 
-    assert unsaved == (noted, DETAIL)
+def keyed(*details: FindingDetail) -> dict[tuple[str, str, str], FindingDetail]:
+    return {(d.session_id, d.task_id, d.finding): d for d in details}
+
+
+@pytest.mark.parametrize(
+    ("pending", "saved", "details", "expected"),
+    [
+        ((), (), (), ()),
+        ((), (), (DETAIL,), (DETAIL,)),
+        ((), (DETAIL, OTHER), (DETAIL, OTHER), ()),
+        ((), (DETAIL, OTHER), (NOTED, OTHER), (NOTED,)),
+        ((PRUNED,), (), (DETAIL,), (PRUNED, DETAIL)),
+        ((PRUNED,), (replace(PRUNED, note=None),), (), (PRUNED,)),
+        ((NOTED,), (DETAIL,), (), (NOTED,)),
+        ((DETAIL,), (), (NOTED,), (NOTED,)),
+        ((NOTED,), (DETAIL,), (DETAIL,), ()),
+    ],
+    ids=[
+        "nothing",
+        "a new detail",
+        "nothing changed",
+        "a changed note",
+        "a pending detail whose group is gone, beside a new one",
+        "a pending detail saved before at another value",
+        "a pending changed note with no groups",
+        "a pending detail superseded by a newer one",
+        "a pending change reverted to what's saved",
+    ],
+)
+def test_the_details_to_save_are_the_pending_and_current_ones_saved_differently_or_not_at_all(
+    pending: tuple[FindingDetail, ...],
+    saved: tuple[FindingDetail, ...],
+    details: tuple[FindingDetail, ...],
+    expected: tuple[FindingDetail, ...],
+) -> None:
+    next_pending = list_pending_details(keyed(*pending), keyed(*saved), keyed(*details))
+
+    assert next_pending == keyed(*expected)
 
 
 @pytest.mark.parametrize(
@@ -214,6 +247,18 @@ async def test_a_failed_keep_is_noted_on_the_span_and_tried_again_at_the_next() 
         (SpanEventName.FINDING_DETAILS_UNSAVED, {AttributeKey.ERROR_MESSAGE: "disk full"})
     ]
     assert [[d.finding for d in write] for write in store.finding_detail_writes] == [["F1"]]
+
+
+async def test_a_pending_detail_superseded_by_a_newer_one_saves_the_newer() -> None:
+    store = FakeStore()
+    details = FindingDetails(store, lambda: "s1")
+    store.finding_details_failure = "database is locked"
+
+    await details.keep(group_of(replace(REPORTED, proof="pending", proof_note="Proving.")))
+    store.finding_details_failure = None
+    await details.keep(group_of(replace(REPORTED, proof="unproven", proof_note="No.")))
+
+    assert [[d.note for d in write] for write in store.finding_detail_writes] == [["No."]]
 
 
 async def test_keeping_after_a_session_switch_saves_the_new_sessions_details() -> None:

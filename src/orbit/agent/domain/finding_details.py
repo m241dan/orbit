@@ -65,12 +65,16 @@ def list_finding_details(
     return {find_detail_key(detail): detail for detail in details}
 
 
-def list_unsaved_details(
-    details: Mapping[FindingDetailKey, FindingDetail],
+def list_pending_details(
+    pending: Mapping[FindingDetailKey, FindingDetail],
     saved: Mapping[FindingDetailKey, FindingDetail],
-) -> tuple[FindingDetail, ...]:
-    """Those of ``details`` that differ from what ``saved`` holds of them, or that it lacks."""
-    return tuple(detail for key, detail in details.items() if saved.get(key) != detail)
+    details: Mapping[FindingDetailKey, FindingDetail],
+) -> dict[FindingDetailKey, FindingDetail]:
+    """The details still to save: those of ``pending``, left from a save that failed, and of
+    ``details``, which supersede them by key, that differ from what ``saved`` holds of them, or
+    that it lacks."""
+    candidates = {**pending, **details}
+    return {key: detail for key, detail in candidates.items() if saved.get(key) != detail}
 
 
 def find_proof_path(files: Collection[str]) -> str:

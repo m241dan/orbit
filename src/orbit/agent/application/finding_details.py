@@ -5,7 +5,7 @@ from orbit.agent.domain.finding_details import (
     FindingDetail,
     FindingDetailKey,
     list_finding_details,
-    list_unsaved_details,
+    list_pending_details,
     show_kept_finding,
     word_finding_unread,
     word_unknown_finding,
@@ -24,20 +24,23 @@ class FindingDetails:
         self._store = store
         self._session_id = session_id
         self._saved: Mapping[FindingDetailKey, FindingDetail] = {}
+        self._pending: Mapping[FindingDetailKey, FindingDetail] = {}
 
     async def keep(self, groups: Mapping[str, ReviewGroup]) -> None:
         """Save the details of the findings of ``groups``, by batch, that changed since they were
         last saved, in one write. A save that fails is noted on the span current, never raised,
-        and tried again at the next keep."""
+        and tried again at the next keep, even once its group is gone."""
         details = list_finding_details(self._session_id(), groups)
-        unsaved = list_unsaved_details(details, self._saved)
-        if unsaved:
+        pending = list_pending_details(self._pending, self._saved, details)
+        if pending:
             try:
-                await self._store.save_finding_details(unsaved)
+                await self._store.save_finding_details(tuple(pending.values()))
             except StoreFailed as error:
                 _note_unsaved(error)
+                self._pending = pending
                 return
         self._saved = details
+        self._pending = {}
 
 
 async def show_stored_finding(
