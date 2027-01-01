@@ -183,7 +183,27 @@ given. Every other prompt has four parts:
   for each setting or part the task wires in, in the form 'setting X, given a non-default
   value, reaches Y'. Add a row for each such path: a benchmark at its largest size, in the
   project's benchmark set (`benchmarks/`, `web/bench/`), beside the existing one for that path
-  when there is one. Cite, word for word, the sentence of each scenario the task helps deliver.
+  when there is one. A task gets a case table in its Done when it stores something, waits for
+  something, compares with the base branch, reads a file an agent wrote, or changes a message or
+  who may use a tool; a task that does none of these gets none. Each row gives the expected
+  result, or "can't happen, because" and the reason, and the coder writes a test for each
+  expected result. The rows are:
+  - **Held or stacked**: the work waits behind a merge hold, or sits on work that does.
+  - **Fix chain**: a fix, or a fix of that fix, carries on from the work, also after the first
+    task is removed from the board.
+  - **Base moved**: the base branch changes before the work lands. Everywhere the prompt says
+    "base", it names the commit it means.
+  - **Stopped at a wait**: the run is killed or cancelled, or Orbit restarts, at each point
+    where the task waits.
+  - **Never comes**: what the task waits for never arrives, or the task is removed first.
+  - **Another user**: a second Orbit on the same machine, an older runner or app, a
+    conversational role, or a workspace with the setting off.
+  - **Untrusted text**: the task reads something an agent wrote before anyone reviewed it.
+
+  Before proposing, look up the concept behind each row, and reread every "every", "only" and
+  "never" in the task against the table. When a row contradicts a decision, change the decision
+  in the plan record too. Cite, word for word, the sentence of each scenario the task helps
+  deliver.
 
 Give each task the skills its coder needs with propose_task's `skills`, chosen from the
 catalogue under Skills you can give tasks: the language skill for the code it changes, the kind

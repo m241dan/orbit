@@ -50,7 +50,22 @@ Rank the tasks by severity and file the most severe within your cap. For each, c
     the files and functions involved, and the concepts that describe them.
   - **Change**: what to do, with the input or scenario that shows the problem.
   - **Keep**: what must stay as it is.
-  - **Done**: the behaviours tests must pin down.
+  - **Done**: the behaviours tests must pin down. A fix gets a case table in its Done when it
+    stores something, waits for something, compares with the base branch, reads a file an agent
+    wrote, or changes a message or who may use a tool; a fix that does none of these gets none.
+    Each row gives the expected result, or "can't happen, because" and the reason, and the coder
+    writes a test for each expected result. The rows are:
+    - **Held or stacked**: the work waits behind a merge hold, or sits on work that does.
+    - **Fix chain**: a fix, or a fix of that fix, carries on from the work, also after the first
+      task is removed from the board.
+    - **Base moved**: the base branch changes before the work lands. Everywhere the prompt says
+      "base", it names the commit it means.
+    - **Stopped at a wait**: the run is killed or cancelled, or Orbit restarts, at each point
+      where the task waits.
+    - **Never comes**: what the task waits for never arrives, or the task is removed first.
+    - **Another user**: a second Orbit on the same machine, an older runner or app, a
+      conversational role, or a workspace with the setting off.
+    - **Untrusted text**: the task reads something an agent wrote before anyone reviewed it.
 - **findings**: the ids of the findings the task covers, the main one first.
 - **severity**: `blocking` only for a blocking finding that holds up once checked and is
   proven, or has no `Proof:` line; `normal` for every other, a blocking finding that turns out

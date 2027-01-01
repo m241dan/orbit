@@ -1,5 +1,6 @@
 import functools
 import inspect
+import itertools
 import re
 import tomllib
 import typing
@@ -755,7 +756,9 @@ def test_the_planner_keeps_its_own_choices_out_of_prompts_while_proposing() -> N
 
 def find_prompt_part(text: str, part: str) -> str:
     propose = text[text.index("## 3. Propose") :]
-    bullet = re.search(rf"- \*\*{part}\*\*: .*?(?= - \*\*| Give each task)", propose)
+    bullet = re.search(
+        rf"- \*\*{part}\*\*: .*?(?= - \*\*(?:Where|Change|Keep|Done)\*\*:| Give each task)", propose
+    )
     assert bullet is not None, part
     return bullet.group()
 
@@ -1041,6 +1044,89 @@ def test_the_reviewer_no_longer_has_a_built_in_clarity_lens() -> None:
     text = reviewer_text()
     for phrase in REVIEWER_RETIRED_PHRASES:
         assert phrase not in text, phrase
+
+
+CASE_ROWS = (
+    ("Held or stacked", "the work waits behind a merge hold, or sits on work that does."),
+    (
+        "Fix chain",
+        "a fix, or a fix of that fix, carries on from the work, also after the first task is"
+        " removed from the board.",
+    ),
+    (
+        "Base moved",
+        'the base branch changes before the work lands. Everywhere the prompt says "base", it'
+        " names the commit it means.",
+    ),
+    (
+        "Stopped at a wait",
+        "the run is killed or cancelled, or Orbit restarts, at each point where the task waits.",
+    ),
+    ("Never comes", "what the task waits for never arrives, or the task is removed first."),
+    (
+        "Another user",
+        "a second Orbit on the same machine, an older runner or app, a conversational role, or a"
+        " workspace with the setting off.",
+    ),
+    ("Untrusted text", "the task reads something an agent wrote before anyone reviewed it."),
+)
+
+PLANNER_CHECKS_THE_CASE_TABLE = (
+    'Before proposing, look up the concept behind each row, and reread every "every", "only"'
+    ' and "never" in the task against the table.',
+    "When a row contradicts a decision, change the decision in the plan record too.",
+)
+
+
+def list_case_table_passages(subject: str) -> tuple[str, ...]:
+    return (
+        f"A {subject} gets a case table in its Done when it stores something, waits for something,"
+        " compares with the base branch, reads a file an agent wrote, or changes a message or who"
+        f" may use a tool; a {subject} that does none of these gets none.",
+        'Each row gives the expected result, or "can\'t happen, because" and the reason,',
+        "and the coder writes a test for each expected result.",
+        *(f"- **{name}**: {text}" for name, text in CASE_ROWS),
+    )
+
+
+def read_case_rows(role: str) -> list[tuple[str, str]]:
+    lines = read_shipped_roles()[role].instructions.splitlines()
+    start = next(index for index, line in enumerate(lines) if line.endswith("The rows are:")) + 1
+    indent = " " * (len(lines[start]) - len(lines[start].lstrip()))
+    rows = " ".join(
+        " ".join(itertools.takewhile(lambda line: line.startswith(indent), lines[start:])).split()
+    )
+    return [(name, text) for name, text in re.findall(r"- \*\*(.+?)\*\*: (.*?)(?= - \*\*|$)", rows)]
+
+
+def find_reviewer_done_part() -> str:
+    text = reviewer_text()
+    return text[text.index("**Done**: ") : text.index("**findings**: ")]
+
+
+def test_the_planner_gives_a_task_that_meets_the_rule_a_case_table_in_its_done_part() -> None:
+    bullet = find_prompt_part(planner_text(), "Done")
+    for passage in list_case_table_passages("task"):
+        assert passage in bullet, passage
+
+
+def test_the_merge_pass_gives_a_fix_that_meets_the_rule_a_case_table_in_its_done_part() -> None:
+    done = find_reviewer_done_part()
+    for passage in list_case_table_passages("fix"):
+        assert passage in done, passage
+
+
+def test_the_planner_and_the_merge_pass_list_the_same_case_table_rows_in_order() -> None:
+    assert read_case_rows("planner") == list(CASE_ROWS)
+    assert read_case_rows("reviewer") == read_case_rows("planner")
+
+
+def test_only_the_planner_checks_the_case_table_against_the_concepts_and_the_decisions() -> None:
+    bullet = find_prompt_part(planner_text(), "Done")
+    reviewer = reviewer_text()
+    for passage in PLANNER_CHECKS_THE_CASE_TABLE:
+        assert passage in bullet, passage
+        assert passage not in reviewer, passage
 
 
 SUPER_LENS_LOOKS_THROUGH_ITS_LENS = (

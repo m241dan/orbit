@@ -50,6 +50,14 @@ review (with the `coder` role's default settings), placed where its trigger's `p
 [Where fixes go](fix-placement.md)), and once the review ends orbit runs them, unless you pressed
 `ctrl+s` since your last `ctrl+r`.
 
+A fix that stores something, waits for something, compares with the base branch, reads a file an
+agent wrote, or changes a message or who may use a tool gets a case table in its Done, with the
+same seven rows the planner gives a task (**Held or stacked**, **Fix chain**, **Base moved**,
+**Stopped at a wait**, **Never comes**, **Another user** and **Untrusted text**; see
+[How the planner plans](../planning/how-the-planner-plans.md)), each giving the expected result,
+or "can't happen, because" and the reason, and the coder writes a test for each expected result.
+A fix that does none of these gets none.
+
 ## Deciding every finding
 
 A task a trigger queues on `reviews_finished` is the review's merge pass, and it must decide every

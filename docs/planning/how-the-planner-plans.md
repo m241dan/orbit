@@ -54,6 +54,17 @@ call at once), for each setting or part the task wires in ("setting X, given a n
 value, reaches Y"), and for each such frequent path, a benchmark at its largest size in the
 project's benchmark set, beside the existing one for that path when there is one. The
 [learning from reviews plan](../plans/00104-feature-learning-from-reviews.md) records why.
+A task that stores something, waits for something, compares with the base branch, reads a file an
+agent wrote, or changes a message or who may use a tool also gets a case table in its Done, and a
+task that does none of these gets none. The table has seven rows, **Held or stacked**, **Fix
+chain**, **Base moved**, **Stopped at a wait**, **Never comes**, **Another user** and **Untrusted
+text**, each giving the expected result, or "can't happen, because" and the reason, and the coder
+writes a test for each expected result. Before proposing, the planner looks up the concept behind
+each row, rereads every "every", "only" and "never" in the task against the table, and when a row
+contradicts a decision, changes the decision in the plan record too. The merge pass gives a fix
+that meets the same rule the same rows (see
+[Checking and filing](../reviews/merge-pass.md#checking-and-filing)), and the [fewer repeated
+reviews plan](../plans/00125-feature-fewer-repeated-reviews.md) records why.
 Its Done also cites the sentence of each hidden scenario the task helps deliver: after proposing a
 phase's tasks, the planner proposes one Given/When/Then line per behaviour reachable through the
 interface its record declares, with `propose_scenario`, never consulting the scenario writer (see
