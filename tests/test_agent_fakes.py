@@ -30,7 +30,7 @@ from tests.agent_fakes import (
     start,
     wait_until_settled,
 )
-from tests.memory_fakes import TODAYS_GATE, as_pod, as_turn
+from tests.memory_fakes import SHARED_GATE, as_pod, as_turn
 from tests.waiting import eventually
 
 
@@ -112,7 +112,7 @@ async def find_two_gigabytes() -> Memory:
 async def held_lines(session: WorkspaceHost) -> AsyncIterator[None]:
     """Hold ``session``'s one check slot and half its memory for a turn, and have another asker
     wait in line for each."""
-    memory = ContainerMemory(TODAYS_GATE, find_two_gigabytes)
+    memory = ContainerMemory(SHARED_GATE, find_two_gigabytes)
     session.container_memory = memory
     session.check_slots.cap(1)
     async with memory.hold("ws", "first", "1", GIGABYTE, as_turn("ahead")):

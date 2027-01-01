@@ -501,7 +501,7 @@ async def test_an_unstarted_command_reports_only_its_wait() -> None:
 
 class NotedMemory(ContainerMemory):
     def __init__(self) -> None:
-        super().__init__(MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None))
+        super().__init__(MemoryGate("shared", DEFAULT_MEMORY_SIZES, None))
         self.holds: list[tuple[str, str, str | None, Memory | None, MemoryHolding]] = []
 
     @asynccontextmanager

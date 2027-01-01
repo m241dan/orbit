@@ -147,7 +147,7 @@ class EditingSteps(PlacedSteps):
         return outcome
 
 
-async def test_a_coders_own_edit_over_its_proven_recipe_is_refused_as_today() -> None:
+async def test_a_coders_own_edit_over_its_proven_recipe_is_refused_as_before() -> None:
     steps = EditingSteps()
 
     def rerun(made: list[Rig]) -> Script:

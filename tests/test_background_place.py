@@ -32,7 +32,7 @@ from tests.agent_fakes import START, FakeTree, Steps
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
-from tests.memory_fakes import TODAYS_GATE, RankedMemory, as_pod
+from tests.memory_fakes import SHARED_GATE, RankedMemory, as_pod
 from tests.round_fakes import CountingTree, FakeSleep, HeldSteps, Starts
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
@@ -242,7 +242,7 @@ async def test_a_round_past_its_overtime_is_stopped_as_overtime() -> None:
 
 
 async def test_a_round_waiting_for_memory_starts_only_once_it_holds_it() -> None:
-    memory = ContainerMemory(TODAYS_GATE, find_capacity)
+    memory = ContainerMemory(SHARED_GATE, find_capacity)
     tree = CountingTree()
     place = Place(Steps(True, True), tree, memory)
     filled = await fill(memory)
@@ -259,7 +259,7 @@ async def test_a_round_waiting_for_memory_starts_only_once_it_holds_it() -> None
 
 
 async def test_a_round_cancelled_while_waiting_for_memory_leaves_the_line_holding_nothing() -> None:
-    memory = ContainerMemory(TODAYS_GATE, find_capacity)
+    memory = ContainerMemory(SHARED_GATE, find_capacity)
     tree = CountingTree()
     place = Place(Steps(), tree, memory)
     filled = await fill(memory)
@@ -281,7 +281,7 @@ async def test_a_round_cancelled_while_waiting_for_memory_leaves_the_line_holdin
 
 
 async def test_a_round_cancelled_mid_step_stops_it_drops_the_checkout_and_frees_memory() -> None:
-    memory = ContainerMemory(TODAYS_GATE, find_capacity)
+    memory = ContainerMemory(SHARED_GATE, find_capacity)
     steps = HeldSteps()
     place = Place(steps, memory=memory)
     running = place.start()

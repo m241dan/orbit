@@ -3,11 +3,17 @@ from typing import get_args
 import pytest
 
 from orbit.agent.domain.memory import (
+    GateRules,
+    HeldMemory,
+    HolderKind,
     Memory,
     MemoryNeed,
     MemoryRank,
     SeatedWork,
+    SharedLine,
+    WaitingNeed,
     can_take_memory,
+    choose_borrowing,
     choose_set_rank,
     choose_turn_rank,
     choose_work_rank,
@@ -15,8 +21,9 @@ from orbit.agent.domain.memory import (
     count_borrowed,
     count_passing,
     count_pod_memory,
+    find_gate_passing,
     find_passing,
-    is_passing_at_once,
+    is_gate_passing_at_once,
 )
 from orbit.agent.domain.verification import SetVisibility
 from orbit.protocol import ARBITER, CODER, SCENARIO_WRITER
@@ -97,22 +104,58 @@ def test_a_pods_memory_is_the_sum_of_its_sides_limits_or_none_when_none_is_limit
 def test_a_container_passes_at_once_when_its_asker_lends_any_memory_else_behind_the_line(
     capacity: int, reserved: int, line: list[int], held: int, passes: bool
 ) -> None:
-    needs = [_ahead(each) for each in line]
-    assert (
-        is_passing_at_once(_mb(capacity), _mb(reserved), needs, _ahead(4096), _mb(held)) is passes
-    )
+    needs = _taking([_ahead(each) for each in line])
+    waiting = _waiting(_ahead(4096), held)
+
+    assert is_gate_passing_at_once(_shared(capacity), _turns(reserved), needs, waiting) is passes
 
 
 def test_two_turns_each_asking_a_check_above_their_own_limit_both_pass() -> None:
-    turns = _mb(8192)
-    first = is_passing_at_once(_mb(8192), turns, [], _ahead(6144), _mb(4096))
-    second = is_passing_at_once(_mb(8192), turns + _mb(2048), [], _ahead(6144), _mb(4096))
+    rules, waiting = _shared(8192), _waiting(_ahead(6144), 4096)
+    first = is_gate_passing_at_once(rules, _turns(8192), [], waiting)
+    second = is_gate_passing_at_once(rules, _turns(8192 + 2048), [], waiting)
 
     assert (first, second) == (True, True)
 
 
 def test_a_container_needing_no_memory_passes_at_once_even_past_the_capacity() -> None:
-    assert is_passing_at_once(_mb(4096), _mb(6144), [_ahead(4096)], _ahead(0), _mb(0))
+    line = _taking([_ahead(4096)])
+
+    assert is_gate_passing_at_once(_shared(4096), _turns(6144), line, _waiting(_ahead(0), 0))
+
+
+@pytest.mark.parametrize(
+    ("local_pods", "pod_count", "kind", "held", "passes"),
+    [
+        (None, 1, "pod", 0, True),
+        (2, 1, "pod", 0, True),
+        (1, 1, "pod", 0, False),
+        (1, 1, "pod", 4096, False),
+        (1, 2, "pod", 0, False),
+        (1, 1, "agent", 0, True),
+        (0, 0, "pod", 0, False),
+    ],
+)
+def test_a_pod_memory_alone_would_pass_waits_once_every_local_pod_place_is_taken(
+    local_pods: int | None, pod_count: int, kind: HolderKind, held: int, passes: bool
+) -> None:
+    rules = GateRules(SharedLine(_mb(16384)), local_pods)
+    reserved = HeldMemory(pods=_mb(4096), pod_count=pod_count)
+    waiting = _waiting(MemoryNeed(_mb(4096), "ahead", kind), held)
+
+    assert is_gate_passing_at_once(rules, reserved, [], waiting) is passes
+
+
+@pytest.mark.parametrize(
+    ("local_pods", "passing"), [(None, (0, 1, 2)), (2, (0, 1, 2)), (1, (0, 2)), (0, (2,))]
+)
+def test_the_line_passes_only_as_many_pods_as_free_local_pod_places(
+    local_pods: int | None, passing: tuple[int, ...]
+) -> None:
+    rules = GateRules(SharedLine(_mb(16384)), local_pods)
+    line = [_ahead(4096), _ahead(4096), MemoryNeed(_mb(4096), "ahead", "agent")]
+
+    assert find_gate_passing(rules, HeldMemory(), _taking(line)) == passing
 
 
 @pytest.mark.parametrize(
@@ -168,10 +211,10 @@ def test_each_rank_passes_in_order_only_once_none_of_a_rank_before_it_waits(
 def test_a_lower_ranked_container_passes_at_once_only_when_its_asker_holds_or_none_above_waits(
     reserved: int, line: list[tuple[MemoryRank, int]], rank: MemoryRank, held: int, passes: bool
 ) -> None:
-    needs = [MemoryNeed(_mb(limit), each, "pod") for each, limit in line]
-    need = MemoryNeed(_mb(4096), rank, "pod")
+    needs = _taking([MemoryNeed(_mb(limit), each, "pod") for each, limit in line])
+    waiting = _waiting(MemoryNeed(_mb(4096), rank, "pod"), held)
 
-    assert is_passing_at_once(_mb(8192), _mb(reserved), needs, need, _mb(held)) is passes
+    assert is_gate_passing_at_once(_shared(8192), _turns(reserved), needs, waiting) is passes
 
 
 @pytest.mark.parametrize(
@@ -208,6 +251,22 @@ def test_every_seated_work_kind_waits_at_its_rank(work: SeatedWork, rank: Memory
 
 def test_the_work_rank_table_names_every_seated_work_kind() -> None:
     assert set(WORK_RANKS) == set(get_args(SeatedWork))
+
+
+def _shared(capacity: int) -> GateRules:
+    return GateRules(SharedLine(_mb(capacity)), None)
+
+
+def _turns(reserved: int) -> HeldMemory:
+    return HeldMemory(agents=_mb(reserved))
+
+
+def _taking(line: list[MemoryNeed]) -> list[WaitingNeed]:
+    return [WaitingNeed(each, "takes") for each in line]
+
+
+def _waiting(need: MemoryNeed, held: int) -> WaitingNeed:
+    return WaitingNeed(need, choose_borrowing(need.limit, _mb(held)))
 
 
 def _ahead(megabytes: int) -> MemoryNeed:

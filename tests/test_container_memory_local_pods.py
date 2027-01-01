@@ -50,7 +50,7 @@ async def entered(held: AbstractAsyncContextManager[None]) -> Held:
     return holder
 
 
-def gated(local_pods: int | None, line: MemoryLine = "as_today") -> ContainerMemory:
+def gated(local_pods: int | None, line: MemoryLine = "shared") -> ContainerMemory:
     async def find_capacity() -> Memory:
         return PLENTY
 
@@ -61,7 +61,7 @@ def seat_of(memory: ContainerMemory, workspace_id: str, slots: CheckSlots) -> Ch
     return CheckSeat(lambda: slots, workspace_id, lambda: "s", lambda: memory, LIMIT)
 
 
-@pytest.mark.parametrize("line", ["as_today", "pod_room"])
+@pytest.mark.parametrize("line", ["shared", "pod_room"])
 async def test_with_one_local_pod_two_workspaces_checks_take_turns(line: MemoryLine) -> None:
     memory, slots = gated(1, line), CheckSlots(2)
     first = await entered(seat_of(memory, "a", slots).hold("ahead", "t1"))
@@ -89,7 +89,7 @@ async def test_a_pod_left_without_a_place_waits_for_the_local_pods_places() -> N
 
 
 async def test_unset_local_pods_leave_a_pods_wait_a_wait_for_memory() -> None:
-    memory = ContainerMemory(MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None), find_tight)
+    memory = ContainerMemory(MemoryGate("shared", DEFAULT_MEMORY_SIZES, None), find_tight)
     first = await entered(memory.hold("a", "s", None, LIMIT, as_pod("ahead")))
     second = Held(memory.hold("b", "s", "t2", LIMIT, as_pod("ahead")))
     await eventually(lambda: memory.find_waits("b", "s") != ())
@@ -190,7 +190,7 @@ async def test_a_pod_dropped_from_the_line_gives_its_place_to_the_next() -> None
 
 @pytest.mark.parametrize("capacity", ["known", "unknown"])
 async def test_pods_without_a_memory_limit_still_count(capacity: str) -> None:
-    gate = MemoryGate("as_today", DEFAULT_MEMORY_SIZES, 1)
+    gate = MemoryGate("shared", DEFAULT_MEMORY_SIZES, 1)
     memory = gated(1) if capacity == "known" else ContainerMemory(gate)
     first = await entered(memory.hold("a", "s", None, None, as_pod("ahead")))
     second = Held(memory.hold("b", "s", None, LIMIT, as_pod("ahead")))
@@ -202,7 +202,7 @@ async def test_pods_without_a_memory_limit_still_count(capacity: str) -> None:
 
 
 async def test_unset_local_pods_leave_unlimited_pods_ungated() -> None:
-    memory = ContainerMemory(MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None))
+    memory = ContainerMemory(MemoryGate("shared", DEFAULT_MEMORY_SIZES, None))
     holders = [await entered(memory.hold(name, "s", None, LIMIT, as_pod("ahead"))) for name in "ab"]
 
     for holder in holders:

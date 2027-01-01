@@ -49,7 +49,7 @@ from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from tests.agent_fakes import FakeHost, FakeTree, build_desk, quiet_set_site, trace_as
 from tests.claim_fakes import Call, FakeLiveProcesses, FedLauncher, Feed, Watch, completion, started
 from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, StepRun
-from tests.memory_fakes import TODAYS_GATE, as_pod
+from tests.memory_fakes import SHARED_GATE, as_pod
 from tests.waiting import eventually
 
 MIRROR = "/state/mirrors/w1.git"
@@ -432,7 +432,7 @@ class MemoryVerifier:
     def __init__(self) -> None:
         self.runtime, self.steps = FakeBuildRuntime(), PlacedSteps()
         self.runtime.memory_capacity = MEMORY_LIMIT
-        self.memory = ContainerMemory(TODAYS_GATE, self.runtime.find_capacity)
+        self.memory = ContainerMemory(SHARED_GATE, self.runtime.find_capacity)
         board = TaskBoard()
         self.task_id = board.add(TaskSpec(prompt="a"))
         self.verifier = Verifier(

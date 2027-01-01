@@ -67,7 +67,7 @@ one turn, from its agent's launch until its process exits; a conversation has on
    `orbit.agent.application.container_memory`), through the `hold_memory` its `TurnSite` is
    given, at the rank its role gets (`choose_turn_rank`: a scenario writer's or an arbiter's turn
    behind coders, every other ahead), as an agent, lending its memory to its own checks: on
-   today's line (`as_today`) every turn lends, and once `[habitats] pod_commands` lists a
+   the shared line (`shared`) every turn lends, and once `[habitats] pod_commands` lists a
    workspace (the `pod_room` line) only a `shell`-level turn does (`choose_turn_lending`, through
    `choose_lending`; see
    [Room kept for a Forge pod](../tasks/taking-turns.md#room-kept-for-a-forge-pod)): it waits there, in rank and then first come, first served across the

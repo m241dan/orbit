@@ -1,5 +1,9 @@
 # Log
 
+## 2027-01-01
+
+- The memory line every container lends on, where only the capacity is checked, is now named for what it holds: `MemoryLine`'s `as_today` is `shared` and `TodaysLine` is `SharedLine` (the line is derived from `[habitats] pod_commands`, never stored or sent). `is_passing_at_once` and `is_line_passing_at_once`, which only tests called and which always left the `local_pods` cap out, are gone: their tables now go through the live deciders, `is_gate_passing_at_once` and `find_gate_passing`, with explicit `GateRules`, and new cases show `local_pods` refusing a pod memory alone would pass ([Taking turns](tasks/taking-turns.md#room-kept-for-a-forge-pod), [How a turn runs in a container](habitats/runs.md)).
+
 ## 2026-12-31
 
 - Reading a work's habitat recipe now syncs the mirror once, not twice: `WorkRecipes.read_work_recipe` reads the config with `Checkouts.read_files`, then the recipe paths it names with the new `Checkouts.read_files_since`, which reads against the start already found without fetching or finding the merge base again. Checking held work for a moved recipe (`RecipeLandings.find_first_moved`, asked by the work lane's `_find_held_recipe_moved`) passes over pieces with no recipe image without reading anything and reads the work and the base once for the rest, so a landing over k held pieces makes one fetch instead of about 2k+2, each contending on the mirror's lock with every checkout made ([Mirrors and checkouts](habitats/mirrors.md#a-checkouts-git-is-untrusted), [Habitat needs](habitats/needs.md#landing-the-recipe)).

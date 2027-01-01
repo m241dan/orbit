@@ -45,7 +45,7 @@ from tests.agent_fakes import FakeStore, FakeTree
 from tests.habitat_fakes import CHECKOUTS, FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
-from tests.memory_fakes import TODAYS_GATE, as_turn
+from tests.memory_fakes import SHARED_GATE, as_turn
 from tests.waiting import eventually
 
 COMMIT = "c0ffee1234567890"
@@ -737,7 +737,7 @@ async def find_one_limit() -> Memory:
 
 async def provers_turn(proving: Proving) -> AbstractAsyncContextManager[None]:
     """A gate with room for one container, filled by prover ``7``'s turn, held until exited."""
-    proving.memory = ContainerMemory(TODAYS_GATE, find_one_limit)
+    proving.memory = ContainerMemory(SHARED_GATE, find_one_limit)
     turn = proving.memory.hold("ws", "s", "7", LIMIT, as_turn("ahead"))
     await turn.__aenter__()
     return turn

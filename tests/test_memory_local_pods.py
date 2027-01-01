@@ -18,7 +18,7 @@ from orbit.agent.domain.memory import (
     MemoryNeed,
     MemoryRank,
     PodRoom,
-    TodaysLine,
+    SharedLine,
     WaitingNeed,
     choose_borrowing,
     choose_gate_rules,
@@ -32,13 +32,13 @@ from orbit.agent.domain.memory import (
 
 type Waiting = tuple[HolderKind, MemoryRank, int, Borrowing]
 
-ROOMY = TodaysLine(convert_megabytes(65536))
+ROOMY = SharedLine(convert_megabytes(65536))
 
 ROOM = PodRoom(convert_megabytes(65536), convert_megabytes(4096), convert_megabytes(1024))
 
-TIGHT = TodaysLine(convert_megabytes(4096))
+TIGHT = SharedLine(convert_megabytes(4096))
 
-SNUG = TodaysLine(convert_megabytes(8192))
+SNUG = SharedLine(convert_megabytes(8192))
 
 SNUG_ROOM = PodRoom(convert_megabytes(12288), convert_megabytes(4096), convert_megabytes(1024))
 
@@ -66,7 +66,7 @@ def test_local_pods_below_one_are_refused_naming_the_key(local_pods: int) -> Non
 def test_only_pods_are_counted_and_only_while_local_pods_is_set(
     local_pods: int | None, kind: HolderKind, counted: bool
 ) -> None:
-    gate = MemoryGate("as_today", DEFAULT_MEMORY_SIZES, local_pods)
+    gate = MemoryGate("shared", DEFAULT_MEMORY_SIZES, local_pods)
 
     assert is_pod_counted(gate, kind) is counted
 

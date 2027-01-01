@@ -126,7 +126,7 @@ HolderKind = Literal["agent", "pod", "round"]
 
 Lending = Literal["lends", "lends_nothing"]
 
-MemoryLine = Literal["as_today", "pod_room"]
+MemoryLine = Literal["shared", "pod_room"]
 
 Borrowing = Literal["borrows", "takes"]
 
@@ -201,7 +201,7 @@ class MemoryGate:
 
 
 @dataclass(frozen=True)
-class TodaysLine:
+class SharedLine:
     capacity: Memory
 
 
@@ -212,7 +212,7 @@ class PodRoom:
     agent: Memory
 
 
-type LineRules = TodaysLine | PodRoom
+type LineRules = SharedLine | PodRoom
 
 
 @dataclass(frozen=True)
@@ -222,13 +222,13 @@ class GateRules:
 
 
 def choose_memory_line(pod_commands: Collection[str]) -> MemoryLine:
-    return "pod_room" if pod_commands else "as_today"
+    return "pod_room" if pod_commands else "shared"
 
 
 def choose_line_rules(gate: MemoryGate, capacity: Memory) -> LineRules:
     match gate.line:
-        case "as_today":
-            return TodaysLine(capacity)
+        case "shared":
+            return SharedLine(capacity)
         case "pod_room":
             pod, agent = gate.sizes.pod or NO_MEMORY, gate.sizes.agent or NO_MEMORY
             return PodRoom(capacity, pod, agent)
@@ -320,31 +320,11 @@ def _find_ranked(line: Sequence[MemoryNeed], rank: MemoryRank) -> tuple[int, ...
     return tuple(at for at, need in enumerate(line) if need.rank == rank)
 
 
-def is_passing_at_once(
-    capacity: Memory, reserved: Memory, line: Sequence[MemoryNeed], need: MemoryNeed, held: Memory
-) -> bool:
-    return is_line_passing_at_once(
-        TodaysLine(capacity), HeldMemory(pods=reserved), line, need, held
-    )
-
-
-def is_line_passing_at_once(
-    rules: LineRules,
-    reserved: HeldMemory,
-    line: Sequence[MemoryNeed],
-    need: MemoryNeed,
-    held: Memory,
-) -> bool:
-    waiting = WaitingNeed(need, choose_borrowing(need.limit, held))
-    taking = [WaitingNeed(each, "takes") for each in line]
-    return is_gate_passing_at_once(GateRules(rules, None), reserved, taking, waiting)
-
-
 def find_line_passing(
     rules: LineRules, reserved: HeldMemory, line: Sequence[MemoryNeed]
 ) -> tuple[int, ...]:
     match rules:
-        case TodaysLine(capacity):
+        case SharedLine(capacity):
             return find_passing(capacity, reserved.total, line)
         case PodRoom():
             return find_room_passing(rules, reserved, line)

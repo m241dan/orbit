@@ -299,7 +299,7 @@ async def test_a_held_need_is_answered_when_orbit_shuts_down() -> None:
     assert await asyncio.wait_for(coder.asking, 10) == Reply(NEED_INTERRUPTED, is_error=True)
 
 
-async def test_an_unlisted_workspaces_need_ends_the_run_as_today() -> None:
+async def test_an_unlisted_workspaces_need_ends_the_run_as_before() -> None:
     made: list[Rig] = []
     coder = Coder()
     rig = await start_asking(coder, proposes_once(made), made=made, habitats=ON)

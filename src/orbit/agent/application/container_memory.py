@@ -234,7 +234,7 @@ async def _find(find_capacity: FindCapacity) -> Memory | None:
         return None
 
 
-UNLIMITED = ContainerMemory(MemoryGate("as_today", MemorySizes(None, None, None), None))
+UNLIMITED = ContainerMemory(MemoryGate("shared", MemorySizes(None, None, None), None))
 
 
 @dataclass(frozen=True)

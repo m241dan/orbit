@@ -9,7 +9,7 @@ LIMIT = convert_megabytes(4096)
 
 CAPACITY = convert_megabytes(2 * 4096)
 
-ONE_POD_GATE = MemoryGate("as_today", DEFAULT_MEMORY_SIZES, 1)
+ONE_POD_GATE = MemoryGate("shared", DEFAULT_MEMORY_SIZES, 1)
 
 AS_TURN = MemoryHolding("ahead", "agent", "lends")
 

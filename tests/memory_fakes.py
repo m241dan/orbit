@@ -6,7 +6,7 @@ from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.domain.habitat_settings import DEFAULT_MEMORY_SIZES
 from orbit.agent.domain.memory import Memory, MemoryGate, MemoryHolding, MemoryRank, MemoryWait
 
-TODAYS_GATE = MemoryGate("as_today", DEFAULT_MEMORY_SIZES, None)
+SHARED_GATE = MemoryGate("shared", DEFAULT_MEMORY_SIZES, None)
 
 POD_ROOM_GATE = MemoryGate("pod_room", DEFAULT_MEMORY_SIZES, None)
 
@@ -28,7 +28,7 @@ class RankedMemory(ContainerMemory):
     the rank it waits at, and in :attr:`holdings` each hold's whole holding."""
 
     def __init__(self) -> None:
-        super().__init__(TODAYS_GATE)
+        super().__init__(SHARED_GATE)
         self.holds: list[tuple[str, str, Memory | None, MemoryRank]] = []
         self.holdings: list[MemoryHolding] = []
 
@@ -56,7 +56,7 @@ class GatedMemory(ContainerMemory):
     line for it and :attr:`holding` holding it."""
 
     def __init__(self) -> None:
-        super().__init__(TODAYS_GATE)
+        super().__init__(SHARED_GATE)
         self.opened = asyncio.Event()
         self.waiting = 0
         self.holding = 0

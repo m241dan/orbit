@@ -110,7 +110,7 @@ from tests.habitat_fakes import (
     FakeIdentityStates,
     GatedStartRuntime,
 )
-from tests.memory_fakes import POD_ROOM_GATE, TODAYS_GATE, RankedMemory, as_pod, as_turn
+from tests.memory_fakes import POD_ROOM_GATE, SHARED_GATE, RankedMemory, as_pod, as_turn
 from tests.scanner_fakes import FakeContainerScanner
 from tests.waiting import eventually
 
@@ -714,7 +714,7 @@ class HeldTurns:
 
 
 def gated_memory(
-    contained: Contained, capacity: int = 8192, gate: MemoryGate = TODAYS_GATE
+    contained: Contained, capacity: int = 8192, gate: MemoryGate = SHARED_GATE
 ) -> ContainerMemory:
     contained.runtime.memory_capacity = convert_megabytes(capacity)
     memory = ContainerMemory(gate, contained.runtime.find_capacity)

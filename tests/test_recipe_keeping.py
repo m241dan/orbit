@@ -221,7 +221,7 @@ async def test_a_rerun_ended_in_error_lets_go_of_its_recipe_image_once_removed()
     await rig.session.close()
 
 
-async def test_an_unlisted_workspaces_need_lands_the_proposal_as_today() -> None:
+async def test_an_unlisted_workspaces_need_lands_the_proposal_as_before() -> None:
     rig = await asked_and_proven(ON)
 
     assert rig.builder_replies == [LANDED_REPLY]

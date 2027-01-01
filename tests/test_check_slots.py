@@ -6,7 +6,7 @@ from orbit.agent.application.check_slots import BACKGROUND, UNCAPPED, CheckSeat,
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.domain.activity import CheckPlace
 from orbit.agent.domain.memory import Memory, convert_megabytes
-from tests.memory_fakes import TODAYS_GATE, as_pod, as_turn
+from tests.memory_fakes import SHARED_GATE, as_pod, as_turn
 from tests.waiting import eventually
 
 
@@ -159,7 +159,7 @@ class Runner:
 
     def __init__(self) -> None:
         self.slots = CheckSlots(1)
-        self.memory = ContainerMemory(TODAYS_GATE, find_two_limits)
+        self.memory = ContainerMemory(SHARED_GATE, find_two_limits)
         self.seat = CheckSeat(lambda: self.slots, "a", lambda: "s", lambda: self.memory, LIMIT)
         self.turns = {
             task: self.memory.hold("a", "s", task, LIMIT, as_turn("ahead")) for task in TURNS

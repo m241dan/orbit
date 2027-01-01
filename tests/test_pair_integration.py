@@ -111,7 +111,7 @@ from tests.habitat_fakes import (
     Spawned,
 )
 from tests.loop_quiet import quiet_within
-from tests.memory_fakes import POD_ROOM_GATE, TODAYS_GATE, as_pod, as_turn
+from tests.memory_fakes import POD_ROOM_GATE, SHARED_GATE, as_pod, as_turn
 from tests.pair_fakes import (
     FakePairStore,
     GatedPairStore,
@@ -1385,7 +1385,7 @@ def seated() -> Seated:
 
     slots, memory, images = (
         CheckSlots(1),
-        ContainerMemory(TODAYS_GATE, find_capacity),
+        ContainerMemory(SHARED_GATE, find_capacity),
         StepImages(site),
     )
     seat = CheckSeat(
@@ -1441,7 +1441,7 @@ class Place:
     capacity: Memory
 
 
-def place_for(max_checks: int, capacity: Memory, gate: MemoryGate = TODAYS_GATE) -> Place:
+def place_for(max_checks: int, capacity: Memory, gate: MemoryGate = SHARED_GATE) -> Place:
     async def find_capacity() -> Memory:
         return capacity
 
@@ -1567,7 +1567,7 @@ async def test_a_pair_finishes_as_one_pod_on_the_pod_room_line_while_agents_fill
 
 
 async def test_a_pair_finishes_as_one_of_one_local_pod_and_frees_its_place() -> None:
-    place = place_for(1, PLENTY, replace(TODAYS_GATE, local_pods=1))
+    place = place_for(1, PLENTY, replace(SHARED_GATE, local_pods=1))
     landed = await seated_pair(place)
     gate = gate_pod(landed)
 

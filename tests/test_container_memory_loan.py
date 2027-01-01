@@ -4,7 +4,7 @@ import pytest
 
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.domain.memory import Memory, MemoryWait, convert_megabytes
-from tests.memory_fakes import TODAYS_GATE, as_pod
+from tests.memory_fakes import SHARED_GATE, as_pod
 from tests.waiting import eventually
 
 LIMIT = convert_megabytes(4096)
@@ -40,7 +40,7 @@ def capacity_of(capacity: Memory) -> ContainerMemory:
     async def find_capacity() -> Memory:
         return capacity
 
-    return ContainerMemory(TODAYS_GATE, find_capacity)
+    return ContainerMemory(SHARED_GATE, find_capacity)
 
 
 @pytest.mark.parametrize("turns", [1, 2])

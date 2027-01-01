@@ -485,7 +485,7 @@ async def test_a_given_lc_ctype_reaches_the_program(tmp_path: Path) -> None:
     assert "LC_CTYPE=C" in output.decode().split()
 
 
-async def test_a_missing_program_is_told_as_today(tmp_path: Path) -> None:
+async def test_a_missing_program_is_told_as_before(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError) as raised:
         await run_process(("orbit-no-such-command", "-v"), tmp_path)
     assert raised.value.filename == "orbit-no-such-command"
@@ -500,7 +500,7 @@ async def test_spawning_a_missing_program_raises(tmp_path: Path) -> None:
             pass
 
 
-async def test_a_missing_directory_is_told_as_today(tmp_path: Path) -> None:
+async def test_a_missing_directory_is_told_as_before(tmp_path: Path) -> None:
     missing = tmp_path / "missing"
     with pytest.raises(FileNotFoundError) as raised:
         await run_process(("true",), missing)

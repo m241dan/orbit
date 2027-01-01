@@ -46,7 +46,7 @@ def gated_within(line: MemoryLine, capacity: Memory) -> ContainerMemory:
 
 
 @pytest.mark.parametrize(
-    ("line", "turns"), [("as_today", ("t1", "t2")), ("as_today", ("t1",)), ("pod_room", ("t1",))]
+    ("line", "turns"), [("shared", ("t1", "t2")), ("shared", ("t1",)), ("pod_room", ("t1",))]
 )
 async def test_a_borrowing_check_takes_the_freed_place_ahead_of_a_pod_that_cannot_fit(
     line: MemoryLine, turns: tuple[str, ...]

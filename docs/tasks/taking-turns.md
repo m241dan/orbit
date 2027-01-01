@@ -184,8 +184,11 @@ the first borrows what the asker lends, and a second, finding nothing left to bo
 asker still holds its turn's limit, holds its own limit at once rather than waiting in line for
 memory its own turn holds while the turn waits for its result. One whose asker holds nothing
 waits in line: an `ahead` one passes at once when it fits behind the `ahead` ones waiting, the
-`behind` ones ignored, and a `behind` one only when it fits and no `ahead` one waits. `is_passing_at_once` (in `orbit.agent.domain.memory`) decides, given what the
-asker holds. So a turn and its own check need room for one limit beyond what others
+`behind` ones ignored, and a `behind` one only when it fits and no `ahead` one waits.
+`is_gate_passing_at_once` (in `orbit.agent.domain.memory`) decides whether an arrival passes at
+once, and `find_gate_passing` who of the line passes, both given the line's rules and the
+`local_pods` cap (`GateRules`) and whether each waiting one borrows (`choose_borrowing`, from
+what its asker holds). So a turn and its own check need room for one limit beyond what others
 hold: with capacity for four 4096 MB turns all running, each one's check still runs, while a
 check of a task with no turn running waits. A borrowed limit is lent back as the check ends, and
 the turn's own given back as its container is removed, so nothing stays held.
@@ -193,15 +196,16 @@ the turn's own given back as its container is removed, so nothing stays held.
 ### Room kept for a Forge pod
 
 The line above is the line as long as `[habitats] pod_commands` lists no workspace
-(`choose_memory_line` gives `as_today`): it doesn't ask who holds what. Once it lists any
+(`choose_memory_line` gives `shared`, `SharedLine`): one pool every container lends into, where
+only the capacity is checked; it doesn't ask who holds what. Once it lists any
 workspace, known or not, the line keeps room for a Forge pod (`pod_room`), `ContainerMemory`
 being given the line and the memory sizes as the control plane builds it (`find_memory_gate`, in
 `orbit.agent.domain.habitat_settings`, through `HabitatParts.memory_gate`). Each hold then names
 its kind (`HolderKind`): a turn is an `agent`, a shell-level turn holding `memory_mb` too; a check
 run, a habitat's proof and a pair's integration check, its one hold for both sides, are each a
 `pod`; a background round is a `round`, the only work ranked `last`. `ContainerMemory` keeps what
-each kind holds (`HeldMemory`), and `find_room_passing` (in `orbit.agent.domain.memory`) decides
-who passes, still rank by rank, nothing passing while one of a higher rank waits, agent or pod:
+each kind holds (`HeldMemory`), and `find_gate_passing` decides who passes, through
+`find_room_passing` (in `orbit.agent.domain.memory`) on this line, still rank by rank, nothing passing while one of a higher rank waits, agent or pod:
 
 - An agent starts only if `memory_mb` would still be free or held by pods afterwards, and fits;
   if no agent is running, one always starts, whatever the sizes.
@@ -218,7 +222,7 @@ who passes, still rank by rank, nothing passing while one of a higher rank waits
 Only a turn at the `shell` level lends its memory to its own checks and proofs, which still pass
 at once as above (`choose_turn_lending`); a turn at any other level lends nothing, so its checks
 wait in line as pods, which can't wait forever, since one pod always starts while none runs. On
-the `as_today` line every turn lends, as before (`choose_lending`).
+the `shared` line every turn lends, as before (`choose_lending`).
 
 The forge smith's turn starts at once, even past the capacity, while a running coder's
 `needs_habitat` call waits for it (see
@@ -233,7 +237,7 @@ smith's when no coder waits for it, starts `in_line` and waits as above.
 `[habitats] local_pods`, unset by default, is the most Forge pods that run at once on this
 machine: a check run, a habitat's proof, a pair's integration check (its one hold for both sides,
 so a pair counts once) and, once workspaces run them, commands, all holds of the kind `pod`. It
-applies on both lines, `as_today` and `pod_room`, and unset it changes nothing. `ContainerMemory`
+applies on both lines, `shared` and `pod_room`, and unset it changes nothing. `ContainerMemory`
 counts the pods holding memory beside the memory they hold (`HeldMemory.pod_count`), and a pod
 passes only while fewer than `local_pods` hold, counted as memory is, as it's let in. A free
 place goes only to a pod that would pass on memory: `find_gate_passing` (in

@@ -21,7 +21,7 @@ from orbit.agent.domain.memory import (
     MemorySizes,
     MemoryStart,
     PodRoom,
-    TodaysLine,
+    SharedLine,
     WaitingNeed,
     choose_lending,
     choose_line_rules,
@@ -32,7 +32,7 @@ from orbit.agent.domain.memory import (
     find_gate_passing,
     find_line_passing,
     find_passing,
-    is_line_passing_at_once,
+    is_gate_passing_at_once,
 )
 from orbit.protocol.models import WorkspaceLevel
 
@@ -44,7 +44,7 @@ type Waiting = tuple[HolderKind, MemoryRank, int]
 
 
 @pytest.mark.parametrize(
-    ("pod_commands", "line"), [((), "as_today"), (("w1",), "pod_room"), (("w1", "w2"), "pod_room")]
+    ("pod_commands", "line"), [((), "shared"), (("w1",), "pod_room"), (("w1", "w2"), "pod_room")]
 )
 def test_the_line_keeps_pod_room_once_any_workspace_runs_pod_commands(
     pod_commands: tuple[str, ...], line: MemoryLine
@@ -66,10 +66,10 @@ def test_the_settings_gate_carries_the_memory_sizes() -> None:
     assert rules == PodRoom(convert_megabytes(9000), _mb(2048), _mb(700))
 
 
-def test_todays_line_ignores_the_sizes() -> None:
-    gate = MemoryGate("as_today", MemorySizes(_mb(1), _mb(1), _mb(1)), None)
+def test_the_shared_line_ignores_the_sizes() -> None:
+    gate = MemoryGate("shared", MemorySizes(_mb(1), _mb(1), _mb(1)), None)
 
-    assert choose_line_rules(gate, _mb(8192)) == TodaysLine(_mb(8192))
+    assert choose_line_rules(gate, _mb(8192)) == SharedLine(_mb(8192))
 
 
 def test_unlimited_sizes_keep_no_room() -> None:
@@ -81,8 +81,8 @@ def test_unlimited_sizes_keep_no_room() -> None:
 @pytest.mark.parametrize(
     ("line", "lending", "lent"),
     [
-        ("as_today", "lends", "lends"),
-        ("as_today", "lends_nothing", "lends"),
+        ("shared", "lends", "lends"),
+        ("shared", "lends_nothing", "lends"),
         ("pod_room", "lends", "lends"),
         ("pod_room", "lends_nothing", "lends_nothing"),
     ],
@@ -172,20 +172,31 @@ def test_on_a_runner_too_small_for_one_of_each_one_round_starts_when_it_fits(
 
 
 def test_a_pod_arriving_while_a_round_runs_on_a_small_runner_starts_at_once() -> None:
-    need = MemoryNeed(_mb(4096), "ahead", "pod")
+    waiting = WaitingNeed(MemoryNeed(_mb(4096), "ahead", "pod"), "takes")
 
-    assert is_line_passing_at_once(SMALL, _held(1024, 0, 4096), [], need, NO_MEMORY)
+    assert is_gate_passing_at_once(GateRules(SMALL, None), _held(1024, 0, 4096), [], waiting)
 
 
 def test_a_pod_borrowing_its_agents_memory_starts_at_once_on_the_pod_room_line() -> None:
-    line = _needs([("agent", "ahead", 1024)])
+    rules, held = GateRules(SMALL, None), _held(8192, 4096, 0)
+    line = [WaitingNeed(each, "takes") for each in _needs([("agent", "ahead", 1024)])]
     need = MemoryNeed(_mb(4096), "ahead", "pod")
 
-    assert not is_line_passing_at_once(SMALL, _held(8192, 4096, 0), line, need, NO_MEMORY)
-    assert is_line_passing_at_once(SMALL, _held(8192, 4096, 0), line, need, _mb(4096))
+    assert not is_gate_passing_at_once(rules, held, line, WaitingNeed(need, "takes"))
+    assert is_gate_passing_at_once(rules, held, line, WaitingNeed(need, "borrows"))
 
 
-needs_today = st.lists(
+@pytest.mark.parametrize(("local_pods", "passes"), [(None, True), (2, True), (1, False)])
+def test_a_pod_with_pod_room_waits_on_the_pod_room_line_once_every_local_pod_place_is_taken(
+    local_pods: int | None, passes: bool
+) -> None:
+    held = HeldMemory(agents=_mb(1024), pods=_mb(4096), pod_count=1)
+    waiting = WaitingNeed(MemoryNeed(_mb(4096), "ahead", "pod"), "takes")
+
+    assert is_gate_passing_at_once(GateRules(ROOMY, local_pods), held, [], waiting) is passes
+
+
+needs_shared = st.lists(
     st.builds(
         MemoryNeed,
         st.integers(0, 12000).map(convert_megabytes),
@@ -196,13 +207,13 @@ needs_today = st.lists(
 )
 
 
-@given(needs_today, st.integers(0, 12000), st.integers(0, 12000))
-def test_todays_line_passes_exactly_what_find_passing_does(
+@given(needs_shared, st.integers(0, 12000), st.integers(0, 12000))
+def test_the_shared_line_passes_exactly_what_find_passing_does(
     line: list[MemoryNeed], capacity: int, reserved: int
 ) -> None:
     held = HeldMemory(agents=_mb(reserved))
 
-    assert find_line_passing(TodaysLine(_mb(capacity)), held, line) == find_passing(
+    assert find_line_passing(SharedLine(_mb(capacity)), held, line) == find_passing(
         _mb(capacity), _mb(reserved), line
     )
 
@@ -347,9 +358,9 @@ def test_a_pod_starts_at_once_while_a_round_runs_and_no_pod_does(
     runner: Runner, agents: int, rounds: int
 ) -> None:
     held = HeldMemory(agents=_mb(agents), rounds=_mb(rounds + 1))
-    need = MemoryNeed(runner.room.pod, "ahead", "pod")
+    waiting = WaitingNeed(MemoryNeed(runner.room.pod, "ahead", "pod"), "takes")
 
-    assert is_line_passing_at_once(runner.room, held, [], need, NO_MEMORY)
+    assert is_gate_passing_at_once(GateRules(runner.room, None), held, [], waiting)
 
 
 def _keeps_room(room: PodRoom, arrivals: tuple[Arrival, ...], running: tuple[int, ...]) -> bool:
