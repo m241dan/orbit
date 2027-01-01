@@ -46,7 +46,9 @@ from tests.waiting import eventually
 MUTATION = background_set("mutation")
 FUZZ = background_set("fuzz")
 FUZZ_STARTED = AgentStarted(agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK)
-FUZZ_AGENT = RunningAgent(agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK)
+FUZZ_AGENT = RunningAgent(
+    agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK, started_at=START
+)
 
 
 def fuzz_exited(reason: AgentExitReason) -> AgentExited:

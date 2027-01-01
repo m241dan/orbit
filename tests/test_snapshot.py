@@ -1,8 +1,10 @@
 import asyncio
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.desk import AgentDesk, report_progress
+from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import Reply
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.runtimes import CLAUDE
@@ -24,16 +26,20 @@ from orbit.protocol import (
     Snapshot,
     StepState,
     TaskSpec,
+    TurnEndReason,
     Usage,
     Welcome,
 )
 from tests.agent_fakes import (
     CLAUDE_MODELS,
     LIMITS,
+    START,
     STEP,
+    Call,
     FakeTree,
     Source,
     Steps,
+    Ticks,
     claims_done,
     desk_for,
     events_until,
@@ -56,6 +62,8 @@ def last_of[E](kind: type[E], events: list[Event]) -> E:
 
 
 TASKS = (TaskSpec(prompt="Add a flag."), TaskSpec(prompt="Document it."))
+
+STARTED_AT = datetime(2026, 12, 30, 9, 15, tzinfo=UTC)
 
 
 async def opening(session: WorkspaceHost, count: int) -> list[Event]:
@@ -161,6 +169,33 @@ async def test_an_unanswered_call_is_an_open_request_of_its_agent_until_replied_
     assert all(not agent.open_requests for agent in agents)
 
 
+async def test_a_frontend_attaching_sees_its_running_agents_last_note_and_start() -> None:
+    reported = asyncio.Event()
+    going_on = asyncio.Event()
+
+    async def reports(call: Call) -> TurnEndReason:
+        await call("get_task")
+        await call("report_progress", note="writing the tests")
+        reported.set()
+        await going_on.wait()
+        return await claims_done(call)
+
+    clock = Ticks()
+    session, _, _ = session_for(reports, verification=verified(Steps()), clock=clock)
+    await send(session, AddTask(task=TASKS[0]))
+    await send(session, RunTasks())
+    await eventually(reported.is_set)
+    read_before = clock.reads
+    snapshot = await snapshot_of(session)
+    going_on.set()
+    await session.close()
+
+    [running] = snapshot.agents
+    assert running.note == "writing the tests"
+    assert running.started_at is not None
+    assert START <= running.started_at < START + timedelta(minutes=read_before)
+
+
 async def test_a_new_session_is_snapshot_empty_after_the_switch() -> None:
     session, _, _ = session_for()
     await send(session, AddTask(task=TASKS[0]))
@@ -197,20 +232,100 @@ class Answers:
         return Reply("ok")
 
 
-def watched_desk() -> tuple[AgentDesk, Seen]:
+def watched_desk(clock: Clock | None = None) -> tuple[AgentDesk, Seen]:
     seen = Seen()
-    seen.desk = desk_for(seen.publish)
+    seen.desk = desk_for(seen.publish, clock=clock)
     return seen.desk, seen
 
 
 async def test_an_agent_is_running_only_once_its_start_is_published() -> None:
-    desk, _ = watched_desk()
+    desk, _ = watched_desk(lambda: STARTED_AT)
     agent = desk.open(Answers(desk), "coder", "1")
     before = desk.running
     await desk.publish(AgentStarted(agent_id=agent.id, role="coder", task_id="1"))
 
     assert before == ()
-    assert desk.running == (RunningAgent(agent_id=agent.id, role="coder", task_id="1"),)
+    assert desk.running == (
+        RunningAgent(agent_id=agent.id, role="coder", task_id="1", started_at=STARTED_AT),
+    )
+
+
+async def test_a_running_agent_starts_at_the_time_its_start_was_published() -> None:
+    clock = Ticks()
+    desk, _ = watched_desk(clock)
+    agent = desk.open(Answers(desk), "coder", "1")
+    await desk.publish(AgentStarted(agent_id=agent.id, role="coder", task_id="1"))
+    clock()
+
+    [running] = desk.running
+    assert running.started_at == START
+
+
+async def test_a_running_agent_has_no_note_before_it_reports_progress() -> None:
+    desk, _ = watched_desk()
+    agent = desk.open(Answers(desk), "coder", "1")
+    await desk.publish(AgentStarted(agent_id=agent.id, role="coder", task_id="1"))
+
+    [running] = desk.running
+    assert running.note is None
+
+
+async def test_a_running_agent_carries_the_note_it_reported_last() -> None:
+    desk, _ = watched_desk()
+    agent = desk.open(Answers(desk), "coder", "1")
+    await desk.publish(AgentStarted(agent_id=agent.id, role="coder", task_id="1"))
+    for note in ("reading", "tests"):
+        await report_progress(desk.publish, agent.id, "1", {"note": note})
+
+    [running] = desk.running
+    assert running.note == "tests"
+
+
+async def test_a_note_reported_before_the_start_is_published_is_not_kept() -> None:
+    desk, _ = watched_desk()
+    agent = desk.open(Answers(desk), "coder", "1")
+    await report_progress(desk.publish, agent.id, "1", {"note": "early"})
+    await desk.publish(AgentStarted(agent_id=agent.id, role="coder", task_id="1"))
+
+    [running] = desk.running
+    assert running.note is None
+
+
+async def test_a_new_agent_of_the_same_task_starts_without_the_exited_agents_note() -> None:
+    desk, _ = watched_desk()
+    first = desk.open(Answers(desk), "coder", "1")
+    await desk.publish(AgentStarted(agent_id=first.id, role="coder", task_id="1"))
+    await report_progress(desk.publish, first.id, "1", {"note": "tests"})
+    await desk.publish(AgentExited(agent_id=first.id, reason="finished"))
+    desk.close(first)
+    second = desk.open(Answers(desk), "coder", "1")
+    await desk.publish(AgentStarted(agent_id=second.id, role="coder", task_id="1"))
+
+    [running] = desk.running
+    assert (running.agent_id, running.note) == (second.id, None)
+
+
+async def test_an_exited_agent_started_again_under_its_id_has_neither_note_nor_old_start() -> None:
+    clock = Ticks()
+    desk, _ = watched_desk(clock)
+    agent = desk.open(Answers(desk), "coder", "1")
+    await desk.publish(AgentStarted(agent_id=agent.id, role="coder", task_id="1"))
+    await report_progress(desk.publish, agent.id, "1", {"note": "tests"})
+    await desk.publish(AgentExited(agent_id=agent.id, reason="finished"))
+    await desk.publish(AgentStarted(agent_id=agent.id, role="coder", task_id="1"))
+
+    [running] = desk.running
+    assert (running.note, running.started_at) == (None, START + timedelta(minutes=1))
+
+
+async def test_a_closed_agent_keeps_no_note_or_start() -> None:
+    desk, _ = watched_desk()
+    agent = desk.open(Answers(desk), "coder", "1")
+    await desk.publish(AgentStarted(agent_id=agent.id, role="coder", task_id="1"))
+    await report_progress(desk.publish, agent.id, "1", {"note": "tests"})
+    desk.close(agent)
+
+    assert (desk._notes, desk._announced) == ({}, {})
 
 
 async def test_an_agent_is_not_running_once_its_exit_is_published() -> None:

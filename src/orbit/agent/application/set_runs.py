@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import assert_never
 
@@ -14,6 +14,7 @@ from orbit.agent.application.container_steps import (
     SetUpWork,
     StepImages,
 )
+from orbit.agent.application.keeper import Clock, local_now
 from orbit.agent.application.lanes import Background
 from orbit.agent.application.ports import (
     CoderTree,
@@ -144,7 +145,7 @@ class SetSite:
     """``finished`` raises ``set_finished`` for each run that ended and returns whether a trigger
     queued a task for it; ``ended`` hears every run that ended, before ``heard`` and ``finished``
     do; each run holds a slot at ``seat`` from its setup to its last step, running a step the
-    system killed again."""
+    system killed again, and its start is timed on ``clock``."""
 
     tree: CoderTree
     run_step: StepRunner
@@ -157,6 +158,7 @@ class SetSite:
     hidden_files: ReadHiddenFiles
     ended: Callable[[SetResult], Awaitable[None]]
     hidden_variables: ReadHiddenVariables = read_no_hidden_variables
+    clock: Clock = field(default=local_now, kw_only=True)
 
 
 def _refuse_unprepared(name: str, exc: Exception) -> StepFailed:
@@ -265,8 +267,11 @@ class SetRun:
 
     async def _announce(self, check_set: CheckSet, trigger: str) -> None:
         publish = self._site.publish
+        started_at = self._site.clock()
         await publish(AgentStarted(agent_id=self.agent_id, role=CHECKER_ROLE, task_id=STARTUP_TASK))
-        self._agent = RunningAgent(agent_id=self.agent_id, role=CHECKER_ROLE, task_id=STARTUP_TASK)
+        self._agent = RunningAgent(
+            agent_id=self.agent_id, role=CHECKER_ROLE, task_id=STARTUP_TASK, started_at=started_at
+        )
         await self._show()
         reason: AgentExitReason = "killed"
         try:

@@ -121,7 +121,8 @@ control plane's own, `AddWorkspace`, `RemoveWorkspace`, `ListDirectory`, `StartB
    `steps_output`: while a named set's failed run has the panel, the failing step's output,
    trimmed, as `VerificationChanged`'s `output` carries it; empty otherwise, and for an older
    peer), review status, running agents (each `RunningAgent` with the `tab` its `AgentStarted`
-   carried; see [Trigger tabs](trigger-tabs.md)), the consultations held for approval
+   carried, see [Trigger tabs](trigger-tabs.md), and its last progress `note` and `started_at`;
+   see [Turns and agent runs](turns-and-agent-runs.md#open-requests-in-the-snapshot)), the consultations held for approval
    (`approvals`; see [Consultations](consultations.md)), the agents' calls to MCP tools held for
    approval (`tool_calls`; see [Held tool calls](held-tool-calls.md)) and its `transcript`: the
    session's last 500 logged events but those of `UNREPLAYED_EVENT_TYPES`, or fewer when they

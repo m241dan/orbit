@@ -18,7 +18,6 @@ from orbit.agent.domain.background_tests import (
 from orbit.protocol import (
     STARTUP_TASK,
     Notice,
-    RunningAgent,
     Settings,
     TaskSpec,
     TurnEndReason,
@@ -87,9 +86,9 @@ async def test_the_planner_asking_for_a_switched_off_set_starts_its_round(
     await plane.close()
 
     assert replies == [Reply(word_ask_accepted(StartAsk(("fuzz",), timedelta(hours=8))))]
-    assert agents == (
-        RunningAgent(agent_id="background-fuzz", role="checker", task_id=STARTUP_TASK),
-    )
+    assert [(agent.agent_id, agent.role, agent.task_id) for agent in agents] == [
+        ("background-fuzz", "checker", STARTUP_TASK)
+    ]
     assert Notice(message=word_asked_started(["fuzz"], timedelta(hours=8))) in events
 
 

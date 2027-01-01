@@ -561,7 +561,7 @@ class WorkspaceHost:
         self._writing = self._make_scenario_writing()
         self._judging = self._make_scenario_judging()
         self._scenario_runs = self._make_scenario_runs(parts.draw_seed, parts.clock)
-        self._holds, self._sets = self._check_sets(parts.verification)
+        self._holds, self._sets = self._check_sets(parts)
         self._background = self._make_background_parts(parts)
         self._outages = Outages()
         self._work = self._work_lane()
@@ -1067,6 +1067,7 @@ class WorkspaceHost:
                 self._list_session_commands,
                 self._list_newest_proofs,
                 TurnMemoryLog(parts.store, parts.clock),
+                parts.clock,
             ),
         )
         desk.run_site = self._run_site
@@ -1522,24 +1523,24 @@ class WorkspaceHost:
         )
         return WorkLane(self._desk, self._tasks, self._verifier, beside)
 
-    def _check_sets(self, verification: Verification) -> tuple[MergeHolds | None, SetRuns | None]:
+    def _check_sets(self, parts: HostParts) -> tuple[MergeHolds | None, SetRuns | None]:
         agents = self.agents
         if agents.tree is None:
             return None, None
         sets = agents.checks.sets
-        holds = self._merge_holds(sets, verification, agents.tree)
-        return holds, self._set_runs(sets, verification, agents.tree, holds)
+        holds = self._merge_holds(sets, parts.verification, agents.tree)
+        return holds, self._set_runs(sets, parts, agents.tree, holds)
 
     def _set_runs(
         self,
         sets: tuple[CheckSet, ...],
-        verification: Verification,
+        parts: HostParts,
         tree: CoderTree,
         holds: MergeHolds,
     ) -> SetRuns:
         site = SetSite(
             tree,
-            verification.run_step,
+            parts.verification.run_step,
             self._events.put,
             self._gate.halted,
             holds.heard,
@@ -1549,6 +1550,7 @@ class WorkspaceHost:
             self._scenario_runs.read_hidden_files,
             self._hear_set_ended,
             self._scenario_runs.read_hidden_variables,
+            clock=parts.clock,
         )
         return SetRuns(sets, site, SetTracing(self.telemetry, self._workspace_id))
 

@@ -552,8 +552,9 @@ class OpenRequest(_Message):
 class RunningAgent(_Message):
     """Agent ``agent_id``, running in the ``role`` on task ``task_id``, with its
     ``open_requests``, oldest first, what its finished turns cost so far (``spent``), the
-    ``tab`` it shows under, as its ``AgentStarted`` has it, and the ``container`` its turn runs
-    in, while one does."""
+    ``tab`` it shows under, as its ``AgentStarted`` has it, the ``container`` its turn runs
+    in, while one does, the ``note`` of its last ``ProgressNoted``, if it sent one, and when its
+    ``AgentStarted`` was published (``started_at``)."""
 
     agent_id: str
     role: str
@@ -562,6 +563,8 @@ class RunningAgent(_Message):
     spent: Usage = Field(default_factory=Usage)
     tab: str | None = None
     container: AgentContainer | None = None
+    note: str | None = None
+    started_at: AwareDatetime | None = None
 
 
 class HabitatChanged(_Message):

@@ -244,3 +244,8 @@ frontend ignores them, and a newer frontend joined to an older backend reads the
 `FindingShown`, its answer, with its `FindingProofState`, came within version 7 too; an older
 backend doesn't know the command, and an older frontend never gets the event, which goes only to
 the connection that sent the command (see [Showing a finding](tasks.md#showing-a-finding)).
+
+`RunningAgent`'s `note`, the note of the agent's last `ProgressNoted`, and `started_at`, when its
+`AgentStarted` was published, each defaulting to `null`, came within version 7; an older frontend
+ignores the fields, and a newer frontend joined to an older backend reads them as `null` (see
+[Turns and agent runs](turns-and-agent-runs.md#open-requests-in-the-snapshot)).

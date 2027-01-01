@@ -10,6 +10,7 @@ from collections.abc import (
 )
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from functools import partial
 from typing import Any, Protocol, runtime_checkable
 
@@ -28,6 +29,7 @@ from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
 from orbit.agent.application.gateway_link import GatewayLink, GatewayRoute
+from orbit.agent.application.keeper import Clock
 from orbit.agent.application.limit_pause import LimitPause
 from orbit.agent.application.page_fetching import PageFetching, build_fetch_page
 from orbit.agent.application.pod_commands import (
@@ -351,8 +353,9 @@ class DeskWorkspace:
     whose shell-level roles run commands in Forge pods, ``pod_commands``, how to read the
     ``carried_proofs`` of its tasks, how to record those proofs landed, ``land_proofs``, and how to
     read its session's proofs holding a path, ``path_proofs``, only the commands they offer,
-    ``session_commands``, or the newest of given findings', ``newest_proofs``, and where its turns
-    record the memory they used, ``turn_memory``."""
+    ``session_commands``, or the newest of given findings', ``newest_proofs``, where its turns
+    record the memory they used, ``turn_memory``, and the ``clock`` its agents' starts are timed
+    on."""
 
     id: str
     pod_commands: Collection[str]
@@ -362,6 +365,7 @@ class DeskWorkspace:
     session_commands: SessionCommands
     newest_proofs: NewestProofs
     turn_memory: TurnMemoryLog
+    clock: Clock
 
 
 @dataclass(frozen=True)
@@ -406,6 +410,7 @@ class AgentDesk:
         self._workspace_id = workspace.id
         self._pod_commands = workspace.pod_commands
         self._turn_memory = workspace.turn_memory
+        self._clock = workspace.clock
         self.session: Callable[[], str] = lambda: ""
         self.planner_depth_in_effect: Callable[[], PlannerDepth] = lambda: DEFAULT_PLANNER_DEPTH
         self.registry = AgentRegistry(agents.new_token)
@@ -447,7 +452,8 @@ class AgentDesk:
         self.report_tools: Callable[[str], Mapping[str, Tool]] = lambda role: {}
         self.task_list_tools: Mapping[str, Tool] = {}
         self._runs: dict[str, CallTarget] = {}
-        self._announced: set[str] = set()
+        self._announced: dict[str, datetime] = {}
+        self._notes: dict[str, str] = {}
         self._unanswered_calls: dict[str, tuple[str, OpenRequest]] = {}
         self._turn_costs: dict[str, Usage] = {}
         self._host_start: asyncio.Task[str] | None = None
@@ -469,15 +475,31 @@ class AgentDesk:
         return await collect_carried_proofs(self.carried_proofs, task_id)
 
     async def publish(self, event: Event) -> None:
+        self._hear(event)
+        if not isinstance(event, AgentStarted):
+            await self._publish(event)
+            return
+        started_at = self._clock()
+        await self._publish(event)
+        self._announced.setdefault(event.agent_id, started_at)
+
+    def _hear(self, event: Event) -> None:
         if isinstance(event, AgentExited):
-            self._announced.discard(event.agent_id)
-        if isinstance(event, TurnFinished) and event.agent_id and event.usage is not None:
+            self._forget_start(event.agent_id)
+        if isinstance(event, ProgressNoted) and event.agent_id in self._announced:
+            self._notes[event.agent_id] = event.note
+        if isinstance(event, TurnFinished):
+            self._add_turn_cost(event)
+
+    def _add_turn_cost(self, event: TurnFinished) -> None:
+        if event.agent_id and event.usage is not None:
             self._turn_costs[event.agent_id] = (
                 self._turn_costs.get(event.agent_id, Usage()) + event.usage
             )
-        await self._publish(event)
-        if isinstance(event, AgentStarted):
-            self._announced.add(event.agent_id)
+
+    def _forget_start(self, agent_id: str) -> None:
+        self._announced.pop(agent_id, None)
+        self._notes.pop(agent_id, None)
 
     async def url(self) -> str:
         """Where agents reach orbit, starting the host the first time or after a failed start; a
@@ -808,6 +830,8 @@ class AgentDesk:
                 spent=self._turn_costs.get(agent.id, Usage()),
                 tab=agent.tab,
                 container=self._containers.get(agent.id),
+                note=self._notes.get(agent.id),
+                started_at=self._announced[agent.id],
             )
             for agent in self.registry.live
             if agent.id in self._announced
@@ -823,7 +847,7 @@ class AgentDesk:
         self._runs.pop(agent.id, None)
         self._launches.pop(agent.id, None)
         self._delivery.close(agent.id)
-        self._announced.discard(agent.id)
+        self._forget_start(agent.id)
         self._turn_costs.pop(agent.id, None)
         self._pairings.pop(agent.id, None)
         self._appealing.discard(agent.id)

@@ -4244,7 +4244,7 @@
       "type": "object"
     },
     "RunningAgent": {
-      "description": "Agent ``agent_id``, running in the ``role`` on task ``task_id``, with its\n``open_requests``, oldest first, what its finished turns cost so far (``spent``), the\n``tab`` it shows under, as its ``AgentStarted`` has it, and the ``container`` its turn runs\nin, while one does.",
+      "description": "Agent ``agent_id``, running in the ``role`` on task ``task_id``, with its\n``open_requests``, oldest first, what its finished turns cost so far (``spent``), the\n``tab`` it shows under, as its ``AgentStarted`` has it, the ``container`` its turn runs\nin, while one does, the ``note`` of its last ``ProgressNoted``, if it sent one, and when its\n``AgentStarted`` was published (``started_at``).",
       "properties": {
         "agent_id": {
           "title": "Agent Id",
@@ -4261,6 +4261,18 @@
           ],
           "default": null
         },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Note"
+        },
         "open_requests": {
           "default": [],
           "items": {
@@ -4275,6 +4287,19 @@
         },
         "spent": {
           "$ref": "#/$defs/Usage"
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Started At"
         },
         "tab": {
           "anyOf": [

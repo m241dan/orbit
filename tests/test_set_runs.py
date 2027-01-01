@@ -1,6 +1,7 @@
 import asyncio
 import sys
 from collections.abc import Mapping
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -51,7 +52,7 @@ from orbit.protocol import (
 )
 from orbit.protocol.habitats import NOT_A_REPOSITORY, word_work_refusal
 from orbit.tracing import SpanName
-from tests.agent_fakes import FakeTree, Steps, gate_steps, settled, trace_as
+from tests.agent_fakes import START, FakeTree, Steps, Ticks, gate_steps, settled, trace_as
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_MIRROR, prove_habitat
 from tests.local_runtime import LocalRuntime
@@ -137,6 +138,7 @@ class Runs:
             self.images or images_making(self.checkouts, self.runtime, self.copies),
             self.read_hidden,
             self.end,
+            clock=Ticks(),
         )
         tracing = trace_as(SetTracing) if traced is None else SetTracing(traced.telemetry, "ws")
         self.runs = SetRuns(sets or (SLOW,), site, tracing)
@@ -698,8 +700,13 @@ async def test_the_panel_shows_the_set_whose_run_showed_its_progress_last_until_
     panel = runs.runs.panel
     assert panel is not None and panel.title == "fast"
     assert runs.runs.agents == (
-        RunningAgent(agent_id="set-slow", role="checker", task_id="startup"),
-        RunningAgent(agent_id="set-fast", role="checker", task_id="startup"),
+        RunningAgent(agent_id="set-slow", role="checker", task_id="startup", started_at=START),
+        RunningAgent(
+            agent_id="set-fast",
+            role="checker",
+            task_id="startup",
+            started_at=START + timedelta(minutes=1),
+        ),
     )
 
     runs.runs.release_panel()

@@ -2150,15 +2150,18 @@ export interface Snapshot {
 /**
  * Agent ``agent_id``, running in the ``role`` on task ``task_id``, with its
  * ``open_requests``, oldest first, what its finished turns cost so far (``spent``), the
- * ``tab`` it shows under, as its ``AgentStarted`` has it, and the ``container`` its turn runs
- * in, while one does.
+ * ``tab`` it shows under, as its ``AgentStarted`` has it, the ``container`` its turn runs
+ * in, while one does, the ``note`` of its last ``ProgressNoted``, if it sent one, and when its
+ * ``AgentStarted`` was published (``started_at``).
  */
 export interface RunningAgent {
   agent_id: string;
   container?: AgentContainer | null;
+  note?: string | null;
   open_requests?: OpenRequest[];
   role: string;
   spent?: Usage;
+  started_at?: string | null;
   tab?: string | null;
   task_id: string;
 }

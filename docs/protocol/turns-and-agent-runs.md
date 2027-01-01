@@ -110,10 +110,16 @@ name.
 
 A `Snapshot` (see [The handshake](handshake.md)) lists the `agents` running, those whose
 `AgentStarted` was published and whose `AgentExited` wasn't, oldest first, each a
-`RunningAgent(agent_id, role, task_id, open_requests, spent, tab, container)`: `spent` is what its
-finished turns cost, `open_requests` its calls to orbit not yet answered, oldest first, each an
-`OpenRequest(request_id, tool)`, and `container` the `AgentContainer` its turn runs in, while
-one does, `null` otherwise; it came within version 6, as a new field. A request is open from its `AgentRequest` to its `AgentReply`,
+`RunningAgent(agent_id, role, task_id, open_requests, spent, tab, container, note, started_at)`:
+`spent` is what its finished turns cost, `open_requests` its calls to orbit not yet answered,
+oldest first, each an `OpenRequest(request_id, tool)`, and `container` the `AgentContainer` its
+turn runs in, while one does, `null` otherwise; it came within version 6, as a new field. `note`
+is the note of its last `ProgressNoted`, `null` before it sends one, and `started_at` when its
+`AgentStarted` was published, so a frontend attaching later shows both; both came within version
+7, as new fields. They belong to the agent's id, so a run that carries on in a fresh container,
+as a planner's next turn or a turn resumed after a memory kill does, keeps them, and a new agent
+of the same task starts with no note. A check set's run and a background round, shown as
+`checker` agents, carry `started_at`, when the run or round started, and no note. A request is open from its `AgentRequest` to its `AgentReply`,
 so a frontend attaching mid-call shows the call waiting and matches the `AgentReply` that
 follows to it; one never appears both in the Snapshot and in an `AgentRequest` after it. The
 calls held for the user's approval come separately (see [Held tool calls](held-tool-calls.md)

@@ -241,8 +241,14 @@ async def test_a_plane_turned_off_starts_no_background_round(
     assert steps.started == []
 
 
-def round_agent(set_name: str) -> RunningAgent:
-    return RunningAgent(agent_id=f"background-{set_name}", role="checker", task_id=STARTUP_TASK)
+def is_round_agent(agent: RunningAgent, set_name: str) -> bool:
+    shown = RunningAgent(
+        agent_id=f"background-{set_name}",
+        role="checker",
+        task_id=STARTUP_TASK,
+        started_at=agent.started_at,
+    )
+    return agent.started_at is not None and agent == shown
 
 
 async def joined_agents(plane: ControlPlane, host: WorkspaceHost, name: str) -> list[RunningAgent]:
@@ -268,12 +274,13 @@ async def test_cancelling_a_rounds_agent_stops_the_round_and_drops_it_from_the_a
     cancelled = list(steps.cancelled)
     await plane.close()
 
-    assert running == [round_agent("fuzz"), round_agent("mutation")]
+    [fuzz, mutation] = running
+    assert is_round_agent(fuzz, "fuzz") and is_round_agent(mutation, "mutation")
     assert AgentExited(agent_id="background-fuzz", reason="killed") in events
     assert events[-1] == Notice(message=word_round_cancelled("fuzz"))
     assert not any(isinstance(event, VerificationChanged) for event in events)
     assert cancelled == ["Fuzz"]
-    assert left == [round_agent("mutation")]
+    assert left == [mutation]
 
 
 async def test_a_round_shows_as_an_agent_from_start_to_end_and_never_in_the_steps_panel(

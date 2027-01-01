@@ -80,8 +80,8 @@ deleted with the workspace. A run whose steps are refused, as while the habitat 
 makes no checkout: its first step fails with the refusal's message. The verification panel shows the run
 under the set's name, with the same step states as a task's verification, until a task's verification
 takes the panel over; that run then shows no more there, and the set's next run takes the panel
-again as it starts. The agents pane and All show it as `checker`, its agent `set-<name>`, which you
-can cancel; a storage halt cancels it too, and a set fired while the session
+again as it starts. The agents pane and All show it as `checker`, its agent `set-<name>`, started when the run
+started on the host's clock (`started_at`), which you can cancel; a storage halt cancels it too, and a set fired while the session
 is halted runs once storage resumes. If the trigger fires again while its set runs, one more run is
 queued, on the latest commit as it starts; further firings meanwhile fold into that one, which
 takes the set as given last. `SetRuns.find_running_set` gives the set a run going took as it

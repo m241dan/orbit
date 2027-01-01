@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -76,6 +77,7 @@ from orbit.protocol import (
     REVIEWER,
     SCENARIO_WRITER,
     AgentContainer,
+    AgentStarted,
     Event,
     Settings,
     TaskSpec,
@@ -88,6 +90,7 @@ from orbit.tracing import AttributeKey, SpanEventName, use_span
 from tests.agent_fakes import (
     ROLES,
     ROOMY_HABITAT,
+    START,
     Call,
     FakeHost,
     FakeTree,
@@ -623,6 +626,27 @@ async def test_a_planner_turns_start_names_its_bootstrap_container_while_it_runs
     assert started.container == container
     assert seen == [container]
     assert all(agent.container is None for agent in contained.desk.running)
+
+
+async def test_a_planners_second_turn_keeps_its_start_and_note() -> None:
+    contained = make_contained()
+    chat = plan_with(contained, 2)
+    seen: list[tuple[str | None, datetime | None]] = []
+
+    async def notes(call: Call) -> TurnEndReason:
+        await call("report_progress", note="reading")
+        return "completed"
+
+    async def looks(call: Call) -> TurnEndReason:
+        seen.extend((agent.note, agent.started_at) for agent in contained.desk.running)
+        return "completed"
+
+    contained.launcher.planner_turns = [notes, looks]
+    for text in ("Hello.", "Plan it."):
+        assert await chat.answer(text, Settings()) == "completed"
+    [started] = [event for event in contained.events if isinstance(event, AgentStarted)]
+    assert [agent.agent_id for agent in contained.desk.running] == [started.agent_id]
+    assert seen == [("reading", START)]
 
 
 async def test_two_planner_turns_run_in_two_containers_of_one_checkout() -> None:

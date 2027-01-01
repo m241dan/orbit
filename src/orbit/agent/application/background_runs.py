@@ -164,14 +164,23 @@ def _name_tests(workspace_id: str, names: Sequence[str]) -> tuple[BackgroundTest
     return tuple(BackgroundTest(workspace_id, name) for name in names)
 
 
-def _show_agent(test: BackgroundTest) -> RunningAgent:
+def _show_agent(test: BackgroundTest, start: RoundStart) -> RunningAgent:
     return RunningAgent(
-        agent_id=name_background_agent(test.set_name), role=CHECKER_ROLE, task_id=STARTUP_TASK
+        agent_id=name_background_agent(test.set_name),
+        role=CHECKER_ROLE,
+        task_id=STARTUP_TASK,
+        started_at=start.at,
     )
 
 
 def _is_running_agent(test: BackgroundTest, round_: _Round, workspace_id: str) -> bool:
     return test.workspace_id == workspace_id and round_.start is not None and not round_.task.done()
+
+
+def _find_running_start(
+    test: BackgroundTest, round_: _Round, workspace_id: str
+) -> RoundStart | None:
+    return round_.start if _is_running_agent(test, round_, workspace_id) else None
 
 
 @dataclass(frozen=True)
@@ -452,9 +461,9 @@ class BackgroundRuns:
     def find_agents(self, workspace_id: str) -> tuple[RunningAgent, ...]:
         """The agents the started rounds of the workspace ``workspace_id`` show as."""
         return tuple(
-            _show_agent(test)
+            _show_agent(test, start)
             for test, each in self._rounds.items()
-            if _is_running_agent(test, each, workspace_id)
+            if (start := _find_running_start(test, each, workspace_id)) is not None
         )
 
     def cancel(self, workspace_id: str, agent_id: str) -> bool:
@@ -746,7 +755,7 @@ class BackgroundRuns:
         self._rounds[test] = replace(self._rounds[test], start=start)
         self._standings[test] = start_round(self._find_standing(test), start.at)
         self._kicked.set()
-        agent = _show_agent(test)
+        agent = _show_agent(test, start)
         workspace.publish(
             AgentStarted(agent_id=agent.agent_id, role=agent.role, task_id=agent.task_id)
         )

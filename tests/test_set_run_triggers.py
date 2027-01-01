@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 from orbit.agent.application.ports import (
@@ -63,7 +64,11 @@ SLOW = CheckSet("slow", (MUTATION,))
 SNAPSHOT = f"{CHECKOUTS}/{WORKSPACE}/set-slow"
 """Where a set's run runs: in a checkout of the base made from the mirror, as habitats are on
 (docs/verification/steps.md#in-the-habitat)."""
-CHECKER = RunningAgent(agent_id="set-slow", role="checker", task_id="startup")
+STARTED_AT = datetime(2026, 12, 30, 9, 15, tzinfo=UTC)
+
+CHECKER = RunningAgent(
+    agent_id="set-slow", role="checker", task_id="startup", started_at=STARTED_AT
+)
 
 
 def with_slow(steps: Any) -> dict[str, Any]:
@@ -230,7 +235,9 @@ async def test_cancelling_a_sets_agent_stops_its_run() -> None:
 
 async def test_the_snapshot_shows_a_sets_run_until_a_task_takes_the_panel_over() -> None:
     gate, runner = gated_snapshot()
-    session, _, _ = session_for(claims_done, **with_slow(runner), tree=FakeTree())
+    session, _, _ = session_for(
+        claims_done, **with_slow(runner), tree=FakeTree(), clock=lambda: STARTED_AT
+    )
     sets = await running_sets(session)
     await eventually(lambda: sets.agents)
     shown = await snapshot_of(session)

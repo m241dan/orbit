@@ -744,6 +744,8 @@ EVENTS: tuple[EventEnvelope, ...] = (
                     task_id="t1",
                     open_requests=(OpenRequest(request_id="r1", tool="complete_task"),),
                     container=CONTAINER,
+                    note="writing the tests",
+                    started_at=WHEN,
                 ),
             ),
             tool_calls=(

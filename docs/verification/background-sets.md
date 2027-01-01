@@ -262,7 +262,8 @@ reason from `close_round` (for an ending, `find_exit_reason`): `finished` for `f
 and `overtime`, `crashed` for `broken` and for a round that raised, `killed` for `stopped` and for
 every cancel. A round cancelled or ended before it started publishes neither.
 
-While it runs, `BackgroundRuns.find_agents(workspace_id)` lists it as a `RunningAgent`, and the
+While it runs, `BackgroundRuns.find_agents(workspace_id)` lists it as a `RunningAgent`, its
+`started_at` the time its `RoundStart` carried, and the
 workspace's `Snapshot` lists it among its `agents`, after the sets' runs and before the other
 agents; the plane hands each host it serves that callable, and a host no plane serves has none.
 
