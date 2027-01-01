@@ -86,7 +86,10 @@ A turn is one prompt to the agent and what it does with it, every event of it ca
   if it had one: `reason` is `completed`,
   `cancelled`, `max_steps` (the runtime's step limit ran out) or `error`, an error turn coming
   after its `ErrorOccurred`; `usage` is what the turn cost, when the runtime says (see
-  [Spending](../tasks/spending.md)), and it is added to the task's total.
+  [Spending](../tasks/spending.md)), and it is added to the task's total. A Claude turn whose CLI
+  is stopped or fails before its result finishes with what its runner counted of it so far,
+  `cancelled` or `error`, ahead of the failure's `ErrorOccurred` (see
+  [The claude CLI](../runtimes/claude.md)).
 
 The Claude CLI and Kiro runners translate their runtime's output into these (see
 [The claude CLI](../runtimes/claude.md) and [Running Kiro over ACP](../runtimes/kiro-acp-runner.md)).
@@ -101,7 +104,8 @@ conversation; its `AgentExited`, `finished`, comes when the conversation ends, a
 end or on a reset. Each turn's `TurnFinished` is certain: when the turn is cancelled, times out
 or fails before the runtime reported its end, orbit publishes `TurnFinished` with `cancelled` or
 `error` itself, after an `ErrorOccurred` for a failure, so a turn cancelled early may end with no
-`TurnStarted` before it. When a saved conversation can't be resumed, the turn carries on in a
+`TurnStarted` before it; a turn that times out or fails after its runner's `TurnFinished` said
+`cancelled` is still counted as ended in `error`, with no second `TurnFinished`. When a saved conversation can't be resumed, the turn carries on in a
 fresh one after a `Notice`, under the same `turn_id`, with no second `TurnStarted`; it
 runs in a container of its own, which the `TurnStarted` already out doesn't
 name.

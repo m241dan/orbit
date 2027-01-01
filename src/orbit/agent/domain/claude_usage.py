@@ -38,6 +38,10 @@ type Baseline = FreshTotal | KnownTotal | UnknownTotal
 
 FRESH_TOTAL = FreshTotal()
 
+type RunningCount = Mapping[str, Usage]
+
+NO_RUNNING_COUNT: RunningCount = {}
+
 
 @dataclass(frozen=True)
 class ClaudeSession:
@@ -117,6 +121,23 @@ def choose_session(session: ClaudeSession | None, handle: str | None) -> ClaudeS
     if session is not None and session.session_id == handle:
         return session
     return ClaudeSession(handle, UnknownTotal())
+
+
+def count_assistant_usage(count: RunningCount, message: Mapping[str, Any]) -> RunningCount:
+    """``count`` with the usage ``message`` reports, if it's an assistant message reporting one,
+    kept by its API message's id: the CLI prints each content block of an API message as a
+    message of its own carrying that message's usage, and the latest is kept."""
+    if message.get("type") != "assistant":
+        return count
+    body: Mapping[str, Any] = message.get("message") or {}
+    tokens = _read_own_tokens(body)
+    if not tokens:
+        return count
+    return {**count, body.get("id") or f"#{len(count)}": Usage(**tokens)}
+
+
+def sum_running_count(count: RunningCount) -> Usage | None:
+    return sum(count.values(), Usage()) if count else None
 
 
 def _sum_model_tokens(models: Mapping[str, Mapping[str, Any]]) -> dict[str, int]:

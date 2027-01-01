@@ -273,7 +273,9 @@ class PlannerChat:
         """Run a turn of the planner's on ``text``, publishing its events; returns how it ended.
 
         A cancelled turn ends as cancelled rather than raising, and a failed or timed-out one ends
-        in error, unless its TurnFinished is already out, whose reason it returns.
+        in error, unless its TurnFinished is already out, whose reason it returns; a TurnFinished
+        saying cancelled, as a runtime reports what a turn it was stopped in spent, keeps the
+        failure's error.
         """
         self._usage, self._proposed, self._done_summary = Usage(), [], None
         self._scenario_proposals = ScenarioProposals()
@@ -349,6 +351,8 @@ class PlannerChat:
     async def _end(
         self, turn_id: str, finished: TurnEndReason | None, reason: TurnEndReason
     ) -> TurnEndReason:
+        if finished == "cancelled":
+            return reason
         if finished is not None:
             return finished
         await self._desk.publish(

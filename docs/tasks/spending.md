@@ -11,7 +11,12 @@ covers:
 ## What is counted
 
 Every turn an agent ends reports what it spent, and orbit adds it to its task, its role and the
-session. The session's total is everything its agents have spent, the planner's turns and tasks
+session. A turn that ends without its runtime's own reckoning, as when its process is killed for
+memory, stopped by its role's time limit, cancelled, or stopped after lingering once its task was
+done, reports what the runtime counted of it so far, where the runtime keeps such a count (see
+[Running agents on Claude Code](../runtimes/claude.md)); so a run carried on in a new process
+counts every process's spend, and its task's `orbit.task` span carries that sum too. The
+session's total is everything its agents have spent, the planner's turns and tasks
 since removed included. It's saved with the session, so a session opened again, or listed among
 the sessions, shows the same total; a new session starts with none.
 

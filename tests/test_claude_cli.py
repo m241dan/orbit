@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import sys
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
@@ -1729,3 +1730,107 @@ async def test_a_resumed_turn_moving_to_another_session_without_a_total_forgets_
     assert runner.conversation("agent-3") == "moved-1"
     third = await run(runner, "third")
     assert finished_usages(third) == [Usage(input_tokens=1)]
+
+
+def spoke(message_id: str, **tokens: int) -> dict[str, Any]:
+    content = [{"type": "text", "text": "Working."}]
+    body = {"id": message_id, "model": "claude-opus-5-5", "content": content, "usage": tokens}
+    return {"type": "assistant", "message": body, "session_id": SESSION_ID}
+
+
+SPOKEN = lines(
+    spoke("msg_1", input_tokens=10, output_tokens=5),
+    spoke("msg_1", input_tokens=10, output_tokens=5),
+    spoke("msg_2", cache_creation_input_tokens=3, cache_read_input_tokens=7),
+)
+SPOKEN_USAGE = Usage(
+    input_tokens=10, output_tokens=5, cache_creation_input_tokens=3, cache_read_input_tokens=7
+)
+
+
+async def collect(events: AsyncIterator[Event], seen: list[Event]) -> None:
+    async for event in events:
+        seen.append(event)
+
+
+async def test_a_cli_killed_for_memory_before_its_result_finishes_with_what_its_messages_reported(
+    tmp_path: Path,
+) -> None:
+    runner = contained_runner(
+        tmp_path, "killed_for_memory", stdout=[*lines(INIT), *SPOKEN], exit=137
+    )
+    seen: list[Event] = []
+
+    with pytest.raises(KilledForMemory):
+        await collect(runner.run_agent(resumed_launch("You are agent-3.")), seen)
+
+    assert seen[-1] == TurnFinished(
+        turn_id="agent-3", agent_id="agent-3", reason="error", usage=SPOKEN_USAGE
+    )
+
+
+async def test_a_run_killed_for_memory_and_resumed_records_both_processes_in_full(
+    tmp_path: Path,
+) -> None:
+    killed = {"stdout": [*lines(INIT), *SPOKEN], "exit": 137}
+    resumed = {"stdout": lines(INIT, spoke("msg_3", input_tokens=50), priced(1.5, 400))}
+    runner = contained_runner(tmp_path, "killed_for_memory", runs=[killed, resumed])
+    seen: list[Event] = []
+
+    with pytest.raises(KilledForMemory):
+        await collect(runner.run_agent(resumed_launch("You are agent-3.")), seen)
+    await collect(runner.resume_agent(resumed_launch("You were restarted.")), seen)
+
+    assert finished_usages(seen) == [SPOKEN_USAGE, Usage(input_tokens=400, cost_usd=1.5)]
+
+
+async def test_a_cli_stopped_before_its_result_finishes_cancelled_with_what_its_messages_reported(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, stdout=[*lines(INIT), *SPOKEN], hang=True)
+    seen: list[Event] = []
+    turn = asyncio.create_task(collect(runner.run_agent(resumed_launch("Go.")), seen))
+    await eventually(lambda: len([e for e in seen if isinstance(e, AssistantMessage)]) == 3)
+
+    turn.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(turn, 5)
+
+    assert seen[-1] == TurnFinished(
+        turn_id="agent-3", agent_id="agent-3", reason="cancelled", usage=SPOKEN_USAGE
+    )
+
+
+async def test_a_cli_stopped_with_no_usage_reported_finishes_no_turn(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path, stdout=lines(INIT, TEXT), hang=True)
+    seen: list[Event] = []
+    turn = asyncio.create_task(collect(runner.run_agent(resumed_launch("Go.")), seen))
+    await eventually(lambda: any(isinstance(e, AssistantMessage) for e in seen))
+
+    turn.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(turn, 5)
+
+    assert finished_usages(seen) == []
+
+
+async def test_a_result_replaces_the_running_count_rather_than_adding_to_it(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, stdout=[*lines(INIT), *SPOKEN, *lines(priced(1.0, 100))])
+    events = await run_agent(runner)
+    assert finished_usages(events) == [Usage(input_tokens=100, cost_usd=1.0)]
+
+
+async def test_a_cli_stopped_after_its_result_reports_nothing_more(tmp_path: Path) -> None:
+    stdout = [*lines(INIT), *SPOKEN, *lines(priced(1.0, 100))]
+    runner, _ = make_runner(tmp_path, stdout=stdout, hang=True)
+    seen: list[Event] = []
+    turn = asyncio.create_task(collect(runner.run_agent(resumed_launch("Go.")), seen))
+    await eventually(lambda: any(isinstance(e, TurnFinished) for e in seen))
+
+    turn.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(turn, 5)
+
+    assert finished_usages(seen) == [Usage(input_tokens=100, cost_usd=1.0)]

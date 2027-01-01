@@ -742,7 +742,8 @@ class AgentLauncher(Protocol):
     def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
         """Start the agent and yield what it does until its process exits: ``TurnStarted`` first,
         ``TurnFinished`` last. Raising signals a crash; cancelled, the launcher must stop the
-        process and re-raise."""
+        process and re-raise. Either way, a launcher that knows what the unfinished turn spent
+        may yield a ``TurnFinished`` carrying it first."""
         ...
 
     def resume_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:

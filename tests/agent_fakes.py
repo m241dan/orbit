@@ -514,8 +514,10 @@ class ScriptedLauncher:
     """Each launch plays the next script as the agent, of ``reviewers`` for the reviewer's agents,
     of ``writers`` for the scenario writer's, :func:`writes_nothing` once out, else of
     ``scripts``, and ``converse()`` plays ``planner_turns``. Its other lists (``usages``,
-    ``tool_calls``, ``streams``, ``turn_errors``, ``resume_errors`` and the ``planner_`` ones) are
-    used up from the front, a launch or a turn at a time, and give none once out."""
+    ``tool_calls``, ``streams``, ``turn_errors``, ``resume_errors``, ``stopped_usages`` and the
+    ``planner_`` ones) are used up from the front, a launch or a turn at a time, and give none once
+    out. A script that raises, or is cancelled, finishes its turn with the next of
+    ``stopped_usages`` first, as Claude's runner reports what a process it lost spent."""
 
     def __init__(self, host: FakeHost, *scripts: Script, reviewers: Sequence[Script] = ()) -> None:
         self.host = host
@@ -534,6 +536,7 @@ class ScriptedLauncher:
         self.planner_errors: list[str] = []
         self.planner_afters: list[Callable[[], Awaitable[None]]] = []
         self.usages: list[tuple[Usage, ...]] = []
+        self.stopped_usages: list[Usage] = []
         self.tool_calls: list[tuple[str, ...]] = []
         self.streams: list[tuple[Event, ...]] = []
         self.turn_errors: list[str] = []
@@ -547,7 +550,7 @@ class ScriptedLauncher:
         ``conversation-<agent id>`` that :meth:`resume_agent` carries on."""
         self.launches.append(launch)
         self.conversations[launch.agent.id] = f"conversation-{launch.agent.id}"
-        async for event in self._play(launch):
+        async for event in self._report_stops(launch.agent.id, launch.agent.id, self._play(launch)):
             yield event
 
     async def resume_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
@@ -558,7 +561,7 @@ class ScriptedLauncher:
             raise ResumeFailed(self.resume_errors.pop(0))
         if launch.agent.id not in self.conversations:
             raise ResumeFailed(f"No conversation found for {launch.agent.id}")
-        async for event in self._play(launch):
+        async for event in self._report_stops(launch.agent.id, launch.agent.id, self._play(launch)):
             yield event
 
     async def _play(self, launch: AgentLaunch) -> AsyncIterator[Event]:
@@ -577,6 +580,27 @@ class ScriptedLauncher:
             )
         for usage in self.usages.pop(0) if self.usages else (None,):
             yield TurnFinished(turn_id=agent.id, reason=reason, agent_id=agent.id, usage=usage)
+
+    async def _report_stops(
+        self, turn_id: str, agent_id: str, events: AsyncIterator[Event]
+    ) -> AsyncIterator[Event]:
+        try:
+            async for event in events:
+                yield event
+        except asyncio.CancelledError:
+            for event in self._stop(turn_id, agent_id, "cancelled"):
+                yield event
+            raise
+        except Exception:
+            for event in self._stop(turn_id, agent_id, "error"):
+                yield event
+            raise
+
+    def _stop(self, turn_id: str, agent_id: str, reason: TurnEndReason) -> list[Event]:
+        if not self.stopped_usages:
+            return []
+        usage = self.stopped_usages.pop(0)
+        return [TurnFinished(turn_id=turn_id, reason=reason, agent_id=agent_id, usage=usage)]
 
     def _choose_script(self, role: str) -> Script:
         if role in SCRIPTED_REVIEWERS:
@@ -629,6 +653,12 @@ class ScriptedLauncher:
     async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
         """A turn of the next planner script, starting the conversation ``conversation-<agent id>``
         unless it carries one on."""
+        async for event in self._report_stops(
+            turn_id, launch.agent.id, self._converse(turn_id, launch)
+        ):
+            yield event
+
+    async def _converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
         self.launches.append(launch)
         agent = launch.agent
         self.resumed.append(self.conversations.get(agent.id))

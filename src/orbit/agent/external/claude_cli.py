@@ -20,17 +20,21 @@ from orbit.agent.application.ports import (
 from orbit.agent.domain.agents import Agent, attribute_task
 from orbit.agent.domain.claude_usage import (
     FRESH_TOTAL,
+    NO_RUNNING_COUNT,
     Baseline,
     ClaudeSession,
+    RunningCount,
     choose_baseline,
     choose_session,
     choose_turn_baseline,
+    count_assistant_usage,
     find_next_session,
     find_reported_total,
     find_usage_since,
     is_unstarted_result,
     read_claude_total,
     read_own_usage,
+    sum_running_count,
 )
 from orbit.agent.domain.inherited_env import build_agent_env
 from orbit.agent.domain.runtimes import (
@@ -60,6 +64,7 @@ from orbit.protocol import (
     Settings,
     ToolCallFinished,
     ToolCallStarted,
+    TurnEndReason,
     TurnFinished,
     TurnStarted,
     Usage,
@@ -505,13 +510,33 @@ class _Turn:
         self.session_id: str | None = None
         self._start_baseline = start_baseline
         self.reported_total: Usage | None = None
+        self._running_count: RunningCount = NO_RUNNING_COUNT
 
     async def run(self, turn_id: str) -> AsyncIterator[Event]:
         async for event in self._run(turn_id):
             yield event.model_copy(update={"agent_id": self._agent_id})
 
     async def _run(self, turn_id: str) -> AsyncIterator[Event]:
+        """The turn's events; stopped or failing before a result, the turn is finished first with
+        what its assistant messages reported since the last result, if they reported any."""
         yield TurnStarted(turn_id=turn_id)
+        try:
+            async for event in self._launch_reaching_orbit(turn_id):
+                yield event
+        except asyncio.CancelledError:
+            for event in self._finish_uncounted(turn_id, "cancelled"):
+                yield event
+            raise
+        except Exception:
+            for event in self._finish_uncounted(turn_id, "error"):
+                yield event
+            raise
+
+    def _finish_uncounted(self, turn_id: str, reason: TurnEndReason) -> list[Event]:
+        usage = sum_running_count(self._running_count)
+        return [] if usage is None else [TurnFinished(turn_id=turn_id, reason=reason, usage=usage)]
+
+    async def _launch_reaching_orbit(self, turn_id: str) -> AsyncIterator[Event]:
         waits = iter(self.reconnect_waits)
         while True:
             try:
@@ -553,6 +578,11 @@ class _Turn:
         baseline = choose_turn_baseline(self._start_baseline, self.reported_total)
         events = translate(turn_id, message, baseline)
         self.reported_total = find_reported_total(message, self.reported_total)
+        self._running_count = (
+            NO_RUNNING_COUNT
+            if any(isinstance(event, TurnFinished) for event in events)
+            else count_assistant_usage(self._running_count, message)
+        )
         return events
 
     def _parse(self, line: str) -> dict[str, Any]:

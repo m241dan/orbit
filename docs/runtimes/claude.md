@@ -109,5 +109,20 @@ keep it, so the next result counts from the total before them. These rules, and 
 starts from (`choose_baseline`) and what record follows a turn, are Domain functions in `orbit.agent.domain.claude_usage`; the
 runner only applies them.
 
+A turn's CLI may end without a result: killed for memory, crashed, stopped by its role's time
+limit, cancelled, or stopped after the 10-second exit grace once its task is done, before its
+result came. So the runner keeps a running count as the stream goes, from each assistant message's
+`message.usage`: its input, output, cache-write and cache-read tokens, each API message counted once
+by its id, its latest usage kept, as the CLI prints each of an API message's content blocks as a
+message of its own carrying that message's usage (`count_assistant_usage`). A turn that ends
+without a result finishes with a `TurnFinished` carrying that count (`sum_running_count`), `error`
+when the CLI failed and `cancelled` when it was stopped, before the failure is raised or the
+cancellation goes on; with no count, it finishes none, as before. Its cost is `0`: orbit keeps no
+model prices, and `Usage` has no unknown cost. A result replaces the count with its own totals
+and starts it afresh, so a turn stopped after its result reports nothing more. The count isn't a
+total of the session's, so it leaves the session's baseline as it was: a run killed for memory
+before any result is resumed from a fresh baseline, and the resumed CLI's result counts in full,
+beside what the killed process's messages reported.
+
 What Claude's outages look like is under [API outages](../tasks/api-outages.md), and its model
 aliases under [Models and their aliases](../configuration/models.md).

@@ -1,21 +1,26 @@
+from functools import reduce
 from typing import Any
 
 import pytest
 
 from orbit.agent.domain.claude_usage import (
+    NO_RUNNING_COUNT,
     Baseline,
     ClaudeSession,
     FreshTotal,
     KnownTotal,
+    RunningCount,
     UnknownTotal,
     choose_baseline,
     choose_session,
     choose_turn_baseline,
+    count_assistant_usage,
     find_next_session,
     find_reported_total,
     find_usage_since,
     read_claude_total,
     read_own_usage,
+    sum_running_count,
 )
 from orbit.protocol import Usage
 
@@ -223,3 +228,61 @@ def test_setting_a_conversation_without_a_session_or_clearing_it(
     session: ClaudeSession | None, handle: str | None, chosen: ClaudeSession | None
 ) -> None:
     assert choose_session(session, handle) == chosen
+
+
+MESSAGE_TOKENS = {
+    "input_tokens": 3,
+    "output_tokens": 4,
+    "cache_creation_input_tokens": 5,
+    "cache_read_input_tokens": 6,
+    "service_tier": "standard",
+}
+
+
+def said(message_id: str | None, tokens: dict[str, Any]) -> dict[str, Any]:
+    body = {"model": "claude-opus-5-5", "content": [], "usage": tokens}
+    return {
+        "type": "assistant",
+        "message": body if message_id is None else {**body, "id": message_id},
+    }
+
+
+def count_all(*messages: dict[str, Any]) -> Usage | None:
+    count: RunningCount = reduce(count_assistant_usage, messages, NO_RUNNING_COUNT)
+    return sum_running_count(count)
+
+
+def test_a_running_count_sums_every_token_kind_its_assistant_messages_report() -> None:
+    assert count_all(said("msg_1", MESSAGE_TOKENS), said("msg_2", {"output_tokens": 10})) == Usage(
+        input_tokens=3,
+        output_tokens=14,
+        cache_creation_input_tokens=5,
+        cache_read_input_tokens=6,
+    )
+
+
+def test_a_running_count_keeps_an_api_messages_latest_usage_once_however_many_blocks_print_it() -> (
+    None
+):
+    first, later = said("msg_1", {"output_tokens": 1}), said("msg_1", {"output_tokens": 9})
+    assert count_all(first, first, later) == Usage(output_tokens=9)
+
+
+def test_a_running_count_counts_each_assistant_message_without_an_id_apart() -> None:
+    unnamed = said(None, {"input_tokens": 2})
+    assert count_all(unnamed, said("msg_1", {"input_tokens": 1}), unnamed) == Usage(input_tokens=5)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        said("msg_1", {}),
+        {"type": "assistant", "message": {"id": "msg_1", "content": []}},
+        {"type": "user", "message": {"id": "msg_1", "usage": MESSAGE_TOKENS}},
+        {"type": "result", "usage": MESSAGE_TOKENS},
+    ],
+)
+def test_a_running_count_is_none_without_an_assistant_message_reporting_usage(
+    message: dict[str, Any],
+) -> None:
+    assert count_all(message) is None

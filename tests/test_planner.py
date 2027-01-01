@@ -49,6 +49,7 @@ from orbit.protocol import (
     TurnEndReason,
     TurnFinished,
     TurnStarted,
+    Usage,
 )
 from orbit.tracing import SpanName
 from tests.agent_fakes import (
@@ -721,6 +722,24 @@ async def test_a_planner_turn_that_runs_out_of_time_ends_in_error() -> None:
     assert finished_turns(published) == [
         TurnFinished(turn_id=turn_id, agent_id="agent-1", reason="error")
     ]
+
+
+async def test_a_planner_turn_out_of_time_whose_runtime_reports_its_spend_still_ends_in_error() -> (
+    None
+):
+    published: list[Event] = []
+    chat, launcher, _ = steps_chat(hangs, published=published, roles=timed_planner(0.0001))
+    launcher.stopped_usages = [Usage(input_tokens=40, output_tokens=4)]
+    assert await chat.answer("Plan.", Settings()) == "error"
+    assert finished_turns(published) == [
+        TurnFinished(
+            turn_id=turn_id_of(published),
+            agent_id="agent-1",
+            reason="cancelled",
+            usage=Usage(input_tokens=40, output_tokens=4),
+        )
+    ]
+    assert [e.code for e in published if isinstance(e, ErrorOccurred)] == [TIMED_OUT]
 
 
 async def test_the_next_prompt_resumes_the_conversation_after_a_turn_ran_out_of_time() -> None:
