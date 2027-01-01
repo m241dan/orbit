@@ -2,6 +2,7 @@
 
 ## 2027-01-01
 
+- Planned the Tests view: hidden scenarios and proofs in a view of their own in the web app, with what the backend keeps and sends for it ([plan](plans/00122-feature-tests-view.md)).
 - A workspace's mirror now keeps its objects packed: after each sync, still under `GitMirror.lock`, it reads `git count-objects -v` and, once the loose objects pass 6700 or the packs 50 (`is_upkeep_due` in the new `orbit.agent.domain.mirror_upkeep`, git's own `gc.auto` and `gc.autoPackLimit`), runs `git repack --geometric=2 -d` and `git multi-pack-index write`, which drop no object, so checkouts borrowing through alternates keep every commit. Upkeep that fails adds an `orbit.mirror.upkeep_failed` span event and leaves the sync's result as it was ([Mirrors and checkouts](habitats/mirrors.md#upkeep), [Spans](telemetry/spans.md)).
 
 - Pieces stacked beneath a landing whose rebase dropped a commit, one whose patch was already upstream or a fix's own commit left empty, are now each told of as merged naming their last surviving commit (`find_stacked_commits`), a piece that lost only some of its commits included, and their proofs recorded landed; before, when the exact run of the pieces' counted commits wasn't found, no piece was, so a piece plainly on the base was reported unlanded. Only a piece none of whose commits survives gets none, and a commit above the landing's own piece is still never named as a waiting piece's ([Merge holds](verification/merge-holds.md)).
