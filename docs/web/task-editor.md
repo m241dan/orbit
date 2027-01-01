@@ -5,6 +5,7 @@ description: The web app's modal for adding and editing a task, its seven fields
 covers:
   - web/src/view/taskEditor.ts
   - web/src/view/edits.ts
+  - web/src/view/edits.cases.json
   - web/src/state/taskEditor.ts
   - web/src/control/task-editor.ts
   - web/src/ui/TaskEditor.tsx
@@ -73,7 +74,9 @@ doesn't open the shortcut sheet over it.
 Saving a task without a title says `A task needs a title.` in the editor and sends nothing. A task that can't be edited, as the backend would refuse it, sends nothing
 either: `web/src/view/edits.ts` mirrors `orbit.protocol.edits`, so a running or verifying task
 reads `Task '12' can't be edited while it runs.` and a review orbit queued `Reviews can't be
-edited; remove it instead.` `enter` on such a task opens no editor and says why under the task
+edited; remove it instead.`, the id quoted as Python's `repr` quotes it; both sides' tests run
+over `web/src/view/edits.cases.json`, which also holds the active statuses, so the two can't
+drift apart. `enter` on such a task opens no editor and says why under the task
 list, and a task that starts running while its editor is open is refused on save, in the editor.
 
 Otherwise saving sends `AddTask`, or `EditTask` for the task edited (see

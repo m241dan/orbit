@@ -16,7 +16,7 @@ function isOrbitReview(state: TaskState): boolean {
 
 /**
  * Mirrors `orbit.protocol.edits`, which the backend refuses by: keep the same checks, in the
- * same order, with the same codes and messages.
+ * same order, with the same codes and messages, as both sides' tests over `edits.cases.json` hold.
  */
 export function findEditRefusal(state: TaskState): EditRefusal | null {
   if (ACTIVE_STATUSES.has(findStatus(state))) {

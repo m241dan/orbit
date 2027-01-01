@@ -1,0 +1,70 @@
+{
+  "active_statuses": ["running", "verifying"],
+  "refusals": [
+    {
+      "case": "running",
+      "state": { "id": "12", "status": "running", "task": { "prompt": "go" } },
+      "refusal": { "code": "busy", "message": "Task '12' can't be edited while it runs." }
+    },
+    {
+      "case": "verifying",
+      "state": { "id": "12", "status": "verifying", "task": { "prompt": "go" } },
+      "refusal": { "code": "busy", "message": "Task '12' can't be edited while it runs." }
+    },
+    {
+      "case": "review",
+      "state": {
+        "id": "40",
+        "status": "pending",
+        "queued_as": "review",
+        "task": { "prompt": "check" }
+      },
+      "refusal": { "code": "invalid", "message": "Reviews can't be edited; remove it instead." }
+    },
+    {
+      "case": "running review",
+      "state": {
+        "id": "40",
+        "status": "running",
+        "queued_as": "review",
+        "task": { "prompt": "check" }
+      },
+      "refusal": { "code": "busy", "message": "Task '40' can't be edited while it runs." }
+    },
+    {
+      "case": "pending task",
+      "state": { "id": "7", "status": "pending", "queued_as": "task", "task": { "prompt": "go" } },
+      "refusal": null
+    },
+    {
+      "case": "completed task",
+      "state": { "id": "7", "status": "completed", "task": { "prompt": "go" } },
+      "refusal": null
+    },
+    {
+      "case": "no status",
+      "state": { "id": "7", "task": { "prompt": "go" } },
+      "refusal": null
+    },
+    {
+      "case": "id with a single quote",
+      "state": { "id": "it's", "status": "running", "task": { "prompt": "go" } },
+      "refusal": { "code": "busy", "message": "Task \"it's\" can't be edited while it runs." }
+    },
+    {
+      "case": "id with double quotes",
+      "state": { "id": "say \"hi\"", "status": "running", "task": { "prompt": "go" } },
+      "refusal": { "code": "busy", "message": "Task 'say \"hi\"' can't be edited while it runs." }
+    },
+    {
+      "case": "id with both quotes",
+      "state": { "id": "a'\"b", "status": "running", "task": { "prompt": "go" } },
+      "refusal": { "code": "busy", "message": "Task 'a\\'\"b' can't be edited while it runs." }
+    },
+    {
+      "case": "id with a backslash",
+      "state": { "id": "a\\b", "status": "running", "task": { "prompt": "go" } },
+      "refusal": { "code": "busy", "message": "Task 'a\\\\b' can't be edited while it runs." }
+    }
+  ]
+}

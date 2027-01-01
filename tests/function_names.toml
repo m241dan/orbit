@@ -2109,7 +2109,6 @@ web_nouns = [
     "src/view/diffs.ts:matchingBlocks",
     "src/view/diffs.ts:multiEditDiff",
     "src/view/diffs.ts:runsEndingAt",
-    "src/view/edits.test.ts:task",
     "src/view/flow/filters.test.ts:task",
     "src/view/flow/metro.test.ts:task",
     "src/view/flow/orbital.test.ts:task",

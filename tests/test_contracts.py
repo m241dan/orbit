@@ -2087,7 +2087,7 @@ def test_found_refusals_are_functions_named_find_and_refusal_public_or_private()
     assert found == ["Host.find_work_refusal", "_find_test_refusal", "find_spec_refusal"]
 
 
-WEB_NOUN_BASELINE_SIZE = 446
+WEB_NOUN_BASELINE_SIZE = 445
 """How many noun names the web baseline lists; lower it as entries are removed, never raise
 it."""
 WEB_QUESTION_WORDS = frozenset({"is", "has", "can"})
