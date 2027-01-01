@@ -62,7 +62,6 @@ from orbit.agent.domain.scenarios import (
     ask_owner,
     dispute_scenario,
     is_retired,
-    mark_stopped,
     read_question,
     refuse_retired,
     word_unknown_scenario,
@@ -318,7 +317,7 @@ class ScenarioJudging:
         question = read_question(held)
         if isinstance(question, ScenarioRefused):
             return question
-        answered = await self._parts.scenarios.change(scenario_id, _answer_and_requeue)
+        answered = await self._parts.scenarios.change(scenario_id, answer_owner)
         if isinstance(answered, ScenarioRefused):
             return answered
         plans = find_scenario_plans(answered, self._parts.tasks.board.tasks)
@@ -373,11 +372,6 @@ class _Stop:
 
 def _leave_as_it_is(stored: StoredScenario) -> StoredScenario:
     return stored
-
-
-def _answer_and_requeue(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
-    answered = answer_owner(stored)
-    return answered if isinstance(answered, ScenarioRefused) else mark_stopped(answered, None)
 
 
 def _reply_stale(stale: JudgementStale) -> Reply:

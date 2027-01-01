@@ -328,12 +328,12 @@ def read_question(stored: StoredScenario) -> str | ScenarioRefused:
 
 
 def answer_owner(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
-    """``stored`` failing again once the owner answers its question, refused as
-    :func:`read_question` refuses."""
+    """``stored`` failing again once the owner answers its question, with nothing stopped since
+    the answer queues work on it, refused as :func:`read_question` refuses."""
     question = read_question(stored)
     if isinstance(question, ScenarioRefused):
         return question
-    answered = replace(stored.scenario, status=FAILING_SCENARIO, question=None)
+    answered = replace(stored.scenario, status=FAILING_SCENARIO, question=None, stopped=None)
     return replace(stored, scenario=answered)
 
 

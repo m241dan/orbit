@@ -45,6 +45,7 @@ WRITTEN = ScenarioFiles({"test_login.py": f"def test_login():\n    {FILE_LINE}\n
 FAILED = StepFailed(f"E   AssertionError: {MARKER} was let in", 1)
 WORDS = "An expired token's login is let in; the login should be refused."
 LATER_WORDS = "The login still lets an expired token in."
+QUESTION = "Is a token expired at its expiry second, or only after it?"
 JUDGING = "judging"
 
 
@@ -268,6 +269,22 @@ async def test_queuing_a_repair_clears_why_orbit_stopped_and_keeps_the_verdict()
 
     assert len(tasks_of(run, SCENARIO_WRITER)) == 1
     assert kept(run) == (ScenarioVerdict("scenario", WORDS), None)
+
+
+async def test_the_owners_answer_clears_why_orbit_stopped_and_keeps_the_verdict() -> None:
+    run = ScenarioSetRun(FakeStore())
+    run.roles = disabled(CODER)
+    await failing(run)
+    await judge(run, "code")
+    assert kept(run)[1] == NO_CODER_STOPPED
+    await judge(run, "unclear", QUESTION)
+    finish_all(run)
+
+    assert await run.judging.answer(1, "Only after it.", ROLES[ARBITER]) is None
+
+    assert kept(run) == (ScenarioVerdict("unclear", QUESTION), None)
+    assert sent(run)[1] is None
+    assert [state.status for state in tasks_of(run, ARBITER)][-1] == "pending"
 
 
 class GatedOutputsStore(FakeStore):

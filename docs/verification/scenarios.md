@@ -172,7 +172,7 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 | `count_unrecorded_run` | given why a run heard at a time gave no result: one more run without a result, keeping the time of the streak's first and taking the new reason; a retired scenario stays as it was | never |
 | `dispute_scenario` | status → disputed | retired |
 | `ask_owner` | given the arbiter's question: status → disputed, the question set | retired |
-| `answer_owner` | status → failing, the question cleared | retired; no question waiting (`Scenario S<id> has no question waiting.`, from `read_question`) |
+| `answer_owner` | status → failing, the question and `stopped` cleared, since the answer queues an arbiter; the kept verdict stays | retired; no question waiting (`Scenario S<id> has no question waiting.`, from `read_question`) |
 | `retire_scenario` | status → retired, from any state, the question cleared | never |
 | `edit_scenario` | new title and sentence, approval → draft, status → waiting, the question, the runs without a result, the verdict and `stopped` cleared | retired |
 | `wait_scenario` | status → waiting; a retired scenario stays retired | never |
@@ -838,7 +838,7 @@ read-only view and while halted, and with the arbiter role disabled or its work 
 (`check_role_work`), the one place that rule is decided; it hands the arbiter role to
 `ScenarioJudging.answer`, which refuses an unknown or retired scenario, or one with no question
 waiting (`read_question`), changing nothing. Otherwise `answer_owner` leaves it `failing` with
-the question cleared, and once that's saved an arbiter's task is queued at once; a save that
+the question and why Orbit stopped on it cleared, its kept verdict as it was, and once that's saved an arbiter's task is queued at once; a save that
 fails refuses the command coded `internal`, leaving the scenario `disputed` with its question and
 queueing nothing, so the owner can answer again. The arbiter's task is queued past
 `decide_arbiter`, its prompt `word_arbiter_prompt`'s followed by `The owner answered your question

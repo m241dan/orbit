@@ -365,6 +365,12 @@ def test_the_owners_answer_leaves_the_scenario_failing_with_no_question() -> Non
     assert answer_owner(asked()) == changed(asked(), status="failing", question=None)
 
 
+def test_the_owners_answer_clears_why_orbit_stopped_and_keeps_the_verdict() -> None:
+    held = changed(asked(), verdict=VERDICT, stopped=STOPPED)
+
+    assert answer_owner(held) == changed(held, status="failing", question=None, stopped=None)
+
+
 def test_an_answer_with_no_question_waiting_is_refused() -> None:
     refused = ScenarioRefused("Scenario S7 has no question waiting.")
 
