@@ -40,6 +40,11 @@ from orbit.agent.external.kiro_agents import (
     kiro_tool_name,
     name_contained_config,
 )
+from orbit.agent.external.kiro_forwarding import (
+    CONTAINED_FORWARDING,
+    KiroForwarding,
+    start_forwarder,
+)
 from orbit.execution.cancelling import cancel_and_wait, stop, waited_out
 from orbit.execution.racing import read_next_before
 from orbit.execution.sleeping import sleep_for
@@ -114,6 +119,7 @@ class _Kiro:
     spawner: Spawner
     files: KiroAgentFiles
     note_effort: Callable[[EffortUse], list[Event]]
+    forwarding: KiroForwarding
 
 
 class KiroAcpRunner(Conversations):
@@ -129,10 +135,13 @@ class KiroAcpRunner(Conversations):
         *,
         spawner: Spawner,
         files: KiroAgentFiles | None = None,
+        forwarding: KiroForwarding = CONTAINED_FORWARDING,
     ) -> None:
         super().__init__()
         self._effort_told: EffortTold = frozenset()
-        self._kiro = _Kiro(tuple(command), spawner, files or KiroAgentFiles(), self._note_effort)
+        self._kiro = _Kiro(
+            tuple(command), spawner, files or KiroAgentFiles(), self._note_effort, forwarding
+        )
 
     @classmethod
     def build(cls, wiring: RunnerWiring) -> Self:
@@ -185,7 +194,7 @@ class KiroAcpRunner(Conversations):
         return kiro_failure(message)
 
     def build_home_files(self, launch: LaunchPlan) -> dict[str, str]:
-        config = build_kiro_acp_agent_config(AGENT_RULES, launch)
+        config = build_kiro_acp_agent_config(AGENT_RULES, launch, self._kiro.forwarding.url)
         return build_kiro_home_files(name_contained_config(launch.agent.id), config)
 
     def sweep(self, now: datetime) -> None:
@@ -194,11 +203,16 @@ class KiroAcpRunner(Conversations):
 
 class _Exchange:
     def __init__(
-        self, connection: AcpConnection, translation: KiroAcpTranslation, launch: AgentLaunch
+        self,
+        connection: AcpConnection,
+        translation: KiroAcpTranslation,
+        launch: AgentLaunch,
+        url: str,
     ) -> None:
         self.connection = connection
         self.translation = translation
         self.launch = launch
+        self.url = url
 
     def send(self, method: str, params: dict[str, Any]) -> asyncio.Task[dict[str, Any]]:
         return asyncio.create_task(self.connection.request(method, params))
@@ -234,7 +248,7 @@ class _Exchange:
         finally:
             await stop(deadline)
         if self.translation.mcp_state != "connected":
-            raise RuntimeError(f"Kiro couldn't connect to orbit's MCP server at {self.launch.url}")
+            raise RuntimeError(f"Kiro couldn't connect to orbit's MCP server at {self.url}")
         return events
 
     def read(self, message: dict[str, Any]) -> list[Event]:
@@ -271,9 +285,12 @@ class _Turn:
         yield TurnStarted(turn_id=self._turn_id, agent_id=self._launch.agent.id)
         name = name_contained_config(self._launch.agent.id)
         async with contextlib.AsyncExitStack() as stack:
+            await start_forwarder(stack, self._kiro.spawner, self._kiro.forwarding, self._launch)
             process = await self._start(stack)
             connection = await stack.enter_async_context(AcpConnection.open(process))
-            exchange = _Exchange(connection, KiroAcpTranslation(self._turn_id), self._launch)
+            translation = KiroAcpTranslation(self._turn_id)
+            url = self._kiro.forwarding.url
+            exchange = _Exchange(connection, translation, self._launch, url)
             try:
                 async for event in self._converse(exchange, name):
                     yield event

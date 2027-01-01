@@ -13,6 +13,7 @@ from orbit.agent.domain.mcp_servers import (
     MergedServers,
     check_role_servers,
     merge_servers,
+    refuse_kiro_mcp_url,
 )
 from orbit.agent.domain.roles import Role, RoleTools
 from orbit.agent.domain.tools import ORBIT_TOOLS
@@ -37,6 +38,40 @@ def role(*mcp: object) -> Role:
 
 def problems(error: ValidationError) -> list[str]:
     return [problem["msg"] for problem in error.errors()]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://orbit.example/mcp",
+        "https://10.0.0.5:8443/mcp",
+        "http://127.0.0.1:47801/mcp",
+        "http://localhost:47801/mcp",
+        "http://[::1]:47801/mcp",
+    ],
+)
+def test_kiro_takes_tools_over_https_or_over_http_to_a_loopback_host(url: str) -> None:
+    assert refuse_kiro_mcp_url(url) is None
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://orbit-gateway-x:8080/mcp",
+        "http://10.213.0.2:8080/mcp",
+        "http://127.0.0.1.example:8080/mcp",
+        "ws://127.0.0.1:47801/mcp",
+        "https:///mcp",
+        "127.0.0.1:47801/mcp",
+    ],
+)
+def test_kiro_is_refused_tools_in_the_clear_elsewhere_or_off_http_with_the_reason(
+    url: str,
+) -> None:
+    assert refuse_kiro_mcp_url(url) == (
+        f"Kiro can't take orbit's tools at {url}: Kiro takes a tool server's url only over"
+        " https, or over http to a loopback host."
+    )
 
 
 def test_a_server_started_by_a_command_has_the_defaults() -> None:

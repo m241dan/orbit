@@ -235,7 +235,9 @@ with no capability added. A gateway that's stopped, or relays to another upstrea
 serve` restarted on another port, is removed and started again on the egress network and every
 run network of its runner's it was on, by name `orbit-run-<runner id>-`, leaving another
 runner's or an old `orbit-run-<workspace id>`. Runs reach Orbit at `http://orbit-gateway-<runner id>:8080/mcp`, the URL
-the request answers. Carrying the runner's label, the gateway is removed with the runner's
+the request answers; a Kiro turn reaches it through a forwarder on its container's loopback, as
+Kiro takes no plain `http` address but a loopback one (see
+[How agents reach orbit](../runtimes/reaching-orbit.md)). Carrying the runner's label, the gateway is removed with the runner's
 leftovers when a runner with its id starts.
 
 ## Reaching `orbit serve`

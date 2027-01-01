@@ -35,6 +35,8 @@ GATEWAY_LABEL = "orbit.gateway"
 
 GATEWAY_PORT = 8080
 
+KIRO_MCP_PORT = 47801
+
 PROXY_PORT = 3128
 
 ALLOW_FILE = "/tmp/orbit-gateway-allow.json"

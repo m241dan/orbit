@@ -1,10 +1,12 @@
 import os
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from orbit.agent.application.ports import AgentLauncher
+from orbit.agent.domain.kiro_forwarder import BUSYBOX
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runtimes import CLAUDE, KIRO
 from orbit.agent.external.claude_cli import ClaudeCliRunner
@@ -38,9 +40,12 @@ def disabled(roles: dict[str, Role], *names: str) -> dict[str, Role]:
     }
 
 
+GATEWAY_LAUNCH = replace(AGENT_LAUNCH, url="http://orbit-gateway-r1:8080/mcp")
+
+
 async def start_turn(launcher: AgentLauncher) -> None:
     with pytest.raises(RuntimeError, match=r"^Could not start "):
-        [event async for event in launcher.run_agent(AGENT_LAUNCH)]
+        [event async for event in launcher.run_agent(GATEWAY_LAUNCH)]
 
 
 async def test_a_claude_launcher_built_by_its_runner_starts_turns_through_its_spawner() -> None:
@@ -55,10 +60,10 @@ async def test_a_kiro_launcher_built_by_its_runner_starts_turns_through_its_spaw
     monkeypatch.setenv("HOME", str(tmp_path))
     spawner = RecordingSpawner()
     await start_turn(RUNNERS[KIRO].build(RunnerWiring(spawner)))
-    assert [spawn.command[0] for spawn in spawner.spawns] == ["kiro-cli"]
+    assert [spawn.command[0] for spawn in spawner.spawns] == [BUSYBOX]
 
 
-@pytest.mark.parametrize(("runtime", "executable"), [(CLAUDE, "claude"), (KIRO, "kiro-cli")])
+@pytest.mark.parametrize(("runtime", "executable"), [(CLAUDE, "claude"), (KIRO, BUSYBOX)])
 async def test_each_launcher_the_runtimes_build_starts_turns_through_their_spawner(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, runtime: str, executable: str
 ) -> None:

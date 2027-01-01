@@ -11,6 +11,7 @@ from orbit.agent.domain.skills import Skill, SkillFile, SkillLibrary, SkillMappi
 from orbit.agent.domain.tools import READ_SKILL
 from orbit.agent.external import claude_cli, kiro_acp_runner
 from orbit.agent.external.kiro_agents import build_kiro_acp_agent_config
+from orbit.agent.external.kiro_forwarding import CONTAINED_FORWARDING
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
     CODER,
@@ -115,7 +116,9 @@ async def test_both_runtimes_tell_an_agent_its_skills_after_orbits_rules() -> No
     argv = claude_cli.agent_args(launch)
     told = f"\n\nYou are orbit's coder.\n\n{CODER_SKILLS}"
     assert argv[argv.index("--append-system-prompt") + 1] == f"{claude_cli.AGENT_RULES}{told}"
-    config = build_kiro_acp_agent_config(kiro_acp_runner.AGENT_RULES, launch)
+    config = build_kiro_acp_agent_config(
+        kiro_acp_runner.AGENT_RULES, launch, CONTAINED_FORWARDING.url
+    )
     assert config["prompt"] == f"{kiro_acp_runner.AGENT_RULES}{told}"
 
 

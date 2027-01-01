@@ -53,7 +53,9 @@ orbit's OTLP headers, which may hold your collector's key.
 Each turn's `kiro-cli` runs in a container of its own (see
 [How a turn runs in a container](../habitats/runs.md)) through the `ContainerSpawner`, its config
 written into the container's home as a home file (`KiroAcpRunner.build_home_files`), its
-sessions opened in the container's working directory, reaching orbit at the gateway's URL, with none of orbit's environment but
+sessions opened in the container's working directory, reaching orbit through a forwarder to the
+gateway on the container's loopback, `http://127.0.0.1:47801/mcp`, as Kiro takes no plain `http`
+address but a loopback one (see [How agents reach orbit](reaching-orbit.md)), with none of orbit's environment but
 `HOME`, the container's home (`build_kiro_env`), as its token is in its config.
 
 What the agent is told, the MCP servers it reaches and the tools it may use come from the agent

@@ -1,9 +1,10 @@
 ---
 type: concept
 title: Running Kiro over ACP
-description: How KiroAcpRunner runs a Kiro agent's turn as a new or loaded session of kiro-cli acp on the V3 engine, waiting for orbit's MCP server before prompting, and how the turn ends, is cancelled, fails or crashes.
+description: How KiroAcpRunner runs a Kiro agent's turn as a new or loaded session of kiro-cli acp on the V3 engine, behind a forwarder to orbit's tools on its container's loopback, waiting for orbit's MCP server before prompting, and how the turn ends, is cancelled, fails or crashes.
 covers:
   - src/orbit/agent/external/kiro_acp_runner.py
+  - src/orbit/agent/external/kiro_forwarding.py
 ---
 
 # Running Kiro over ACP
@@ -26,18 +27,21 @@ has none:
 1. Yield `TurnStarted`. The agent's V3 config isn't written by the turn: it's a home file of the
    turn's container, from `build_home_files`, which `build_kiro_acp_agent_config` builds (see
    [Kiro's agent configs](kiro-agent-configs.md)), so the turn has nothing to remove when it ends.
-2. Start `kiro-cli acp --agent-engine v3` in the launch's directory, without orbit's OTLP headers,
+2. Start the forwarder to orbit's tools in the turn's container and wait until it accepts a
+   connection (see [The forwarder](#the-forwarder)); `kiro-cli` starts only once it does.
+3. Start `kiro-cli acp --agent-engine v3` in the launch's directory, without orbit's OTLP headers,
    and send `initialize` with protocol version 1, advertising neither file nor terminal access.
-3. Send `session/new` in the launch's directory, with no MCP servers but the config's, naming the
+4. Send `session/new` in the launch's directory, with no MCP servers but the config's, naming the
    config in `_meta.kiro.modeId` and the agent's effort, when it has one, in
    `_meta.kiro.effortLevel`.
-4. Wait up to 30 s (`MCP_WAIT`) for Kiro to report orbit's MCP server `connected`. If it reports
+5. Wait up to 30 s (`MCP_WAIT`) for Kiro to report orbit's MCP server `connected`. If it reports
    it `failed`, the wait runs out, or Kiro's output ends first, no prompt is sent and the turn
-   raises `Kiro couldn't connect to orbit's MCP server at <url>`, spending no credits.
-5. If the agent has an effort and the session's model takes none, give the notice of
+   raises `Kiro couldn't connect to orbit's MCP server at <url>`, naming the forwarder's address
+   the config gives, spending no credits.
+6. If the agent has an effort and the session's model takes none, give the notice of
    [Kiro's models and effort](kiro-models.md), once per role in each session, naming the
    session's model (`auto` when Kiro names none).
-6. Send `session/prompt` with the launch's prompt, giving the events of Kiro's notifications as
+7. Send `session/prompt` with the launch's prompt, giving the events of Kiro's notifications as
    they arrive, each as the agent's. The result ends the turn by Kiro's stop reason, with its
    credits and duration (the prompt's own time when Kiro reports none); an ACP error ends it in
    error with Kiro's message and types.
@@ -45,6 +49,24 @@ has none:
 Every notification throughout the turn goes to the translation, those that arrived before a
 request's response first. Once the turn's end is given, the process is stopped with SIGTERM rather
 than left to exit, as Kiro takes seconds to once its stdin closes.
+
+## The forwarder
+
+Kiro takes orbit's tools at `http://127.0.0.1:47801/mcp` in its turn's container (see
+[How agents reach orbit](reaching-orbit.md)), so each turn first starts, through the same spawner
+as `kiro-cli`, `orbit.agent.external.kiro_forwarding.start_forwarder`: busybox's `tcpsvd`, from
+the tools image's `/opt/orbit-tools/bin/busybox`, listening on `127.0.0.1` at `KIRO_MCP_PORT` in
+the foreground, for up to 64 connections at once, and running busybox's `nc` to the gateway at the
+launch's URL for each (`build_forwarder_command` in `orbit.agent.domain.kiro_forwarder`). Neither
+sets an idle timeout, so a call streams and is held as long as the gateway holds it.
+
+It probes the port with `busybox nc -z` in the container, up to 50 times 100 ms apart
+(`PROBE_ATTEMPTS`, `PROBE_INTERVAL`, through the sleep port), and the turn raises
+`ForwarderFailed`, starting no `kiro-cli`, when busybox can't start (naming the tools image), when
+the forwarder exits first (with its stderr), or when no probe is accepted in time. The forwarder is
+held by the turn's exit stack, so it's stopped, after `kiro-cli`, on every path that ends the turn:
+completed, cancelled, failed or killed for memory. A turn resumed in a new container, as after a
+memory kill, starts its own.
 
 ## Cancelling a turn
 
@@ -72,7 +94,7 @@ same Kiro session on.
 ## Carrying a conversation on
 
 `converse` remembers the session's id under the agent. A later `converse` for that agent carries
-the session on in a new process, with a new config and its new token: steps 1, 2 and 4 to 6 run as
+the session on in a new process, with a new config and its new token: steps 1 to 3 and 5 to 7 run as
 above, but in place of `session/new` it
 
 1. sends `session/load` with the session's id, the launch's directory and no MCP servers, and no

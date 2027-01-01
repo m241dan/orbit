@@ -114,3 +114,28 @@ class HereSpawner:
         self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
     ) -> AbstractAsyncContextManager[RunningProcess]:
         return spawn_running_here(command, options)
+
+
+class TrackingSpawner:
+    """Starts each command here, as :class:`HereSpawner` does, recording it in :attr:`spawns` as
+    it's asked to start and in :attr:`stopped` once its block is left and it's stopped."""
+
+    def __init__(self) -> None:
+        self.spawns: list[Spawn] = []
+        self.stopped: list[tuple[str, ...]] = []
+
+    def spawn(
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
+    ) -> AbstractAsyncContextManager[RunningProcess]:
+        self.spawns.append(Spawn(tuple(command), place, options))
+        return self._spawn(command, options)
+
+    @contextlib.asynccontextmanager
+    async def _spawn(
+        self, command: Sequence[str], options: SpawnOptions
+    ) -> AsyncIterator[RunningProcess]:
+        try:
+            async with spawn_running_here(command, options) as process:
+                yield process
+        finally:
+            self.stopped.append(tuple(command))

@@ -56,8 +56,10 @@ one turn, from its agent's launch until its process exits; a conversation has on
    place of the host's URL.
 4. **Home files.** The launcher of the role's runtime gives the files written fresh into the
    container's home (`AgentLauncher.build_home_files`): Claude Code's empty settings, or the
-   agent's Kiro config, which then holds the gateway's URL, and Kiro's `settings/cli.json`
-   turning off its telemetry and updates.
+   agent's Kiro config, which holds not the gateway's URL but that of the forwarder to it the
+   Kiro turn starts on the container's loopback, `http://127.0.0.1:47801/mcp` (see
+   [Running Kiro over ACP](../runtimes/kiro-acp-runner.md#the-forwarder)), and Kiro's
+   `settings/cli.json` turning off its telemetry and updates.
 5. **The memory gate.** The turn's memory size is its role's workspace level's, the task's
    `workspace_level` (`choose_turn_memory`, in `orbit.agent.domain.memory`, from the
    `MemorySizes` its `RunSite` carries): `[habitats] reader_memory_mb` at `none` or `read`,

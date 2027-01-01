@@ -9,15 +9,18 @@ import pytest
 from orbit.agent.application.ports import LaunchPlan
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.mcp_servers import refuse_kiro_mcp_url
 from orbit.agent.external.built_in_roles import read_built_in_roles
 from orbit.agent.external.kiro_agents import (
     KiroAgentFiles,
+    ToolAddressRefused,
     build_kiro_acp_agent_config,
     build_kiro_home_files,
 )
 from orbit.protocol import Settings, WorkspaceLevel
 
 URL = "http://127.0.0.1:4321/mcp"
+GATEWAY_URL = "http://orbit-gateway-r1:8080/mcp"
 NOW = datetime(2026, 10, 25, 12, tzinfo=UTC)
 AGENT = Agent(id="agent-7", role="coder", task_id="7", token="secret")
 
@@ -31,10 +34,10 @@ def acp_config(
     return launched_config(Settings(workspace_level=level, web=web, model=model), tools)
 
 
-def launched_config(settings: Settings, tools: tuple[str, ...]) -> dict[str, Any]:
-    launch = LaunchPlan(
+def plan_launch(settings: Settings, tools: tuple[str, ...]) -> LaunchPlan:
+    return LaunchPlan(
         AGENT,
-        URL,
+        GATEWAY_URL,
         "Go.",
         settings,
         ".",
@@ -43,7 +46,18 @@ def launched_config(settings: Settings, tools: tuple[str, ...]) -> dict[str, Any
         "workspace-1",
         process_tag=make_id(),
     )
-    return build_kiro_acp_agent_config("The rules.", launch)
+
+
+def launched_config(settings: Settings, tools: tuple[str, ...]) -> dict[str, Any]:
+    return build_kiro_acp_agent_config("The rules.", plan_launch(settings, tools), URL)
+
+
+@pytest.mark.parametrize("url", [GATEWAY_URL, "ftp://127.0.0.1:4321/mcp"])
+def test_a_config_is_refused_at_an_address_kiro_wouldnt_take_with_the_reason(url: str) -> None:
+    with pytest.raises(ToolAddressRefused) as raised:
+        build_kiro_acp_agent_config("The rules.", plan_launch(Settings(), ()), url)
+    assert str(raised.value) == refuse_kiro_mcp_url(url)
+    assert "secret" not in str(raised.value)
 
 
 ORBIT_RULE = {

@@ -37,6 +37,8 @@ URL_SCHEMES = frozenset({"http", "https"})
 
 PLAIN_HTTP_RULE = "url must use https unless it's on this machine."
 
+KIRO_URL_RULE = "Kiro takes a tool server's url only over https, or over http to a loopback host."
+
 MAX_SERVER_NAME_CHARACTERS = 64
 
 
@@ -92,6 +94,13 @@ def _is_in_the_clear(url: str) -> bool:
 def _refuse_in_the_clear(url: str | None) -> None:
     if url is not None and _is_in_the_clear(url):
         raise PydanticCustomError("server_url", PLAIN_HTTP_RULE)
+
+
+def refuse_kiro_mcp_url(url: str) -> str | None:
+    parts = urlsplit(url)
+    if parts.scheme not in URL_SCHEMES or not parts.hostname or _is_in_the_clear(url):
+        return f"Kiro can't take orbit's tools at {url}: {KIRO_URL_RULE}"
+    return None
 
 
 class _Config(BaseModel):

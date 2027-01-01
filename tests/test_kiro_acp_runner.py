@@ -5,7 +5,8 @@ import os
 import re
 import sys
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -18,13 +19,21 @@ from orbit.agent.application.ports import (
     ContainerPlace,
     KilledForMemory,
     ResumeFailed,
+    RunningProcess,
+    SpawnOptions,
 )
 from orbit.agent.application.tasks import make_id
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.cgroup_memory import ProcessEnding
+from orbit.agent.domain.kiro_forwarder import (
+    BUSYBOX,
+    build_forwarder_command,
+    build_forwarder_probe,
+)
 from orbit.agent.domain.mounts import AGENT_HOME
+from orbit.agent.domain.runner_networks import KIRO_MCP_PORT
 from orbit.agent.domain.runtimes import Failure
-from orbit.agent.external import kiro_acp_runner
+from orbit.agent.external import claude_cli, kiro_acp_runner, kiro_forwarding
 from orbit.agent.external.cli_turns import Crashed
 from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.kiro_acp_runner import (
@@ -41,6 +50,11 @@ from orbit.agent.external.kiro_agents import (
     build_kiro_home_files,
     name_contained_config,
 )
+from orbit.agent.external.kiro_forwarding import (
+    PROBE_INTERVAL,
+    ForwarderFailed,
+    KiroForwarding,
+)
 from orbit.protocol import (
     AssistantMessage,
     ErrorOccurred,
@@ -55,22 +69,32 @@ from orbit.protocol import (
 from orbit.tracing import AttributeKey, Attributes, AttributeValue, use_span
 from tests.agent_fakes import read_notices
 from tests.fake_acp import read_calls
+from tests.fake_busybox import EXITS, LISTENS, REFUSES
 from tests.process_checks import wait_until_gone
 from tests.runtime_fakes import FakeHabitatRuntime
-from tests.spawner_fakes import HereSpawner, RecordingSpawner
+from tests.spawner_fakes import HereSpawner, RecordingSpawner, Spawn, TrackingSpawner
 from tests.waiting import eventually
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
+FAKE_BUSYBOX = Path(__file__).parent / "fake_busybox.py"
 FIXTURES = Path(__file__).parent / "fixtures" / "kiro" / "acp"
 SESSION_ID = "sess_00000000-0000-0000-0000-000000000001"
-URL = "http://127.0.0.1:5555/mcp"
+URL = "http://orbit-gateway-r1:8080/mcp"
 TOOLS = ("get_task", "complete_task", "report_progress")
 CODER = Agent(id="agent-3", role="coder", task_id="7", token="s3cret")
 RESUMED = Agent(id="agent-3", role="coder", task_id="7", token="n3w")
 PLAIN_CREDITS = 0.01139611791044776
 PLAIN_DURATION_MS = 1140
-UNREACHABLE = f"orbit's MCP server at {re.escape(URL)}$"
+KIRO_URL = f"http://127.0.0.1:{KIRO_MCP_PORT}/mcp"
+UNREACHABLE = f"orbit's MCP server at {re.escape(KIRO_URL)}$"
 EFFORT_NOTE = "kiro's model auto ignores effort; coder runs without it."
+
+
+def forwarding_as(mode: str) -> KiroForwarding:
+    return KiroForwarding((sys.executable, str(FAKE_BUSYBOX), mode), KIRO_MCP_PORT)
+
+
+LISTENING = forwarding_as(LISTENS)
 
 
 def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
@@ -79,7 +103,10 @@ def make_runner(tmp_path: Path, **scenario: Any) -> tuple[KiroAcpRunner, Path]:
     scenario_path.write_text(json.dumps({**scenario, "agents_dir": str(agents_dir)}))
     command = (sys.executable, str(FAKE_ACP), str(scenario_path))
     return KiroAcpRunner(
-        command=command, files=KiroAgentFiles(agents_dir), spawner=HereSpawner()
+        command=command,
+        files=KiroAgentFiles(agents_dir),
+        spawner=HereSpawner(),
+        forwarding=LISTENING,
     ), scenario_path
 
 
@@ -298,7 +325,9 @@ async def test_a_missing_kiro_cli_fails_the_turn_with_kiros_tools_image_hint(
 ) -> None:
     missing = str(tmp_path / "no-such-kiro")
     files = KiroAgentFiles(tmp_path / "agents")
-    runner = KiroAcpRunner(command=(missing,), files=files, spawner=HereSpawner())
+    runner = KiroAcpRunner(
+        command=(missing,), files=files, spawner=HereSpawner(), forwarding=LISTENING
+    )
     with pytest.raises(RuntimeError) as raised:
         await run_agent(runner, launch_of(CODER))
     assert str(raised.value) == (
@@ -307,43 +336,215 @@ async def test_a_missing_kiro_cli_fails_the_turn_with_kiros_tools_image_hint(
     )
 
 
-async def test_a_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(tmp_path: Path) -> None:
-    spawner = RecordingSpawner()
+def kiro_spawns(spawner: TrackingSpawner) -> list[Spawn]:
+    return [spawn for spawn in spawner.spawns if spawn.command[-len(ACP_ARGS) :] == ACP_ARGS]
+
+
+def tracked_runner(
+    tmp_path: Path, forwarding: KiroForwarding, **scenario: Any
+) -> tuple[KiroAcpRunner, TrackingSpawner, Path]:
+    _, scenario_path = make_runner(tmp_path, **scenario)
+    command = (sys.executable, str(FAKE_ACP), str(scenario_path))
+    spawner = TrackingSpawner()
     files = KiroAgentFiles(tmp_path / "agents")
-    runner = KiroAcpRunner(command=("kiro-x",), files=files, spawner=spawner)
-    launch = replace(launch_of(CODER, cwd=str(tmp_path)), process_tag="tag-9")
+    runner = KiroAcpRunner(command=command, files=files, spawner=spawner, forwarding=forwarding)
+    return runner, spawner, scenario_path
+
+
+FORWARDER = build_forwarder_command(LISTENING.busybox, URL, KIRO_MCP_PORT)
+
+
+async def test_the_forwarder_starts_and_accepts_before_kiro_and_stops_after_it(
+    tmp_path: Path,
+) -> None:
+    runner, spawner, _ = tracked_runner(tmp_path, LISTENING, transcript="plain.jsonl")
+    events = await run_agent(runner, launch_of(CODER))
+
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
+    forwarder, probe, kiro = spawner.spawns
+    assert (
+        *LISTENING.busybox,
+        "tcpsvd",
+        "-c",
+        "64",
+        "127.0.0.1",
+        str(KIRO_MCP_PORT),
+        *LISTENING.busybox,
+        "nc",
+        "orbit-gateway-r1",
+        "8080",
+    ) == FORWARDER
+    assert forwarder.command == FORWARDER
+    assert probe.command == build_forwarder_probe(LISTENING.busybox, KIRO_MCP_PORT)
+    assert kiro.command[-len(ACP_ARGS) :] == ACP_ARGS
+    assert forwarder.place == kiro.place
+    assert spawner.stopped == [probe.command, kiro.command, FORWARDER]
+
+
+async def test_a_cancelled_turn_stops_its_forwarder(tmp_path: Path) -> None:
+    runner, spawner, scenario = tracked_runner(tmp_path, LISTENING, transcript="cancel.jsonl")
+    with pytest.raises(asyncio.CancelledError):
+        await cancel_once_received(runner.run_agent(launch_of(CODER)), scenario, "session/prompt")
+
+    assert spawner.stopped[-1] == FORWARDER
+
+
+async def test_a_failed_turn_stops_its_forwarder(tmp_path: Path) -> None:
+    runner, spawner, _ = tracked_runner(tmp_path, LISTENING, transcript="mcp-unreachable.jsonl")
+    with pytest.raises(RuntimeError, match=UNREACHABLE):
+        await run_agent(runner, launch_of(CODER))
+
+    assert spawner.stopped[-1] == FORWARDER
+
+
+class Naps:
+    """Stands in for the forwarder's sleep port, noting each nap and returning at once."""
+
+    def __init__(self) -> None:
+        self.taken: list[timedelta] = []
+
+    async def sleep_for(self, duration: timedelta) -> None:
+        self.taken.append(duration)
+
+
+async def test_a_forwarder_that_never_accepts_fails_the_turn_and_starts_no_kiro(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    naps = Naps()
+    monkeypatch.setattr(kiro_forwarding, "sleep_for", naps.sleep_for)
+    monkeypatch.setattr(kiro_forwarding, "PROBE_ATTEMPTS", 3)
+    refusing = forwarding_as(REFUSES)
+    runner, spawner, scenario = tracked_runner(tmp_path, refusing, transcript="plain.jsonl")
+    with pytest.raises(ForwarderFailed) as raised:
+        await run_agent(runner, launch_of(CODER))
+
+    assert str(raised.value) == (
+        f"The forwarder giving Kiro orbit's tools at {KIRO_URL} accepted no connection within"
+        " 0.3 seconds"
+    )
+    assert naps.taken == [PROBE_INTERVAL] * 3
+    assert read_calls(scenario) == []
+    assert kiro_spawns(spawner) == []
+    forwarder = build_forwarder_command(refusing.busybox, URL, KIRO_MCP_PORT)
+    assert spawner.stopped[-1] == forwarder
+
+
+async def test_a_forwarder_that_exits_fails_the_turn_with_its_stderr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_forwarding, "PROBE_INTERVAL", timedelta(seconds=0.05))
+    runner, _, scenario = tracked_runner(tmp_path, forwarding_as(EXITS), transcript="plain.jsonl")
+    with pytest.raises(ForwarderFailed) as raised:
+        await run_agent(runner, launch_of(CODER))
+
+    assert str(raised.value) == (
+        f"The forwarder giving Kiro orbit's tools at {KIRO_URL} exited before it accepted a"
+        " connection: tcpsvd: bind: Address in use"
+    )
+    assert read_calls(scenario) == []
+
+
+async def test_a_runner_forwards_with_the_tools_images_busybox_to_the_kiro_port(
+    tmp_path: Path,
+) -> None:
+    spawner = RecordingSpawner()
+    runner = KiroAcpRunner(files=KiroAgentFiles(tmp_path / "agents"), spawner=spawner)
+    with pytest.raises(ForwarderFailed, match=r"^Could not start '/opt/orbit-tools/bin/busybox'"):
+        await run_agent(runner, launch_of(CODER))
+
+    [spawn] = spawner.spawns
+    assert spawn.command == build_forwarder_command((BUSYBOX,), URL, KIRO_MCP_PORT)
+
+
+async def test_a_missing_busybox_fails_the_turn_naming_the_tools_image(tmp_path: Path) -> None:
+    missing = str(tmp_path / "no-busybox")
+    forwarding = KiroForwarding((missing,), KIRO_MCP_PORT)
+    runner, spawner, _ = tracked_runner(tmp_path, forwarding, transcript="plain.jsonl")
+    with pytest.raises(ForwarderFailed) as raised:
+        await run_agent(runner, launch_of(CODER))
+
+    assert str(raised.value) == (
+        f"Could not start {missing!r}: no such program. Is busybox (busybox) in the habitat's"
+        " tools image ([habitats] tools_image)?"
+    )
+    assert kiro_spawns(spawner) == []
+
+
+class ProbeRefusingSpawner(TrackingSpawner):
+    """A :class:`TrackingSpawner` that can't start the forwarder's probe."""
+
+    def spawn(
+        self, command: Sequence[str], place: ContainerPlace, options: SpawnOptions
+    ) -> AbstractAsyncContextManager[RunningProcess]:
+        if "-z" in command:
+            raise OSError("the probe can't start")
+        return super().spawn(command, place, options)
+
+
+async def test_a_probe_that_cant_start_fails_the_turn(tmp_path: Path) -> None:
+    files = KiroAgentFiles(tmp_path / "agents")
+    spawner = ProbeRefusingSpawner()
+    runner = KiroAcpRunner(files=files, spawner=spawner, forwarding=LISTENING)
+    with pytest.raises(ForwarderFailed, match=r"^Could not start .*: the probe can't start\.$"):
+        await run_agent(runner, launch_of(CODER))
+
+
+def test_kiros_config_names_the_forwarder_while_claudes_names_the_gateway(tmp_path: Path) -> None:
+    runner, _ = make_runner(tmp_path)
+    launch = launch_of(CODER)
+    name = name_contained_config(CODER.id)
+    config = json.loads(runner.build_home_files(launch)[f".kiro/agents/{name}.json"])
+
+    assert config["mcpServers"]["orbit"]["url"] == KIRO_URL
+    assert KiroAcpRunner(spawner=RecordingSpawner()).build_home_files(launch) == (
+        runner.build_home_files(launch)
+    )
+    argv = claude_cli.agent_args(launch)
+    claude = json.loads(argv[argv.index("--mcp-config") + 1])
+    assert claude["mcpServers"]["orbit"]["url"] == URL
+
+
+async def test_a_turn_hands_the_spawner_its_command_place_cwd_env_and_tag(tmp_path: Path) -> None:
+    spawner = TrackingSpawner()
+    files = KiroAgentFiles(tmp_path / "agents")
+    runner = KiroAcpRunner(command=("kiro-x",), files=files, spawner=spawner, forwarding=LISTENING)
+    launch = launch_of(CODER, cwd=str(tmp_path))
     with pytest.raises(RuntimeError, match=r"^Could not start 'kiro-x'"):
         await converse(runner, launch)
-    [spawn] = spawner.spawns
+    [spawn] = kiro_spawns(spawner)
     assert spawn.command == ("kiro-x", *ACP_ARGS)
     assert spawn.place == ContainerPlace("c1", str(tmp_path))
     options = spawn.options
     assert (options.cwd, options.process_tag, options.memory_watch) == (
         str(tmp_path),
-        "tag-9",
+        launch.process_tag,
         "watched",
     )
     assert options.env == build_kiro_env()
 
 
 async def test_a_launch_in_a_container_hands_the_spawner_that_place(tmp_path: Path) -> None:
-    spawner = RecordingSpawner()
+    spawner = TrackingSpawner()
     files = KiroAgentFiles(tmp_path / "agents")
-    runner = KiroAcpRunner(command=("kiro-x",), files=files, spawner=spawner)
+    runner = KiroAcpRunner(command=("kiro-x",), files=files, spawner=spawner, forwarding=LISTENING)
     place = ContainerPlace("c1", "/work/repo")
     with pytest.raises(RuntimeError):
         await converse(runner, replace(launch_of(CODER), place=place))
-    assert [spawn.place for spawn in spawner.spawns] == [place]
+    assert {spawn.place for spawn in spawner.spawns} == {place}
 
 
 def contained_runner(
-    tmp_path: Path, ending: ProcessEnding = "exited", **scenario: Any
+    tmp_path: Path,
+    ending: ProcessEnding = "exited",
+    runtime: FakeHabitatRuntime | None = None,
+    **scenario: Any,
 ) -> tuple[KiroAcpRunner, Path]:
     _, scenario_path = make_runner(tmp_path, transcript="plain.jsonl", **scenario)
     command = (sys.executable, str(FAKE_ACP), str(scenario_path))
-    spawner = ContainerSpawner(FakeHabitatRuntime(ending=ending))
+    spawner = ContainerSpawner(runtime or FakeHabitatRuntime(ending=ending))
     files = KiroAgentFiles(tmp_path / "agents")
-    return KiroAcpRunner(command=command, files=files, spawner=spawner), scenario_path
+    runner = KiroAcpRunner(command=command, files=files, spawner=spawner, forwarding=LISTENING)
+    return runner, scenario_path
 
 
 @pytest.mark.parametrize(
@@ -385,6 +586,23 @@ async def test_kiro_killed_for_memory_is_resumed_from_the_session_it_opened(
     assert load["sessionId"] == SESSION_ID
 
 
+async def test_a_turn_resumed_after_a_memory_kill_starts_its_own_forwarder(
+    tmp_path: Path,
+) -> None:
+    exit_at = index_of(recorded("plain.jsonl"), "session/prompt") + 1
+    runtime = FakeHabitatRuntime(ending="killed_for_memory")
+    runner, _ = contained_runner(tmp_path, runtime=runtime, exit_at=exit_at, exit=137)
+    first = replace(launch_of(CODER), place=ContainerPlace("c1", "/work/repo"))
+    with pytest.raises(KilledForMemory):
+        await run_agent(runner, first)
+    second = replace(first, agent=RESUMED, place=ContainerPlace("c2", "/work/repo"))
+    with pytest.raises(KilledForMemory):
+        [event async for event in runner.resume_agent(second)]
+
+    forwarders = [each.container_id for each in runtime.spawned if each.command == FORWARDER]
+    assert forwarders == ["c1", "c2"]
+
+
 async def test_kiro_in_a_container_runs_as_the_config_its_home_files_hold(tmp_path: Path) -> None:
     runner, scenario = contained_runner(tmp_path)
     launch = replace(launch_of(CODER), place=ContainerPlace("c1", "/work/repo"))
@@ -394,7 +612,7 @@ async def test_kiro_in_a_container_runs_as_the_config_its_home_files_hold(tmp_pa
     name = name_contained_config(CODER.id)
     assert session_new(scenario)["_meta"]["kiro"]["modeId"] == name
     assert call["configs"] == {}
-    config = build_kiro_acp_agent_config(AGENT_RULES, launch)
+    config = build_kiro_acp_agent_config(AGENT_RULES, launch, KIRO_URL)
     assert runner.build_home_files(launch) == build_kiro_home_files(name, config)
 
 

@@ -9,7 +9,7 @@
 # Eight stages:
 # - node: Node.js alone (node:24-bookworm-slim), which web-assets builds on.
 # - orbit-tools: the tools orbit brings to any habitat, pinned and checked: the Claude Code and
-#   Kiro CLIs its roles run on, and uv.
+#   Kiro CLIs its roles run on, uv, and busybox for Kiro's forwarder to orbit's tools.
 # - bootstrap: once the agent slice is added, the image every role at the none, read or write
 #   workspace level runs in, and every habitat-builder run, and the planner and any other exempt
 #   shell-level role before the repository's habitat is proven: Wolfi with git, CA certificates,
@@ -92,6 +92,11 @@ RUN set -eu; \
 
 # The same uv orbit is built with, static, for the agents' checks in repositories that use it.
 COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /opt/orbit-tools/bin/uv
+
+# busybox's static musl build, pinned by version and digest, for the forwarder that gives a Kiro
+# turn orbit's tools on its container's loopback: tcpsvd running nc to the gateway per connection,
+# as the bootstrap image has no Python or Node. Only the one binary, without its applet links.
+COPY --from=docker.io/library/busybox:1.37.0-musl@sha256:ab3c17bffe320906cb217e1ef8d840a2c188a4a133b53216f6f10acb6360981d /bin/busybox /opt/orbit-tools/bin/busybox
 
 FROM ${CHAINGUARD_REGISTRY}/wolfi-base:latest AS bootstrap
 

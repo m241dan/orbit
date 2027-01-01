@@ -39,8 +39,11 @@ The image Orbit's own agents and checks run in isn't among them: `.orbit/Contain
   its release's manifest gives it, which needs no Node; the Kiro CLI (`kiro-cli`, with
   `kiro-cli-chat` and `kiro-cli-term`), pinned by `KIRO_CLI_VERSION` at the version orbit's Kiro
   runtime was built against, its release zip checked against the sha256 Kiro's index of releases
-  gives it before it's unpacked, and Kiro's static musl build, so it runs on any base; and the
-  same uv orbit is built with.
+  gives it before it's unpacked, and Kiro's static musl build, so it runs on any base; the
+  same uv orbit is built with; and busybox's static musl build alone, `busybox`, without its
+  applet links, from the official busybox image pinned by version and digest, whose `tcpsvd` and
+  `nc` a Kiro turn's forwarder to orbit's tools runs on, as the bootstrap image has no Python or
+  Node (see [How agents reach orbit](../runtimes/reaching-orbit.md)).
 - `bootstrap`, once the agent slice is added, the image every role at the `none`, `read` or
   `write` workspace level runs in, and every habitat-builder run, and the planner and any other
   exempt `shell`-level role before the repository's habitat is proven: `wolfi-base:latest` from the

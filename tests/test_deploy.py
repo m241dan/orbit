@@ -16,6 +16,7 @@ import pytest
 import yaml
 
 from orbit.agent.domain.containers import RUNNER_LABEL
+from orbit.agent.domain.kiro_forwarder import BUSYBOX
 from orbit.agent.domain.server import ServerSettings
 from orbit.headless.batch_status import word_batch_detail
 from orbit.protocol.batches import (
@@ -586,6 +587,11 @@ FROM_SOURCE = re.compile(r"\bfrom=(?P<source>[^\s,]+)")
 UV_IMAGE = re.compile(
     r"^COPY --from=ghcr\.io/astral-sh/uv:(?P<version>\S+) /uv (?P<target>\S+)$", re.M
 )
+BUSYBOX_IMAGE = re.compile(
+    r"^COPY --from=docker\.io/library/busybox:\d+\.\d+\.\d+-musl@sha256:[0-9a-f]{64}"
+    r" /bin/busybox (\S+)$",
+    re.M,
+)
 
 
 def tool_install(containerfile: str, marker: str) -> str:
@@ -647,6 +653,12 @@ def test_the_tools_stage_copies_the_same_uv_as_the_bundle_into_its_bin_directory
     assert tools and bundle
     assert tools["target"] == f"{TOOLS_BIN}/uv"
     assert tools["version"] == bundle["version"]
+
+
+def test_the_tools_stage_copies_busyboxs_static_build_alone_pinned_by_version_and_digest() -> None:
+    copied = BUSYBOX_IMAGE.findall(named_stage(CONTAINERFILE, "orbit-tools").body)
+    assert copied == [BUSYBOX]
+    assert f"{TOOLS_BIN}/busybox" == BUSYBOX
 
 
 def test_the_kiro_archive_is_checked_against_kiros_index_before_it_is_unpacked() -> None:

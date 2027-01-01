@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from orbit.agent.application.ports import LaunchPlan
+from orbit.agent.domain.mcp_servers import refuse_kiro_mcp_url
 from orbit.agent.domain.run_proxy import QUIET_SETTINGS
 from orbit.agent.domain.runtimes import KIRO
 from orbit.agent.domain.tools import FETCH_PAGE, orbit_tool_grant
@@ -78,7 +79,16 @@ def list_permission_rules(access: AcpAccess) -> list[dict[str, str]]:
     ]
 
 
-def build_kiro_acp_agent_config(rules: str, launch: LaunchPlan) -> dict[str, Any]:
+class ToolAddressRefused(RuntimeError):
+    """Raised when Kiro wouldn't take the address of orbit's tools a config would name."""
+
+
+def build_kiro_acp_agent_config(rules: str, launch: LaunchPlan, url: str) -> dict[str, Any]:
+    """The Kiro agent config naming orbit's tools at ``url``. Raises :class:`ToolAddressRefused`
+    with the reason when Kiro wouldn't take ``url``."""
+    refused = refuse_kiro_mcp_url(url)
+    if refused is not None:
+        raise ToolAddressRefused(refused)
     granted = orbit_tool_grant(launch.tools).granted
     access = grant_acp_access(launch.settings, launch.tools)
     matches = [f"{SERVER}/{tool}" for tool in granted]
@@ -87,7 +97,7 @@ def build_kiro_acp_agent_config(rules: str, launch: LaunchPlan) -> dict[str, Any
     model = launch.settings.model
     return {
         "prompt": f"{rules}\n\n{launch.instructions}",
-        "mcpServers": {SERVER: {"url": launch.url, "headers": headers}},
+        "mcpServers": {SERVER: {"url": url, "headers": headers}},
         "includeMcpJson": False,
         **({"model": model} if model else {}),
         "tools": [*(kiro_tool_name(tool) for tool in granted), *access.selectors],

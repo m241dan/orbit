@@ -26,6 +26,7 @@ from orbit.agent.external.kiro_agents import (
     build_kiro_acp_agent_config,
     kiro_tool_name,
 )
+from orbit.agent.external.kiro_forwarding import CONTAINED_FORWARDING
 from orbit.protocol import CODER, AddTask, RunTasks, TurnEndReason
 from tests.agent_fakes import ROLES, Call, desk_of, run, send, with_orbit_tools
 from tests.command_scenarios import (
@@ -251,6 +252,6 @@ async def test_a_listed_coders_launch_denies_claudes_shell_and_gives_kiro_none()
     claude = tool_rules(launch.settings, launch.tools)
     assert {"Bash", "PowerShell", "Monitor"} <= set(claude.denied)
     assert "mcp__orbit__run_command" in claude.allowed
-    kiro = build_kiro_acp_agent_config("Rules.", launch)
+    kiro = build_kiro_acp_agent_config("Rules.", launch, CONTAINED_FORWARDING.url)
     assert kiro_tool_name("run_command") in kiro["tools"]
     assert BUILTIN_SELECTOR not in kiro["tools"]

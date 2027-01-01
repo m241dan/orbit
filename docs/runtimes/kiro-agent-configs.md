@@ -19,7 +19,11 @@ day after they were written, the next time orbit starts its Kiro runtime.
 The config is in the format of Kiro's V3 engine. Its prompt is orbit's rules and then the role's
 instructions with the agent's skills (see [Delivering skills](../skills/delivery.md)), as Claude's
 agents get them; its only MCP server is orbit's, by URL with the agent's token (`includeMcpJson`
-is false, so no `mcp.json` of yours or the workspace's adds others); its `model` is the agent's,
+is false, so no `mcp.json` of yours or the workspace's adds others); the URL is the forwarder's on
+the container's loopback, `http://127.0.0.1:47801/mcp`, not the gateway's, as Kiro takes a tool
+server only over `https` or over `http` to a loopback host, and `build_kiro_acp_agent_config`
+raises `ToolAddressRefused` with `refuse_kiro_mcp_url`'s reason, writing no config, for an address
+Kiro wouldn't take (see [How agents reach orbit](reaching-orbit.md)); its `model` is the agent's,
 when it has one, and left out otherwise, so Kiro picks with `auto`. Its tools are the orbit tools
 the role is granted, each named `@orbit/<tool>` (such as `@orbit/get_task`), so, as on Claude, the
 agent isn't offered orbit's others, each allowed by an `mcp` rule in `permissions.rules` matching
