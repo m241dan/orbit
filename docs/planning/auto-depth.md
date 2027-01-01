@@ -260,7 +260,8 @@ or an outage still waits and carries on, and a turn you cancel isn't an error. O
 not yet marked done stops this way: once the planner has called `finish_goal`, a later turn
 that fails, such as one hearing a consultation's reply, leaves the goal to end as done once its
 approved scenarios pass, and once auto has stopped or ended, a failing turn says nothing more
-and publishes no second `AutoEnded`, until a message carries the goal on.
+and publishes no second `AutoEnded`, until a message carries the goal on, even once the session
+is switched away from and back or orbit restarts.
 
 A goal marked done ends as done even if its last phase landed nothing. Each stop publishes
 `AutoEnded` with its outcome, `phase_cap`, `nothing_landed`, `planned_nothing`,
@@ -285,8 +286,13 @@ summary, or a stop by its outcome, `phase_cap`, `nothing_landed`, `planned_nothi
 The goal is saved with the session, as its record's `autopilot` (see [What a session
 holds](../sessions/what-a-session-holds.md)): the phase count and the count toward the cap, the
 tasks the wake-up waits for, the tasks the goal delivered, whether the planner marked the goal
-done, and the cut-off turns' drafts and held summary. A stop leaves nothing armed, so a session saved after auto stopped
-reopens stopped. The session is saved after each `auto` planner turn, after each change the
+done, whether the goal has ended, by a stop or as done (`hold`), and the cut-off turns' drafts
+and held summary. A stop leaves nothing armed, so a session saved after auto stopped
+reopens stopped, and its goal stays ended, through the session closing, reopening and running,
+until a message, drafts accepted or `finish_goal` takes it up again (`hold_goal` and
+`find_reopened_hold` in `orbit.agent.domain.autopilot`). A wake-up stopped to wait for a message
+(`stop_goal`, as `orbit batch stop` does) isn't kept that way: the reopened session holds it, as
+any other goal, until the session runs. The session is saved after each `auto` planner turn, after each change the
 session going idle makes to the goal (a wake-up, a goal done, auto stopping), after `ctrl+s`
 disarms the wake-up, and as it's switched away from or orbit quits, once the work has stopped;
 at any other depth there's no goal, and nothing is saved for it. So a goal that ended as the

@@ -364,6 +364,8 @@ PlannerTurn = Literal["prompted", "wake_up"]
 
 GoalHold = Literal["live", "until_run", "until_message", "ended"]
 
+ReopenedHold = Literal["until_run", "ended"]
+
 CarryOnStage = Literal["none", "waiting"]
 
 
@@ -467,7 +469,11 @@ def arm_goal(goal: Goal, task_ids: Sequence[str]) -> Goal:
 
 
 def hold_goal(goal: Goal) -> Goal:
-    return replace(goal, hold="until_run", turn="prompted")
+    return replace(goal, hold=find_reopened_hold(goal.hold), turn="prompted")
+
+
+def find_reopened_hold(hold: GoalHold) -> ReopenedHold:
+    return "ended" if hold == "ended" else "until_run"
 
 
 def run_goal(goal: Goal) -> Goal:

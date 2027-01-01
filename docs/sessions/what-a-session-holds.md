@@ -80,9 +80,10 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
 - at the `auto` depth, where its goal stands: how many phases finished and how many of them in a
   row toward the cap, the tasks the
   next wake-up waits for, every task accepted for the goal across its phases (`delivered`, whose
-  approved scenarios hold a goal marked done open), the summary the planner marked the goal done with, if it did, and the
+  approved scenarios hold a goal marked done open), the summary the planner marked the goal done with, if it did, whether the
+  goal has ended, by a stop or as done (`hold`, `ended` or `until_run`), and the
   drafts of planner turns a limit or an outage cut off, with the summary one of them held. A
-  session with no goal saves none. The waits to carry on aren't saved, as runs' aren't; see [The
+  session with no goal saves none; an ended goal is saved even with nothing else to save. The waits to carry on aren't saved, as runs' aren't; see [The
   auto depth](../planning/auto-depth.md#switching-sessions-and-quitting);
 - what its agents have spent in all, the planner and tasks since removed included (`spent`),
   the same by role (`role_spent`), and what each role caused the consultants it asked to spend,
@@ -100,8 +101,10 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 62 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves with each finding of a task what proved it, when
+Each record carries a format version, 63 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves whether the auto goal has ended (the `autopilot`'s
+`hold`); version 62 kept nothing of it, and its goal opens held until the session runs, every
+other field as saved. Since version 62 it saves with each finding of a task what proved it, when
 proven, and why it's unproven, when unproven (`proof_kind` and `proof_reason`, see
 [Finding proofs](../reviews/proofs.md#whats-kept-of-a-finding-and-shown)); version 61 kept
 neither, and its findings open with both none, every other field as saved. Since version 61 it

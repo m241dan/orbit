@@ -166,6 +166,10 @@ def test_holding_the_goal_awaits_no_wake_up_turn() -> None:
     assert goal == Goal(1, armed=("1",), hold="until_run")
 
 
+def test_holding_a_goal_whose_wake_up_was_stopped_holds_it_until_the_session_runs() -> None:
+    assert hold_goal(stop_goal(Goal(1, armed=("1",)))) == Goal(1, hold="until_run")
+
+
 def test_arming_tasks_releases_a_held_goal_and_arming_none_keeps_it_held() -> None:
     held = hold_goal(Goal(1, armed=("1",)))
     assert arm_goal(held, ["2"]) == Goal(1, armed=("1", "2"), delivered=("2",))

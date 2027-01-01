@@ -223,7 +223,7 @@ async def auto_ends_after_reopening(store: FakeStore) -> list[AutoEnded]:
 async def test_a_goal_done_as_the_session_went_idle_doesnt_end_again_once_reopened() -> None:
     store = armed_session(finished=1, in_a_row=1, armed=["3", "4"], summary="Built.")
     await ended_on_idle(store, claims_done, claims_done)
-    assert saved_goal(store) is None
+    assert saved_goal(store) == SavedAutopilot(hold="ended")
     assert await auto_ends_after_reopening(store) == []
 
 
@@ -231,6 +231,13 @@ async def test_auto_stopped_as_the_session_went_idle_doesnt_stop_again_once_reop
     store = armed_session(finished=1, in_a_row=1, armed=["3", "4"])
     await ended_on_idle(store, gives_up, gives_up)
     assert await auto_ends_after_reopening(store) == []
+
+
+async def test_auto_stopped_as_the_session_went_idle_is_saved_ended_across_reopening() -> None:
+    store = armed_session(finished=1, in_a_row=1, armed=["3", "4"])
+    await ended_on_idle(store, gives_up, gives_up)
+    await auto_ends_after_reopening(store)
+    assert saved_goal(store) == SavedAutopilot(finished=2, hold="ended")
 
 
 async def test_stopping_the_work_saves_the_wake_up_disarmed() -> None:

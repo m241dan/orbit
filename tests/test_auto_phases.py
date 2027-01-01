@@ -13,6 +13,7 @@ from orbit.agent.domain.autopilot import (
 )
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.runtimes import Failure
+from orbit.agent.domain.sessions import SessionRecord, load_autopilot, save_autopilot
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
@@ -481,6 +482,59 @@ async def test_a_goal_marked_done_whose_later_turn_fails_still_ends_as_done() ->
     run.autopilot.note_idle()
     assert run.posted_ends() == []
     assert run.ended() == [AutoEnded(outcome=AUTO_DONE, phases=1, summary="Built.")]
+
+
+async def switched_back(run: Phases) -> Phases:
+    await run.autopilot.close()
+    record = SessionRecord(
+        id="s",
+        name="s",
+        created=NOW,
+        last_active=NOW,
+        autopilot=save_autopilot(run.autopilot.state),
+    )
+    back = phases()
+    back.autopilot.restore(load_autopilot(record))
+    back.autopilot.note_run()
+    return back
+
+
+async def test_closing_a_session_after_auto_stopped_leaves_the_goal_ended() -> None:
+    run = phases()
+    await run.run_phase(status="gave_up")
+    await run.autopilot.close()
+    assert run.autopilot.state.goal.hold == "ended"
+
+
+async def test_a_failed_turn_after_auto_stopped_and_the_session_switched_back_tells_nothing() -> (
+    None
+):
+    run = phases()
+    await run.run_phase(status="gave_up")
+    back = await switched_back(run)
+    await fail(back)
+    assert (back.posted, back.announced) == ([], [])
+
+
+async def test_a_failed_turn_after_the_goal_ended_as_done_and_switched_back_tells_nothing() -> None:
+    run = phases()
+    await run.end("1", done="Built.")
+    run.finish("1")
+    run.autopilot.note_idle()
+    back = await switched_back(run)
+    await fail(back)
+    assert (back.posted, back.announced) == ([], [])
+
+
+async def test_a_message_after_switching_back_to_a_stopped_goal_lets_a_failed_turn_stop_it() -> (
+    None
+):
+    run = phases()
+    await run.run_phase(status="gave_up")
+    back = await switched_back(run)
+    back.autopilot.hear_message(PLANNER)
+    await fail(back)
+    assert posted_outcomes(back) == [AUTO_PLANNER_FAILED]
 
 
 async def test_a_message_after_auto_stopped_lets_a_failed_turn_stop_it_again() -> None:

@@ -16,7 +16,14 @@ from pydantic import (
 from pydantic_core import from_json
 
 from orbit.agent.domain.appeals import Appeal, AppealBook
-from orbit.agent.domain.autopilot import AutoState, CarriedTurns, Goal, reopen_auto
+from orbit.agent.domain.autopilot import (
+    AutoState,
+    CarriedTurns,
+    Goal,
+    ReopenedHold,
+    find_reopened_hold,
+    reopen_auto,
+)
 from orbit.agent.domain.consultations import RESTARTED
 from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes, PlannerNotes
 from orbit.agent.domain.habitat_waits import HabitatWait
@@ -36,7 +43,7 @@ from orbit.protocol import (
 )
 from orbit.wording import counted, noun
 
-FORMAT_VERSION = 62
+FORMAT_VERSION = 63
 
 OLDEST_READABLE_VERSION = 44
 
@@ -125,6 +132,7 @@ class SavedAutopilot(BaseModel):
     carried: tuple[str, ...] = ()
     carried_summary: str | None = None
     delivered: tuple[str, ...] = ()
+    hold: ReopenedHold = "until_run"
 
 
 class SessionRecord(BaseModel):
@@ -185,7 +193,12 @@ def load_appeals(record: SessionRecord) -> AppealBook:
 def load_autopilot(record: SessionRecord) -> AutoState:
     saved = record.autopilot or SavedAutopilot()
     goal = Goal(
-        saved.finished, saved.in_a_row, saved.armed, saved.summary, delivered=saved.delivered
+        saved.finished,
+        saved.in_a_row,
+        saved.armed,
+        saved.summary,
+        hold=saved.hold,
+        delivered=saved.delivered,
     )
     return reopen_auto(AutoState(goal, CarriedTurns(saved.carried, saved.carried_summary)))
 
@@ -200,6 +213,7 @@ def save_autopilot(state: AutoState) -> SavedAutopilot | None:
         carried=carried.drafts,
         carried_summary=carried.summary,
         delivered=goal.delivered,
+        hold=find_reopened_hold(goal.hold),
     )
     return None if saved == SavedAutopilot() else saved
 
