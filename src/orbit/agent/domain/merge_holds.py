@@ -476,18 +476,57 @@ def find_stacked_commits(
 ) -> tuple[str | None, ...]:
     """The last commit of each of the ``pieces`` stacked among ``commits``, both oldest first,
     taken by the pieces' counts within the run :func:`find_held_tip` finds of those whose
-    subjects are known: none for a piece when no run matches, and the last of ``commits`` for one
-    whose subjects aren't known; commits above that run are left out whatever their subjects."""
+    subjects are known, and the last of ``commits`` for a piece whose subjects aren't known.
+    When no run matches, as when a rebase dropped a commit already upstream, each piece gets its
+    last commit within the longest, then earliest, stretch of ``commits`` whose subjects are the
+    pieces' in order, some missing, and none when none of its commits is there; commits above
+    the run or the stretch are left out whatever their subjects."""
     run = _find_held_run(commits, _list_known(pieces))
-    return tuple(_find_stacked_last(commits, run, pieces, index) for index in range(len(pieces)))
+    ends = _find_run_ends(run, pieces) if run is not None else _find_surviving_ends(commits, pieces)
+    return tuple(
+        _name_stacked_last(commits, piece, end) for piece, end in zip(pieces, ends, strict=True)
+    )
 
 
-def _find_stacked_last(
-    commits: Sequence[Commit], run: range | None, pieces: Sequence[HeldPiece], index: int
-) -> str | None:
-    if not pieces[index].subjects:
+def _find_run_ends(run: range, pieces: Sequence[HeldPiece]) -> tuple[int | None, ...]:
+    return tuple(_find_piece_end(run, pieces, index) for index in range(len(pieces)))
+
+
+def _find_surviving_ends(
+    commits: Sequence[Commit], pieces: Sequence[HeldPiece]
+) -> tuple[int | None, ...]:
+    held = tuple(
+        (index, subject) for index, piece in enumerate(pieces) for subject in piece.subjects
+    )
+    stretch = _find_longest_stretch(_list_subjects(commits), held)
+    return tuple(
+        max((at for at, owner in stretch if owner == index), default=None)
+        for index in range(len(pieces))
+    )
+
+
+def _find_longest_stretch(
+    subjects: tuple[str, ...], held: Sequence[tuple[int, str]]
+) -> tuple[tuple[int, int], ...]:
+    stretches = (
+        tuple(enumerate(_find_owners_in_order(subjects[start:], held), start))
+        for start in range(len(subjects))
+    )
+    return max(stretches, key=len, default=())
+
+
+def _find_owners_in_order(
+    subjects: tuple[str, ...], held: Sequence[tuple[int, str]]
+) -> tuple[int, ...]:
+    found = next((at for at, (_, subject) in enumerate(held) if subjects[:1] == (subject,)), None)
+    if found is None:
+        return ()
+    return (held[found][0], *_find_owners_in_order(subjects[1:], held[found + 1 :]))
+
+
+def _name_stacked_last(commits: Sequence[Commit], piece: HeldPiece, end: int | None) -> str | None:
+    if not piece.subjects:
         return commits[-1].id if commits else None
-    end = _find_piece_end(run, pieces, index)
     return None if end is None else commits[end].id
 
 

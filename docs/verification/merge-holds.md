@@ -63,8 +63,12 @@ lands until its rerun does (see [Landing the recipe](../habitats/needs.md#landin
 Each piece that lands, beneath a fix or on its own, is told of with a `TaskMerged` naming its own
 last commit, taken by the commit counts Orbit recorded for the pieces within the earliest run of
 that many commits whose subjects match theirs in order, so a commit above that run reusing a
-piece's subject is never named as the piece's; when no such run is found, as when a rebase dropped
-some of the commits, no piece is told of as merged.
+piece's subject is never named as the piece's. When no such run is found, as when a rebase dropped
+a commit whose patch was already upstream or a fix's own commit became empty, each piece is matched
+within the longest, then earliest, stretch of commits whose subjects are the pieces' in order, some
+missing: a piece is told of as merged naming its last commit still there, a piece that lost only
+some of its commits included, and only a piece none of whose commits is there isn't; the landing's
+own piece stays last, so a commit above it is never named as a waiting piece's.
 Waiting work that doesn't land stays in the tree, and each
 piece is told of with a `TaskMerged` before the session's state stops listing it in
 `waiting_to_merge`; if the work, rebased onto your commits, fails its recheck, each piece's
