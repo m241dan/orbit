@@ -117,7 +117,7 @@ def list_taken_steps(stored: StoredScenario) -> tuple[ScenarioStep, ...]:
     return stored.steps if isinstance(stored, ChangedScenario) else ()
 
 
-def keep_state(stored: StoredScenario) -> StoredScenario:
+def drop_steps(stored: StoredScenario) -> StoredScenario:
     return StoredScenario(stored.id, stored.scenario)
 
 
@@ -139,7 +139,7 @@ def take_step_if_changed[R](
     return take_step(changed, step)
 
 
-def record_run_step(
+def take_run_step(
     stored: StoredScenario, snapshot: ScenarioVersion, result: ScenarioRunResult, at: datetime
 ) -> StoredScenario:
     """``stored`` once its run, heard at ``at``, gave ``result``, with the ``ran`` step that
@@ -153,7 +153,7 @@ def record_run_step(
     return take_step(recorded, build_step(at, RAN_STEP, result=result))
 
 
-def count_run_step(
+def take_counted_run_step(
     stored: StoredScenario, reason: UnrecordedRunReason, at: datetime
 ) -> StoredScenario:
     """``stored`` once a run heard at ``at`` gave no result, for ``reason``, with the ``ran``
@@ -162,7 +162,7 @@ def count_run_step(
     return take_step_if_changed(stored, counted, build_unrecorded_step(at, reason))
 
 
-def count_unsent_step(stored: StoredScenario, at: datetime) -> StoredScenario:
+def take_unsent_step(stored: StoredScenario, at: datetime) -> StoredScenario:
     """``stored`` once a run fired for it at ``at`` was never sent to a set, with the ``ran``
     step that takes, as :func:`count_unsent_run` counts it."""
     counted = count_unsent_run(stored, at)
@@ -184,7 +184,7 @@ def word_verdict(verdict: ScenarioVerdict) -> str:
     return f"{verdict.kind}: {verdict.words}"
 
 
-def mark_stopped_step(
+def take_stopped_step(
     stored: StoredScenario, stop: ScenarioStop | None, at: datetime
 ) -> StoredScenario:
     """``stored`` with ``stop`` marked, as :func:`mark_stopped` marks it, and the ``stopped``
@@ -196,7 +196,7 @@ def mark_stopped_step(
     return take_step(marked, build_step(at, STOPPED_STEP, words=reason))
 
 
-def edit_scenario_step(
+def take_edited_step(
     stored: StoredScenario, title: str, sentence: str, at: datetime
 ) -> StoredScenario | ScenarioRefused:
     """``stored`` edited to ``title`` and ``sentence``, as :func:`edit_scenario` edits it, with
@@ -217,13 +217,13 @@ def take_approved_step(
     return take_step_if_changed(stored, approved, step)
 
 
-def retire_scenario_step(stored: StoredScenario, at: datetime) -> StoredScenario:
+def take_retired_step(stored: StoredScenario, at: datetime) -> StoredScenario:
     """``stored`` retired, as :func:`retire_scenario` retires it, with the ``retired`` step that
     takes at ``at`` when it wasn't already."""
     return take_step_if_changed(stored, retire_scenario(stored), build_step(at, RETIRED_STEP))
 
 
-def answer_owner_step(
+def take_answered_step(
     stored: StoredScenario, answer: str, at: datetime
 ) -> StoredScenario | ScenarioRefused:
     """``stored`` once the owner gives ``answer``, as :func:`answer_owner` takes it, with the

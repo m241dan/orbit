@@ -129,12 +129,12 @@ are open sets whose values are constants in `orbit.protocol.scenarios` (`PROPOSE
 | `ran` | a run records `passed` or `failed`, or gives no result (`unrecorded`) | the `UnrecordedRunReason` code, for `unrecorded` | |
 | `judged` | the arbiter's verdict is acted on | `<kind>: <the arbiter's words>` | |
 | `asked` | an `unclear` verdict asks the owner, after its `judged` step | the question | |
-| `answered` | `AnswerScenario` answers it (`answer_owner_step`) | the owner's answer | |
+| `answered` | `AnswerScenario` answers it (`take_answered_step`) | the owner's answer | |
 | `fix_queued` | a fix task is queued for it | | the fix task |
 | `rewrite_queued` | a writer's task is queued to repair it | | the writer's task |
-| `stopped` | Orbit newly stops working on it (`mark_stopped_step`) | the `stopped` reason | |
-| `retired` | `RetireScenarios` retires it (`retire_scenario_step`) | | |
-| `edited` | `edit_scenario_step` edits it | | |
+| `stopped` | Orbit newly stops working on it (`take_stopped_step`) | the `stopped` reason | |
+| `retired` | `RetireScenarios` retires it (`take_retired_step`) | | |
+| `edited` | `take_edited_step` edits it | | |
 
 A transition takes its steps by returning a `ChangedScenario`, a `StoredScenario` carrying the
 steps (`take_step`, or `take_step_if_changed` for a step that counts only when the state

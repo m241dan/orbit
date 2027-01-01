@@ -8,7 +8,7 @@ from orbit.agent.domain.refusals import Refused
 from orbit.agent.domain.scenario_history import (
     ScenarioStep,
     build_proposed_step,
-    keep_state,
+    drop_steps,
     list_taken_steps,
     show_scenario,
     take_step,
@@ -335,7 +335,7 @@ class Scenarios:
                 return changed
             held = self.find(scenario_id)
             if not _is_to_write(changed, held):
-                return keep_state(changed)
+                return drop_steps(changed)
             return await self._save(changed, held, write)
 
     async def _save(
@@ -343,7 +343,7 @@ class Scenarios:
     ) -> StoredScenario | ScenarioRefused:
         if not await write(changed):
             return _refuse_unknown(changed.id)
-        kept = keep_state(changed)
+        kept = drop_steps(changed)
         if kept == held:
             return kept
         self._hold(_replace_held(self._scenarios, (kept,)))
@@ -386,7 +386,7 @@ def _group_by_need(scenarios: Iterable[StoredScenario]) -> Mapping[str, tuple[in
 def _is_to_write(changed: StoredScenario, held: StoredScenario | None) -> bool:
     """Whether ``changed`` is to be written over ``held``: its state differs, or its change
     takes steps of its history."""
-    return keep_state(changed) != held or bool(list_taken_steps(changed))
+    return drop_steps(changed) != held or bool(list_taken_steps(changed))
 
 
 def _list_to_write(
@@ -402,7 +402,7 @@ def _list_to_write(
 def _list_changed(
     to_write: Iterable[StoredScenario], held: Mapping[int, StoredScenario]
 ) -> list[StoredScenario]:
-    kept = (keep_state(changed) for changed in to_write)
+    kept = (drop_steps(changed) for changed in to_write)
     return [stored for stored in kept if stored != held.get(stored.id)]
 
 
@@ -410,7 +410,7 @@ def _keep_states[R](
     outcomes: Mapping[int, StoredScenario | ScenarioRefused | R],
 ) -> dict[int, StoredScenario | ScenarioRefused | R]:
     return {
-        scenario_id: keep_state(outcome) if isinstance(outcome, StoredScenario) else outcome
+        scenario_id: drop_steps(outcome) if isinstance(outcome, StoredScenario) else outcome
         for scenario_id, outcome in outcomes.items()
     }
 
@@ -434,7 +434,7 @@ def _refuse_unwritten[R](
 def _replace_held(
     held: tuple[StoredScenario, ...], changed: Iterable[StoredScenario]
 ) -> tuple[StoredScenario, ...]:
-    by_id = {stored.id: keep_state(stored) for stored in changed}
+    by_id = {stored.id: drop_steps(stored) for stored in changed}
     return tuple(by_id.get(stored.id, stored) for stored in held)
 
 

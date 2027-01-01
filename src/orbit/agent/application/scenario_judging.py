@@ -17,7 +17,7 @@ from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import Role, find_enabled_role, read_availability, role_task
-from orbit.agent.domain.scenario_history import answer_owner_step, take_judged_steps
+from orbit.agent.domain.scenario_history import take_answered_step, take_judged_steps
 from orbit.agent.domain.scenario_judging import (
     NO_CODER_STOPPED,
     NO_WRITER_STOPPED,
@@ -327,7 +327,7 @@ class ScenarioJudging:
         at = self._parts.tasks.now()
 
         def take_answer(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
-            return answer_owner_step(stored, answer, at)
+            return take_answered_step(stored, answer, at)
 
         answered = await self._parts.scenarios.change(scenario_id, take_answer)
         if isinstance(answered, ScenarioRefused):

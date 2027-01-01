@@ -17,7 +17,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.domain.proving import MAX_PROOF_BYTES, word_copy_size
 from orbit.agent.domain.refusals import ArgumentsRefused
-from orbit.agent.domain.scenario_history import QueuedStepKind, build_step, mark_stopped_step
+from orbit.agent.domain.scenario_history import QueuedStepKind, build_step, take_stopped_step
 from orbit.agent.domain.scenario_runs import UnrecordedReason
 from orbit.agent.domain.scenario_tools import (
     NO_COPY,
@@ -95,7 +95,7 @@ async def save_stopped(
     at = clock()
 
     def mark(stored: StoredScenario) -> StoredScenario:
-        return mark_stopped_step(stored, stop, at)
+        return take_stopped_step(stored, stop, at)
 
     try:
         await scenarios.change(scenario_id, mark)

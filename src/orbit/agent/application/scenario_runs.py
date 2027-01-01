@@ -13,7 +13,11 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.scenario_tools import note_flaky, note_unrecorded, note_unsaved
 from orbit.agent.application.scenarios import Scenarios, ScenarioTransition
 from orbit.agent.application.set_runs import SetResult, SetRuns
-from orbit.agent.domain.scenario_history import count_run_step, count_unsent_step, record_run_step
+from orbit.agent.domain.scenario_history import (
+    take_counted_run_step,
+    take_run_step,
+    take_unsent_step,
+)
 from orbit.agent.domain.scenario_runs import (
     CHANGED_VERSION,
     UNFIRED_VERSION,
@@ -82,21 +86,21 @@ def _record_as(
     snapshot: ScenarioVersion, result: ScenarioRunResult, at: datetime
 ) -> ScenarioTransition[ScenarioRefused]:
     def record(stored: StoredScenario) -> StoredScenario:
-        return record_run_step(stored, snapshot, result, at)
+        return take_run_step(stored, snapshot, result, at)
 
     return record
 
 
 def _count_as(reason: UnrecordedRunReason, at: datetime) -> ScenarioTransition[ScenarioRefused]:
     def count(stored: StoredScenario) -> StoredScenario:
-        return count_run_step(stored, reason, at)
+        return take_counted_run_step(stored, reason, at)
 
     return count
 
 
 def _count_unsent_as(at: datetime) -> ScenarioTransition[ScenarioRefused]:
     def count(stored: StoredScenario) -> StoredScenario:
-        return count_unsent_step(stored, at)
+        return take_unsent_step(stored, at)
 
     return count
 

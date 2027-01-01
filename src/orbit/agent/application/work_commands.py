@@ -32,7 +32,7 @@ from orbit.agent.domain.run_images import (
     is_exempt_trigger,
     refuse_work,
 )
-from orbit.agent.domain.scenario_history import retire_scenario_step, take_approved_step
+from orbit.agent.domain.scenario_history import take_approved_step, take_retired_step
 from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     StoredScenario,
@@ -436,7 +436,7 @@ class WorkCommands:
         at = self._parts.clock()
 
         def retire(stored: StoredScenario) -> StoredScenario:
-            return retire_scenario_step(stored, at)
+            return take_retired_step(stored, at)
 
         _refuse_scenario(await self._parts.scenarios.change(scenario_id, retire))
         return await self._parts.scenario_retired(scenario_id)
