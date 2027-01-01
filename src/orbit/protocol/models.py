@@ -274,6 +274,14 @@ class FindingState(_Message):
     proof: ProofState | None = Field(default=None, exclude_if=lambda proof: proof is None)
 
 
+class ProvedFinding(_Message):
+    """The finding a prover's task proves: the lens review ``task`` that reported it, and the
+    ``finding``'s id among that task's findings."""
+
+    task: str
+    finding: str
+
+
 class TaskState(_Message):
     """One entry of the task list. ``id`` stays the same while the list changes around it.
 
@@ -302,6 +310,12 @@ class TaskState(_Message):
     did; a review's times are its review tasks' own. Each is none until known, as for a task
     from before they were kept. ``brief`` says its prompt is the title alone, for a frontend that
     asked for ``brief_tasks``.
+
+    ``scenarios`` holds the ids of the hidden scenarios the task works on: the lines a scenario
+    writer's task lists, with each it proposes, or the one scenario a repair, an arbiter or a
+    scenario's fix works on; empty for every other task, and for one saved before they were
+    kept. ``proves`` is the finding a prover's task proves (see :class:`ProvedFinding`), none for
+    every other task.
     """
 
     id: str
@@ -330,6 +344,8 @@ class TaskState(_Message):
     verify_started_at: AwareDatetime | None = None
     verify_ended_at: AwareDatetime | None = None
     brief: bool = Field(default=False, exclude_if=lambda brief: not brief)
+    scenarios: tuple[int, ...] = Field(default=(), exclude_if=lambda scenarios: not scenarios)
+    proves: ProvedFinding | None = Field(default=None, exclude_if=lambda proves: proves is None)
 
 
 SessionState = Literal["running", "idle"]

@@ -42,8 +42,10 @@ from orbit.agent.external.git_mirror import GitMirror
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
     CODER,
+    SCENARIO_WRITER,
     Event,
     ScenarioChanged,
+    TaskChanged,
     TaskSpec,
     TurnEndReason,
 )
@@ -129,6 +131,7 @@ class Written:
     scenarios: Scenarios
     saves: int
     proposals: int
+    board: TaskBoard
 
 
 async def write(writing: Writing) -> Written:
@@ -163,9 +166,11 @@ async def write(writing: Writing) -> Written:
     published.clear()
     board = TaskBoard()
     task_id = board.add(TaskSpec(prompt="Write the scenarios.", role=writing.role))
-    roles = {**ROLES, WRITER: make_writer_role(writing.workspace)}
+    writer = make_writer_role(writing.workspace)
+    roles = {**ROLES, WRITER: writer, SCENARIO_WRITER: writer}
     telemetry = {} if writing.traced is None else {"telemetry": writing.traced.telemetry}
-    desk, _ = build_desk(publish, script, roles=roles, **telemetry)
+    desk, launcher = build_desk(publish, script, roles=roles, **telemetry)
+    launcher.writers.append(script)
     copies = ScenarioCopies(FakeTree(), writing.checkouts)
     heard = ScenarioHeard(hear_proposed, hear_saved)
     tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, copies, heard)
@@ -173,7 +178,7 @@ async def write(writing: Writing) -> Written:
     run = AgentRun(task_id, Tasks(board, publish), None, desk)
     place = RunPlace(COPY, COPY, ())
     await asyncio.wait_for(run.run(NotTaken(), COPY, place=place), 5)
-    return Written(replies, errors, published, scenarios, len(saves), len(proposals))
+    return Written(replies, errors, published, scenarios, len(saves), len(proposals), board)
 
 
 def find_changes(published: Sequence[Event]) -> list[ScenarioChanged]:
@@ -197,6 +202,31 @@ async def test_a_proposal_is_stored_as_a_waiting_draft_by_the_calling_role() -> 
     assert (changed.scenario_id, changed.approval, changed.status) == (1, "draft", "waiting")
     assert (changed.without, changed.adds) == (PROPOSAL["without"], None)
     assert written.proposals == 1
+
+
+def find_task_changes(published: Sequence[Event]) -> list[TaskChanged]:
+    return [event for event in published if isinstance(event, TaskChanged)]
+
+
+async def test_a_scenario_writers_proposals_are_added_to_its_tasks_scenarios_and_sent() -> None:
+    calls = [("propose_scenario", {**PROPOSAL, "title": f"Case {n}"}) for n in range(2)]
+    written = await write(Writing(calls, role=SCENARIO_WRITER))
+    [writer] = written.board.tasks
+    assert writer.scenarios == (1, 2)
+    linked = [event.task.scenarios for event in find_task_changes(written.published)]
+    assert [scenarios for scenarios in linked if scenarios] == [(1,), (1, 2)]
+
+
+async def test_a_refused_proposal_adds_nothing_to_the_writers_task() -> None:
+    calls = [("propose_scenario", {**PROPOSAL, "needs": ["7"]})]
+    written = await write(Writing(calls, role=SCENARIO_WRITER))
+    assert written.board.tasks[0].scenarios == ()
+
+
+async def test_a_proposal_of_another_role_changes_no_task() -> None:
+    written = await write(Writing([("propose_scenario", PROPOSAL)]))
+    assert written.board.tasks[0].scenarios == ()
+    assert all(not event.task.scenarios for event in find_task_changes(written.published))
 
 
 async def test_a_proposal_with_without_and_adds_stores_both_and_sends_them() -> None:
@@ -418,9 +448,9 @@ async def test_a_proposal_refused_at_the_live_cap_isnt_counted_against_the_runs_
     await scenarios.open(SESSION)
     tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, UNHEARD)
     proposals = ScenarioProposals()
-    refused = await proposals.propose(tools, PROPOSAL, ["1"], WRITER)
+    refused = await proposals.propose(tools, PROPOSAL, ["1"], WRITER, ignore_awaited)
     await scenarios.change(1, retire_scenario)
-    accepted = await proposals.propose(tools, PROPOSAL, ["1"], WRITER)
+    accepted = await proposals.propose(tools, PROPOSAL, ["1"], WRITER, ignore_awaited)
     assert (refused.is_error, accepted.is_error) == (True, False)
 
 

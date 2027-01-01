@@ -8,7 +8,10 @@ from orbit.protocol import (
     PAUSED_FOR_USAGE_LIMIT,
     PLANNER,
     PLANNER_LANE,
+    PROVER,
     REVIEW_ORIGIN,
+    SCENARIO_ORIGIN,
+    SCENARIO_WRITER,
     AcceptTask,
     ActivateSession,
     Activity,
@@ -87,6 +90,7 @@ from orbit.protocol import (
     PeerMessageSent,
     PlannerDepthChanged,
     ProgressNoted,
+    ProvedFinding,
     ReadMemoryUse,
     ReasoningMessage,
     ReleaseHold,
@@ -249,6 +253,19 @@ REVIEWED_TASK = TaskState(
     ended_at=WHEN,
     verify_started_at=WHEN,
     verify_ended_at=WHEN,
+)
+SCENARIO_TASK = TaskState(
+    id="t4",
+    task=TaskSpec(prompt="Write the hidden scenarios of phase 2", role=SCENARIO_WRITER),
+    origin=SCENARIO_ORIGIN,
+    scenarios=(3, 5),
+)
+PROVER_TASK = TaskState(
+    id="t5",
+    task=TaskSpec(prompt="Prove finding f1 of the review of commit 1a2b3c4", role=PROVER),
+    origin="prove",
+    queued_as="review",
+    proves=ProvedFinding(task="t2", finding="f1"),
 )
 SUMMARY = SessionSummary(
     id="s1",
@@ -474,6 +491,8 @@ EVENTS: tuple[EventEnvelope, ...] = (
     event(TaskListChanged(changed=(TASK,), removed=("t0",), order=(TASK.id,))),
     event(TaskChanged(task=TASK)),
     event(TaskChanged(task=REVIEWED_TASK)),
+    event(TaskChanged(task=SCENARIO_TASK)),
+    event(TaskChanged(task=PROVER_TASK)),
     event(TaskStarted(task_id="t1")),
     event(VerificationChanged(steps=(STEP,), title="Startup check")),
     event(VerificationChanged(steps=(STEP,), title="mutation", output="3 mutants survived")),

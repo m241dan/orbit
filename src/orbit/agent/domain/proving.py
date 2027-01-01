@@ -51,6 +51,7 @@ from orbit.protocol import (
     MISPLACED_RULE_KIND,
     STALE_DOCS_KIND,
     WEAK_TEST_KIND,
+    ProvedFinding,
     TaskState,
     extract_title,
 )
@@ -171,6 +172,14 @@ def add_prover(group: ReviewGroup, finding_id: str, task_id: str) -> ReviewGroup
     )
     provers = group.provers if task_id in group.provers else (*group.provers, task_id)
     return replace(group, findings=findings, provers=provers)
+
+
+def link_proved_finding(finding: Finding) -> ProvedFinding | None:
+    """What a prover's task for ``finding`` proves: the lens task that reported it and its id;
+    none for a finding no lens task reported."""
+    if finding.reported_in is None:
+        return None
+    return ProvedFinding(task=finding.reported_in, finding=finding.id)
 
 
 def start_proving(group: ReviewGroup, choice: ProofChoice, limit: int) -> ReviewGroup:

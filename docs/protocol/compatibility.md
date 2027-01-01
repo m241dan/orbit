@@ -184,6 +184,11 @@ came within version 7; an older frontend ignores the field (see [Tasks](tasks.md
 empty and defaulting to `[]`, came within version 7; an older frontend ignores the field (see
 [Tasks](tasks.md)).
 
+`TaskState`'s `scenarios`, the ids of the hidden scenarios the task works on, left out while
+empty and defaulting to `[]`, and its `proves`, the `ProvedFinding` a prover's task proves, left
+out while `null` and defaulting to `null`, came within version 7; an older frontend ignores the
+fields (see [Tasks](tasks.md)).
+
 `Activity`'s `work`, naming what waits for memory when it's neither a turn nor checks, such as
 `command` for an agent's `run_command`, defaulting to `null`, came within version 7, an open set
 a newer server may extend; an older frontend ignores the field, and shows a command's wait as a

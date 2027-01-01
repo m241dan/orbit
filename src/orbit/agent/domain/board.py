@@ -36,6 +36,7 @@ from orbit.protocol import (
     UNSETTLED_STATUSES,
     FindingState,
     MergeResult,
+    ProvedFinding,
     QueuedAs,
     TaskListChanged,
     TaskOrigin,
@@ -453,11 +454,25 @@ class TaskBoard:
         return new_id
 
     def add_triggered(
-        self, task: TaskSpec, trigger: TaskOrigin, queued_as: QueuedAs = "task"
+        self,
+        task: TaskSpec,
+        trigger: TaskOrigin,
+        queued_as: QueuedAs = "task",
+        scenarios: tuple[int, ...] = (),
     ) -> str:
-        state = self._new(task, origin=trigger, queued_as=queued_as)
+        state = self._new(task, origin=trigger, queued_as=queued_as, scenarios=scenarios)
         self._insert(len(self._tasks), state)
         return state.id
+
+    def link_scenario(self, task_id: str, scenario_id: int) -> None:
+        """Add ``scenario_id`` to the scenarios task ``task_id`` works on, once. Raises
+        :class:`Refused` when there's no such task."""
+        linked = self.get(task_id).scenarios
+        if scenario_id not in linked:
+            self._update(task_id, {"scenarios": (*linked, scenario_id)})
+
+    def set_proves(self, task_id: str, proves: ProvedFinding | None) -> None:
+        self._update(task_id, {"proves": proves})
 
     def _insert(self, index: int, state: TaskState) -> None:
         self._tasks.insert(index, state)

@@ -200,6 +200,7 @@ async def test_a_test_proof_given_its_fix_task_queues_one_writer_naming_it_and_t
     assert "needs naming task 9" in writer.task.prompt
     assert TEST_FILE in writer.task.prompt
     assert filing.kicked == [SCENARIO_WRITER]
+    assert writer.scenarios == ()
 
 
 async def test_nothing_of_the_proofs_hidden_variant_reaches_a_prompt_title_or_event() -> None:

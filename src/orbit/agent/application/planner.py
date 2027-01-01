@@ -83,7 +83,7 @@ from orbit.agent.domain.tools import (
 from orbit.agent.domain.uploads import AttachedPath, move_attached, word_attached_note
 from orbit.agent.domain.usage_limits import RuntimeStop, outage_note
 from orbit.agent.domain.verification import steps_note
-from orbit.execution import ignore_change
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.execution.cancelling import cancelling
 from orbit.execution.crew import Crew
 from orbit.execution.racing import expire_when
@@ -555,7 +555,7 @@ class PlannerChat:
     async def _propose_scenario(self, arguments: dict[str, Any]) -> Reply:
         tasks = [state.id for state in self._board.tasks]
         return await self._scenario_proposals.propose(
-            self._desk.scenario_tools, arguments, tasks, self._role
+            self._desk.scenario_tools, arguments, tasks, self._role, ignore_awaited
         )
 
     async def _propose_paired_task(self, arguments: dict[str, Any]) -> Reply:

@@ -100,7 +100,7 @@ async def test_a_confirmed_failure_of_an_approved_scenario_queues_one_arbiter() 
     await run.judging.hear_confirmed([1])
 
     [arbiter] = tasks_of(run, ARBITER)
-    assert (arbiter.origin, arbiter.status) == (SCENARIO_ORIGIN, "pending")
+    assert (arbiter.origin, arbiter.status, arbiter.scenarios) == (SCENARIO_ORIGIN, "pending", (1,))
     assert arbiter.task.prompt.startswith("Judge hidden scenario S1: A late login is refused\n")
     assert SCENARIO.sentence in arbiter.task.prompt
     assert_no_marker_leaves(run)
@@ -154,7 +154,7 @@ async def test_judging_the_code_wrong_queues_one_fix_by_behaviour_and_counts_it(
 
     [fix] = tasks_of(run, CODER)
     assert reply == "Judged S1: code."
-    assert (fix.origin, fix.status) == (SCENARIO_FIX_ORIGIN, "pending")
+    assert (fix.origin, fix.status, fix.scenarios) == (SCENARIO_FIX_ORIGIN, "pending", (1,))
     assert fix.task.prompt.startswith("Make S1's behaviour hold: A late login is refused\n")
     assert SCENARIO.sentence in fix.task.prompt
     assert WORDS in fix.task.prompt

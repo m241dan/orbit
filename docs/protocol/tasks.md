@@ -138,6 +138,17 @@ prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywher
   carry them, and they're saved with the task: a lens review task's `findings` as each is
   reported and whenever one's outcome changes, kept once its review has forgotten them (see
   [Findings](../reviews/findings.md#on-the-review-task-that-reported-them)).
+- A `TaskState`'s `scenarios` holds the ids of the hidden scenarios the task works on, set as
+  orbit queues it: the lines a scenario writer's task lists, with each scenario it proposes added
+  as it's stored, or the one scenario a repair, an arbiter or a scenario's fix task works on; a
+  writer started from a proof holds none until it proposes one (see
+  [Hidden scenarios](../verification/scenarios.md#the-scenario-writer)). Its `proves`, on a
+  prover's task, is a `ProvedFinding`: the lens review `task` that reported the finding and the
+  `finding`'s id among that task's `findings` (see [Provers](../reviews/provers.md)). A frontend
+  reads which scenarios or finding a task works on from these, never from its title. `scenarios`
+  is left out while empty and `proves` while `null`, both empty for every other task and for a
+  task saved before they were kept (added to version 7; a task without them reads as `[]` and
+  `null`). Each change to them reaches frontends as the task's `TaskChanged`.
 - `AcceptTask(task_id)` makes the draft task `task_id`, one the planner proposed, a pending
   task, to be run. It's refused with `not_configured` for a draft in a disabled role, as `AddTask`
   and `EditTask` are, or, as `AddTask` is, before a proven habitat, leaving it a draft, and with

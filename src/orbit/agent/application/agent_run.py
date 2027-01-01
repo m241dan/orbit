@@ -237,12 +237,14 @@ from orbit.agent.domain.verification import (
     word_pass_reply,
     word_step_reply,
 )
+from orbit.execution import ignore_awaited
 from orbit.execution.cancelling import cancelling, stop, waited_out
 from orbit.execution.crew import Crew
 from orbit.execution.racing import Interrupted, expire_when, run_unless
 from orbit.protocol import (
     AGENT_FAILED,
     NOT_CONFIGURED,
+    SCENARIO_WRITER,
     AgentContainer,
     AgentExited,
     AgentExitReason,
@@ -1186,8 +1188,16 @@ class AgentRun:
 
     async def _propose_scenario(self, arguments: dict[str, Any]) -> Reply:
         tasks = [state.id for state in self._board.tasks]
+        role = self._work.task.role
+        link = self._link_scenario if role == SCENARIO_WRITER else ignore_awaited
         return await self._scenario_proposals.propose(
-            self._desk.scenario_tools, arguments, tasks, self._work.task.role
+            self._desk.scenario_tools, arguments, tasks, role, link
+        )
+
+    async def _link_scenario(self, scenario_id: int) -> None:
+        task_id = self._task_id
+        await self._tasks.change_task(
+            task_id, lambda board: board.link_scenario(task_id, scenario_id), ignore_awaited
         )
 
     async def _save_scenario(self, arguments: dict[str, Any]) -> Reply:
@@ -1222,7 +1232,7 @@ class AgentRun:
         judgement = read_judgement(arguments)
         if isinstance(judgement, ArgumentsRefused):
             return refuse_scenario_call(judgement.text)
-        unjudged = refuse_judging(self._work.task.prompt, judgement.scenario)
+        unjudged = refuse_judging(self._board.find(self._task_id), judgement.scenario)
         if unjudged is not None:
             return refuse_scenario_call(unjudged, judgement.scenario)
         refusal = self._work.start_judgement()

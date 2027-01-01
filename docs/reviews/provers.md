@@ -46,7 +46,10 @@ and a rule's files in `{spec}/lint/`, with its `flag.<ext>` and `accept.<ext>` e
 attaches its proof with `attach_proof`, which orbit runs at the commit, and that it calls
 `cannot_prove` when it can't reproduce it.
 The task is booked into the review as one of its provers, for that finding, and marked as
-reviewing the review's tasks, as a merge pass is. Its `checks-configured` guard holds it back in a
+reviewing the review's tasks, as a merge pass is. As it's booked, its task's `proves` names the
+finding, a `ProvedFinding` of the lens task that reported it and the finding's id
+(`link_proved_finding`), so a frontend tells which finding a prover works on without reading its
+title (see [Tasks](../protocol/tasks.md)). Its `checks-configured` guard holds it back in a
 project with no task checks (see [Guards](../triggers/guards.md)).
 
 If at least one prover was queued, the review is `proving` and its findings are given their proof

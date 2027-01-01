@@ -80,15 +80,18 @@ def changes(events: list[Event]) -> list[ScenarioChanged]:
     return [event for event in events if isinstance(event, ScenarioChanged)]
 
 
-def queue_work(host: WorkspaceHost, stored: StoredScenario) -> tuple[str, str]:
+def queue_work(
+    host: WorkspaceHost, stored: StoredScenario, linked: StoredScenario | None = None
+) -> tuple[str, str]:
     """Put an arbiter's task and a fix's task for ``stored`` on the board, pending, as judging
-    queues them, and return their ids."""
+    queues them, linked to ``linked``, by default ``stored``, and return their ids."""
     board = host._board
+    scenarios = ((linked or stored).id,)
     arbiter = role_task(ARBITER, ROLES[ARBITER], word_arbiter_prompt(stored, ()))
     fix = role_task(CODER, ROLES[CODER], word_scenario_fix(stored, WORDS, ()))
     return (
-        board.add_triggered(arbiter, SCENARIO_ORIGIN),
-        board.add_triggered(fix, SCENARIO_FIX_ORIGIN),
+        board.add_triggered(arbiter, SCENARIO_ORIGIN, scenarios=scenarios),
+        board.add_triggered(fix, SCENARIO_FIX_ORIGIN, scenarios=scenarios),
     )
 
 
@@ -210,6 +213,25 @@ async def test_retiring_a_scenario_cancels_its_pending_arbiter_and_fix_and_no_ot
         ("cancelled", "Cancelled: S1 was retired"),
     ]
     assert [task_of(host, n).status for n in (other_arbiter, other_fix)] == ["pending", "pending"]
+
+
+async def test_retiring_a_scenario_cancels_the_work_linked_to_it_whatever_its_title() -> None:
+    host = host_over(FakeStore())
+    first = await host.scenarios.add(replace(SCENARIO, status="failing"))
+    second = await host.scenarios.add(replace(SECOND, status="failing"))
+    assert isinstance(first, StoredScenario)
+    assert isinstance(second, StoredScenario)
+    linked = queue_work(host, second, linked=first)
+    titled = queue_work(host, first, linked=second)
+    await retire(host, first.id)
+    await host.close()
+
+    assert [task_of(host, n).status for n in (*linked, *titled)] == [
+        "cancelled",
+        "cancelled",
+        "pending",
+        "pending",
+    ]
 
 
 async def test_retiring_a_scenario_has_auto_decide_its_goal_afresh(

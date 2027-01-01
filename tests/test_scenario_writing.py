@@ -696,6 +696,7 @@ async def test_late_lines_queue_one_writer_task_naming_them_and_their_needs() ->
     assert ("S33" in prompt, "S34" in prompt, "S5" in prompt) == (False, False, False)
     assert SECRET not in prompt
     assert kicked == [SCENARIO_WRITER]
+    assert writer.scenarios == (32,)
 
 
 async def test_late_lines_with_the_writer_disabled_queue_nothing() -> None:
@@ -734,3 +735,71 @@ async def test_a_queued_phase_lists_its_lines_approved_or_not_under_the_same_pro
     plan = held(paths=("docs/plans/00113-feature-x.md",), lines=lines)
     tasks = [("1", "Add the flag"), ("2", "Document it")]
     assert board.tasks[-1].task.prompt == word_writer_prompt(word_phase_title(3), tasks, plan)
+    assert board.tasks[-1].scenarios == (32, 33)
+
+
+async def test_a_queued_phase_with_no_lines_links_its_writer_to_none() -> None:
+    board, _ = await queue(ROLES)
+    assert board.tasks[-1].scenarios == ()
+
+
+def linked(prompt: str, scenarios: tuple[int, ...], status: TaskStatus = "pending") -> TaskState:
+    return writer_listing(prompt, status).model_copy(update={"scenarios": scenarios})
+
+
+REPAIR_PROMPT = "Repair hidden scenario S3: Case 3"
+
+
+@pytest.mark.parametrize(
+    ("state", "listing"),
+    [
+        (linked("Write the hidden scenarios of phase 4", (32,)), True),
+        (linked(PHASE_PROMPT, (7,)), False),
+        (linked("Start a hidden scenario from finding F2: x", (32, 40)), True),
+        (linked("Repair hidden scenario S32: Case 32", (32,)), False),
+        (writer_listing(PHASE_PROMPT, "pending"), True),
+    ],
+    ids=[
+        "linked to it",
+        "listing it in its prompt but linked to another",
+        "a proof's writer that proposed it",
+        "its repair",
+        "saved before links, by its prompt",
+    ],
+)
+def test_a_writer_lists_the_lines_it_is_linked_to_or_its_prompt_lists_when_unlinked(
+    state: TaskState, listing: bool
+) -> None:
+    assert is_listing_line(state, 32) is listing
+
+
+@pytest.mark.parametrize(
+    ("state", "decided"),
+    [
+        (linked(REPAIR_PROMPT, (3,)), "going"),
+        (linked(REPAIR_PROMPT, (4,)), "queue"),
+        (linked("Repair hidden scenario S9: Case 9", (3,)), "going"),
+        (linked(REPAIR_PROMPT, (3,), "completed"), "queue"),
+        (linked("Write the hidden scenarios of phase 1", (3,)), "queue"),
+        (linked("Write hidden scenarios S3", (3,)), "queue"),
+    ],
+    ids=[
+        "a repair linked to it",
+        "titled for it but linked to another",
+        "linked whatever the title's scenario",
+        "linked but done",
+        "a phase's writer linked to it",
+        "a late lines' writer linked to it",
+    ],
+)
+def test_a_repair_is_going_for_the_scenario_it_is_linked_to(state: TaskState, decided: str) -> None:
+    assert decide_repair(stored_repair(), (state,), "enabled") == decided
+
+
+async def test_a_queued_repair_is_linked_to_its_scenario() -> None:
+    repairs, board, _ = repairing(ROLES)
+
+    await repairs.repair(stored_repair(scenario_id=5))
+
+    [writer] = board.tasks
+    assert writer.scenarios == (5,)

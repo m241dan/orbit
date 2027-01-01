@@ -55,6 +55,7 @@ PROOF_SCENARIO_ASK = (
 
 MAX_WRITE_ATTEMPTS: Final = 3
 INTERFACE_CHANGE: Final = "Interface changed:"
+REPAIR_HEAD_PREFIX: Final = "Repair hidden scenario "
 
 type RepairNext = Literal["queue", "going", "capped", "no_writer"]
 
@@ -281,12 +282,23 @@ def _word_line_head(scenario_id: int) -> str:
 
 
 def is_listing_line(state: TaskState, scenario_id: int) -> bool:
-    """Whether ``state`` is a writer's task, in any status, whose prompt lists the line
-    ``scenario_id``."""
+    """Whether ``state`` is a writer's task, in any status and not a repair, that lists the line
+    ``scenario_id``: in its ``scenarios``, or, for one saved before they were kept, in its
+    prompt."""
+    if state.task.role != SCENARIO_WRITER or _is_repair(state):
+        return False
+    if state.scenarios:
+        return scenario_id in state.scenarios
     head = _word_line_head(scenario_id)
-    return state.task.role == SCENARIO_WRITER and any(
-        line.startswith(head) for line in state.task.prompt.splitlines()
-    )
+    return any(line.startswith(head) for line in state.task.prompt.splitlines())
+
+
+def is_on_scenario(state: TaskState, scenario_id: int, head: str) -> bool:
+    """Whether ``state`` works on the scenario ``scenario_id``: as its ``scenarios`` say, or, for
+    a task saved before they were kept, as its title starting with ``head`` says."""
+    if state.scenarios:
+        return scenario_id in state.scenarios
+    return extract_title(state.task.prompt).startswith(head)
 
 
 def _word_tasks(tasks: Sequence[tuple[str, str]]) -> str:
@@ -308,17 +320,23 @@ def decide_repair(
 
 
 def is_repairing(state: TaskState, scenario_id: int) -> bool:
-    """Whether ``state`` is a writer's task, pending or running, repairing ``scenario_id``."""
+    """Whether ``state`` is a writer's task, pending or running, repairing ``scenario_id``; a
+    repair is told from a phase's writer by its title's :data:`REPAIR_HEAD_PREFIX`."""
     return (
         state.task.role == SCENARIO_WRITER
         and state.origin == SCENARIO_ORIGIN
         and state.status in UNSETTLED_STATUSES
-        and extract_title(state.task.prompt).startswith(_word_repair_head(scenario_id))
+        and _is_repair(state)
+        and is_on_scenario(state, scenario_id, _word_repair_head(scenario_id))
     )
 
 
+def _is_repair(state: TaskState) -> bool:
+    return extract_title(state.task.prompt).startswith(REPAIR_HEAD_PREFIX)
+
+
 def _word_repair_head(scenario_id: int) -> str:
-    return f"Repair hidden scenario {name_scenario(scenario_id)}:"
+    return f"{REPAIR_HEAD_PREFIX}{name_scenario(scenario_id)}:"
 
 
 def word_scenario_repair(stored: StoredScenario) -> str:

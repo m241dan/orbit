@@ -139,6 +139,7 @@ from orbit.agent.domain.proving import (
     finish_proving,
     is_proven_by,
     is_review_due,
+    link_proved_finding,
     mark_proven,
     mark_unproven,
     start_proving,
@@ -1519,16 +1520,17 @@ class ReviewLane:
     ) -> FindingRound:
         values = build_finding_values(finding, job.commits[-1], spec)
         booking = _PendingBooking(job, current_span(), batch)
-        review = ReviewRound(job, partial(self._book_prover, booking, finding.id))
+        review = ReviewRound(job, partial(self._book_prover, booking, finding))
         return FindingRound(values, review)
 
     def _book_prover(
-        self, booking: _PendingBooking, finding_id: str, task_id: str, template: ReviewTemplate
+        self, booking: _PendingBooking, finding: Finding, task_id: str, template: ReviewTemplate
     ) -> None:
         batch = booking.batch
         assert batch is not None
         self._record(task_id, batch, booking, template)
-        self._group_by_batch[batch] = add_prover(self._group_by_batch[batch], finding_id, task_id)
+        self._group_by_batch[batch] = add_prover(self._group_by_batch[batch], finding.id, task_id)
+        self._board.set_proves(task_id, link_proved_finding(finding))
 
     async def _merge(
         self, batch: str, group: ReviewGroup, publishing: Publishing

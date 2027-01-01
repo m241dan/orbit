@@ -138,7 +138,7 @@ async def test_an_answer_leaves_the_scenario_failing_and_queues_an_arbiter_with_
     assert (held(run).scenario.status, held(run).scenario.question) == ("failing", None)
     [*_, arbiter] = tasks_of(run, ARBITER)
     assert len(tasks_of(run, ARBITER)) == arbiters + 1
-    assert (arbiter.origin, arbiter.status) == (SCENARIO_ORIGIN, "pending")
+    assert (arbiter.origin, arbiter.status, arbiter.scenarios) == (SCENARIO_ORIGIN, "pending", (1,))
     assert arbiter.task.prompt.startswith("Judge hidden scenario S1: A late login is refused\n")
     assert arbiter.task.prompt.endswith(f'The owner answered your question "{QUESTION}": {ANSWER}')
     assert run.changes()[-1].question is None

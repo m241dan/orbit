@@ -122,7 +122,7 @@ class ScenarioJudging:
             case "queue":
                 self._forget_unacted(stored.id)
                 prompt = word_arbiter_prompt(stored, find_scenario_plans(stored, tasks))
-                await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN)
+                await self._queue(role_task(ARBITER, role, prompt), SCENARIO_ORIGIN, stored.id)
             case "capped":
                 capped = word_arbiters_capped(stored, count_arbiters(stored.id, tasks))
                 await self._tell_once("arbiters", stored.id, capped)
@@ -216,7 +216,7 @@ class ScenarioJudging:
             return counted
         plans = find_scenario_plans(counted, self._parts.tasks.board.tasks)
         prompt = word_scenario_fix(counted, words, plans)
-        await self._queue(role_task(CODER, coder, prompt), SCENARIO_FIX_ORIGIN)
+        await self._queue(role_task(CODER, coder, prompt), SCENARIO_FIX_ORIGIN, counted.id)
         return None
 
     async def _hold(
@@ -283,7 +283,7 @@ class ScenarioJudging:
             return answered
         plans = find_scenario_plans(answered, self._parts.tasks.board.tasks)
         prompt = word_answered_arbiter_prompt(answered, plans, question, answer)
-        await self._queue(role_task(ARBITER, arbiter, prompt), SCENARIO_ORIGIN)
+        await self._queue(role_task(ARBITER, arbiter, prompt), SCENARIO_ORIGIN, answered.id)
         return None
 
     async def _change_judged(
@@ -313,8 +313,8 @@ class ScenarioJudging:
     def _find_role(self, name: str) -> Role | None:
         return find_enabled_role(self._parts.roles(), name)
 
-    async def _queue(self, task: TaskSpec, origin: TaskOrigin) -> None:
-        await queue_triggered(self._parts.tasks, self._parts.kick, task, origin)
+    async def _queue(self, task: TaskSpec, origin: TaskOrigin, scenario_id: int) -> None:
+        await queue_triggered(self._parts.tasks, self._parts.kick, task, origin, (scenario_id,))
 
 
 def _reply_stale(stale: JudgementStale) -> Reply:

@@ -100,10 +100,15 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 60 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves with each task the removed tasks its chain of fixes
-ran through (`fixes_removed`, see [Recipe images](../habitats/records.md#recipe-images));
-version 59 kept none, and its tasks open with none, every other field as saved. Since version
+Each record carries a format version, 61 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with each task the hidden scenarios it works on
+(`scenarios`, see [Hidden scenarios](../verification/scenarios.md#the-scenario-writer)) and the
+finding a prover's task proves (`proves`, see [Provers](../reviews/provers.md)); version 60 kept
+neither, and its tasks open with both empty, every other field as saved, the scenario rules then
+knowing them by their titles as before. Since version 60 it saves with each task the removed
+tasks its chain of fixes ran through (`fixes_removed`, see
+[Recipe images](../habitats/records.md#recipe-images)); version 59 kept none, and its tasks open
+with none, every other field as saved. Since version
 59 it saves with each appeal the commit its task's work started
 on as it appealed (`start`, see [Appeals](../reviews/appeals.md#answering)); version 58 kept
 none, and its appeals open with none, answered at the base's tip. Since version 58 it saves the

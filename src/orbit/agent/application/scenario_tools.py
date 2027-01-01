@@ -41,6 +41,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     word_unknown_scenario,
 )
+from orbit.execution import ignore_awaited
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 ScenarioCallOutcome = Literal[
@@ -55,6 +56,10 @@ ScenarioCallOutcome = Literal[
     "unread",
     "unsaved",
 ]
+
+LinkScenario = Callable[[int], Awaitable[None]]
+"""Links the scenario of the id given, just proposed, to the task of the agent that proposed
+it, when that task works on the scenarios it proposes."""
 
 
 def record_scenario_call(outcome: ScenarioCallOutcome, scenario_id: int | None = None) -> None:
@@ -163,7 +168,11 @@ class ScenarioTools:
         self._copies = copies
         self._heard = heard
 
-    async def propose(self, proposal: ScenarioProposal, author: str) -> Reply:
+    async def propose(
+        self, proposal: ScenarioProposal, author: str, link: LinkScenario = ignore_awaited
+    ) -> Reply:
+        """Store ``proposal``, written by ``author``, and hand its id to ``link``, by default
+        linking it to no task; a proposal refused or left unsaved links nothing."""
         scenario = Scenario(
             session_id=self._session(),
             title=proposal.title,
@@ -182,6 +191,7 @@ class ScenarioTools:
         if isinstance(stored, ScenarioRefused):
             return refuse_scenario_call(stored.reason)
         record_scenario_call("proposed", stored.id)
+        await link(stored.id)
         await self._heard.proposed()
         return Reply(word_scenario_proposed(stored))
 
@@ -252,9 +262,11 @@ class ScenarioProposals:
         arguments: Mapping[str, Any],
         tasks: Collection[str],
         author: str,
+        link: LinkScenario,
     ) -> Reply:
         """Propose the scenario ``arguments`` give through ``tools``, written by ``author``, its
-        needs among ``tasks``, the ids of the tasks on the board; or say why it's refused."""
+        needs among ``tasks``, the ids of the tasks on the board, its id handed to ``link``; or
+        say why it's refused."""
         if tools is None:
             return refuse_scenario_call(NO_SCENARIO_TOOLS)
         proposal = read_scenario_proposal(arguments, tasks)
@@ -264,7 +276,7 @@ class ScenarioProposals:
         if refusal is not None:
             return refuse_scenario_call(refusal)
         self._count += 1
-        reply = await tools.propose(proposal, author)
+        reply = await tools.propose(proposal, author, link)
         if reply.is_error:
             self._count -= 1
         return reply

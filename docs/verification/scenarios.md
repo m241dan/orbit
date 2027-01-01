@@ -133,7 +133,9 @@ what waits on the scenario, through the paths that treat a retired scenario so:
 - a pending confirmation, and any run's result, are dropped: `decide_run` ignores a scenario no
   step may run (`can_run_scenario`), and a run firing later leaves it out;
 - the arbiters' and fixes' tasks still pending for it are cancelled, in one change of the list,
-  with the reason `Cancelled: S<id> was retired` (`list_retired_work`, `word_retired_work`), and
+  found by their `scenarios` as `is_judging` and `is_fixing` find them (a task saved before
+  `scenarios` was kept by its title), with the reason `Cancelled: S<id> was retired`
+  (`list_retired_work`, `word_retired_work`), and
   never run again, as no lane picks one (`is_retired_work`); `hear_retired` returns them, and
   `WorkCommands` ends each as it ends a removed task, once every scenario in the command is
   retired and its pending tasks cancelled, or once a save fails partway, for those retired before
@@ -242,7 +244,9 @@ phase's writer lists it. Whether a line is late is decided once, as it's approve
 `WorkCommands` approves with, given the board's tasks and the phase opening): it's late when
 it's live, `unwritten` with no writes tried, not marked `listed`, every need is a task on the
 board that's no longer a draft and none is the phase opening's, and no writer's task on the
-board, in any status, lists it as `- S<id>:` (`is_listing_line`). A late line is marked
+board, in any status, lists it (`is_listing_line`: the line's id is among the task's
+`scenarios`, or, for a task saved before they were kept, its prompt lists it as `- S<id>:`; a
+repair lists none). A late line is marked
 `late` in its `listing`, in the same save as its approval; any other approval marks it
 `on_time`, left to its phase's writer, and a line marked `listed` stays so. Later events never
 decide it again: a need the owner accepts after the line was approved, an unrelated approval or
@@ -255,7 +259,8 @@ the late lines. A decision the store fails to save is noted on the span, queues 
 made again at the next open or reread; a read-only or closing host decides none.
 `ScenarioWriting.queue_late_lines` queues one `scenario-writer` task for the late lines, with
 origin `scenarios`, titled `Write hidden scenarios S<id>, …`, its prompt worded by
-`word_writer_prompt` with those lines and their needs' tasks. `scenario-writer.md` tells the
+`word_writer_prompt` with those lines and their needs' tasks, and its `scenarios` holding those
+lines' ids. `scenario-writer.md` tells the
 writer that such a task means writing and saving exactly the lines it lists, and no other line
 `list_scenarios` shows, its tasks being those lines' needs. It lists the lines
 `find_late_lines` finds: marked `late`, still approved, live and `unwritten` with no writes
@@ -274,6 +279,18 @@ queues those lines again, after a restart too; retiring the line is the owner's 
 A mark the store fails to save is noted on the span current, as
 `word_lines_unmarked` words it, and the next call marks the lines while their task is still on
 the board.
+
+Each scenario's task is linked to it by `TaskState.scenarios`, the ids of the scenarios the task
+works on, set as it's queued (see [Tasks](../protocol/tasks.md)): a phase's writer holds the
+lines its prompt lists, the late lines' writer those lines, a repair, an arbiter and a fix their
+one scenario, and a writer started from a proof none at first. Each scenario a writer's task then
+proposes, once `propose_scenario` stores it, is added to that task's `scenarios`
+(`TaskBoard.link_scenario`) and the task's `TaskChanged` published; a planner's proposal changes
+no task. The rules below find a scenario's tasks by that field (`is_on_scenario`, in
+`orbit.agent.domain.scenario_writing`), with the role or origin they checked before; only a task
+whose `scenarios` is empty, one saved before they were kept, is still known by its title or the
+lines its prompt lists, so a session saved before keeps working. A fix of a scenario's fix task
+takes its origin but no `scenarios`, so it's still known by its title, as before.
 
 The writer's prompt, worded by `word_writer_prompt` (`orbit.agent.domain.scenario_writing`), is
 titled `Write the hidden scenarios of phase <n>`, the phase the goal now counts. It carries the
@@ -308,7 +325,9 @@ goes straight back to the writer when it's approved and still runnable: `Scenari
 `ScenarioRepairs.repair`, which asks `ScenarioWriting.queue_repair` to queue a `scenario-writer` task with origin `scenarios`
 and kick the writer's lane, unless a writer's task repairing that scenario is already pending or
 running (`decide_repair` and `is_repairing`, in `orbit.agent.domain.scenario_writing`, which
-know it by its title), or the role is missing or disabled. Its prompt, `word_scenario_repair`, is
+know it by its `scenarios` and its title's `Repair hidden scenario ` prefix, the prefix telling a
+repair from a phase's writer linked to the same scenario, and a task saved before `scenarios` was
+kept by its whole title's `Repair hidden scenario S<id>:`), or the role is missing or disabled. Its prompt, `word_scenario_repair`, is
 titled `Repair hidden scenario S<id>: <title>`, says the run couldn't start, tells the writer to
 call `read_scenario` for its files, command and last output, fix them and call `save_scenario`
 again, and gives the scenario's sentence and interface; never its files or output. No coder task
@@ -342,7 +361,7 @@ the writer's lane, when `is_starting_scenario` (`orbit.agent.domain.scenario_wri
 the proof is a test, not a rule; the session holds at least one scenario that isn't retired, a
 sign the project has a component boundary to test, so a session without scenarios runs as
 before; and no writer's task, pending or running, was started from the same finding, known by its
-title. It queues nothing when the role is missing or disabled. Only a filing written as the fix
+title. The task's `scenarios` is empty as it's queued, and holds each scenario it proposes. It queues nothing when the role is missing or disabled. Only a filing written as the fix
 is filed starts one: re-giving the filed proofs after a restart or a halt starts none. Proofs that
 can't be read are noted on the span current (`word_proof_scenarios_unread`), and start nothing.
 
@@ -680,7 +699,8 @@ shares with the writer, for each id the `confirmed` hook hears and for each draf
 `failing`. `decide_arbiter` (`orbit.agent.domain.scenario_judging`) queues one only for a
 scenario approved and `failing`, so a draft never gets one, and not while an arbiter's task
 judging it, or a fix task for it, is pending or running (`is_judging` and `is_fixing`, which know
-them by origin and by the id in their title); nothing is queued with the role missing or
+them by role or origin and by their `scenarios`, a task saved before they were kept by the id in
+its title); each is queued with its scenario's id in its `scenarios`; nothing is queued with the role missing or
 disabled. Since the hook hears a scenario on every run that still finds it failing, an arbiter
 that gives up, errors or ends without a verdict, or a fix that ends without landing, is followed
 by a new arbiter on the next run. A scenario gets at most `fallback_fixes` plus two arbiters'
@@ -718,10 +738,12 @@ last output, one of at least 16 characters besides spaces (`find_quoted`), are r
 `Word it by behaviour: your text repeats the scenario's files or output.` (`refuse_quoting`),
 acting on nothing, a question as much as a fix's or a dispute's words; a line of its sentence or interface, which coders see, may be repeated. A
 scenario the session hasn't or that's retired is refused too, as is one the store can't read or
-save. An arbiter judges only the scenario its task's title names (`read_judged_scenario`, asked
-by `refuse_judging` before `AgentRun` hands the call on): naming another is refused with `This
-task judges S<id> only, not S<other>.`, and a task whose title names none with `This task judges
-no hidden scenario.`, acting on nothing. A refused call leaves the arbiter working. The arbiter
+save. An arbiter judges only the scenario it was queued for, the one in its task's `scenarios`,
+or, for a task saved before they were kept, the one its title names (`read_judged_scenario`,
+asked by `refuse_judging` with the task as the board holds it before `AgentRun` hands the call
+on): naming another is refused with `This task judges S<id> only, not S<other>.`, and a task
+that judges none, not an arbiter's or off the board, with `This task judges no hidden
+scenario.`, acting on nothing. A refused call leaves the arbiter working. The arbiter
 may run long after it was queued, so a verdict on a scenario no longer approved and `failing`, or
 with a fix task for it pending or running (`find_stale`, which ignores arbiters' tasks, the
 judging one's included), acts on nothing: the reply is `S<id> needs no verdict now: it isn't
@@ -781,7 +803,8 @@ arbiters, never a coder's prompt: a fix is worded from the later verdict's words
 
 The fix is done when the scenario passes. Its landing raises `task_landed`, whose trigger engine
 first tells `ScenarioJudging.hear_landed` (the `hear_landed` hook of `TriggerHooks`), which
-leaves the scenario the fix's title names `waiting` if it's `failing` (`find_fixed_scenario`,
+leaves the scenario the fix's `scenarios` names, or, for a fix saved before they were kept, its
+title, `waiting` if it's `failing` (`find_fixed_scenario`,
 `reopen_fixed`), so the `scenarios` trigger runs it again and a failure is confirmed and judged
 afresh; a save that fails is noted `orbit.scenario.unsaved`. Each `judge_scenario` call's span
 records the scenario and its outcome (`judged`, `stale`, `refused`, `unknown`, `unread` or

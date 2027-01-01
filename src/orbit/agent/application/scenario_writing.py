@@ -93,7 +93,7 @@ class ScenarioWriting:
         states = [state for state in map(board.find, task_ids) if state is not None]
         plan = _hold_plan(states, self._scenarios())
         prompt = _word_prompt(word_phase_title(phase), states, plan)
-        await self._queue(role_task(SCENARIO_WRITER, role, prompt))
+        await self._queue(role_task(SCENARIO_WRITER, role, prompt), _list_ids(plan.lines))
 
     async def queue_late_lines(self) -> None:
         """Queue one writer's task for the lines :func:`find_late_lines` finds, unless there are
@@ -104,7 +104,8 @@ class ScenarioWriting:
             return
         late = find_late_lines(self._scenarios(), self._tasks.board.tasks)
         if late:
-            await self._queue(role_task(SCENARIO_WRITER, role, self._word_late_prompt(late)))
+            task = role_task(SCENARIO_WRITER, role, self._word_late_prompt(late))
+            await self._queue(task, _list_ids(late))
 
     def _word_late_prompt(self, late: Sequence[StoredScenario]) -> str:
         board = self._tasks.board
@@ -126,7 +127,7 @@ class ScenarioWriting:
         role = self._find_writer()
         decided = self._decide_repair(stored, role)
         if decided == "queue" and role is not None:
-            await self._queue(role_task(SCENARIO_WRITER, role, prompt))
+            await self._queue(role_task(SCENARIO_WRITER, role, prompt), (stored.id,))
         return decided
 
     def _decide_repair(self, stored: StoredScenario, role: Role | None) -> RepairNext:
@@ -146,19 +147,23 @@ class ScenarioWriting:
         prompt = word_proof_scenario(
             proof.finding, finding.title, finding.body, tuple(proof.files), fix_task_id
         )
-        await self._queue(role_task(SCENARIO_WRITER, role, prompt))
+        await self._queue(role_task(SCENARIO_WRITER, role, prompt), ())
 
     def _find_writer(self) -> Role | None:
         return find_enabled_role(self._roles(), SCENARIO_WRITER)
 
-    async def _queue(self, task: TaskSpec) -> None:
-        await queue_triggered(self._tasks, self._kick, task, SCENARIO_ORIGIN)
+    async def _queue(self, task: TaskSpec, scenarios: tuple[int, ...]) -> None:
+        await queue_triggered(self._tasks, self._kick, task, SCENARIO_ORIGIN, scenarios)
 
 
 async def queue_triggered(
-    tasks: Tasks, kick: Callable[[str], None], task: TaskSpec, origin: TaskOrigin
+    tasks: Tasks,
+    kick: Callable[[str], None],
+    task: TaskSpec,
+    origin: TaskOrigin,
+    scenarios: tuple[int, ...],
 ) -> None:
-    await tasks.change(lambda board: board.add_triggered(task, origin))
+    await tasks.change(lambda board: board.add_triggered(task, origin, scenarios=scenarios))
     kick(task.role)
 
 
@@ -281,6 +286,10 @@ def _hold_plan(states: Sequence[TaskState], scenarios: Sequence[StoredScenario])
     prompts = [state.task.prompt for state in states]
     lines = find_phase_lines(scenarios, {state.id for state in states})
     return HeldPlan(find_plan_texts(prompts), find_plan_records(prompts), lines)
+
+
+def _list_ids(lines: Sequence[StoredScenario]) -> tuple[int, ...]:
+    return tuple(stored.id for stored in lines)
 
 
 def _word_prompt(title: str, states: Sequence[TaskState], plan: HeldPlan) -> str:

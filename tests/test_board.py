@@ -27,6 +27,7 @@ from orbit.protocol import (
     UNKNOWN,
     UNSETTLED_STATUSES,
     FindingState,
+    ProvedFinding,
     Settings,
     TaskSpec,
     TaskState,
@@ -144,6 +145,37 @@ def test_a_triggered_task_goes_last_from_its_trigger() -> None:
     fix = board.add_triggered(task, "startup-fix")
     assert prompts(board) == ["one", "Fix failing check"]
     assert (board.get(fix).status, board.get(fix).origin) == ("pending", "startup-fix")
+
+
+def test_a_triggered_task_is_linked_to_the_scenarios_it_is_queued_with() -> None:
+    board = TaskBoard()
+    writer = board.add_triggered(TaskSpec(prompt="Write", role="scenario-writer"), "scenario")
+    arbiter = board.add_triggered(TaskSpec(prompt="Judge"), "scenario", scenarios=(4,))
+    assert (board.get(writer).scenarios, board.get(arbiter).scenarios) == ((), (4,))
+
+
+def test_linking_a_scenario_adds_it_once_and_notes_the_task_changed() -> None:
+    board = TaskBoard()
+    task_id = board.add_triggered(TaskSpec(prompt="Write"), "scenario", scenarios=(2,))
+    board.take_changes()
+    for scenario_id in (5, 2, 5):
+        board.link_scenario(task_id, scenario_id)
+    assert board.get(task_id).scenarios == (2, 5)
+    assert set(board.take_changes().written) == {task_id}
+
+
+def test_linking_a_scenario_to_a_task_off_the_board_is_refused() -> None:
+    with pytest.raises(Refused):
+        TaskBoard().link_scenario("9", 1)
+
+
+def test_setting_what_a_task_proves_notes_the_task_changed() -> None:
+    board = TaskBoard()
+    task_id = board.add_triggered(TaskSpec(prompt="Prove F1"), "prove", "review")
+    board.take_changes()
+    board.set_proves(task_id, ProvedFinding(task="3", finding="F1"))
+    assert board.get(task_id).proves == ProvedFinding(task="3", finding="F1")
+    assert set(board.take_changes().written) == {task_id}
 
 
 def test_edit_rejects_unknown_and_running_tasks() -> None:

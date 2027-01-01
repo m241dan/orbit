@@ -5,7 +5,11 @@ from typing import Any, Final, Literal
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import RoleAvailability
 from orbit.agent.domain.scenario_tools import read_scenario_id
-from orbit.agent.domain.scenario_writing import find_plan_records, word_plan_paths
+from orbit.agent.domain.scenario_writing import (
+    find_plan_records,
+    is_on_scenario,
+    word_plan_paths,
+)
 from orbit.agent.domain.scenarios import (
     LoadedScenario,
     ScenarioRefused,
@@ -173,9 +177,7 @@ def count_arbiters(scenario_id: int, tasks: Sequence[TaskState]) -> int:
     """How many of ``tasks``, settled or not, are arbiters' tasks judging ``scenario_id``."""
     head = _word_arbiter_head(scenario_id)
     return sum(
-        1
-        for state in tasks
-        if _is_arbiter_task(state) and extract_title(state.task.prompt).startswith(head)
+        1 for state in tasks if _is_arbiter_task(state) and is_on_scenario(state, scenario_id, head)
     )
 
 
@@ -223,7 +225,11 @@ def decide_fix(stored: StoredScenario, policy: FixPolicy) -> FixNext:
 
 def is_judging(state: TaskState, scenario_id: int) -> bool:
     """Whether ``state`` is an arbiter's task, pending or running, judging ``scenario_id``."""
-    return _is_arbiter_task(state) and _is_titled(state, _word_arbiter_head(scenario_id))
+    return (
+        _is_arbiter_task(state)
+        and state.status in UNSETTLED_STATUSES
+        and is_on_scenario(state, scenario_id, _word_arbiter_head(scenario_id))
+    )
 
 
 def _is_arbiter_task(state: TaskState) -> bool:
@@ -233,7 +239,11 @@ def _is_arbiter_task(state: TaskState) -> bool:
 def is_fixing(state: TaskState, scenario_id: int) -> bool:
     """Whether ``state`` is a fix task, pending or running, for the code ``scenario_id`` found
     wrong."""
-    return state.origin == SCENARIO_FIX_ORIGIN and _is_titled(state, _word_fix_head(scenario_id))
+    return (
+        state.origin == SCENARIO_FIX_ORIGIN
+        and state.status in UNSETTLED_STATUSES
+        and is_on_scenario(state, scenario_id, _word_fix_head(scenario_id))
+    )
 
 
 def list_retired_work(scenario_id: int, tasks: Sequence[TaskState]) -> tuple[str, ...]:
@@ -262,16 +272,15 @@ def is_retired_work(state: TaskState) -> bool:
     return scenario_id is not None and state.reason == word_retired_work(scenario_id)
 
 
-def _is_titled(state: TaskState, head: str) -> bool:
-    return state.status in UNSETTLED_STATUSES and extract_title(state.task.prompt).startswith(head)
-
-
 def find_fixed_scenario(state: TaskState, scenarios: Sequence[StoredScenario]) -> int | None:
     """The scenario of ``scenarios`` whose fix task ``state`` is, if it is one."""
     if state.origin != SCENARIO_FIX_ORIGIN:
         return None
-    title = extract_title(state.task.prompt)
-    found = (stored.id for stored in scenarios if title.startswith(_word_fix_head(stored.id)))
+    found = (
+        stored.id
+        for stored in scenarios
+        if is_on_scenario(state, stored.id, _word_fix_head(stored.id))
+    )
     return next(found, None)
 
 
@@ -296,20 +305,22 @@ def _word_arbiter_head(scenario_id: int) -> str:
     return f"{ARBITER_HEAD_PREFIX}{name_scenario(scenario_id)}:"
 
 
-def read_judged_scenario(prompt: str) -> int | None:
-    """The scenario an arbiter's task, by its ``prompt``'s title, judges, or none when it isn't
-    one."""
-    title = extract_title(prompt)
+def read_judged_scenario(state: TaskState) -> int | None:
+    """The scenario the arbiter's task ``state`` judges, by its ``scenarios``, or, for one saved
+    before they were kept, by its prompt's title; none when it isn't one."""
+    if state.scenarios:
+        return state.scenarios[0] if state.task.role == ARBITER else None
+    title = extract_title(state.task.prompt)
     if not title.startswith(ARBITER_HEAD_PREFIX):
         return None
     name, colon, _ = title.removeprefix(ARBITER_HEAD_PREFIX).partition(":")
     return parse_scenario_name(name) if colon else None
 
 
-def refuse_judging(prompt: str, scenario_id: int) -> str | None:
-    """Why the task of ``prompt`` can't judge the scenario ``scenario_id``, or none: an arbiter
-    judges only the scenario its title names."""
-    judged = read_judged_scenario(prompt)
+def refuse_judging(state: TaskState | None, scenario_id: int) -> str | None:
+    """Why the task ``state`` can't judge the scenario ``scenario_id``, or none: an arbiter
+    judges only the scenario it was queued for, and a task off the board judges none."""
+    judged = None if state is None else read_judged_scenario(state)
     if judged is None:
         return NOT_ARBITER
     if judged != scenario_id:

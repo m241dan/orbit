@@ -89,6 +89,7 @@ export interface ProtocolMessages {
   PeerMessageSent?: PeerMessageSent;
   PlannerDepthChanged?: PlannerDepthChanged;
   ProgressNoted?: ProgressNoted;
+  ProvedFinding?: ProvedFinding;
   ReadMemoryUse?: ReadMemoryUse;
   ReasoningMessage?: ReasoningMessage;
   ReleaseHold?: ReleaseHold;
@@ -1479,6 +1480,12 @@ export interface TasksChanged {
  * did; a review's times are its review tasks' own. Each is none until known, as for a task
  * from before they were kept. ``brief`` says its prompt is the title alone, for a frontend that
  * asked for ``brief_tasks``.
+ *
+ * ``scenarios`` holds the ids of the hidden scenarios the task works on: the lines a scenario
+ * writer's task lists, with each it proposes, or the one scenario a repair, an arbiter or a
+ * scenario's fix works on; empty for every other task, and for one saved before they were
+ * kept. ``proves`` is the finding a prover's task proves (see :class:`ProvedFinding`), none for
+ * every other task.
  */
 export interface TaskState {
   attempt?: number;
@@ -1496,11 +1503,13 @@ export interface TaskState {
   merge?: ("merged" | "rebased" | "conflict" | "blocked" | "detached") | null;
   origin?: string;
   proposed_by?: string | null;
+  proves?: ProvedFinding | null;
   queued_as?: "task" | "review";
   reason?: string;
   reason_detail?: string;
   reviewed?: string[];
   round?: number;
+  scenarios?: number[];
   started_at?: string | null;
   status?:
     | "draft"
@@ -1535,6 +1544,14 @@ export interface FindingState {
   reason?: string | null;
   task?: string | null;
   title: string;
+}
+/**
+ * The finding a prover's task proves: the lens review ``task`` that reported it, and the
+ * ``finding``'s id among that task's findings.
+ */
+export interface ProvedFinding {
+  finding: string;
+  task: string;
 }
 /**
  * What changed in the task list, sent after every change to which tasks it holds or their

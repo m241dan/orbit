@@ -1,8 +1,10 @@
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
+from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.refusals import ArgumentsRefused
 from orbit.agent.domain.roles import RoleAvailability
 from orbit.agent.domain.scenario_judging import (
@@ -26,6 +28,8 @@ from orbit.agent.domain.scenario_judging import (
     find_scenario_plans,
     find_stale,
     is_failure_over,
+    is_fixing,
+    is_judging,
     is_retired_work,
     list_retired_work,
     read_judged_scenario,
@@ -58,6 +62,7 @@ from orbit.protocol import (
     CODER,
     SCENARIO_FIX_ORIGIN,
     SCENARIO_ORIGIN,
+    SCENARIO_WRITER,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -70,6 +75,7 @@ OUTPUT_LINE = "AssertionError: expected quartz-refused-41"
 FILES = ScenarioFiles({"test_login.py": f"def test_login():\n    {FILE_LINE}\n"}, ("pytest",))
 WORDS = "A login with an expired token is let in; it should be refused."
 RECORD = "docs/plans/00112-feature-hidden-scenarios.md"
+NOW = datetime(2027, 1, 1, 9, 0, tzinfo=UTC)
 
 
 def stored(
@@ -96,6 +102,10 @@ def task(
     return TaskState(
         id=task_id, task=TaskSpec(prompt=prompt, role=role), status=status, origin=origin
     )
+
+
+def linked(state: TaskState, *scenarios: int) -> TaskState:
+    return state.model_copy(update={"scenarios": scenarios})
 
 
 def test_a_judgement_reads_its_scenario_verdict_and_trimmed_words() -> None:
@@ -393,13 +403,13 @@ def test_a_stale_verdict_is_worded_by_its_scenario() -> None:
         ("Judge hidden scenario S-1: x", None),
         ("Make S1's behaviour hold: x", None),
         ("Fix it.\n\nJudge hidden scenario S1: x", None),
-        ("", None),
+        ("x", None),
     ],
 )
 def test_the_judged_scenario_is_read_from_an_arbiters_title(
     prompt: str, judged: int | None
 ) -> None:
-    assert read_judged_scenario(prompt) == judged
+    assert read_judged_scenario(task(prompt, SCENARIO_ORIGIN, ARBITER)) == judged
 
 
 @pytest.mark.parametrize(
@@ -414,11 +424,131 @@ def test_the_judged_scenario_is_read_from_an_arbiters_title(
 def test_an_arbiter_may_judge_only_the_scenario_its_title_names(
     prompt: str, scenario_id: int, refusal: str | None
 ) -> None:
-    assert refuse_judging(prompt, scenario_id) == refusal
+    assert refuse_judging(task(prompt, SCENARIO_ORIGIN, ARBITER), scenario_id) == refusal
 
 
 def test_an_arbiters_prompt_names_the_scenario_it_judges() -> None:
-    assert read_judged_scenario(word_arbiter_prompt(stored(scenario_id=7), ())) == 7
+    prompt = word_arbiter_prompt(stored(scenario_id=7), ())
+    assert read_judged_scenario(task(prompt, SCENARIO_ORIGIN, ARBITER)) == 7
+
+
+def test_an_arbiter_linked_to_its_scenario_judges_it_whatever_its_title() -> None:
+    arbiter = linked(task("Look at it", SCENARIO_ORIGIN, ARBITER), 4)
+    assert read_judged_scenario(arbiter) == 4
+
+
+def test_a_linked_arbiter_may_judge_only_its_scenario_not_the_one_its_title_names() -> None:
+    arbiter = linked(task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER), 4)
+    assert refuse_judging(arbiter, 1) == "This task judges S4 only, not S1."
+    assert refuse_judging(arbiter, 4) is None
+
+
+def test_a_linked_task_of_another_role_judges_nothing() -> None:
+    writer = linked(task(ARBITER_HEAD, SCENARIO_ORIGIN, SCENARIO_WRITER), 1)
+    assert refuse_judging(writer, 1) == NOT_ARBITER
+
+
+def test_a_task_off_the_board_judges_nothing() -> None:
+    assert refuse_judging(None, 1) == NOT_ARBITER
+
+
+@pytest.mark.parametrize(
+    ("state", "judging"),
+    [
+        (linked(task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER), 1), True),
+        (linked(task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER), 2), False),
+        (linked(task("Judge it", SCENARIO_ORIGIN, ARBITER), 1), True),
+        (task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER), True),
+        (linked(task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, "completed"), 1), False),
+        (linked(task(ARBITER_HEAD, SCENARIO_ORIGIN, CODER), 1), False),
+    ],
+    ids=[
+        "linked to it",
+        "titled for it but linked to another",
+        "linked whatever its title",
+        "saved before links, by its title",
+        "linked but settled",
+        "linked but not an arbiter",
+    ],
+)
+def test_an_arbiter_judges_the_scenario_it_is_linked_to_or_titled_for_when_unlinked(
+    state: TaskState, judging: bool
+) -> None:
+    assert is_judging(state, 1) is judging
+
+
+@pytest.mark.parametrize(
+    ("state", "fixing"),
+    [
+        (linked(task(FIX_HEAD, SCENARIO_FIX_ORIGIN), 1), True),
+        (linked(task(FIX_HEAD, SCENARIO_FIX_ORIGIN), 2), False),
+        (linked(task("Fix the login", SCENARIO_FIX_ORIGIN), 1), True),
+        (task(FIX_HEAD, SCENARIO_FIX_ORIGIN), True),
+        (linked(task(FIX_HEAD, "manual"), 1), False),
+    ],
+    ids=[
+        "linked to it",
+        "titled for it but linked to another",
+        "linked whatever its title",
+        "saved before links, by its title",
+        "linked but of another origin",
+    ],
+)
+def test_a_fix_fixes_the_scenario_it_is_linked_to_or_titled_for_when_unlinked(
+    state: TaskState, fixing: bool
+) -> None:
+    assert is_fixing(state, 1) is fixing
+
+
+def test_arbiters_linked_to_another_scenario_arent_counted_for_the_titled_one() -> None:
+    tasks = (
+        linked(task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, "completed", "1"), 1),
+        linked(task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, "completed", "2"), 2),
+        linked(task("Judge it", SCENARIO_ORIGIN, ARBITER, "gave_up", "3"), 1),
+        task(ARBITER_HEAD, SCENARIO_ORIGIN, ARBITER, "gave_up", "4"),
+    )
+    assert count_arbiters(1, tasks) == 3
+
+
+def test_a_linked_fix_names_its_scenario_whatever_its_title() -> None:
+    fix = linked(task(FIX_HEAD, SCENARIO_FIX_ORIGIN, "completed"), 2)
+    assert find_fixed_scenario(fix, (stored(), stored(scenario_id=2))) == 2
+
+
+def test_retiring_a_scenario_cancels_its_linked_arbiters_and_fixes_alone() -> None:
+    tasks = (
+        linked(task("Judge it", SCENARIO_ORIGIN, role=ARBITER, task_id="1"), 1),
+        linked(task("Fix it", SCENARIO_FIX_ORIGIN, task_id="2"), 1),
+        linked(task(ARBITER_HEAD, SCENARIO_ORIGIN, role=ARBITER, task_id="3"), 2),
+        linked(task(FIX_HEAD, SCENARIO_FIX_ORIGIN, task_id="4"), 2),
+        task(FIX_HEAD, SCENARIO_FIX_ORIGIN, task_id="5"),
+    )
+    assert list_retired_work(1, tasks) == ("1", "2", "5")
+
+
+FALLBACK_PROMPT = "Fix the failing checks of task 9: Unit tests failed"
+
+
+def test_a_fallback_fix_of_a_scenarios_fix_task_isnt_fixing_the_scenario() -> None:
+    board = TaskBoard()
+    fix_id = board.add_triggered(TaskSpec(prompt=FIX_HEAD), SCENARIO_FIX_ORIGIN, scenarios=(1,))
+    fallback_id = board.add(TaskSpec(prompt=FALLBACK_PROMPT), fixes=fix_id)
+    fallback = board.get(fallback_id)
+    assert (fallback.origin, fallback.scenarios) == (SCENARIO_FIX_ORIGIN, ())
+    assert not is_fixing(fallback, 1)
+    assert is_fixing(board.get(fix_id), 1)
+
+
+def test_a_fallback_fix_whose_scenario_fix_task_was_removed_isnt_fixing_the_scenario() -> None:
+    board = TaskBoard()
+    fix_id = board.add_triggered(TaskSpec(prompt=FIX_HEAD), SCENARIO_FIX_ORIGIN, scenarios=(1,))
+    fallback_id = board.add(TaskSpec(prompt=FALLBACK_PROMPT), fixes=fix_id)
+    board.finish(fix_id, "unverified", NOW)
+    board.remove(fix_id)
+    fallback = board.get(fallback_id)
+    assert fallback.fixes_removed == (fix_id,)
+    assert not is_fixing(fallback, 1)
+    assert list_retired_work(1, board.tasks) == ()
 
 
 @pytest.mark.parametrize(

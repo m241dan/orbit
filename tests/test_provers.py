@@ -46,6 +46,7 @@ from orbit.protocol import (
     STALE_DOCS_KIND,
     ActivateSession,
     Event,
+    ProvedFinding,
     RemoveTask,
     RunTasks,
     Snapshot,
@@ -262,6 +263,8 @@ async def test_a_commit_review_proves_only_its_provable_findings_before_the_merg
     ]
     assert tasks[3].queued_as == "review"
     assert tasks[3].reviewed == ("1",)
+    assert tasks[3].proves == ProvedFinding(task="2", finding="F1")
+    assert [t.proves for t in tasks if t.task.role != PROVER] == [None] * 4
     assert tasks[3].task.prompt.startswith("Prove finding F1 of the review of commit")
     assert proofs(tasks[1]) == [("F1", "unproven"), ("F2", "not_applicable")]
     assert proofs(tasks[2]) == [("F3", "not_applicable")]
@@ -312,6 +315,10 @@ async def test_provers_past_proofs_per_review_leave_their_findings_unproven_with
     assert provers == [
         "Prove finding F3 of the review of commit c1",
         "Prove finding F1 of the review of commit c1",
+    ]
+    assert [t.proves for t in board(events) if t.task.role == PROVER] == [
+        ProvedFinding(task="2", finding="F3"),
+        ProvedFinding(task="2", finding="F1"),
     ]
     assert notes(seen[0]) == [
         ("F1", "unproven", "The case can't happen.", "5"),

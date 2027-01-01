@@ -22,6 +22,7 @@ from orbit.agent.domain.proving import (
     is_proven_by,
     is_proving_done,
     is_review_due,
+    link_proved_finding,
     mark_proven,
     mark_unproven,
     read_cannot_prove,
@@ -49,6 +50,7 @@ from orbit.protocol import (
     UNHANDLED_FAILURE_KIND,
     WEAK_TEST_KIND,
     FindingKind,
+    ProvedFinding,
     TaskSpec,
     TaskState,
     TaskStatus,
@@ -424,3 +426,12 @@ def test_a_provers_finding_is_the_one_it_was_booked_for() -> None:
     group = add_prover(reviewed(found(1), found(2)), "F2", "7")
     assert find_proved_finding(group, "7") == replace(found(2), prover="7")
     assert find_proved_finding(group, "8") is None
+
+
+def test_a_provers_task_proves_the_finding_of_the_lens_task_that_reported_it() -> None:
+    finding = Finding("F2", "bugs-reviewer", "Crash", "", "normal", reported_in="7")
+    assert link_proved_finding(finding) == ProvedFinding(task="7", finding="F2")
+
+
+def test_a_finding_no_lens_task_reported_links_no_prover_to_it() -> None:
+    assert link_proved_finding(Finding("F2", "bugs-reviewer", "Crash", "", "normal")) is None
