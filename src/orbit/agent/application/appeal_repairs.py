@@ -23,6 +23,7 @@ from orbit.agent.application.spec_change import CarriedSpec, read_base_spec_copy
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.appeals import (
     NOTHING_TO_REPAIR,
+    AgreedChanges,
     Appeal,
     SpecBase,
     has_repair_waiting,
@@ -54,6 +55,7 @@ from orbit.agent.domain.repairs import (
     VariantChange,
     check_repair_texts,
     choose_repair_subject,
+    choose_run_files,
     choose_variant_change,
     pick_variant_files,
     refuse_repair_files,
@@ -88,12 +90,13 @@ class RepairSite:
 @dataclass(frozen=True)
 class _Copy:
     """Orbit's copy of the spec folder for an appealing task: the folder at the commit it's read
-    at, ``base``, the carried ``proofs``, and the files laid over the commit's with the command
-    running each subfolder, ``spec``."""
+    at, ``base``, the carried ``proofs``, the files laid over the commit's with the command
+    running each subfolder, ``spec``, and the changes its task's appeals already ``agreed``."""
 
     base: SpecBase
     proofs: tuple[StoredProof, ...]
     spec: RepairCopy
+    agreed: AgreedChanges
 
 
 @dataclass(frozen=True)
@@ -185,7 +188,10 @@ class AppealRepairs:
         carried = CarriedSpec(proofs, select_copy_session_commands(proofs, session), agreed)
         copy = await read_base_spec_copy(site.tree, site.spec_folder, commit, carried)
         return _Copy(
-            SpecBase(copy.folder, copy.listed), proofs, RepairCopy(copy.files, copy.commands)
+            SpecBase(copy.folder, copy.listed),
+            proofs,
+            RepairCopy(copy.files, copy.commands),
+            agreed,
         )
 
     async def _read_judged_copy(
@@ -254,11 +260,12 @@ class AppealRepairs:
         hidden = await self._read_variant(request.hidden, subject, read, commit)
         if isinstance(hidden, ProofRefused):
             return ProofRefused(word_variant_refusal(subject, hidden.reason))
-        verdict = await self._confirm(task_id, subject, texts, commit)
+        files = choose_run_files(subject, texts, copy.agreed)
+        verdict = await self._confirm(task_id, subject, files, commit)
         if isinstance(verdict, ProofRefused):
             return verdict
         unfailed = await self._check_variant(
-            task_id, subject, texts, _VariantRun(commit, copy.base.folder, hidden)
+            task_id, subject, files, _VariantRun(commit, copy.base.folder, hidden)
         )
         if unfailed is not None:
             return ProofRefused(word_variant_refusal(subject, unfailed.reason))
@@ -302,11 +309,15 @@ class AppealRepairs:
         return picked if isinstance(picked, dict) else ProofRefused(picked.reason)
 
     async def _check_variant(
-        self, task_id: str, subject: RepairSubject, texts: Mapping[str, str], run: _VariantRun
+        self,
+        task_id: str,
+        subject: RepairSubject,
+        files: Mapping[str, str | None],
+        run: _VariantRun,
     ) -> ProofRefused | None:
         """Why the repaired test's new hidden variant doesn't run as its proof must: failing at
         the reviewed commit while the proof hasn't landed, and else passing or failing on an
-        assertion on the coder's work; none when it does, or there's none."""
+        assertion on the coder's work holding ``files``; none when it does, or there's none."""
         proof = subject.proof
         if proof is None or not run.hidden:
             return None
@@ -315,15 +326,18 @@ class AppealRepairs:
         runs = self._site.runs
         if subject.commit is not None:
             return await runs.check_variant(task_id, subject.commit, subject.command, variant)
-        work = VariantWork(run.commit, {**subject.texts, **texts}, subject.command)
+        work = VariantWork(run.commit, files, subject.command)
         return await runs.check_variant_ran(task_id, work, variant)
 
     async def _confirm(
-        self, task_id: str, subject: RepairSubject, texts: Mapping[str, str], commit: str
+        self,
+        task_id: str,
+        subject: RepairSubject,
+        files: Mapping[str, str | None],
+        commit: str,
     ) -> ProofVerdict:
         runs = self._site.runs
         checkout = AskedCheckout(name_repair_checkout(task_id), task_id)
-        files = {**subject.texts, **texts}
         match subject.kind:
             case "rule":
                 at = subject.commit or commit
@@ -339,7 +353,11 @@ class AppealRepairs:
                 assert_never(unexpected)
 
     async def _confirm_test(
-        self, checkout: AskedCheckout, subject: RepairSubject, files: Mapping[str, str], commit: str
+        self,
+        checkout: AskedCheckout,
+        subject: RepairSubject,
+        files: Mapping[str, str | None],
+        commit: str,
     ) -> ProofVerdict:
         runs = self._site.runs
         if subject.commit is not None:

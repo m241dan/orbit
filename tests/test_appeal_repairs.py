@@ -1,12 +1,14 @@
 import asyncio
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
+from orbit.agent.application.appeal_repairs import AppealRepairs
+from orbit.agent.application.appeals import Appeals
 from orbit.agent.application.check_slots import CheckSlots
 from orbit.agent.application.control_plane import PlaneParts
 from orbit.agent.application.habitat_builder import HabitatCheckouts
@@ -30,6 +32,7 @@ from orbit.agent.domain.mounts import SpecMount
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import MAX_PROOF_BYTES, MAX_PROOF_FILES, TOO_MANY_FILES
 from orbit.agent.domain.repairs import (
+    RepairRequest,
     word_no_rule_command,
     word_repair_proofs_unread,
     word_variant_unsaved,
@@ -170,7 +173,9 @@ class RepairSteps(PlacedSteps):
     run out, a repair's run on the coder's work as :attr:`repair_outcomes` say, passing once they
     run out, and a rule's runs as :attr:`outcomes` names them, but in a hidden variant's checkout
     as :attr:`hidden_outcomes` names them; each repair run's command is in
-    :attr:`repair_commands`, and each run's name and command in :attr:`commands`."""
+    :attr:`repair_commands`, and each run's name and command in :attr:`commands`. A repair run
+    fails collecting the spec folder unless :attr:`checkouts` wrote its checkout holding each of
+    :attr:`collected`'s texts."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -182,6 +187,8 @@ class RepairSteps(PlacedSteps):
         self.variant_outcomes: list[StepOutcome] = []
         self.hidden_outcomes: dict[str, StepOutcome] = {}
         self.copies: FakeSpecCopies | None = None
+        self.checkouts: FakeCheckouts | None = None
+        self.collected: dict[str, str] = {}
 
     async def __call__(
         self, step: VerificationStep, root: str, place: ContainerPlace
@@ -193,7 +200,7 @@ class RepairSteps(PlacedSteps):
             return StepFailed("1 failed", 1)
         return (
             self._run_hidden(step.name, root)
-            or self._run_confirmation(step)
+            or self._run_confirmation(step, root)
             or self._run_variant(step.name)
             or outcome
         )
@@ -201,13 +208,33 @@ class RepairSteps(PlacedSteps):
     def _run_hidden(self, name: str, root: str) -> StepOutcome | None:
         return self.hidden_outcomes.get(name) if "/hidden-" in root else None
 
-    def _run_confirmation(self, step: VerificationStep) -> StepOutcome | None:
+    def _run_confirmation(self, step: VerificationStep, root: str) -> StepOutcome | None:
         if step.name.startswith("Proof run"):
             return self.proof_outcomes.pop(0) if self.proof_outcomes else ASSERTED
         if step.name == REPAIR_RUN:
             self.repair_commands.append(step.command)
-            return self.repair_outcomes.pop(0) if self.repair_outcomes else StepPassed("1 passed")
+            return self._fail_collecting(root) or (
+                self.repair_outcomes.pop(0) if self.repair_outcomes else StepPassed("1 passed")
+            )
         return None
+
+    def _fail_collecting(self, root: str) -> StepOutcome | None:
+        held = self._read_written(root)
+        missing = next(
+            (path for path, text in self.collected.items() if held.get(path) != text), None
+        )
+        if missing is None:
+            return None
+        return StepFailed(f"ERROR collecting {missing}\nImportError: cannot import name", 2)
+
+    def _read_written(self, root: str) -> dict[str, str | None]:
+        written = [] if self.checkouts is None else self.checkouts.written
+        return {
+            path: text
+            for checkout, files in written
+            if checkout == root
+            for path, text in files.items()
+        }
 
     def _run_variant(self, name: str) -> StepOutcome | None:
         """A variant's run: at the reviewed commit as :attr:`variant_outcomes` say, failing on an
@@ -396,6 +423,7 @@ async def place_rig(
     tree.since["c1"] = ["Add feature 1"]
     heard, checkouts, copies, steps = Heard(), FakeCheckouts(), FakeSpecCopies(), RepairSteps()
     steps.copies = copies
+    steps.checkouts = checkouts
     handed = HandedFiles(place_contract, copies)
     mounts = RunMounts(UNREGISTERED_WORKSPACE, checkouts, LOCAL_MIRROR, find_no_uploads, handed)
     session, _, launcher = session_for(
@@ -1635,4 +1663,178 @@ async def test_a_variant_over_the_files_a_proof_holds_with_the_repaired_tests_is
     [reply] = rig.heard.repaired
     assert reply.is_error and reply.text.startswith(TOO_MANY_FILES)
     assert await read_stored_variant(rig) == {OLD_VARIANT_FILE: OLD_VARIANT_TEXT}
+    await rig.close()
+
+
+LEXER_FILE = "spec/bug-regression/test_lexer.py"
+LEXER_TEXT = "from app import tokenize\n\n\ndef test_lexer():\n    assert tokenize('') == []\n"
+LEXER_REPAIRED = (
+    "from app.lexing import tokenize\n\n\ndef test_lexer():\n    assert tokenize('') == []\n"
+)
+OTHER_TASKS_TEXT = "from elsewhere import tokenize\n"
+
+
+def lexer_tree(marker: str = TESTS_MARKER, files: dict[str, str] | None = None) -> FakeTree:
+    """A tree whose base, and the coder's kept work with it, hold the spec folder with the lexer
+    test, the ``files`` beside it, the parse test unless given, and ``marker``."""
+    tree = FakeTree()
+    held = {"spec/orbit.toml": marker, LEXER_FILE: LEXER_TEXT, **(files or {TEST_FILE: TEST_TEXT})}
+    tree.tracked = {tree.base: list(held)}
+    tree.files = {(tree.base, path): text for path, text in held.items()}
+    return tree
+
+
+def repair_lexer_then(edits: dict[str, str | None], request: dict[str, Any]) -> Cast:
+    """A coder appealing the lexer test, whose repair is agreed, then appealing ``request``'s
+    first file, repaired by a prover whose copy holds ``edits``, then completing."""
+
+    def cast(heard: Heard, checkouts: FakeCheckouts) -> tuple[Script, ...]:
+        return (
+            appeals(heard, "repair", LEXER_FILE),
+            repairs(heard, checkouts, {LEXER_FILE: LEXER_REPAIRED}, repairing((LEXER_FILE,))),
+            appeals(heard, "repair", request["files"][0]),
+            repairs(heard, checkouts, edits, request),
+            completes(heard),
+        )
+
+    return cast
+
+
+def second_repair(*files: str, **changed: Any) -> dict[str, Any]:
+    return repairing(files) | {"appeal": "A2"} | changed
+
+
+def find_written(rig: Rig, kind: str) -> dict[str, str | None]:
+    *_, (checkout, _) = [made for made in rig.checkouts.made if f"/{kind}-" in made[0]]
+    *_, files = [files for path, files in rig.checkouts.written if path == checkout]
+    return files
+
+
+async def lexer_repaired_then(
+    edits: dict[str, str | None], request: dict[str, Any], **placing: Any
+) -> Rig:
+    """A session whose coder's work breaks the lexer test's old version, collecting the spec folder
+    failing unless a run holds its repair, whose coder has it repaired and then hands ``request``
+    in; returned once the task completed or the planner heard an appeal."""
+    placed = await place_rig(repair_lexer_then(edits, request), **placing)
+    placed.steps.collected = {LEXER_FILE: LEXER_REPAIRED}
+    rig = await open_rig(placed)
+    rig.steps.outcomes = dict(FLAGGED)
+    await eventually(lambda: rig.task().status == "completed" or len(rig.heard.planner) == 1)
+    return rig
+
+
+async def test_a_repair_is_confirmed_over_the_repair_already_agreed_for_its_task() -> None:
+    rig = await lexer_repaired_then(
+        {TEST_FILE: NEW_TEXT}, second_repair(TEST_FILE), proof=None, tree=lexer_tree()
+    )
+
+    assert [reply.text.split(":")[0] for reply in rig.heard.repaired] == [
+        f"Orbit confirmed your repair of {LEXER_FILE}",
+        f"Orbit confirmed your repair of {TEST_FILE}",
+    ]
+    assert find_written(rig, "repair") == {LEXER_FILE: LEXER_REPAIRED, TEST_FILE: NEW_TEXT}
+    lane = work_lane_of(rig.session)
+    assert lane is not None
+    assert [appeal.agreed for appeal in lane.appeals.appeals] == [
+        {LEXER_FILE: LEXER_REPAIRED},
+        {TEST_FILE: NEW_TEXT},
+    ]
+    await rig.close()
+
+
+async def test_a_repairs_new_variant_runs_on_the_coders_work_over_the_agreed_repair() -> None:
+    landed = replace(VARIANT_PROOF, state="landed")
+    request = second_repair(TEST_FILE, hidden=[NEW_VARIANT_FILE])
+
+    rig = await lexer_repaired_then(VARIANT_EDITS, request, proof=landed, tree=lexer_tree())
+
+    assert [reply.is_error for reply in rig.heard.repaired] == [False, False]
+    assert find_written(rig, "hidden") == {LEXER_FILE: LEXER_REPAIRED, TEST_FILE: NEW_TEXT}
+    assert await read_stored_variant(rig) == {NEW_VARIANT_FILE: NEW_VARIANT_TEXT}
+    await rig.close()
+
+
+async def test_a_rules_repair_runs_on_the_coders_work_over_the_agreed_repair() -> None:
+    edits: dict[str, str | None] = {RULE_FILE: STRICTER, FLAG_FILE: REPAIRED_FLAG}
+    tree = lexer_tree(f"{LINT_MARKER}{TESTS_MARKER}", RULE_FILES)
+
+    rig = await lexer_repaired_then(
+        edits, second_repair(RULE_FILE, FLAG_FILE), proof=None, tree=tree, others=(LANDED_RULE,)
+    )
+
+    assert [reply.is_error for reply in rig.heard.repaired] == [False, False]
+    assert find_written(rig, "repair") == {LEXER_FILE: LEXER_REPAIRED, **edits}
+    await rig.close()
+
+
+async def test_another_tasks_agreed_repair_isnt_laid_over_a_repair() -> None:
+    other_tasks = Appeal(
+        "A1",
+        "1",
+        LEXER_FILE,
+        "repair",
+        REASON,
+        state="answered",
+        verdict="change",
+        answered_by="prover",
+        agreed={LEXER_FILE: OTHER_TASKS_TEXT},
+    )
+    cast = repair_appealed({TEST_FILE: NEW_TEXT}, second_repair(TEST_FILE))
+    placed = await place_rig(cast, None, lexer_tree())
+    placed.store.saved = [
+        placed.store.last.model_copy(update={"appeals": (other_tasks,), "last_appeal": 1})
+    ]
+    rig = await open_rig(placed)
+
+    await eventually(lambda: rig.task().status == "completed")
+
+    assert find_written(rig, "repair") == {TEST_FILE: NEW_TEXT}
+    await rig.close()
+
+
+class AgreedReads:
+    """Counts, in :attr:`counts`, one per repair handed in, the reads of the changes appeals
+    agreed made while it's judged: from its hand-in until it's agreed or refused."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.counts: list[int] = []
+        self._judging = False
+        collect, repair, agree = Appeals.collect_agreed, AppealRepairs.repair, Appeals.agree_repair
+
+        def counted(appeals: Appeals, task_ids: Collection[str]) -> dict[str, str | None]:
+            if self._judging:
+                self.counts[-1] += 1
+            return collect(appeals, task_ids)
+
+        async def judged(
+            repairs: AppealRepairs, task_id: str, request: RepairRequest, copy_root: str
+        ) -> Reply:
+            self.counts.append(0)
+            self._judging = True
+            try:
+                return await repair(repairs, task_id, request, copy_root)
+            finally:
+                self._judging = False
+
+        async def agreed(appeals: Appeals, *arguments: Any) -> Reply:
+            self._judging = False
+            return await agree(appeals, *arguments)
+
+        monkeypatch.setattr(Appeals, "collect_agreed", counted)
+        monkeypatch.setattr(AppealRepairs, "repair", judged)
+        monkeypatch.setattr(Appeals, "agree_repair", agreed)
+
+
+async def test_a_repairs_confirmation_reads_the_agreed_changes_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    reads = AgreedReads(monkeypatch)
+
+    rig = await lexer_repaired_then(
+        {TEST_FILE: NEW_TEXT}, second_repair(TEST_FILE), proof=None, tree=lexer_tree()
+    )
+
+    assert [reply.is_error for reply in rig.heard.repaired] == [False, False]
+    assert reads.counts == [1, 1]
     await rig.close()

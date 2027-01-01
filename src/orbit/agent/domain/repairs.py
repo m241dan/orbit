@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from orbit.agent.domain.appeals import (
+    AgreedChanges,
     SpecBase,
     list_folder_rule_files,
     list_repair_files,
@@ -277,6 +278,22 @@ def pick_variant_files(
     if isinstance(picked, CopyFilesRefused):
         return picked
     return {path: picked[path] for path in hidden}
+
+
+def lay_over_agreed(agreed: AgreedChanges, texts: Mapping[str, str]) -> dict[str, str | None]:
+    """The files a repair's run on the coder's work holds: the changes already ``agreed`` for its
+    task, beneath the repaired test's own new ``texts``, which win on the same path."""
+    return {**agreed, **texts}
+
+
+def choose_run_files(
+    subject: RepairSubject, texts: Mapping[str, str], agreed: AgreedChanges
+) -> Mapping[str, str | None]:
+    """The files a repair of ``subject`` with the new ``texts`` runs with: the test's as it was
+    reviewed, at its reviewed commit, or laid over the changes already ``agreed`` for its task, on
+    the coder's work."""
+    repaired = {**subject.texts, **texts}
+    return repaired if subject.commit is not None else lay_over_agreed(agreed, repaired)
 
 
 def choose_variant_change(

@@ -106,7 +106,7 @@ class VariantWork:
     holding ``files``, the variant run by ``command``."""
 
     commit: str
-    files: Mapping[str, str]
+    files: Mapping[str, str | None]
     command: tuple[str, ...]
 
 
@@ -360,7 +360,7 @@ class ProofRuns:
         self,
         checkout: AskedCheckout,
         commit: str,
-        files: Mapping[str, str],
+        files: Mapping[str, str | None],
         command: tuple[str, ...],
         folder_command: tuple[str, ...] | None = None,
     ) -> CheckoutRuns | ProofRefused:
@@ -383,7 +383,7 @@ class ProofRuns:
         self,
         checkout: AskedCheckout,
         commit: str,
-        files: Mapping[str, str],
+        files: Mapping[str, str | None],
         command: tuple[str, ...],
     ) -> CheckoutRuns | ProofRefused:
         """Run a test's ``command`` once in a fresh ``checkout`` at ``commit`` holding ``files``,
@@ -432,7 +432,7 @@ class ProofRuns:
         self,
         checkout: AskedCheckout,
         commit: str,
-        files: Mapping[str, str],
+        files: Mapping[str, str | None],
         commands: RuleCommands,
         examples: RuleExamples,
     ) -> RuleRuns | ProofRefused:
@@ -463,7 +463,7 @@ class ProofRuns:
         self,
         name: str,
         commit: str,
-        files: Mapping[str, str],
+        files: Mapping[str, str | None],
         steps: tuple[VerificationStep, ...],
         holding: _Holding,
     ) -> CheckoutRuns | RunsUnstarted:
@@ -476,7 +476,7 @@ class ProofRuns:
         self,
         image: StepImage,
         checkout: Checkout,
-        files: Mapping[str, str],
+        files: Mapping[str, str | None],
         steps: tuple[VerificationStep, ...],
         holding: _Holding,
     ) -> CheckoutRuns | RunsUnstarted:
@@ -495,7 +495,7 @@ class ProofRuns:
 
     @asynccontextmanager
     async def _enter_holding(
-        self, files: Mapping[str, str], holding: _Holding, root: str
+        self, files: Mapping[str, str | None], holding: _Holding, root: str
     ) -> AsyncIterator[None]:
         await self._site.checkouts.write_files(root, files)
         async with holding.hold():

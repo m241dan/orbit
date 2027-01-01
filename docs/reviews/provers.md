@@ -393,6 +393,13 @@ own, or the task's own proofs' alone when those can't be read:
   commit while its proof hasn't landed and on the coder's work, at the commit Orbit kept, once it
   has or when it's in the base's `lint/` folder.
 
+Every run on the coder's work, the test's, the rule's and a hidden variant's, holds the repairs
+already agreed for the appealing task and the tasks it fixes (`Appeals.collect_agreed`, read once
+per confirmation) beneath the repaired test's own files, whose new texts win on the same path
+(`choose_run_files`, `lay_over_agreed`), so the old version of a test whose repair is agreed
+doesn't break the folder's command there. Runs at the reviewed commit hold the test as it was
+reviewed, without them: they run only the proof's own command, before any of the coder's work.
+
 When a carried proof holding the test has a hidden variant, the repair task's prompt says so
 (`find_repair_scope`, `word_repair_prompt`), with nothing of the variant, and asks for a new one.
 `repair_proof` then takes an optional `hidden`, the files of a new variant of the same case, in

@@ -134,7 +134,9 @@ assertion on the coder's work, never fail before a test body runs, and a rule mu
 flag example and accept its accept example, run by a command running only that rule: its proof's,
 or for a rule of the base's `lint/` folder the session's rule proof holding it, refused when none
 does, or, to be tried again, when the session's proofs can't be read; a refusal is answered with why, as `attach_proof`'s
-are. A test whose proof has a hidden variant gets a new one with the repair, given as `hidden`
+are. Runs on the coder's work hold the repairs already agreed for the task beneath the repaired
+test's new texts (`choose_run_files`); runs at the reviewed commit hold the test as reviewed. A
+test whose proof has a hidden variant gets a new one with the repair, given as `hidden`
 and confirmed as the repaired test is, which replaces the old one once both are confirmed; with
 none, the old variant is dropped as the repair is agreed, and a variant refused refuses the
 repair, the old one kept (see

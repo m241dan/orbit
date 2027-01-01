@@ -38,7 +38,9 @@ from orbit.agent.domain.repairs import (
     VariantPlace,
     check_repair_texts,
     choose_repair_subject,
+    choose_run_files,
     choose_variant_change,
+    lay_over_agreed,
     pick_variant_files,
     read_referral,
     read_repair_request,
@@ -240,6 +242,38 @@ def test_a_variant_is_refused_missing_or_over_the_size_with_the_repaired_test(
     subject = replace(held_subject(stored({TEST: HALF})), texts={TEST: HALF})
     picked = pick_variant_files((VARIANT,), subject, texts, changed)
     assert isinstance(picked, CopyFilesRefused) and picked.reason.startswith(refusal)
+
+
+@pytest.mark.parametrize(
+    ("agreed", "texts", "laid"),
+    [
+        ({KEPT: "agreed"}, {TEST: "new"}, {KEPT: "agreed", TEST: "new"}),
+        ({TEST: "agreed", KEPT: None}, {TEST: "new"}, {TEST: "new", KEPT: None}),
+        ({}, {TEST: "new"}, {TEST: "new"}),
+    ],
+    ids=["beside", "same-path", "none-agreed"],
+)
+def test_a_repairs_new_texts_are_laid_over_the_agreed_changes_winning_on_their_paths(
+    agreed: dict[str, str | None], texts: dict[str, str], laid: dict[str, str | None]
+) -> None:
+    assert lay_over_agreed(agreed, texts) == laid
+
+
+def test_a_repair_on_the_coders_work_runs_over_the_agreed_changes() -> None:
+    landed = held_subject(stored({TEST: "t"}, state="landed"))
+    subject = replace(landed, texts={TEST: "t"}, commit=None)
+
+    files = choose_run_files(subject, {TEST: "new"}, {KEPT: "agreed"})
+
+    assert files == {KEPT: "agreed", TEST: "new"}
+
+
+def test_a_repair_at_its_reviewed_commit_runs_without_the_agreed_changes() -> None:
+    subject = replace(held_subject(stored({TEST: "t"})), texts={TEST: "t"})
+
+    files = choose_run_files(subject, {TEST: "new"}, {KEPT: "agreed"})
+
+    assert files == {TEST: "new"}
 
 
 def test_a_refused_variant_says_the_old_one_is_kept_only_when_there_is_one() -> None:
