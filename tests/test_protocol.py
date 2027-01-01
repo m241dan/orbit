@@ -4,6 +4,8 @@ import pytest
 from pydantic import ValidationError
 
 from orbit.protocol import (
+    AUTO_DONE,
+    AUTO_PLANNER_FAILED,
     CODER,
     DEFAULT_PLANNER_DEPTH,
     DEFAULT_RUNTIME,
@@ -31,6 +33,7 @@ from orbit.protocol import (
     Attach,
     AttachedFile,
     Attachment,
+    AutoEnded,
     BusyChanged,
     CancelAgent,
     CancelTurn,
@@ -176,6 +179,20 @@ def test_a_finding_of_a_kind_dumps_it_and_reads_back_as_it_was() -> None:
     finding = FindingState(id="F1", title="Off by one", lens="bugs", kind=MISSED_USER_KIND)
     assert finding.model_dump()["kind"] == "missed_user"
     assert FindingState.model_validate_json(finding.model_dump_json()) == finding
+
+
+def test_an_auto_end_without_a_reason_leaves_the_field_out_of_its_dump() -> None:
+    ended = AutoEnded(outcome=AUTO_DONE, phases=2, summary="x")
+
+    assert "reason" not in ended.model_dump()
+    assert "reason" not in ended.model_dump_json()
+
+
+def test_an_auto_end_with_a_reason_dumps_it_and_reads_back_as_it_was() -> None:
+    ended = AutoEnded(outcome=AUTO_PLANNER_FAILED, phases=1, summary="", reason="turn errored")
+
+    assert ended.model_dump()["reason"] == "turn errored"
+    assert event_adapter.validate_json(ended.model_dump_json()) == ended
 
 
 def test_message_sent_dumps_its_attached_files() -> None:
