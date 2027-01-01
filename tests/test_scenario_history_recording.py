@@ -18,6 +18,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioFiles,
     ScenarioRefused,
     StoredScenario,
+    UnrecordedRuns,
     approve_scenario,
 )
 from orbit.agent.domain.storage_halt import StorageErrorKind
@@ -33,6 +34,7 @@ from orbit.protocol import (
     ScenarioChanged,
     TaskState,
 )
+from orbit.protocol.scenarios import STUCK_RUNS
 from orbit.tracing import SpanEventName
 from tests.agent_fakes import ROLES, START, FakeStore
 from tests.attach_fakes import OPEN
@@ -40,6 +42,7 @@ from tests.attach_fakes import workspace as host_over
 from tests.connection_helpers import joined, received, say
 from tests.scenario_helpers import MARKER, SCENARIO, ScenarioSetRun
 from tests.task_clocks import NOW
+from tests.waiting import eventually
 
 WRITTEN = ScenarioFiles({"test_login.py": f"assert login(expired) == '{MARKER}'\n"}, ("pytest",))
 FAILED = StepFailed(f"E   AssertionError: {MARKER} was let in", 1)
@@ -145,6 +148,21 @@ async def test_a_confirmed_failure_records_ran_failed_after_the_unconfirmed_run(
     await fail_confirmed(run)
 
     assert history(store) == (PROPOSED, unrecorded("unconfirmed"), FAILED_STEP)
+
+
+async def test_a_run_whose_commands_stay_unread_records_one_unsent_step_counting_each() -> None:
+    store = FakeStore()
+    run = ScenarioSetRun(store)
+    scenario_id = await run.add(SCENARIO, WRITTEN)
+    store.scenario_read_failure = "database is locked"
+
+    assert run.runs.fire("scenarios") is True
+    await eventually(lambda: run.counted(scenario_id) == UnrecordedRuns(STUCK_RUNS, NOW, "unsent"))
+
+    assert history(store, scenario_id) == (
+        PROPOSED,
+        replace(unrecorded("unsent"), count=STUCK_RUNS),
+    )
 
 
 async def test_a_failure_between_passes_starts_a_new_step() -> None:
