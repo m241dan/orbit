@@ -32,6 +32,7 @@ from orbit.agent.domain.run_images import (
     is_exempt_trigger,
     refuse_work,
 )
+from orbit.agent.domain.scenario_history import build_step, take_step_if_changed
 from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     StoredScenario,
@@ -78,6 +79,7 @@ from orbit.protocol import (
     UpdateSettings,
 )
 from orbit.protocol.habitats import WorkRefusal
+from orbit.protocol.scenarios import APPROVED_STEP, RETIRED_STEP
 from orbit.tracing import Span, current_span, use_span
 
 WorkCommand = (
@@ -408,11 +410,14 @@ class WorkCommands:
         scenarios = self._parts.scenarios
         _refuse_scenario(check_approval(scenarios.stored, scenario_ids))
         approve_line = self._parts.approve_line
+        step = build_step(self._parts.clock(), APPROVED_STEP, words=approved_by)
+
+        def approve(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+            return take_step_if_changed(stored, approve_line(stored, approved_by), step)
+
         for scenario_id in scenario_ids:
             held = scenarios.find(scenario_id)
-            approved = await scenarios.change(
-                scenario_id, lambda stored: approve_line(stored, approved_by)
-            )
+            approved = await scenarios.change(scenario_id, approve)
             _refuse_scenario(approved)
             if isinstance(approved, StoredScenario) and approved != held:
                 await self._parts.scenario_approved(approved)
@@ -429,7 +434,12 @@ class WorkCommands:
                 await self._end_cancelled(state)
 
     async def _retire_scenario(self, scenario_id: int) -> tuple[TaskState, ...]:
-        _refuse_scenario(await self._parts.scenarios.change(scenario_id, retire_scenario))
+        step = build_step(self._parts.clock(), RETIRED_STEP)
+
+        def retire(stored: StoredScenario) -> StoredScenario:
+            return take_step_if_changed(stored, retire_scenario(stored), step)
+
+        _refuse_scenario(await self._parts.scenarios.change(scenario_id, retire))
         return await self._parts.scenario_retired(scenario_id)
 
     async def _answer_scenario(self, scenario_id: int, answer: str) -> None:

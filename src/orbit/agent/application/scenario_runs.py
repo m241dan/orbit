@@ -13,6 +13,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.scenario_tools import note_flaky, note_unrecorded, note_unsaved
 from orbit.agent.application.scenarios import Scenarios, ScenarioTransition
 from orbit.agent.application.set_runs import SetResult, SetRuns
+from orbit.agent.domain.scenario_history import count_run_step, count_unsent_step, record_run_step
 from orbit.agent.domain.scenario_runs import (
     CHANGED_VERSION,
     UNFIRED_VERSION,
@@ -35,7 +36,6 @@ from orbit.agent.domain.scenario_runs import (
     can_run_scenario,
     capture_versions,
     choose_seeds,
-    count_unsent_run,
     decide_run,
     drop_asked_versions,
     find_ready_scenarios,
@@ -58,7 +58,6 @@ from orbit.agent.domain.scenario_runs import (
     read_recorded_run,
     read_scenario_outputs,
     read_scenario_steps,
-    record_or_count_version,
     take_heard_fire,
     word_scenario_changed,
     word_scenario_files_unread,
@@ -71,7 +70,6 @@ from orbit.agent.domain.scenarios import (
     ScenarioRunResult,
     StoredScenario,
     UnrecordedRunReason,
-    count_unrecorded_run,
 )
 from orbit.agent.domain.verification import SCENARIO_SET, VerificationStep
 from orbit.execution.crew import Crew
@@ -84,21 +82,21 @@ def _record_as(
     snapshot: ScenarioVersion, result: ScenarioRunResult, at: datetime
 ) -> ScenarioTransition[ScenarioRefused]:
     def record(stored: StoredScenario) -> StoredScenario:
-        return record_or_count_version(stored, snapshot, result, at)
+        return record_run_step(stored, snapshot, result, at)
 
     return record
 
 
 def _count_as(reason: UnrecordedRunReason, at: datetime) -> ScenarioTransition[ScenarioRefused]:
     def count(stored: StoredScenario) -> StoredScenario:
-        return count_unrecorded_run(stored, reason, at)
+        return count_run_step(stored, reason, at)
 
     return count
 
 
 def _count_unsent_as(at: datetime) -> ScenarioTransition[ScenarioRefused]:
     def count(stored: StoredScenario) -> StoredScenario:
-        return count_unsent_run(stored, at)
+        return count_unsent_step(stored, at)
 
     return count
 

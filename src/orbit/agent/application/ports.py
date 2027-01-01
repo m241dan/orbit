@@ -50,6 +50,7 @@ from orbit.agent.domain.reviews import SuperReviewCount
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.runner_networks import GatewayTarget
 from orbit.agent.domain.runtimes import Capabilities, Failure
+from orbit.agent.domain.scenario_history import ScenarioStep
 from orbit.agent.domain.scenario_judging import ScenarioJudgement
 from orbit.agent.domain.scenarios import (
     LastRun,
@@ -1650,31 +1651,51 @@ class SessionStore(EventLog, TurnMemoryStore, RecipeImageStore, Protocol):
         :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't."""
         ...
 
-    async def add_scenario(self, scenario: Scenario) -> int:
+    async def add_scenario(self, scenario: Scenario, steps: Sequence[ScenarioStep] = ()) -> int:
         """Store ``scenario``, numbered after the highest id the workspace ever gave, so no id is
-        given twice; returns its id. Raises :class:`StoreFailed`, a :class:`StorageFailed` when
-        the database failed, when it can't be stored."""
+        given twice, with ``steps`` as the start of its history; returns its id. Raises
+        :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when it can't
+        be stored, storing neither."""
         ...
 
     async def update_scenario(self, stored: StoredScenario) -> bool:
         """Set the state of the workspace's scenario ``stored.id`` of ``stored``'s session to
-        ``stored``'s, leaving its files and command as they are; returns whether the workspace
-        had it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database failed,
-        when it can't."""
+        ``stored``'s, leaving its files and command as they are, and add the steps of a
+        :class:`ChangedScenario` to its history, as
+        :func:`~orbit.agent.domain.scenario_history.add_steps` adds them, in one write; returns
+        whether the workspace had it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when
+        the database failed, when it can't, saving neither."""
         ...
 
     async def update_scenarios(self, changed: Collection[StoredScenario]) -> frozenset[int]:
         """Set the state of each of the workspace's scenarios ``changed`` holds, of its session,
-        to its state, in one write that touches only those, leaving their files and command as
-        they are; returns the ids of those the workspace had. Raises :class:`StoreFailed`, a
-        :class:`StorageFailed` when the database failed, when it can't, saving none of them."""
+        to its state, and add the steps of each :class:`ChangedScenario` to its history, in one
+        write that touches only those, leaving their files and command as they are; returns the
+        ids of those the workspace had. Raises :class:`StoreFailed`, a :class:`StorageFailed`
+        when the database failed, when it can't, saving none of them."""
         ...
 
     async def save_scenario_files(self, stored: StoredScenario, written: ScenarioFiles) -> bool:
         """Set the state of the workspace's scenario ``stored.id`` of ``stored``'s session to
-        ``stored``'s and its files and command to ``written``, in one write; returns whether the
-        workspace had it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the
-        database failed, when it can't."""
+        ``stored``'s and its files and command to ``written``, and add the steps of a
+        :class:`ChangedScenario` to its history, in one write; returns whether the workspace had
+        it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when the database failed, when
+        it can't, saving neither."""
+        ...
+
+    async def add_scenario_steps(self, scenario_id: int, steps: Sequence[ScenarioStep]) -> bool:
+        """Add ``steps`` to the history of the workspace's scenario ``scenario_id``, as
+        :func:`~orbit.agent.domain.scenario_history.add_steps` adds them, in one write; returns
+        whether the workspace had it. Raises :class:`StoreFailed`, a :class:`StorageFailed` when
+        the database failed, when it can't, adding none of them."""
+        ...
+
+    async def list_scenario_steps(
+        self, session_id: str, scenario_id: int
+    ) -> tuple[ScenarioStep, ...]:
+        """The history of the workspace's scenario ``scenario_id`` of the session
+        ``session_id``, oldest first, none for one it hasn't. Raises :class:`ReadFailed` when it
+        can't be read or a step isn't valid."""
         ...
 
     async def save_scenario_outputs(self, outputs: Mapping[int, LastRun | None]) -> int:

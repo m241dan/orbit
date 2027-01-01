@@ -404,6 +404,22 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         "ALTER TABLE scenarios ADD COLUMN stopped TEXT",
     ),
     ("ALTER TABLE scenarios ADD COLUMN approved_by TEXT",),
+    (
+        """CREATE TABLE scenario_history (
+            id INTEGER PRIMARY KEY,
+            workspace_id TEXT NOT NULL REFERENCES workspaces (id),
+            session_id TEXT NOT NULL,
+            scenario_id INTEGER NOT NULL,
+            at TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            task_id TEXT,
+            words TEXT,
+            count INTEGER NOT NULL,
+            result TEXT
+        )""",
+        """CREATE INDEX scenario_history_scenario
+        ON scenario_history (workspace_id, session_id, scenario_id)""",
+    ),
 )
 
 

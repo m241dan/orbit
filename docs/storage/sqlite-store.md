@@ -23,7 +23,7 @@ among it), the record moves, the reports, the schedules' last-fired times and ea
 [habitat record](../habitats/records.md) with its proofs (the `habitats` and `habitat_proofs`
 tables), each workspace's [finding proofs](../reviews/proofs.md) (the `finding_proofs` and
 `proof_counters` tables), each workspace's [hidden scenarios](../verification/scenarios.md) (the
-`scenarios` and `scenario_counters` tables), the keys each workspace's
+`scenarios` and `scenario_counters` tables) with their histories (the `scenario_history` table), the keys each workspace's
 [background sets](../verification/background-sets.md#whats-remembered) reported (the
 `background_findings` table), the memory each workspace's newest turns used (the `turn_memory`
 table), the images each workspace proved for a task's own recipe (the `recipe_images` table, see
@@ -79,6 +79,20 @@ with it; stores from before them upgrade with every scenario kept and none of th
 scenario (`approved_by`, `owner` or `standing`), written with every state write and cleared to
 none as an edit makes it a draft again; stores from before it upgrade with every scenario kept,
 approved ones as approved, and it read as none (migration 49, which changes only this table).
+
+The `scenario_history` table (migration 50, which changes no other table or row) keeps a
+scenario's [history](../verification/scenarios.md#history), a row per step numbered by SQLite:
+its workspace, session and scenario, `at` as ISO text in UTC, `kind`, `task_id`, `words`,
+`count` and `result`, indexed by workspace, session and scenario; never a test's files, command,
+seed or output. `sqlite_scenarios` writes a change's steps in the transaction that writes the
+scenario's state (`add`, `update`, `update_many` and `save_files`), a scenario it doesn't have
+getting none, and `add_steps` adds steps alone, taking the session from the scenario's row. A
+run repeating its scenario's last step folds into that row, moving its `at` and adding one to
+its `count`; after each scenario's steps, one `DELETE` keeps its newest 100 rows. `list_steps`
+reads a scenario's rows oldest first; one that isn't a valid step fails the read, naming the
+scenario. Deleting a session deletes its rows in the transaction that deletes its scenarios, and
+purging a workspace deletes them with every other table's that has a `workspace_id`; stores from
+before it upgrade with every scenario kept and no history.
 
 The `turn_memory` table (migration 43, which changes no other table or row) keeps a row a turn
 as it ends (see [How a turn runs in a container](../habitats/runs.md#the-memory-a-turn-used)):

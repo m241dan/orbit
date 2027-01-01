@@ -271,14 +271,20 @@ VERDICT_COLUMNS = ("verdict_kind", "verdict_words", "stopped")
 UNRECORDED_COLUMNS = ("unrecorded_count", "unrecorded_since", "unrecorded_reason")
 
 
+HISTORY_MIGRATIONS = 1
+
+
 def drop_columns(state: Path, columns: tuple[str, ...], migrations: int) -> None:
+    """Take the store back to before the ``migrations`` that added ``columns`` to scenarios,
+    and the scenarios' histories after them."""
     with database(state) as connection:
+        connection.execute("DROP TABLE scenario_history")
         for column in columns:
             connection.execute(f"ALTER TABLE scenarios DROP COLUMN {column}")
         connection.execute(
             "DELETE FROM schema_version WHERE version > (SELECT max(version) - ? FROM"
             " schema_version)",
-            (migrations,),
+            (migrations + HISTORY_MIGRATIONS,),
         )
 
 
@@ -570,7 +576,7 @@ async def test_commands_read_for_several_ids_give_each_one_held_by_id_without_ot
 def test_commands_for_many_ids_are_read_in_one_query(
     connection: sqlite3.Connection,
 ) -> None:
-    ids = [sqlite_scenarios.add(connection, "w1", SCENARIO) for _ in range(3)]
+    ids = [sqlite_scenarios.add(connection, "w1", SCENARIO, ()) for _ in range(3)]
     statements: list[str] = []
     connection.set_trace_callback(statements.append)
 

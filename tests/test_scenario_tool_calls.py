@@ -23,6 +23,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.proving import MAX_PROOF_BYTES
 from orbit.agent.domain.roles import Role, Workspace
+from orbit.agent.domain.scenario_history import ScenarioStep
 from orbit.agent.domain.scenario_tools import (
     MAX_LIVE_SCENARIOS,
     NO_WITHOUT,
@@ -67,6 +68,7 @@ SESSION = "session-1"
 UNHEARD = ScenarioHeard(ignore_awaited, ignore_awaited)
 WRITER = "writer"
 COPY = "/state/checkouts/ws/copy-1"
+WRITER_TASK = "9"
 AT = datetime(2026, 12, 28, 9, 30, tzinfo=UTC)
 FILE_MARKER = "file-marker-5c1e"
 SENTENCE_MARKER = "sentence-marker-77ab"
@@ -273,10 +275,10 @@ class FailingFirstAdd(FakeStore):
         super().__init__()
         self.adds = 0
 
-    async def add_scenario(self, scenario: Scenario) -> int:
+    async def add_scenario(self, scenario: Scenario, steps: Sequence[ScenarioStep] = ()) -> int:
         self.adds += 1
         self.scenario_failure = "disk full" if self.adds == 1 else None
-        return await super().add_scenario(scenario)
+        return await super().add_scenario(scenario, steps)
 
 
 async def test_a_proposal_the_store_fails_is_refused_with_nothing_published() -> None:
@@ -373,6 +375,28 @@ async def test_saving_a_retired_scenario_is_refused_with_the_transitions_reason(
     assert store.scenarios == {1: retired}
 
 
+async def test_a_proposal_starts_its_history_with_the_author_at_the_time_proposed() -> None:
+    store = FakeStore()
+    await write(Writing([("propose_scenario", PROPOSAL)], store=store))
+    assert store.scenario_steps[1] == (ScenarioStep(AT, "proposed", None, WRITER),)
+
+
+async def test_a_save_adds_a_written_step_naming_the_writers_task() -> None:
+    store = FakeStore()
+    written = await write(Writing([("save_scenario", SAVE)], store, hold_test_file(), (SCENARIO,)))
+    [task] = written.board.tasks
+    assert store.scenario_steps[1][-1] == ScenarioStep(AT, "written", task.id, None)
+
+
+async def test_a_save_the_store_fails_adds_no_written_step() -> None:
+    store = FakeStore()
+    tools = await open_tools(store, hold_test_file())
+    store.scenario_failure = "disk full"
+    reply = await tools.save(SAVED, COPY, WRITER_TASK)
+    assert reply.is_error
+    assert store.scenario_steps[1] == (ScenarioStep(AT, "proposed", None, SCENARIO.author),)
+
+
 async def test_an_agent_with_no_copy_cant_save_a_scenarios_files() -> None:
     store = FakeStore()
     writing = Writing([("save_scenario", SAVE)], store, hold_test_file(), (SCENARIO,))
@@ -386,7 +410,7 @@ async def test_tools_with_no_copies_to_read_refuse_saving() -> None:
     await scenarios.open(SESSION)
     await scenarios.add(SCENARIO)
     tools = ScenarioTools(scenarios, lambda: SESSION, lambda: AT, None, UNHEARD)
-    reply = await tools.save(SAVED, COPY)
+    reply = await tools.save(SAVED, COPY, WRITER_TASK)
     assert reply.text == "Only an agent working in a copy can save a scenario's files."
     assert reply.is_error
 
@@ -637,7 +661,7 @@ async def test_a_host_built_desks_tools_reach_the_sessions_scenarios() -> None:
     assert tools is not None
     proposal = ScenarioProposal(SCENARIO.title, SCENARIO.sentence, ("1",), SCENARIO.interface)
     proposed = await tools.propose(proposal, WRITER)
-    saved = await tools.save(SAVED, COPY)
+    saved = await tools.save(SAVED, COPY, WRITER_TASK)
     titles = [shown.title for shown in host.scenarios.snapshot]
     await host.close()
 
@@ -708,13 +732,13 @@ async def test_reading_a_scenario_the_store_cant_read_replies_an_error_recorded_
 
 async def test_saving_an_unknown_scenario_replies_an_error_recorded_unknown() -> None:
     tools = await open_tools(FakeStore(), hold_test_file(), held=())
-    called = await call_traced(lambda: tools.save(SAVED, COPY))
+    called = await call_traced(lambda: tools.save(SAVED, COPY, WRITER_TASK))
     assert called == ("No scenario S1.", True, "unknown")
 
 
 async def test_saving_files_git_cant_read_replies_an_error_recorded_unread() -> None:
     tools = await open_tools(FakeStore(), fail_reading())
-    called = await call_traced(lambda: tools.save(SAVED, COPY))
+    called = await call_traced(lambda: tools.save(SAVED, COPY, WRITER_TASK))
     reply = f"Git failed reading your scenario's files: {fail_reading().read_failure}"
     assert called == (reply, True, "unread")
 
@@ -723,7 +747,7 @@ async def test_saving_when_the_store_fails_replies_an_error_recorded_unsaved() -
     store = FakeStore()
     tools = await open_tools(store, hold_test_file())
     store.scenario_failure = "disk full"
-    called = await call_traced(lambda: tools.save(SAVED, COPY))
+    called = await call_traced(lambda: tools.save(SAVED, COPY, WRITER_TASK))
     assert called == ("Orbit couldn't save S1: disk full", True, "unsaved")
 
 
@@ -753,5 +777,5 @@ async def test_a_refused_save_replies_an_error_recorded_refused(
     checkouts: FakeCheckouts | None, held: Sequence[Scenario], reply: str
 ) -> None:
     tools = await open_tools(FakeStore(), checkouts, held)
-    called = await call_traced(lambda: tools.save(SAVED, COPY))
+    called = await call_traced(lambda: tools.save(SAVED, COPY, WRITER_TASK))
     assert called == (reply, True, "refused")

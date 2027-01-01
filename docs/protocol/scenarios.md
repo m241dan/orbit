@@ -85,6 +85,13 @@ follows. Among them is `STUCK_RUNS` (3), how many runs in a row without a result
 stuck, written once in `orbit.protocol.scenarios`, which auto's stuck rule reads, and mirrored
 as the web app's `STUCK_RUNS`.
 
+The kinds of step a scenario's history holds (`ScenarioStepKind`: `PROPOSED_STEP`,
+`EDITED_STEP`, `APPROVED_STEP`, `WRITTEN_STEP`, `RAN_STEP`, `JUDGED_STEP`, `ASKED_STEP`,
+`ANSWERED_STEP`, `FIX_QUEUED_STEP`, `REWRITE_QUEUED_STEP`, `STOPPED_STEP` and `RETIRED_STEP`) and
+a run's results (`ScenarioRunResultName`: `PASSED_RESULT`, `FAILED_RESULT` and
+`UNRECORDED_RESULT`) are open sets whose values are constants in `orbit.protocol.scenarios`; no
+message carries a history yet (see [History](../verification/scenarios.md#history)).
+
 A scenario goes by `S` and its decimal id, such as `S12`, in the scenarios panel, Flow's Trace,
 the `scenarios` set's step names and orbit's messages. That name is written once too:
 `SCENARIO_PREFIX` and `name_scenario` in `orbit.protocol.scenarios`, with `parse_scenario_name`
@@ -125,7 +132,8 @@ themselves: Orbit sees the same command either way, so the frontend approving fo
 as the driving-orbit skill's `drive decide WS scenario <id> allow --standing` does. Each title
 approved keeps who approved it as `approved_by`, `standing` with the flag and `owner` without
 (`name_approver` in `orbit.agent.domain.scenarios`), saved with the scenario and sent on its
-`ScenarioChanged`; an edit that makes it a draft again clears it. It's refused as other board
+`ScenarioChanged`, with an `approved` step in its history, its words `owner` or `standing`; an
+edit that makes it a draft again clears it. It's refused as other board
 commands are: by a read-only view of a saved session (`not_active`) and while storage is halted.
 It's refused whole, changing nothing, coded `invalid`, when any id isn't one of the session's
 scenarios (`No scenario S<id>.`) or is retired (`Scenario S<id> is retired.`), as
@@ -150,8 +158,8 @@ retires one: no agent tool does. It's refused as other board commands are: by a 
 `invalid`, when any id isn't one of the session's scenarios (`No scenario S<id>.`) or is already
 retired (`Scenario S<id> is retired.`), as `check_retirement` (`orbit.agent.domain.scenarios`)
 decides. Otherwise each is retired in turn through `Scenarios.change` with `retire_scenario`,
-saved and published as a `ScenarioChanged` with the status `retired` and no question, and the
-command is accepted once. What waited on each is settled then (see
+saved, with a `retired` step in its history, and published as a `ScenarioChanged` with the
+status `retired` and no question, and the command is accepted once. What waited on each is settled then (see
 [Retiring](../verification/scenarios.md#retiring)). When a save fails partway, the scenarios
 retired before it stay retired and the command is refused with the store's error, coded
 `internal`; a retry naming those again is refused, so it names the rest. Its span's
@@ -171,7 +179,7 @@ It's refused as other board commands are: by a read-only view (`not_active`) and
 halted, and while the arbiter role is disabled (`not_configured`) or its work refused. It's
 refused coded `invalid`, changing nothing, for an unknown scenario (`No scenario S<id>.`), a retired one
 (`Scenario S<id> is retired.`) or one with no question waiting (`Scenario S<id> has no question
-waiting.`). Otherwise the scenario turns `failing` with no question, published as a
-`ScenarioChanged`, and an arbiter's task is queued to judge it again with the answer. A save that
+waiting.`). Otherwise the scenario turns `failing` with no question, saved with an `answered`
+step holding the answer in its history, published as a `ScenarioChanged`, and an arbiter's task is queued to judge it again with the answer. A save that
 fails refuses it coded `internal`, the question still waiting and no arbiter queued. Its span's
 `orbit.decision` is `answered`.

@@ -197,7 +197,7 @@ def hold_test_file() -> FakeCheckouts:
 async def save(session: WorkspaceHost, scenario_id: int) -> None:
     tools = session._desk.scenario_tools
     assert tools is not None
-    reply = await tools.save(ScenarioSave(scenario_id, (TEST_FILE,), COMMAND), COPY)
+    reply = await tools.save(ScenarioSave(scenario_id, (TEST_FILE,), COMMAND), COPY, "9")
     assert not reply.is_error, reply.text
 
 

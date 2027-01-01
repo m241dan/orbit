@@ -1,10 +1,17 @@
 import json
 import sqlite3
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from typing import Annotated, Any
 
 from pydantic import Field, TypeAdapter, ValidationError
 
+from orbit.agent.domain.scenario_history import (
+    MAX_SCENARIO_STEPS,
+    ScenarioStep,
+    fold_step,
+    is_repeated_run,
+    list_taken_steps,
+)
 from orbit.agent.domain.scenario_runs import SCENARIO_SEED_BITS
 from orbit.agent.domain.scenarios import (
     LastRun,
@@ -61,6 +68,10 @@ _FILES = TypeAdapter(dict[str, str])
 _COMMAND = TypeAdapter(tuple[str, ...])
 _SEED = TypeAdapter(Annotated[int, Field(ge=0, lt=2**SCENARIO_SEED_BITS)])
 _NO_FILES = ScenarioFiles({}, ())
+_STEP_COLUMNS = ("at", "kind", "task_id", "words", "count", "result")
+_STEP_SELECT = ", ".join(_STEP_COLUMNS)
+_HISTORY_KEY = "workspace_id = ? AND session_id = ? AND scenario_id = ?"
+_STEP = TypeAdapter(ScenarioStep)
 
 
 class UndecodableScenario(Exception):
@@ -73,9 +84,15 @@ class UndecodableScenario(Exception):
         )
 
 
-def add(connection: sqlite3.Connection, workspace: str, scenario: Scenario) -> int:
+def add(
+    connection: sqlite3.Connection,
+    workspace: str,
+    scenario: Scenario,
+    steps: Sequence[ScenarioStep],
+) -> int:
     """Add ``scenario`` to the workspace ``workspace``'s scenarios, numbered after the highest it
-    ever gave, so a deleted session's scenario's id isn't given again; returns its id."""
+    ever gave, so a deleted session's scenario's id isn't given again, with ``steps`` as the
+    start of its history; returns its id."""
     with transaction(connection):
         connection.execute(
             """INSERT INTO scenario_counters (workspace_id, last_id) VALUES (?, 1)
@@ -92,13 +109,14 @@ def add(connection: sqlite3.Connection, workspace: str, scenario: Scenario) -> i
             f" VALUES (?, ?, {', '.join('?' for _ in columns)})",
             (workspace, scenario_id, *_encode(scenario), *_encode_files(_NO_FILES)),
         )
+        _write_steps(connection, (workspace, scenario.session_id, scenario_id), steps)
     return scenario_id
 
 
 def update(connection: sqlite3.Connection, workspace: str, stored: StoredScenario) -> bool:
     """Set the state of the workspace ``workspace``'s scenario ``stored.id`` of ``stored``'s
-    session to ``stored``'s, leaving its files and command as they are; returns whether it had
-    one."""
+    session to ``stored``'s, leaving its files and command as they are, and add the steps its
+    change takes to its history; returns whether it had one."""
     return _set(connection, workspace, stored, {})
 
 
@@ -106,8 +124,9 @@ def update_many(
     connection: sqlite3.Connection, workspace: str, changed: Collection[StoredScenario]
 ) -> frozenset[int]:
     """Set the state of each of the workspace ``workspace``'s scenarios ``changed`` holds, of
-    its session, to its state, in one transaction that updates only those rows whose state
-    changes, leaving their files and command as they are; returns the ids of those it had."""
+    its session, to its state, and add the steps its change takes to its history, in one
+    transaction that updates only those rows whose state changes, leaving their files and
+    command as they are; returns the ids of those it had."""
     with transaction(connection):
         return frozenset(
             stored.id for stored in changed if _write_changed_state(connection, workspace, stored)
@@ -115,6 +134,15 @@ def update_many(
 
 
 def _write_changed_state(
+    connection: sqlite3.Connection, workspace: str, stored: StoredScenario
+) -> bool:
+    had = _write_state_if_changed(connection, workspace, stored)
+    if had:
+        _write_steps(connection, _key_history(workspace, stored), list_taken_steps(stored))
+    return had
+
+
+def _write_state_if_changed(
     connection: sqlite3.Connection, workspace: str, stored: StoredScenario
 ) -> bool:
     state = dict(zip(_STATE_COLUMNS, _encode(stored.scenario), strict=True))
@@ -132,11 +160,14 @@ def _write_changed_state(
 
 
 def save_files(
-    connection: sqlite3.Connection, workspace: str, stored: StoredScenario, written: ScenarioFiles
+    connection: sqlite3.Connection,
+    workspace: str,
+    stored: StoredScenario,
+    written: ScenarioFiles,
 ) -> bool:
     """Set the state of the workspace ``workspace``'s scenario ``stored.id`` of ``stored``'s
-    session to ``stored``'s and its files and command to ``written``, in one write; returns
-    whether it had one."""
+    session to ``stored``'s and its files and command to ``written``, and add the steps its
+    change takes to its history, in one write; returns whether it had one."""
     file_values = dict(zip(_FILE_COLUMNS, _encode_files(written), strict=True))
     return _set(connection, workspace, stored, file_values)
 
@@ -148,7 +179,10 @@ def _set(
     file_values: dict[str, str],
 ) -> bool:
     with transaction(connection):
-        return _write_state(connection, workspace, stored, file_values)
+        had = _write_state(connection, workspace, stored, file_values)
+        if had:
+            _write_steps(connection, _key_history(workspace, stored), list_taken_steps(stored))
+        return had
 
 
 def _write_state(
@@ -165,6 +199,91 @@ def _write_state(
         (*values.values(), workspace, stored.id, stored.scenario.session_id),
     )
     return cursor.rowcount > 0
+
+
+def add_steps(
+    connection: sqlite3.Connection,
+    workspace: str,
+    scenario_id: int,
+    steps: Sequence[ScenarioStep],
+) -> bool:
+    """Add ``steps`` to the history of the workspace ``workspace``'s scenario ``scenario_id``,
+    in one transaction; returns whether it had the scenario."""
+    with transaction(connection):
+        found = connection.execute(
+            "SELECT session_id FROM scenarios WHERE workspace_id = ? AND id = ?",
+            (workspace, scenario_id),
+        ).fetchone()
+        if found is None:
+            return False
+        _write_steps(connection, (workspace, str(found[0]), scenario_id), steps)
+        return True
+
+
+def list_steps(
+    connection: sqlite3.Connection, workspace: str, session_id: str, scenario_id: int
+) -> tuple[ScenarioStep, ...]:
+    """The history of the session ``session_id``'s scenario ``scenario_id`` in the workspace
+    ``workspace``, oldest first. Raises :class:`UndecodableScenario` if a step's row isn't a
+    valid step."""
+    rows = connection.execute(
+        f"SELECT {_STEP_SELECT} FROM scenario_history WHERE {_HISTORY_KEY} ORDER BY id",
+        (workspace, session_id, scenario_id),
+    ).fetchall()
+    return tuple(_decode_step(scenario_id, tuple(row)) for row in rows)
+
+
+type _HistoryKey = tuple[str, str, int]
+
+
+def _key_history(workspace: str, stored: StoredScenario) -> _HistoryKey:
+    return (workspace, stored.scenario.session_id, stored.id)
+
+
+def _write_steps(
+    connection: sqlite3.Connection, key: _HistoryKey, steps: Sequence[ScenarioStep]
+) -> None:
+    """Add ``steps`` to the history ``key`` names, each run repeating its last step folded into
+    it, then drop all but its newest :data:`MAX_SCENARIO_STEPS`."""
+    if not steps:
+        return
+    for step in steps:
+        _write_step(connection, key, step)
+    connection.execute(
+        f"DELETE FROM scenario_history WHERE {_HISTORY_KEY} AND id <= ("
+        f"SELECT id FROM scenario_history WHERE {_HISTORY_KEY}"
+        " ORDER BY id DESC LIMIT 1 OFFSET ?)",
+        (*key, *key, MAX_SCENARIO_STEPS),
+    )
+
+
+def _write_step(connection: sqlite3.Connection, key: _HistoryKey, step: ScenarioStep) -> None:
+    row = connection.execute(
+        f"SELECT id, {_STEP_SELECT} FROM scenario_history WHERE {_HISTORY_KEY}"
+        " ORDER BY id DESC LIMIT 1",
+        key,
+    ).fetchone()
+    last = None if row is None else _decode_step(key[2], tuple(row[1:]))
+    if last is not None and is_repeated_run(last, step):
+        folded = fold_step(last, step)
+        connection.execute(
+            "UPDATE scenario_history SET at = ?, count = ? WHERE id = ?",
+            (stored_time(folded.at), folded.count, row[0]),
+        )
+        return
+    connection.execute(
+        "INSERT INTO scenario_history (workspace_id, session_id, scenario_id,"
+        f" {_STEP_SELECT}) VALUES (?, ?, ?, {', '.join('?' for _ in _STEP_COLUMNS)})",
+        (*key, *_encode_step(step)),
+    )
+
+
+def _encode_step(step: ScenarioStep) -> tuple[str | int | None, ...]:
+    return (stored_time(step.at), step.kind, step.task_id, step.words, step.count, step.result)
+
+
+def _decode_step(scenario_id: int, row: tuple[Any, ...]) -> ScenarioStep:
+    return _validate(scenario_id, _STEP, dict(zip(_STEP_COLUMNS, row, strict=True)))
 
 
 def save_outputs(

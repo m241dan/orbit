@@ -164,6 +164,7 @@ from orbit.agent.domain.runtimes import (
     RuntimeRules,
     starting_with,
 )
+from orbit.agent.domain.scenario_history import ScenarioStep, add_steps, list_taken_steps
 from orbit.agent.domain.scenarios import (
     LastRun,
     LoadedScenario,
@@ -871,7 +872,8 @@ class FakeStore:
     whose ``writing`` is read from them, as the database does, ``scenario_outputs`` each one's
     last output and seed, and ``scenario_output_writes`` the outputs each save of outputs
     changed, one entry per call, as ``scenario_state_writes`` keeps the ids each update of
-    several scenarios' states changed. A session in ``broken`` has both its record and its tasks
+    several scenarios' states changed, and ``scenario_steps`` each one's history, added to as
+    the database adds to it. A session in ``broken`` has both its record and its tasks
     unreadable."""
 
     def __init__(self, count: int = 0, workspace_id: str = "w1") -> None:
@@ -949,6 +951,7 @@ class FakeStore:
         self.scenarios: dict[int, Scenario] = {}
         self.scenario_files: dict[int, ScenarioFiles] = {}
         self.scenario_outputs: dict[int, LastRun] = {}
+        self.scenario_steps: dict[int, tuple[ScenarioStep, ...]] = {}
         self.last_scenario_id = 0
         self.scenario_failure: str | None = None
         self.scenario_output_failure: str | None = None
@@ -1052,17 +1055,17 @@ class FakeStore:
             for scenario_id, scenario in self.scenarios.items()
             if scenario.session_id != session_id
         }
-        self.scenario_files = {
-            scenario_id: written
-            for scenario_id, written in self.scenario_files.items()
-            if scenario_id in self.scenarios
-        }
+        self.scenario_files = self._keep_held(self.scenario_files)
+        self.scenario_steps = self._keep_held(self.scenario_steps)
         self._forget_scenario_outputs()
 
     def _forget_scenario_outputs(self) -> None:
-        self.scenario_outputs = {
-            scenario_id: output
-            for scenario_id, output in self.scenario_outputs.items()
+        self.scenario_outputs = self._keep_held(self.scenario_outputs)
+
+    def _keep_held[V](self, kept: Mapping[int, V]) -> dict[int, V]:
+        return {
+            scenario_id: value
+            for scenario_id, value in kept.items()
             if scenario_id in self.scenarios
         }
 
@@ -1444,12 +1447,13 @@ class FakeStore:
             and kept.state in CARRIED_STATES
         ]
 
-    async def add_scenario(self, scenario: Scenario) -> int:
+    async def add_scenario(self, scenario: Scenario, steps: Sequence[ScenarioStep] = ()) -> int:
         await take_a_while()
         self._fail_scenario_write()
         scenario_id = self.last_scenario_id + 1
         self.last_scenario_id = scenario_id
         self.scenarios[scenario_id] = scenario
+        self._add_steps(scenario_id, steps)
         return scenario_id
 
     async def update_scenario(self, stored: StoredScenario) -> bool:
@@ -1460,11 +1464,15 @@ class FakeStore:
     async def update_scenarios(self, changed: Collection[StoredScenario]) -> frozenset[int]:
         await take_a_while()
         self._fail_scenario_write()
-        had = {stored.id: stored.scenario for stored in changed if self._has_scenario(stored)}
+        had = {stored.id: stored for stored in changed if self._has_scenario(stored)}
         written = {
-            key: scenario for key, scenario in had.items() if self.scenarios[key] != scenario
+            key: stored.scenario
+            for key, stored in had.items()
+            if self.scenarios[key] != stored.scenario
         }
         self.scenarios.update(written)
+        for stored in had.values():
+            self._add_steps(stored.id, list_taken_steps(stored))
         self.scenario_state_writes.append(frozenset(written))
         return frozenset(had)
 
@@ -1476,10 +1484,33 @@ class FakeStore:
         self.scenario_files[stored.id] = written
         return True
 
+    async def add_scenario_steps(self, scenario_id: int, steps: Sequence[ScenarioStep]) -> bool:
+        await take_a_while()
+        self._fail_scenario_write()
+        if scenario_id not in self.scenarios:
+            return False
+        self._add_steps(scenario_id, steps)
+        return True
+
+    async def list_scenario_steps(
+        self, session_id: str, scenario_id: int
+    ) -> tuple[ScenarioStep, ...]:
+        await self._read(self.scenario_read_failure)
+        kept = self.scenarios.get(scenario_id)
+        if kept is None or kept.session_id != session_id:
+            return ()
+        return self.scenario_steps.get(scenario_id, ())
+
+    def _add_steps(self, scenario_id: int, steps: Sequence[ScenarioStep]) -> None:
+        self.scenario_steps[scenario_id] = add_steps(
+            self.scenario_steps.get(scenario_id, ()), steps
+        )
+
     def _set_scenario(self, stored: StoredScenario) -> bool:
         if not self._has_scenario(stored):
             return False
         self.scenarios[stored.id] = stored.scenario
+        self._add_steps(stored.id, list_taken_steps(stored))
         return True
 
     def _has_scenario(self, stored: StoredScenario) -> bool:

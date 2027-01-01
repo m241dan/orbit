@@ -60,7 +60,7 @@ the planner. Starting orbit and quitting leaves nothing behind.
 Sessions are kept until you delete one; no session is pruned, and each keeps its whole
 conversation, unless you set `session_log_mb`: its event log is then trimmed of its oldest events
 once it grows past that (see [How much the store keeps](../storage/storage-settings.md)). Deleting removes the record,
-its event log, its [finding proofs](../reviews/proofs.md#where-proofs-are-kept), its [hidden scenarios](../verification/scenarios.md) and its lock, not Claude's own conversation files.
+its event log, its [finding proofs](../reviews/proofs.md#where-proofs-are-kept), its [hidden scenarios](../verification/scenarios.md) with their [histories](../verification/scenarios.md#history) and its lock, not Claude's own conversation files.
 
 The [SQLite store plan](../plans/00006-feature-sqlite-store.md) records why sessions moved into
 one store per user.

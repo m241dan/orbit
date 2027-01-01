@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
+from orbit.agent.application.keeper import Clock
 from orbit.agent.application.ports import (
     Checkouts,
     CoderTree,
@@ -16,6 +17,7 @@ from orbit.agent.application.ports import (
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.domain.proving import MAX_PROOF_BYTES, word_copy_size
 from orbit.agent.domain.refusals import ArgumentsRefused
+from orbit.agent.domain.scenario_history import QueuedStepKind, build_step, mark_stopped_step
 from orbit.agent.domain.scenario_runs import UnrecordedReason
 from orbit.agent.domain.scenario_tools import (
     NO_COPY,
@@ -41,10 +43,10 @@ from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     ScenarioStop,
     StoredScenario,
-    mark_stopped,
     word_unknown_scenario,
 )
 from orbit.execution import ignore_awaited
+from orbit.protocol.scenarios import WRITTEN_STEP
 from orbit.tracing import AttributeKey, SpanEventName, current_span
 
 ScenarioCallOutcome = Literal[
@@ -81,19 +83,40 @@ def note_unsaved(scenario_id: int, error: StoreFailed) -> None:
 
 SaveStopped = Callable[[int, ScenarioStop | None], Awaitable[None]]
 """Saves why Orbit stopped working on the scenario of the id given, in the same change that
-checks it's still in the stop's scope, none clearing it; a save that fails is noted on the span
-current, never raised."""
+checks it's still in the stop's scope, none clearing it, with the ``stopped`` step of its
+history a new stop takes; a save that fails is noted on the span current, never raised."""
 
 
-async def save_stopped(scenarios: Scenarios, scenario_id: int, stop: ScenarioStop | None) -> None:
-    """Save ``stop`` for the scenario ``scenario_id`` of ``scenarios`` as :data:`SaveStopped`
-    says."""
+async def save_stopped(
+    scenarios: Scenarios, clock: Clock, scenario_id: int, stop: ScenarioStop | None
+) -> None:
+    """Save ``stop`` for the scenario ``scenario_id`` of ``scenarios`` at the ``clock``'s time,
+    as :data:`SaveStopped` says."""
+    at = clock()
 
     def mark(stored: StoredScenario) -> StoredScenario:
-        return mark_stopped(stored, stop)
+        return mark_stopped_step(stored, stop, at)
 
     try:
         await scenarios.change(scenario_id, mark)
+    except StoreFailed as error:
+        note_unsaved(scenario_id, error)
+
+
+RecordQueued = Callable[[int, str], Awaitable[None]]
+"""Records in the history of the scenario of the id given that the task of the id given was
+queued for it; a save that fails is noted on the span current, never raised, leaving the task
+queued."""
+
+
+async def record_queued(
+    scenarios: Scenarios, clock: Clock, kind: QueuedStepKind, scenario_id: int, task_id: str
+) -> None:
+    """Add the step of ``kind`` for the task ``task_id``, queued for the scenario
+    ``scenario_id`` of ``scenarios``, at the ``clock``'s time, as :data:`RecordQueued` says."""
+    step = build_step(clock(), kind, task_id)
+    try:
+        await scenarios.add_steps(scenario_id, (step,))
     except StoreFailed as error:
         note_unsaved(scenario_id, error)
 
@@ -217,17 +240,18 @@ class ScenarioTools:
         await self._heard.proposed()
         return Reply(word_scenario_proposed(stored))
 
-    async def save(self, save: ScenarioSave, copy_root: str) -> Reply:
-        """Save the files ``save`` names, read from the copy at ``copy_root``, and its command;
-        refused for a scenario the session hasn't, and nothing changed when they can't be read
-        or stored."""
+    async def save(self, save: ScenarioSave, copy_root: str, task_id: str) -> Reply:
+        """Save the files ``save`` names, read from the copy at ``copy_root``, and its command,
+        as the writer's task ``task_id`` wrote them; refused for a scenario the session hasn't,
+        and nothing changed when they can't be read or stored."""
         scenario_id = save.scenario
         if self._scenarios.find(scenario_id) is None:
             return reply_unknown_scenario(scenario_id)
         files = await self._read_files(save, copy_root)
         if isinstance(files, Reply):
             return files
-        return await self._save_files(scenario_id, ScenarioFiles(files, save.command))
+        written = ScenarioFiles(files, save.command)
+        return await self._save_files(scenario_id, written, task_id)
 
     async def _read_files(self, save: ScenarioSave, copy_root: str) -> dict[str, str] | Reply:
         if self._copies is None:
@@ -245,9 +269,10 @@ class ScenarioTools:
             return refuse_scenario_call(keyed.reason, save.scenario)
         return keyed
 
-    async def _save_files(self, scenario_id: int, written: ScenarioFiles) -> Reply:
+    async def _save_files(self, scenario_id: int, written: ScenarioFiles, task_id: str) -> Reply:
+        step = build_step(self._clock(), WRITTEN_STEP, task_id)
         try:
-            changed = await self._scenarios.save_files(scenario_id, written)
+            changed = await self._scenarios.save_files(scenario_id, written, step)
         except StoreFailed as error:
             return reply_unsaved(word_scenario_unsaved(scenario_id, str(error)), scenario_id)
         if isinstance(changed, ScenarioRefused):

@@ -1,9 +1,10 @@
 ---
 type: concept
 title: Hidden scenarios
-description: What orbit stores of each hidden scenario, its last verdict and why Orbit stopped on it among them, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, for a line approved after its needs were queued, from a confirmed test proof and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, the owner retiring a scenario and what that settles, and how its files and last output stay in the store.
+description: What orbit stores of each hidden scenario, its last verdict and why Orbit stopped on it among them, the history of steps each transition records, its two-field state of approval and status, the transitions between states, how its states reach frontends, the scenario writer queued beside each phase, for a line approved after its needs were queued, from a confirmed test proof and to repair a scenario that couldn't run, the tools agents propose, save, list and read them with, the planner's scenario lines, what the coder is told and what a landed interface change sets off, how orbit's own scenarios set runs them, gives each step a fresh seed, confirms a failure with a second run at the same seed and records their results, the arbiter that judges a confirmed failure and the behaviour-worded fix, dispute or question for the owner it leads to, with their caps, the owner retiring a scenario and what that settles, and how its files and last output stay in the store.
 covers:
   - src/orbit/agent/domain/scenarios.py
+  - src/orbit/agent/domain/scenario_history.py
   - src/orbit/agent/application/scenarios.py
   - src/orbit/agent/external/sqlite_scenarios.py
   - src/orbit/agent/domain/scenario_tools.py
@@ -88,7 +89,8 @@ and seed, its `repr` leaving out the output.
 
 Since states and attempts are in the store, they survive a restart. The store's
 `add_scenario`, `update_scenario`, `update_scenarios`, `save_scenario_files`, `save_scenario_outputs`, `load_scenario`,
-`read_scenario_commands` and `list_scenarios` (oldest first) are the only way in or out. The last output is written only by
+`read_scenario_commands` and `list_scenarios` (oldest first), with `add_scenario_steps` and
+`list_scenario_steps` for their [history](#history), are the only way in or out. The last output is written only by
 id, a run's outputs with their seeds in one call with `save_scenario_outputs`, which updates only
 the rows whose output or seed changes, and read only by id, with `load_scenario`;
 `update_scenario` and `save_scenario_files` leave both as they were, and listing states or reading commands never reads it. `writing` is a state column like `approval` and
@@ -104,10 +106,58 @@ command, in one write. Both keep the `question` the state holds, as its own colu
 rows written before it was kept read none. Rows written before `writing` was kept were given it once, by the schema
 migration that added the column: `written` when their `files` and `command` were both saved,
 else `unwritten`, so they read as before. Deleting a
-session deletes its scenarios, and purging a workspace deletes its rows from both tables. A row
+session deletes its scenarios with their histories, and purging a workspace deletes its rows from
+all three tables. A row
 that can't be decoded fails to read, naming the scenario (`S<id>`, from `orbit.protocol.scenarios`' `name_scenario`) and the
 fields that failed, with none of the row's values; files or a command that can't be decoded fail
 only `load_scenario`.
+
+## History
+
+Each scenario keeps a history of what happened to it, in the `scenario_history` table, a row per
+step keyed by workspace, session and scenario. A step (`ScenarioStep`, in
+`orbit.agent.domain.scenario_history`) holds when it was taken (`at`), its kind, the task behind
+it if any (`task_id`), its words, a `count` and, for a run, its `result`. The kinds and results
+are open sets whose values are constants in `orbit.protocol.scenarios` (`PROPOSED_STEP`,
+`PASSED_RESULT` and the rest). Each is taken where its change happens:
+
+| Kind | Taken when | Words | Task |
+|---|---|---|---|
+| `proposed` | `Scenarios.add` stores it, at the scenario's `at` | its author | |
+| `approved` | `ApproveScenarios` approves it | `owner` or `standing` | |
+| `written` | `save_scenario` saves its files | | the writer's task |
+| `ran` | a run records `passed` or `failed`, or gives no result (`unrecorded`) | the `UnrecordedRunReason` code, for `unrecorded` | |
+| `judged` | the arbiter's verdict is acted on | `<kind>: <the arbiter's words>` | |
+| `asked` | an `unclear` verdict asks the owner, after its `judged` step | the question | |
+| `answered` | `AnswerScenario` answers it | the owner's answer | |
+| `fix_queued` | a fix task is queued for it | | the fix task |
+| `rewrite_queued` | a writer's task is queued to repair it | | the writer's task |
+| `stopped` | Orbit newly stops working on it (`mark_stopped_step`) | the `stopped` reason | |
+| `retired` | `RetireScenarios` retires it | | |
+| `edited` | `edit_scenario_step` edits it | | |
+
+A transition takes its steps by returning a `ChangedScenario`, a `StoredScenario` carrying the
+steps (`take_step`, or `take_step_if_changed` for a step that counts only when the state
+changes), and `Scenarios` saves them in the same store call, and so the same transaction, as the
+state it changes: `add_scenario`, `update_scenario`, `update_scenarios` and
+`save_scenario_files` take the steps a `ChangedScenario` carries, so a failed save writes neither
+the change nor its steps. A change that takes steps but leaves the state as it was, as a second
+pass in a row does, saves its steps alone and publishes nothing. A run's results, 300 scenarios'
+at most, go in the one `update_scenarios` call the run already makes. Queueing a fix or a repair
+changes no scenario, so `record_queued` adds its step with `add_scenario_steps` once the task is
+on the board; a step that can't be saved is noted on the span current
+(`orbit.scenario.unsaved`) and the task stays queued. `Scenarios` holds and hands out states
+alone, never the steps.
+
+A run repeating the last step's result, and for `unrecorded` its reason, updates that step's
+time and adds one to its `count` rather than adding a step (`is_repeated_run`, `fold_step`); a
+failure between passes starts a new step. After each write, the store keeps only the newest 100
+steps of each scenario it wrote (`MAX_SCENARIO_STEPS`), in one statement per scenario. Words are
+cut to 2,000 characters (`MAX_STEP_WORDS`). A step whose task was later removed keeps its
+`task_id`. History never holds a test's files, command, seed or output: the arbiter's words have
+already passed the check that they don't repeat them. `list_scenario_steps(session_id,
+scenario_id)` reads a scenario's history, oldest first. Stores from before it upgrade with
+every scenario kept and no history, which starts at each scenario's next change.
 
 ## Approval and status
 
@@ -363,8 +413,10 @@ repairs: `ScenarioRepairs` publishes, once per scenario while orbit runs, the no
 tries to write it, so Orbit has stopped repairing it: <title>.` (`word_repair_capped`), and
 saves, each time a repair meets the cap, `stopped` as `Orbit stopped repairing it after 3 tries
 to write it.` (`REPAIRS_STOPPED`) through its `stop` hook, which ignores it until set and which
-the host sets to `save_stopped` (`orbit.agent.application.scenario_tools`); as it queues a repair
-it first clears `stopped` the same way. A save that fails is noted on the span current as
+the host sets to `save_stopped` (`orbit.agent.application.scenario_tools`) at the board's time;
+as it queues a repair it first clears `stopped` the same way. Each repair queued is told to
+`ScenarioWriting.repair_queued`, which the host sets to `record_queued`, adding the
+`rewrite_queued` step to the scenario's [history](#history). A save that fails is noted on the span current as
 `orbit.scenario.unsaved`, and the repair or the notice still goes out. A run that couldn't start
 with no writer publishes no notice, so it sets no `stopped` either. A draft
 whose run couldn't start is only shown. A step orbit couldn't prepare, its files unread or its

@@ -116,6 +116,7 @@ from orbit.agent.application.scenario_tools import (
     ScenarioCopies,
     ScenarioHeard,
     ScenarioTools,
+    record_queued,
     save_stopped,
 )
 from orbit.agent.application.scenario_writing import (
@@ -299,6 +300,7 @@ from orbit.protocol.habitats import (
     WorkRefusal,
     word_work_refusal,
 )
+from orbit.protocol.scenarios import REWRITE_QUEUED_STEP
 from orbit.tracing import AttributeKey, SpanName, Telemetry, current_span
 
 HostCommand = (
@@ -600,7 +602,7 @@ class WorkspaceHost:
 
     def _make_scenario_judging(self) -> ScenarioJudging:
         self._repairs = ScenarioRepairs(self._writing, self._events.put)
-        self._repairs.stop = partial(save_stopped, self._scenarios)
+        self._repairs.stop = partial(save_stopped, self._scenarios, self._tasks.now)
         self._interfaces = InterfaceChanges(self._scenarios, self._repairs)
         judging = ScenarioJudging(
             JudgingParts(
@@ -633,6 +635,9 @@ class WorkspaceHost:
             self._roles,
             self._lanes.kick_for,
             lambda: self._scenarios.stored,
+        )
+        writing.repair_queued = partial(
+            record_queued, self._scenarios, self._tasks.now, REWRITE_QUEUED_STEP
         )
         self._proof_scenarios = self._make_proof_scenarios(writing)
         return writing

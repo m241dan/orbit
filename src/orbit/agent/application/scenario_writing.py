@@ -2,7 +2,12 @@ from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from orbit.agent.application.ports import HeldScenarios, Publish, ReadFailed, StoreFailed
-from orbit.agent.application.scenario_tools import SaveStopped, note_unrepaired, note_unsaved
+from orbit.agent.application.scenario_tools import (
+    RecordQueued,
+    SaveStopped,
+    note_unrepaired,
+    note_unsaved,
+)
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.proofs import Proof, ProofFiling, StoredProof, is_filed_proof
@@ -58,7 +63,8 @@ class ScenarioWriting:
     board, its tasks are held as :attr:`opening`, so a line approved meanwhile is left to that
     writer. A line found late as it was approved, which no phase's writer lists, gets a writer's
     task of its own. A scenario whose run couldn't start gets a writer's task to repair it, until
-    its writes reach the cap."""
+    its writes reach the cap; each such task queued is told to :attr:`repair_queued`, which
+    ignores it until set."""
 
     def __init__(
         self,
@@ -72,6 +78,7 @@ class ScenarioWriting:
         self._kick = kick
         self._scenarios = scenarios
         self._opening: frozenset[str] = frozenset()
+        self.repair_queued: RecordQueued = ignore_awaited
 
     @property
     def opening(self) -> frozenset[str]:
@@ -129,7 +136,8 @@ class ScenarioWriting:
         role = self._find_writer()
         decided = self._decide_repair(stored, role)
         if decided == "queue" and role is not None:
-            await self._queue(role_task(SCENARIO_WRITER, role, prompt), (stored.id,))
+            task_id = await self._queue(role_task(SCENARIO_WRITER, role, prompt), (stored.id,))
+            await self.repair_queued(stored.id, task_id)
         return decided
 
     def _decide_repair(self, stored: StoredScenario, role: Role | None) -> RepairNext:
@@ -154,8 +162,8 @@ class ScenarioWriting:
     def _find_writer(self) -> Role | None:
         return find_enabled_role(self._roles(), SCENARIO_WRITER)
 
-    async def _queue(self, task: TaskSpec, scenarios: tuple[int, ...]) -> None:
-        await queue_triggered(self._tasks, self._kick, task, SCENARIO_ORIGIN, scenarios)
+    async def _queue(self, task: TaskSpec, scenarios: tuple[int, ...]) -> str:
+        return await queue_triggered(self._tasks, self._kick, task, SCENARIO_ORIGIN, scenarios)
 
 
 async def queue_triggered(
@@ -164,9 +172,13 @@ async def queue_triggered(
     task: TaskSpec,
     origin: TaskOrigin,
     scenarios: tuple[int, ...],
-) -> None:
-    await tasks.change(lambda board: board.add_triggered(task, origin, scenarios=scenarios))
+) -> str:
+    """Add ``task`` to the board, working on ``scenarios``, and kick its role; returns its id."""
+    task_id = await tasks.change(
+        lambda board: board.add_triggered(task, origin, scenarios=scenarios)
+    )
     kick(task.role)
+    return task_id
 
 
 TaskProofs = Callable[[str, Collection[str]], Awaitable[Sequence[StoredProof]]]

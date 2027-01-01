@@ -4,6 +4,13 @@ from itertools import groupby
 from operator import itemgetter
 
 from orbit.agent.application.ports import Publish, ReadFailed, SessionStore
+from orbit.agent.domain.scenario_history import (
+    ScenarioStep,
+    build_proposed_step,
+    keep_state,
+    list_taken_steps,
+    take_step,
+)
 from orbit.agent.domain.scenario_runs import find_blocking_need
 from orbit.agent.domain.scenario_tools import refuse_live_scenario
 from orbit.agent.domain.scenario_writing import decide_undecided_lines, find_unmarked_lines
@@ -35,6 +42,8 @@ from orbit.protocol import (
 from orbit.tracing import current_span
 
 type ScenarioTransition[R] = Callable[[StoredScenario], StoredScenario | R]
+"""Changes a scenario's state, or says why not; a :class:`ChangedScenario` it returns carries
+the steps of its history the change takes."""
 type ScenarioWrite = Callable[[StoredScenario], Awaitable[bool]]
 type HearChanged = Callable[[StoredScenario], None]
 """Hears each scenario's state as a change saved leaves it."""
@@ -59,9 +68,11 @@ class Scenarios:
     others by :meth:`change_many`, each ignoring it until set. Each is published with the need
     it's blocked by, worked out from the board :attr:`find_task` looks tasks up on, which finds
     none until set, and published again when a change to the tasks changes that need, with the
-    fixes each may take as :attr:`fix_limit` reads them, the default until set. Adds and
+    fixes each may take as :attr:`fix_limit` reads them, the default until set. Each add and
+    change saves the steps of the scenario's history it takes in the same write, a change
+    taking steps but leaving the state as it was saving them alone, publishing nothing. Adds and
     changes are made one at a time; a failed save raises :class:`StoreFailed`, leaving the
-    scenarios and frontends as they were."""
+    scenarios, their histories and frontends as they were."""
 
     def __init__(self, store: SessionStore, publish: Publish) -> None:
         self._store = store
@@ -173,7 +184,7 @@ class Scenarios:
             refusal = refuse_live_scenario(self._scenarios)
             if refusal is not None:
                 return refusal
-            scenario_id = await self._store.add_scenario(scenario)
+            scenario_id = await self._store.add_scenario(scenario, (build_proposed_step(scenario),))
             stored = StoredScenario(scenario_id, scenario)
             self._hold((*self._scenarios, stored))
             await self._publish(self._describe(stored))
@@ -195,10 +206,11 @@ class Scenarios:
         leaving every one of them as it was."""
         async with self._changing:
             outcomes = self._apply_all(transitions)
-            changed = _list_changed(outcomes.values(), self._by_id)
-            written = await self._store.update_scenarios(changed) if changed else frozenset()
+            to_write = _list_to_write(outcomes.values(), self._by_id)
+            written = await self._store.update_scenarios(to_write) if to_write else frozenset()
+            changed = _list_changed(to_write, self._by_id)
             await self._hold_saved(_list_saved(changed, written))
-            return _refuse_unwritten(outcomes, changed, written)
+            return _refuse_unwritten(_keep_states(outcomes), to_write, written)
 
     def _apply_all[R](
         self, transitions: Mapping[int, ScenarioTransition[R]]
@@ -243,18 +255,27 @@ class Scenarios:
             self._hold(_replace_held(self._scenarios, _list_saved(decided, written)))
 
     async def save_files(
-        self, scenario_id: int, written: ScenarioFiles
+        self, scenario_id: int, written: ScenarioFiles, step: ScenarioStep | None = None
     ) -> StoredScenario | ScenarioRefused:
         """Save ``written`` as the scenario ``scenario_id``'s files and command, with the state
-        that saving them gives it, in one write."""
+        that saving them gives it and ``step``, if given, added to its history, in one write."""
 
         def save(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
-            return save_scenario_files(stored, written)
+            saved = save_scenario_files(stored, written)
+            return saved if step is None else take_step(saved, step)
 
         async def write(changed: StoredScenario) -> bool:
             return await self._store.save_scenario_files(changed, written)
 
         return await self._change(scenario_id, save, write)
+
+    async def add_steps(self, scenario_id: int, steps: Sequence[ScenarioStep]) -> None:
+        """Add ``steps`` to the history of the held scenario ``scenario_id``, in one write that
+        leaves its state as it is; nothing for one not held. Raises :class:`StoreFailed` when
+        they can't be saved."""
+        async with self._changing:
+            if self.find(scenario_id) is not None:
+                await self._store.add_scenario_steps(scenario_id, steps)
 
     async def save_outputs(self, outputs: Mapping[int, LastRun | None]) -> None:
         """Save each of ``outputs`` as the last output and seed of the held scenario it names,
@@ -274,19 +295,25 @@ class Scenarios:
     ) -> StoredScenario | ScenarioRefused | R:
         async with self._changing:
             changed = self._apply(scenario_id, transition)
-            if not isinstance(changed, StoredScenario) or changed == self.find(scenario_id):
+            if not isinstance(changed, StoredScenario):
                 return changed
-            return await self._save(changed, write)
+            held = self.find(scenario_id)
+            if not _is_to_write(changed, held):
+                return keep_state(changed)
+            return await self._save(changed, held, write)
 
     async def _save(
-        self, changed: StoredScenario, write: ScenarioWrite
+        self, changed: StoredScenario, held: StoredScenario | None, write: ScenarioWrite
     ) -> StoredScenario | ScenarioRefused:
         if not await write(changed):
             return _refuse_unknown(changed.id)
-        self._hold(_replace_held(self._scenarios, (changed,)))
-        await self._publish(self._describe(changed))
-        self.changed(changed)
-        return changed
+        kept = keep_state(changed)
+        if kept == held:
+            return kept
+        self._hold(_replace_held(self._scenarios, (kept,)))
+        await self._publish(self._describe(kept))
+        self.changed(kept)
+        return kept
 
     def _hold(self, scenarios: tuple[StoredScenario, ...]) -> None:
         self._scenarios = scenarios
@@ -320,14 +347,36 @@ def _group_by_need(scenarios: Iterable[StoredScenario]) -> Mapping[str, tuple[in
     }
 
 
-def _list_changed(
+def _is_to_write(changed: StoredScenario, held: StoredScenario | None) -> bool:
+    """Whether ``changed`` is to be written over ``held``: its state differs, or its change
+    takes steps of its history."""
+    return keep_state(changed) != held or bool(list_taken_steps(changed))
+
+
+def _list_to_write(
     outcomes: Iterable[object], held: Mapping[int, StoredScenario]
 ) -> list[StoredScenario]:
     return [
         outcome
         for outcome in outcomes
-        if isinstance(outcome, StoredScenario) and outcome != held.get(outcome.id)
+        if isinstance(outcome, StoredScenario) and _is_to_write(outcome, held.get(outcome.id))
     ]
+
+
+def _list_changed(
+    to_write: Iterable[StoredScenario], held: Mapping[int, StoredScenario]
+) -> list[StoredScenario]:
+    kept = (keep_state(changed) for changed in to_write)
+    return [stored for stored in kept if stored != held.get(stored.id)]
+
+
+def _keep_states[R](
+    outcomes: Mapping[int, StoredScenario | ScenarioRefused | R],
+) -> dict[int, StoredScenario | ScenarioRefused | R]:
+    return {
+        scenario_id: keep_state(outcome) if isinstance(outcome, StoredScenario) else outcome
+        for scenario_id, outcome in outcomes.items()
+    }
 
 
 def _list_saved(changed: Sequence[StoredScenario], written: frozenset[int]) -> list[StoredScenario]:
@@ -349,7 +398,7 @@ def _refuse_unwritten[R](
 def _replace_held(
     held: tuple[StoredScenario, ...], changed: Iterable[StoredScenario]
 ) -> tuple[StoredScenario, ...]:
-    by_id = {stored.id: stored for stored in changed}
+    by_id = {stored.id: keep_state(stored) for stored in changed}
     return tuple(by_id.get(stored.id, stored) for stored in held)
 
 

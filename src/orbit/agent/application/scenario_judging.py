@@ -6,6 +6,7 @@ from orbit.agent.application.ports import Publish, Reply, StoreFailed
 from orbit.agent.application.scenario_tools import (
     load_scenario_or_reply,
     note_unsaved,
+    record_queued,
     record_scenario_call,
     refuse_scenario_call,
     reply_unsaved,
@@ -16,6 +17,11 @@ from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.roles import Role, find_enabled_role, read_availability, role_task
+from orbit.agent.domain.scenario_history import (
+    build_step,
+    take_judged_steps,
+    take_step_if_changed,
+)
 from orbit.agent.domain.scenario_judging import (
     NO_CODER_STOPPED,
     NO_WRITER_STOPPED,
@@ -76,6 +82,7 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
+from orbit.protocol.scenarios import ANSWERED_STEP, FIX_QUEUED_STEP
 
 type _NoticeKind = Literal["arbiters", "fixes", "no_coder", "unwritten"]
 
@@ -128,7 +135,7 @@ class ScenarioJudging:
             return
         held = self._parts.scenarios.find(stored.id) or stored
         if held.scenario.stopped is not None and self._decide_arbiter(held) == "queue":
-            await save_stopped(self._parts.scenarios, held.id, None)
+            await save_stopped(self._parts.scenarios, self._parts.tasks.now, held.id, None)
         await self._act_on_arbiter(self._parts.scenarios.find(held.id) or held, role)
 
     def _decide_arbiter(self, stored: StoredScenario) -> ArbiterNext:
@@ -242,7 +249,11 @@ class ScenarioJudging:
             return counted
         plans = find_scenario_plans(counted, self._parts.tasks.board.tasks)
         prompt = word_scenario_fix(counted, verdict.words, plans)
-        await self._queue(role_task(CODER, coder, prompt), SCENARIO_FIX_ORIGIN, counted.id)
+        task_id = await self._queue(
+            role_task(CODER, coder, prompt), SCENARIO_FIX_ORIGIN, counted.id
+        )
+        scenarios, now = self._parts.scenarios, self._parts.tasks.now
+        await record_queued(scenarios, now, FIX_QUEUED_STEP, counted.id, task_id)
         return None
 
     async def _hold(self, scenario_id: int, verdict: ScenarioVerdict, stop: _Stop) -> Reply | None:
@@ -257,7 +268,8 @@ class ScenarioJudging:
         self, kind: _NoticeKind, scenario_id: int, stopped: str, message: str
     ) -> None:
         scenarios = self._parts.scenarios
-        await save_stopped(scenarios, scenario_id, ScenarioStop(stopped, "failing"))
+        stop = ScenarioStop(stopped, "failing")
+        await save_stopped(scenarios, self._parts.tasks.now, scenario_id, stop)
         held = scenarios.find(scenario_id)
         if held is not None and is_failure_over(held):
             return
@@ -317,7 +329,12 @@ class ScenarioJudging:
         question = read_question(held)
         if isinstance(question, ScenarioRefused):
             return question
-        answered = await self._parts.scenarios.change(scenario_id, answer_owner)
+        step = build_step(self._parts.tasks.now(), ANSWERED_STEP, words=answer)
+
+        def take_answer(stored: StoredScenario) -> StoredScenario | ScenarioRefused:
+            return take_step_if_changed(stored, answer_owner(stored), step)
+
+        answered = await self._parts.scenarios.change(scenario_id, take_answer)
         if isinstance(answered, ScenarioRefused):
             return answered
         plans = find_scenario_plans(answered, self._parts.tasks.board.tasks)
@@ -332,9 +349,10 @@ class ScenarioJudging:
         act: Callable[[StoredScenario], StoredScenario | ScenarioRefused],
     ) -> StoredScenario | Reply:
         board = self._parts.tasks.board
+        at = self._parts.tasks.now()
 
         def act_judged(stored: StoredScenario) -> StoredScenario | ScenarioRefused | JudgementStale:
-            return act_on_judged(stored, board.tasks, verdict, act)
+            return take_judged_steps(act_on_judged(stored, board.tasks, verdict, act), verdict, at)
 
         changed: (
             StoredScenario | ScenarioRefused | JudgementStale
@@ -355,8 +373,10 @@ class ScenarioJudging:
     def _find_role(self, name: str) -> Role | None:
         return find_enabled_role(self._parts.roles(), name)
 
-    async def _queue(self, task: TaskSpec, origin: TaskOrigin, scenario_id: int) -> None:
-        await queue_triggered(self._parts.tasks, self._parts.kick, task, origin, (scenario_id,))
+    async def _queue(self, task: TaskSpec, origin: TaskOrigin, scenario_id: int) -> str:
+        return await queue_triggered(
+            self._parts.tasks, self._parts.kick, task, origin, (scenario_id,)
+        )
 
 
 @dataclass(frozen=True)

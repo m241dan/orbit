@@ -32,6 +32,7 @@ from orbit.agent.domain.recipes import RecipeImage
 from orbit.agent.domain.replay import LogBounds, LogPage, PagedRole, PageLimit, SizedEvent
 from orbit.agent.domain.reports import NewReport
 from orbit.agent.domain.reviews import SuperReviewCount
+from orbit.agent.domain.scenario_history import ScenarioStep
 from orbit.agent.domain.scenarios import (
     LastRun,
     LoadedScenario,
@@ -713,10 +714,10 @@ class WorkspaceStore:
         function = self._bind(sqlite_proofs.list_task_proofs)
         return await self._run(message, function, session_id, task_ids)
 
-    async def add_scenario(self, scenario: Scenario) -> int:
+    async def add_scenario(self, scenario: Scenario, steps: Sequence[ScenarioStep] = ()) -> int:
         message = "Couldn't add a scenario to"
         function = self._bind(sqlite_scenarios.add)
-        return await self._run(message, function, scenario, write=True)
+        return await self._run(message, function, scenario, steps, write=True)
 
     async def update_scenario(self, stored: StoredScenario) -> bool:
         message = f"Couldn't update the scenario {name_scenario(stored.id)} in"
@@ -732,6 +733,18 @@ class WorkspaceStore:
         message = f"Couldn't save the files of the scenario {name_scenario(stored.id)} in"
         function = self._bind(sqlite_scenarios.save_files)
         return await self._run(message, function, stored, written, write=True)
+
+    async def add_scenario_steps(self, scenario_id: int, steps: Sequence[ScenarioStep]) -> bool:
+        message = f"Couldn't add to the history of the scenario {name_scenario(scenario_id)} in"
+        function = self._bind(sqlite_scenarios.add_steps)
+        return await self._run(message, function, scenario_id, steps, write=True)
+
+    async def list_scenario_steps(
+        self, session_id: str, scenario_id: int
+    ) -> tuple[ScenarioStep, ...]:
+        message = f"Couldn't read the history of the scenario {name_scenario(scenario_id)} from"
+        function = self._bind(sqlite_scenarios.list_steps)
+        return await self._run(message, function, session_id, scenario_id)
 
     async def save_scenario_outputs(self, outputs: Mapping[int, LastRun | None]) -> int:
         message = "Couldn't save the scenarios' last outputs in"

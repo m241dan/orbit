@@ -12,7 +12,7 @@ from orbit.agent.application.ports import ContainerPlace, DrawSeed
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.scenario_judging import JudgingParts, ScenarioJudging
 from orbit.agent.application.scenario_runs import ScenarioRunParts, ScenarioRuns
-from orbit.agent.application.scenario_tools import save_stopped
+from orbit.agent.application.scenario_tools import record_queued, save_stopped
 from orbit.agent.application.scenario_writing import ScenarioRepairs, ScenarioWriting
 from orbit.agent.application.scenarios import Scenarios
 from orbit.agent.application.set_runs import SetResult, SetRuns, SetSite
@@ -38,6 +38,7 @@ from orbit.protocol import (
     TaskSpec,
     TaskState,
 )
+from orbit.protocol.scenarios import REWRITE_QUEUED_STEP
 from orbit.tracing import SpanName
 from tests.agent_fakes import ROLES, FakeStore, FakeTree, count_seeds
 from tests.habitat_fakes import FakeCheckouts, FakeSpecCopies
@@ -144,8 +145,11 @@ class ScenarioSetRun[S: FakeStore]:
             ignore_change,
             lambda: self.scenarios.stored,
         )
+        self.writing.repair_queued = partial(
+            record_queued, self.scenarios, board_tasks.now, REWRITE_QUEUED_STEP
+        )
         repairs = ScenarioRepairs(self.writing, self.publish)
-        repairs.stop = partial(save_stopped, self.scenarios)
+        repairs.stop = partial(save_stopped, self.scenarios, board_tasks.now)
         self.judging = ScenarioJudging(
             JudgingParts(
                 board_tasks,

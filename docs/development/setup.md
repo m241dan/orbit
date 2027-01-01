@@ -223,6 +223,10 @@ show.
 `benchmarks/test_scenario_results.py` times hearing a first `scenarios` run of 300 scenarios,
 each passing, against a store held in memory, so a run whose results were saved or decided one
 scenario at a time would show.
+`benchmarks/test_scenario_history.py` times recording that run of 300 scenarios, each with a
+full history of 100 steps, in a SQLite database, checking it takes one store call and leaves
+each history at 100 steps, so steps saved one scenario at a time, or trimming that grew with the
+history, would show.
 `benchmarks/test_background_hearing.py` times background tests hearing a turn's usage
 `TaskChanged` in each of four workspaces with boards of 300 tasks, their branches in real
 repositories, and then a message in one of them, through the look that follows, so a turn that

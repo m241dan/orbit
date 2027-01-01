@@ -146,12 +146,16 @@ def list_landed_texts(
 
 
 def delete(connection: sqlite3.Connection, workspace: str, session_id: str) -> None:
-    """Delete the session ``session_id`` with its tasks, its finding proofs, its scenarios and its
-    event log, in one transaction."""
+    """Delete the session ``session_id`` with its tasks, its finding proofs, its scenarios with
+    their histories and its event log, in one transaction."""
     with transaction(connection):
         sqlite_log.forget_log(connection, workspace, session_id)
         connection.execute(
             "DELETE FROM finding_proofs WHERE workspace_id = ? AND session_id = ?",
+            (workspace, session_id),
+        )
+        connection.execute(
+            "DELETE FROM scenario_history WHERE workspace_id = ? AND session_id = ?",
             (workspace, session_id),
         )
         connection.execute(

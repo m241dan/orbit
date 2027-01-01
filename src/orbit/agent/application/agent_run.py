@@ -1210,7 +1210,7 @@ class AgentRun:
         copyless = refuse_copyless(self.role.workspace)
         if copyless is not None:
             return refuse_scenario_call(copyless, save.scenario)
-        return await tools.save(save, self._place.root)
+        return await tools.save(save, self._place.root, self._task_id)
 
     async def _list_scenarios(self, arguments: dict[str, Any]) -> Reply:
         tools = self._desk.scenario_tools
