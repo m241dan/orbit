@@ -55,6 +55,11 @@ def test_a_rebase_dropping_a_commit_still_names_each_piece_by_its_last_surviving
 ABOVE_CASES = [
     (history("A1", "F1", "B1"), (A, piece("B1"), piece("F1")), ("a1", None, "f1")),
     ((*history("A1", "F1"), Commit("a2", "A2")), (A, piece("F1")), ("a1", "f1")),
+    (
+        (Commit("t1", "Tidy"), Commit("x", "Other"), Commit("t2", "Tidy")),
+        (piece("Tidy", "Lost"), piece("F1")),
+        ("t1", None),
+    ),
 ]
 
 
