@@ -508,17 +508,21 @@ def test_the_planners_depths_are_read_from_the_directory_given(tmp_path: Path) -
 
 
 RUN_COMMAND_ADVICE = (
-    "Read, search and edit files with your own tools.",
-    "Run everything else with `run_command`",
+    "Run the tests, the project's tools and git with `run_command`.",
     "What a command starts ends with it, so start a server and use it in the same command.",
     "Only the project folder and `/tmp` are kept between commands",
-    "Search with your own search tool, not `rg` or `grep` in a command: the forge image may have"
-    " no `rg`.",
+    "Gather what you need in one command: several files' line ranges, a search over the tree with"
+    " its context (`grep -rn`, or `rg` where the image has it), a listing.",
+    "Make the same change in many places, such as a rename, an import path or a repeated line, as"
+    " one scripted edit in one command",
+    "Then look at the diff: `git diff --stat`, then the parts that matter.",
+    "Use your own edit tool for a single, careful change, your own read tool for a file you'll"
+    " edit, and your own search tool for a single quick lookup.",
 )
 
 
 @pytest.mark.parametrize("advice", RUN_COMMAND_ADVICE)
-def test_the_run_command_advice_says_how_to_work_without_a_shell(advice: str) -> None:
+def test_the_run_command_advice_says_how_to_work_and_batch_without_a_shell(advice: str) -> None:
     assert advice in " ".join(read_run_command_advice().split())
 
 

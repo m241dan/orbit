@@ -34,10 +34,12 @@ An agent whose launch grants `run_command`, as every `shell`-level task's does i
 `[habitats] pod_commands` lists (see
 [What a role's agents may use](../runtimes/role-tools.md#running-commands-in-a-forge-pod)), is
 told `run-command.md`, shipped beside `roles.toml`, after its role's instructions and skills,
-whatever its role, a project's own included: read, search and edit with its own tools, run
-everything else with `run_command`, start a server and use it in the same command, keep only the
-project folder and `/tmp` between commands, search with its own search tool, since the forge
-image may have no `rg`, and, with `needs_habitat`, expect its call to wait for the forge smith and
+whatever its role, a project's own included: run the tests, the project's tools and git with
+`run_command`, gather many reads, searches (`grep -rn`, or `rg` where the image has it) and
+listings into one command, make the same change in many places as one scripted edit followed
+by a look at the diff, keep its own tools for a single careful edit, a file it will edit and a
+single quick lookup, start a server and use it in the same command, keep only the project folder
+and `/tmp` between commands, and, with `needs_habitat`, expect its call to wait for the forge smith and
 leave the recipe's files it writes as they are. No other agent is told it (`AgentDesk._instructions`,
 `read_run_command_advice`). The shipped instructions and skills word each step that runs
 something so it holds with a shell of the agent's own or with `run_command`: every role finds

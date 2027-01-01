@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Small gaps and fewer steps requirements
-status: in-progress
+status: done
 date: 2027-01-01
 ---
 
