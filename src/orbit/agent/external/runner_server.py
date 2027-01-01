@@ -54,6 +54,7 @@ from orbit.agent.external.runner_wire import (
     Outcome,
     ProcessesFrame,
     ProcessesRequest,
+    ProcessParents,
     PruneRequest,
     RefusedFrame,
     RemovedFrame,
@@ -343,8 +344,8 @@ async def _answer_container(
     match request:
         case ListRequest(labels=labels):
             return ContainersFrame(containers=tuple(await podman_runner.list_containers(labels)))
-        case ProcessesRequest(container_id=container_id):
-            return _build_processes_frame(await podman_runner.list_processes(container_id))
+        case ProcessesRequest(container_id=container_id, parents=parents):
+            return _build_processes_frame(await podman_runner.list_processes(container_id), parents)
         case MemoryUseRequest(container_id=container_id):
             return _build_memory_use_frame(await podman_runner.read_memory_use(container_id))
         case _:
@@ -448,14 +449,16 @@ async def _run_build(
     return BuiltFrame(image_id=image_id)
 
 
-def _build_processes_frame(identities: frozenset[ProcessIdentity]) -> ProcessesFrame:
+def _build_processes_frame(
+    identities: frozenset[ProcessIdentity], parents: ProcessParents = "unlisted"
+) -> ProcessesFrame:
     return ProcessesFrame(
         processes=tuple(
             WireProcess(
                 pid=identity.pid,
                 start_ticks=identity.start_ticks,
                 command=identity.command,
-                parent_pid=identity.parent_pid,
+                parent_pid=identity.parent_pid if parents == "listed" else None,
             )
             for identity in sorted(identities, key=lambda identity: identity.pid)
         )

@@ -104,7 +104,7 @@ from tests.spawner_fakes import (
     TrackingSpawner,
 )
 from tests.telemetry_helpers import GivenRecord, RecordingRecords
-from tests.waiting import eventually
+from tests.waiting import eventually, eventually_sync
 
 FAKE_ACP = Path(__file__).parent / "fake_acp.py"
 FAKE_BUSYBOX = Path(__file__).parent / "fake_busybox.py"
@@ -502,8 +502,8 @@ async def test_a_forwarder_that_exits_fails_the_turn_with_its_stderr(
 
 
 class OwnProcesses:
-    """Notes each process a turn says it started, with its command line and start ticks as
-    ``/proc`` shows them while it lives."""
+    """Notes each process a turn says it started, with its command line, once its exec has set
+    one, and start ticks as ``/proc`` shows them while it lives."""
 
     def __init__(self) -> None:
         self.noted: list[ProcessIdentity] = []
@@ -512,6 +512,7 @@ class OwnProcesses:
     def note(self, process: ProcessIdentity) -> None:
         self.noted.append(process)
         proc = Path("/proc") / str(process.pid)
+        eventually_sync(lambda: (proc / "cmdline").read_bytes())
         command_line = (proc / "cmdline").read_bytes().replace(b"\0", b" ").decode()
         stat = (proc / "stat").read_text().rpartition(")")[2].split()
         self.seen.append((command_line, int(stat[STAT_START_INDEX])))

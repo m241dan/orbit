@@ -39,6 +39,7 @@ from orbit.agent.external.runner_wire import (
     describe_invalid,
     encode_frame,
     is_refused_for_memory_watch,
+    is_refused_for_parents,
     parse_client_frame,
     parse_request,
     parse_runner_frame,
@@ -430,7 +431,42 @@ def test_build_and_add_slice_requests_fill_in_what_they_leave_out() -> None:
 def test_a_processes_request_names_its_container() -> None:
     request = parse_request(b'{"request": "processes", "container_id": "c1"}')
 
-    assert request == ProcessesRequest(request="processes", container_id="c1")
+    assert request == ProcessesRequest(request="processes", container_id="c1", parents="unlisted")
+
+
+class OlderProcessesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    request: Literal["processes"]
+    container_id: str
+
+
+def test_a_processes_request_without_parents_leaves_them_off_for_a_runner_a_version_older() -> None:
+    line = encode_frame(ProcessesRequest(request="processes", container_id="c1"))
+
+    assert b"parents" not in line
+    assert OlderProcessesRequest.model_validate_json(line, strict=False).container_id == "c1"
+
+
+def test_a_processes_request_asking_for_parents_survives_the_wire() -> None:
+    request = ProcessesRequest(request="processes", container_id="c1", parents="listed")
+    line = encode_frame(request)
+
+    assert b'"parents":"listed"' in line
+    assert parse_request(line) == request
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "processes.parents: Input should be 'unlisted' or 'listed'",
+        "memory_watch: Extra inputs are not permitted",
+        "processes.container_id: Field required",
+        "",
+    ],
+)
+def test_a_refusal_for_anything_else_isnt_one_for_the_parents(reason: str) -> None:
+    assert not is_refused_for_parents(reason)
 
 
 def test_a_processes_frame_survives_the_wire() -> None:

@@ -40,6 +40,9 @@ CHUNK = 64 * 1024
 
 MAX_WIRE_INTEGER = 2**63 - 1
 OLDER_RUNNER_MEMORY_WATCH_REFUSAL = "memory_watch: Extra inputs are not permitted"
+OLDER_RUNNER_PARENTS_REFUSAL = "processes.parents: Extra inputs are not permitted"
+
+ProcessParents = Literal["unlisted", "listed"]
 
 
 def _decode_chunk(value: object) -> bytes:
@@ -137,8 +140,18 @@ class ListRequest(_Closed):
 
 
 class ProcessesRequest(_Closed):
+    """``parents`` is left out when it's ``"unlisted"``, so a runner a version older reads the
+    request, and a request without it reads as ``"unlisted"``, answered without parent pids. A
+    runner a version older refuses a ``"listed"`` one, as :func:`is_refused_for_parents` tells."""
+
     request: Literal["processes"]
     container_id: str
+    parents: ProcessParents = "unlisted"
+
+    @model_serializer(mode="wrap")
+    def _drop_unlisted_parents(self, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        dumped: dict[str, Any] = dump(self)
+        return dumped if self.parents != "unlisted" else _drop_field(dumped, "parents")
 
 
 class PruneRequest(_Closed):
@@ -255,8 +268,8 @@ class ContainersFrame(_Closed):
 
 
 class WireProcess(_Closed):
-    """``parent_pid`` is left out when it isn't known, and a process without it, from an older
-    runner, reads as one whose parent isn't known."""
+    """``parent_pid`` is left out when it isn't known or wasn't asked for, so a client a version
+    older reads the frame, and a process without it reads as one whose parent isn't known."""
 
     pid: Annotated[int, Field(ge=1, le=MAX_PID)]
     start_ticks: Annotated[int, Field(ge=0, le=MAX_START_TICKS)]
@@ -412,6 +425,10 @@ def describe_invalid(error: ValidationError) -> str:
 
 def is_refused_for_memory_watch(reason: str) -> bool:
     return reason == OLDER_RUNNER_MEMORY_WATCH_REFUSAL
+
+
+def is_refused_for_parents(reason: str) -> bool:
+    return reason == OLDER_RUNNER_PARENTS_REFUSAL
 
 
 def encode_frame(frame: BaseModel) -> bytes:

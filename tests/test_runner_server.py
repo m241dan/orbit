@@ -275,20 +275,45 @@ async def test_list_answers_the_runners_containers_from_ps(tmp_path: Path) -> No
     ]
 
 
-async def test_processes_answers_the_containers_processes_by_pid(tmp_path: Path) -> None:
-    stats = (
-        "9\n"
-        "9 (sleep) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
-        "sleep 300\n"
-        "1\n"
-        "1 (catatonit) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
-        "\n"
-    )
-    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": stats}})
+PROCESS_STATS = (
+    "9\n"
+    "9 (sleep) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 900 1000 200\n"
+    "sleep 300\n"
+    "1\n"
+    "1 (catatonit) S 0 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 500 1000 200\n"
+    "\n"
+)
+
+
+async def test_processes_answers_the_containers_processes_by_pid_without_parents(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": PROCESS_STATS}})
     socket_path = tmp_path / "r.sock"
 
     async with served(socket_path, runner):
         frames = await ask(socket_path, encode({"request": "processes", "container_id": "own"}))
+
+    assert frames == [
+        {
+            "frame": "processes",
+            "processes": [
+                {"pid": 1, "start_ticks": 500, "command": "catatonit"},
+                {"pid": 9, "start_ticks": 900, "command": "sleep 300"},
+            ],
+        }
+    ]
+
+
+async def test_processes_asked_for_parents_carries_each_processs_parent_pid(
+    tmp_path: Path,
+) -> None:
+    runner, _ = make_runner(tmp_path, {"ps": listing(OWN), "exec": {"stdout": PROCESS_STATS}})
+    socket_path = tmp_path / "r.sock"
+    request = {"request": "processes", "container_id": "own", "parents": "listed"}
+
+    async with served(socket_path, runner):
+        frames = await ask(socket_path, encode(request))
 
     assert frames == [
         {

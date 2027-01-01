@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 
+from orbit.agent.application.container_processes import make_container_scanner
 from orbit.agent.application.ports import (
     MAX_STREAM_BUFFER_BYTES,
     ContainerInfo,
@@ -49,6 +50,7 @@ from orbit.agent.domain.runner_rules import (
     build_slice_dockerfile,
     build_start_arguments,
 )
+from orbit.agent.domain.stray_processes import ProcessIdentity, find_strays
 from orbit.agent.external.gateway_wire import parse_allowances
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
 from orbit.agent.external.runner_client import END_WAIT, RunnerClient, RunnerProcess
@@ -384,6 +386,36 @@ async def test_processes_returns_the_containers_processes(tmp_path: Path) -> Non
         (process.pid, process.start_ticks, process.command, process.parent_pid)
         for process in processes
     ] == [(9, 900, "sleep 300", 1)]
+
+
+def stat_record(pid: int, name: str, parent: int, start_ticks: int, command: str) -> str:
+    fields_before_start = " ".join(["0"] * 17)
+    return (
+        f"{pid}\n{pid} ({name}) S {parent} {fields_before_start} {start_ticks} 0 0 0\n{command}\n"
+    )
+
+
+async def test_a_scan_through_the_runner_leaves_out_the_forwarders_forked_child(
+    tmp_path: Path,
+) -> None:
+    forwarder = ProcessIdentity(pid=20, start_ticks=3)
+    baseline = frozenset({ProcessIdentity(pid=1, start_ticks=1), forwarder})
+    stats = (
+        stat_record(1, "catatonit", 0, 1, "catatonit")
+        + stat_record(20, "busybox", 1, 3, "busybox tcpsvd")
+        + stat_record(21, "busybox", 20, 4, "busybox nc")
+        + stat_record(30, "sleep", 1, 5, "sleep 300")
+    )
+    runner, _ = make_runner(tmp_path, {"exec": {"stdout": stats}})
+    socket_path = tmp_path / "r.sock"
+
+    async with served(socket_path, runner):
+        scan = make_container_scanner(RunnerClient(socket_path))("own")
+        now = await scan()
+
+    strays = find_strays(baseline, now, frozenset({forwarder}))
+    assert isinstance(strays, frozenset)
+    assert {stray.pid for stray in strays} == {30}
 
 
 async def test_a_path_nothing_listens_on_fails_naming_it(tmp_path: Path) -> None:

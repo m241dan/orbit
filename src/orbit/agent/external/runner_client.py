@@ -68,6 +68,7 @@ from orbit.agent.external.runner_wire import (
     describe_invalid,
     encode_frame,
     is_refused_for_memory_watch,
+    is_refused_for_parents,
     parse_runner_frame,
 )
 from orbit.execution.cancelling import stop_all
@@ -159,8 +160,8 @@ class RunnerClient:
         await self._ask(PruneRequest(request="prune", labels=dict(labels)), DoneFrame)
 
     async def list_processes(self, container_id: str) -> frozenset[ProcessIdentity]:
-        request = ProcessesRequest(request="processes", container_id=container_id)
-        answer = await self._ask(request, ProcessesFrame)
+        request = ProcessesRequest(request="processes", container_id=container_id, parents="listed")
+        answer = await self._ask_processes(request)
         return frozenset(
             ProcessIdentity(process.pid, process.start_ticks, process.command, process.parent_pid)
             for process in answer.processes
@@ -249,16 +250,31 @@ class RunnerClient:
             return frame.image_id
         raise _fail(frame, self._socket_path, "before the build ended")
 
+    async def _ask_processes(self, request: ProcessesRequest) -> ProcessesFrame:
+        """Ask ``request``, and again without parents when a runner a version older refuses
+        them, its processes then having no known parent."""
+        frame = await self._read_answer(request)
+        if isinstance(frame, ProcessesFrame):
+            return frame
+        if isinstance(frame, RefusedFrame) and is_refused_for_parents(frame.reason):
+            return await self._ask(
+                request.model_copy(update={"parents": "unlisted"}), ProcessesFrame
+            )
+        raise _fail(frame, self._socket_path, "without answering")
+
     async def _ask[T: BaseModel](self, request: BaseModel, expected: type[T]) -> T:
-        reader, writer = await self._connect()
-        try:
-            writer.write(encode_frame(request))
-            frame = await _read_frame(reader, self._socket_path)
-        finally:
-            writer.close()
+        frame = await self._read_answer(request)
         if isinstance(frame, expected):
             return frame
         raise _fail(frame, self._socket_path, "without answering")
+
+    async def _read_answer(self, request: BaseModel) -> RunnerFrame | None:
+        reader, writer = await self._connect()
+        try:
+            writer.write(encode_frame(request))
+            return await _read_frame(reader, self._socket_path)
+        finally:
+            writer.close()
 
     async def _connect(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         try:

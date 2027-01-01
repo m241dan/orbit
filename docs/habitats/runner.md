@@ -216,13 +216,22 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
 - `list`: `labels`. Answered `{"frame": "containers", "containers": [...]}`, each with `id`,
   `image`, `labels` and `state`; a pod's infra container, which carries the pod's labels, is
   left out.
-- `processes`: `container_id`. Answered `{"frame": "processes", "processes": [...]}`, every
+- `processes`: `container_id` and `parents`, `"listed"` or `"unlisted"`, the default, which is
+  left off the request, so a runner a version older reads it, and a request without it reads as
+  `"unlisted"`. Answered `{"frame": "processes", "processes": [...]}`, every
   process in the container, each with `pid`, `start_ticks`, the clock ticks since boot it
-  started at, `command`, its command line of at most 1024 characters, and `parent_pid`, its
-  parent's pid, the fourth field of its stat line, by pid; check reuse compares pids and start
+  started at, `command`, its command line of at most 1024 characters, and, only when the request
+  is `"listed"`, `parent_pid`, its parent's pid, the fourth field of its stat line, by pid; so an
+  unlisted request's frame carries no `parent_pid`, and a client a version older, whose
+  processes have none, reads it. Check reuse compares pids and start
   times alone to tell the processes an agent left running, and follows parent pids only to leave
   out those under a process Orbit started for the turn
-  (see [Reused steps](../verification/steps.md#reused-steps)). The runner reads them with
+  (see [Reused steps](../verification/steps.md#reused-steps)), so the client always asks for
+  them. A runner a version older has no `parents` and refuses a listed request with
+  `processes.parents: Extra inputs are not permitted`, which `runner_wire`'s
+  `is_refused_for_parents` tells apart from every other refusal; the client then asks again
+  without `parents` on a new connection, and reads that runner's processes as having no known
+  parent. Any other refusal fails the listing with its reason, unretried. The runner reads them with
   `podman exec <id> /bin/sh -c <script>`, `runner_rules`' `LIST_PROCESSES`, which prints, for
   each process but its own shell, a record of three lines: its pid, taken from its `/proc` path
   with the shell's builtins, its `/proc/<pid>/stat` line, read with the builtins too, and its
@@ -237,8 +246,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   mid-listing is left out, and one whose command line can't be read gets an empty one. The
   command is that command line, or, when it's empty, as for a kernel thread or a zombie, the
   stat line's command name. An answer without `command`, from an older runner, reads as an
-  empty one, and one without `parent_pid` as a process whose parent isn't known, which is left off
-  the frame likewise. Unlike `podman top`'s elapsed time, the stat line's start time is the same from
+  empty one, and one without `parent_pid` as a process whose parent isn't known; a listed
+  request's process whose parent isn't known is left off the frame likewise. Unlike `podman top`'s elapsed time, the stat line's start time is the same from
   one listing to the next, and the script needs only the `sh` the runner already runs commands
   under, Debian's `dash` and Wolfi's busybox `ash` alike; its tests run it once under each, the
   busybox case only where `busybox` is on `PATH`, with a hostile `head` and `tr` first on `PATH`
