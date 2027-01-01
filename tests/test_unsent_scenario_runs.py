@@ -15,7 +15,13 @@ from orbit.agent.domain.scenarios import (
 )
 from orbit.agent.domain.verification import KILL_RETRIES, StepKilled
 from orbit.execution import ignore_change
-from orbit.protocol import APPROVED_SCENARIO, Event, OwnershipOffered, TakeOwnership
+from orbit.protocol import (
+    APPROVED_SCENARIO,
+    ActivateSession,
+    Event,
+    OwnershipOffered,
+    TakeOwnership,
+)
 from orbit.protocol.scenarios import STUCK_RUNS
 from tests.agent_fakes import (
     OWNER,
@@ -30,10 +36,12 @@ from tests.agent_fakes import (
 )
 from tests.loop_quiet import quiet_within
 from tests.scenario_helpers import FILES, MARKER, SCENARIO, ScenarioSetRun
+from tests.session_builders import OPEN, opened, saved
 from tests.task_clocks import NOW
 from tests.waiting import eventually
 
 LOCKED = "database is locked"
+OTHER = "other"
 STUCK = f"gave no result in its last {STUCK_RUNS} runs"
 
 
@@ -266,11 +274,13 @@ class NotedReads(FakeStore):
         return await super().read_scenario_commands(scenario_ids)
 
 
-async def store_for_host(unrecorded: UnrecordedRuns) -> tuple[NotedReads, int]:
+async def store_for_host(
+    unrecorded: UnrecordedRuns, session_id: str = OPEN
+) -> tuple[NotedReads, int]:
     store = NotedReads()
     scenario = replace(
         SCENARIO,
-        session_id="session-1",
+        session_id=session_id,
         approval=APPROVED_SCENARIO,
         writing=WRITTEN_SCENARIO,
         unrecorded=unrecorded,
@@ -287,6 +297,20 @@ async def test_a_host_started_over_a_scenario_stored_killed_runs_it_again() -> N
 
     await eventually(lambda: (scenario_id,) in store.read)
 
+    await host.close()
+
+
+async def test_a_host_switched_to_a_session_with_a_scenario_stored_killed_runs_it_again() -> None:
+    store, scenario_id = await store_for_host(UnrecordedRuns(1, NOW, "killed"), OTHER)
+    store.saved = [saved(OTHER)]
+    host, _, _ = session_for(store=store, verification=verified(Steps()))
+    host.start_background()
+    await quiet_within(1)
+    assert store.read == []
+
+    await opened(host, ActivateSession(session=OTHER))
+
+    await eventually(lambda: (scenario_id,) in store.read)
     await host.close()
 
 
