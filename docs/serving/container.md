@@ -278,7 +278,7 @@ stay and the next build finds the layers of the last. A prune that fails is said
 nothing else. setup.sh runs it; run it again after each rebuild:
 
 ```sh
-podman-compose build && podman-compose up -d && deploy/load-images.sh
+podman-compose build && podman-compose up -d && deploy/limit-processes.sh && deploy/load-images.sh
 ```
 
 ## The runner's storage
@@ -463,6 +463,7 @@ A manual smoke test, after the setup above:
 ```sh
 cd deploy
 podman-compose up -d --build
+./limit-processes.sh                      # the runner's process limit, which podman-compose doesn't set
 podman ps                                 # deploy_orbit_1 healthy, once it's serving
 curl -fsk https://127.0.0.1:7433/readyz   # {"status": "pass"}, through nginx
 curl -fs http://127.0.0.1:8433/healthz    # {"status": "pass"}, orbit-web through nginx
@@ -501,8 +502,12 @@ speaks the protocol orbit does:
 
 ```sh
 cd deploy
-podman-compose build orbit orbit-web && podman-compose up -d orbit orbit-web
+podman-compose build orbit orbit-web && podman-compose up -d orbit orbit-web && ./limit-processes.sh
 ```
+
+A rebuilt image or a changed compose file makes that `up` recreate the runner too (see
+[What podman-compose 1.3 does differently](podman.md#what-podman-compose-13-does-differently)),
+so `./limit-processes.sh` sets its process limit again.
 
 ### Running the image alone
 

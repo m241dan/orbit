@@ -157,7 +157,8 @@ Claude's login (`claude-login`) too.
 
 To run orbit without the stack, set `exporter = "none"` under `[telemetry]` in
 `deploy/orbit-config/config.toml` and start orbit and nginx alone with `podman-compose up -d orbit
-nginx`.
+nginx`, which starts the runner orbit depends on too, then `deploy/limit-processes.sh` for the
+runner's process limit.
 
 ## Who can reach it
 

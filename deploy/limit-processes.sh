@@ -4,8 +4,9 @@
 # podman-compose 1.3.0 passes no form of a process limit to `podman run` (it ignores pids_limit and
 # deploy.resources.limits.pids), so this applies them to the running containers with
 # `podman update --pids-limit`; without it they'd have Podman's default of 2048. A restart keeps
-# the limit; a container podman-compose recreates, as `up -d` does after a compose file changes,
-# loses it. Run it from anywhere after each `podman-compose up -d`; running it again does no harm:
+# the limit; a container podman-compose recreates, as `up -d` does after a compose file changes or
+# a rebuild, and `up --force-recreate` of any service depending on the runner does, loses it. Run
+# it from anywhere after each `podman-compose up -d`; running it again does no harm:
 #
 #   deploy/limit-processes.sh
 #

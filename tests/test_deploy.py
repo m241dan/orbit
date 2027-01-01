@@ -301,10 +301,11 @@ def test_no_deploy_file_or_serving_doc_runs_an_agent_cli_in_the_orbit_service() 
 
 TOOLS_IMAGE = "localhost/orbit-tools:latest"
 LOGIN_DOCS = {"README.md": (ROOT / "README.md").read_text(), "container.md": CONTAINER_DOC}
+SH_BLOCK = re.compile(r"^```sh\n(.*?)^```", re.M | re.S)
 
 
 def shell_commands(text: str) -> list[list[str]]:
-    blocks = re.findall(r"^```sh\n(.*?)^```", text, re.M | re.S)
+    blocks = SH_BLOCK.findall(text)
     return [
         shlex.split(line, comments=True)
         for block in blocks
@@ -1909,6 +1910,45 @@ def test_limit_processes_fails_setting_nothing_when_the_runner_is_down(tmp_path:
     assert run.status == 1
     assert "the runner isn't up" in run.output
     assert run.updates == []
+
+
+COMPOSE_UP = "podman-compose up -d"
+
+
+def find_documented_ups(text: str) -> list[str]:
+    blocks = [block for block in SH_BLOCK.findall(text) if COMPOSE_UP in block]
+    spans = [
+        span
+        for span in re.findall(r"`([^`\n]+)`", SH_BLOCK.sub("", text))
+        if COMPOSE_UP in span and "&&" in span
+    ]
+    return [*blocks, *spans]
+
+
+def find_unlimited_ups(text: str) -> list[str]:
+    return [
+        command
+        for command in find_documented_ups(text)
+        if "limit-processes.sh" not in command.rsplit(COMPOSE_UP, 1)[1]
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "```sh\ncd deploy\npodman-compose up -d --build\npodman ps\n```\n",
+        "```sh\n./limit-processes.sh\npodman-compose up -d\n```\n",
+        "run `podman-compose build orbit && podman-compose up -d orbit` after",
+    ],
+)
+def test_a_documented_up_without_the_limit_step_after_it_is_caught(text: str) -> None:
+    assert find_unlimited_ups(text) != []
+
+
+def test_every_documented_up_is_followed_by_the_limit_step() -> None:
+    docs = {path: text for path, text in deploy_texts().items() if path.endswith(".md")}
+    unlimited = {path: ups for path, text in docs.items() if (ups := find_unlimited_ups(text))}
+    assert unlimited == {}
 
 
 def test_the_test_podman_chooses_its_storage_as_the_runner_does() -> None:

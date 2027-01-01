@@ -195,7 +195,8 @@ podman run --rm -it --user "$(id -u):$(id -g)" --userns keep-id --tmpfs /home/or
 
 It prints a URL and waits at `Paste code here if prompted >`: open the URL on your own machine,
 sign in, and paste the code back. Or put `ANTHROPIC_API_KEY=...`, or `CLAUDE_CODE_OAUTH_TOKEN=...`
-from `claude setup-token`, in `deploy/.env`, and run `podman-compose up -d` again.
+from `claude setup-token`, in `deploy/.env`, and run `podman-compose up -d && ./limit-processes.sh`
+again.
 
 ### 5. Connect with orbit-tui, and add your projects
 
@@ -238,7 +239,7 @@ ssh -L 8433:127.0.0.1:8433 server      # or add -L 8433:127.0.0.1:8433 to the tu
 ```
 
 It has no login, so anyone who reaches that port on the server drives orbit. After updating orbit, rebuild both, so the web app speaks the protocol orbit does:
-`podman-compose build orbit orbit-web && podman-compose up -d orbit orbit-web` (see
+`podman-compose build orbit orbit-web && podman-compose up -d orbit orbit-web && ./limit-processes.sh` (see
 [Hosting in a container](docs/serving/container.md#connecting-from-a-browser)).
 
 Or run `orbit web` on your own machine instead, through the 7433 tunnel: build the web app once in
@@ -270,7 +271,7 @@ own telemetry and log events, and orbit's traces.
 | update orbit | `git pull && podman-compose up -d --build && ./limit-processes.sh && ./load-images.sh` |
 | back up the store | `podman-compose exec orbit orbit db backup /home/orbit/.local/state/orbit/backup.db --force && podman cp deploy_orbit_1:/home/orbit/.local/state/orbit/backup.db ./orbit-backup.db` |
 | rotate the token | `podman-compose exec orbit orbit token rotate`, then copy it to your machine again |
-| orbit without the stack | `exporter = "none"` in `orbit-config/config.toml`, then `podman-compose up -d runner orbit nginx` (orbit serve needs its runner) |
+| orbit without the stack | `exporter = "none"` in `orbit-config/config.toml`, then `podman-compose up -d runner orbit nginx && ./limit-processes.sh` (orbit serve needs its runner) |
 | start again after a reboot (rootless podman) | `systemctl --user enable --now podman-restart.service` once, with `loginctl enable-linger` |
 
 What's where, and which files are secret (never commit them; `.gitignore` and `.containerignore`

@@ -75,7 +75,8 @@ podman-compose 1.3 departs from the Compose specification in ways the files work
   too, `--no-deps` or not: its `down` leaves out only the services the one named doesn't depend
   on. So `up -d --force-recreate --no-deps orbit-web` restarts orbit and the runner with it, and
   ends what they were running; recreate the web app alone while no task runs, or expect all
-  three to restart.
+  three to restart. The recreated runner has Podman's default of 2048 processes again, so run
+  `deploy/limit-processes.sh` afterwards.
 - It mangles the quoting of a healthcheck's `CMD` list, so orbit's healthcheck is one
   `CMD-SHELL` command, which the image's `/bin/sh` runs.
 - It makes a missing bind source as an empty directory of yours, so `setup.sh` makes
