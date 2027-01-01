@@ -2,6 +2,7 @@
 
 ## 2027-01-01
 
+- Planned Kiro's first phase of testing on the real kiro-cli: letting Kiro connect to orbit's tools, and recovering when it can't ([plan](plans/00123-feature-kiro-connects.md)).
 - A repair's runs on the coder's work, the test's, the rule's and a hidden variant's, hold the repairs already agreed for the appealing task beneath the repaired test's new texts (`choose_run_files`, `lay_over_agreed`), read once per confirmation, so a second repair can be confirmed when the coder's work breaks the old version of a test whose repair is agreed; runs at the reviewed commit still hold the test as reviewed ([Provers](reviews/provers.md#repairing-an-appeal), [Appeals](reviews/appeals.md#repairs)).
 - `SetSite.clock` has no default: whoever builds a `SetSite` passes the clock that times each check-set run's `started_at`, the host its own, so dropped wiring fails the type check rather than falling back to the wall clock ([Check sets](verification/check-sets.md)).
 - A finding's detail whose save failed is retried even once its batch's group is pruned: `FindingDetails` keeps the details a failed save left pending apart from the live groups (`list_pending_details`, replacing `list_unsaved_details`), writes them with the next keep's changes, a newer detail of the same finding superseding the pending one, and clears them once written ([Finding proofs](reviews/proofs.md#whats-kept-of-a-finding-and-shown)).
