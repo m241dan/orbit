@@ -1,5 +1,6 @@
 import json
 import math
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -18,6 +19,8 @@ from orbit.protocol import (
     TurnFinished,
     Usage,
 )
+from orbit.tracing import redact_text
+from orbit.wording import ELLIPSIS, keep_head, strip_controls
 
 STOP_REASONS: dict[str, TurnEndReason] = {
     "end_turn": "completed",
@@ -36,6 +39,11 @@ UPDATE_METHOD = "session/update"
 MCP_STATUS_METHOD = "_kiro/mcp/status"
 ORBIT_SERVER = "orbit"
 MCP_CONNECTION_ERROR = "mcp_connection_error"
+CONNECT_FAILURE = "failed to connect:"
+LONGEST_MCP_ERROR = 300
+AGENT_TOKEN_KIND = "agent-token"
+BEARER_MARK = "[redacted:bearer-token]"
+_BARE_BEARER = re.compile(r"(?i)(\bbearer\s+)[^\s\"',;]+")
 MODEL_OPTION = "model"
 ERROR_TYPE_KEYS = ("errorType", "retryErrorType")
 
@@ -55,6 +63,7 @@ class KiroAcpTranslation:
         self.turn_id = turn_id
         self.stop_reason: str | None = None
         self.mcp_state: McpState = "unknown"
+        self.mcp_error: str | None = None
         self.replayed = False
         self._joining: _Chunk | None = None
         self._credits = 0.0
@@ -153,17 +162,27 @@ class KiroAcpTranslation:
                 return _translate_update(self.turn_id, update)
 
     def _note_mcp_status(self, servers: object) -> None:
-        statuses = _list_orbit_statuses(servers)
-        self.mcp_state = next(
-            (status for status in statuses if status in MCP_STATES), self.mcp_state
+        report = next(
+            (
+                server
+                for server in _list_orbit_servers(servers)
+                if server.get("status") in MCP_STATES
+            ),
+            None,
+        )
+        if report is None:
+            return
+        self.mcp_state = report["status"]
+        self.mcp_error = (
+            _read_error_message(report, self.mcp_error) if self.mcp_state == FAILED_STATUS else None
         )
 
     def _note_display_error(self, meta: dict[str, Any]) -> None:
         error = meta.get("displayError") or {}
-        if error.get("errorType") == MCP_CONNECTION_ERROR and f'"{ORBIT_SERVER}"' in str(
-            error.get("message", "")
-        ):
+        message = str(error.get("message", ""))
+        if error.get("errorType") == MCP_CONNECTION_ERROR and f'"{ORBIT_SERVER}"' in message:
             self.mcp_state = "failed"
+            self.mcp_error = message.partition(CONNECT_FAILURE)[2].strip() or self.mcp_error
 
     def _note_config(self, options: object) -> None:
         found = [
@@ -188,12 +207,25 @@ class KiroAcpTranslation:
             self._kiro_duration_ms = duration_ms
 
 
-def _list_orbit_statuses(servers: object) -> list[object]:
+def _list_orbit_servers(servers: object) -> list[dict[str, Any]]:
     return [
-        server.get("status")
+        server
         for server in (servers if isinstance(servers, list) else [])
         if isinstance(server, dict) and server.get("name") == ORBIT_SERVER
     ]
+
+
+def _read_error_message(report: dict[str, Any], kept: str | None) -> str | None:
+    message = report.get("errorMessage")
+    return message if isinstance(message, str) and message.strip() else kept
+
+
+def clean_mcp_error(error: str, token: str) -> str:
+    """Kiro's untrusted ``error`` as one line of at most :data:`LONGEST_MCP_ERROR` characters,
+    without the agent's ``token``, a bearer token or a known secret."""
+    redacted = redact_text(error, {token: AGENT_TOKEN_KIND})
+    unbearered = _BARE_BEARER.sub(rf"\1{BEARER_MARK}", redacted)
+    return keep_head(strip_controls(unbearered).strip(), LONGEST_MCP_ERROR, ELLIPSIS)
 
 
 def describe_error(error: AcpError) -> str:

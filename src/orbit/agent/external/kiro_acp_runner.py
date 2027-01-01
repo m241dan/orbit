@@ -23,7 +23,7 @@ from orbit.agent.domain.runtimes import (
     describe_missing_executable,
 )
 from orbit.agent.domain.tools import name_orbit_tools
-from orbit.agent.domain.usage_limits import kiro_failure
+from orbit.agent.domain.usage_limits import KIRO_MCP_UNREACHABLE, kiro_failure
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
 from orbit.agent.external.cli_turns import (
     CliCommand,
@@ -32,7 +32,7 @@ from orbit.agent.external.cli_turns import (
     crashed,
     started,
 )
-from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
+from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState, clean_mcp_error
 from orbit.agent.external.kiro_agents import (
     KiroAgentFiles,
     build_kiro_acp_agent_config,
@@ -240,16 +240,20 @@ class _Exchange:
 
     async def settle_mcp(self) -> list[Event]:
         """The events of the notifications that arrive until Kiro reports orbit's MCP server
-        connected or failed, for up to :data:`MCP_WAIT`. Raises ``RuntimeError`` unless it
-        connects within the wait."""
+        connected or failed, for up to :data:`MCP_WAIT`. Raises ``RuntimeError``, with Kiro's
+        reason when it gave one, unless it connects within the wait."""
         deadline = asyncio.create_task(sleep_for(MCP_WAIT))
         try:
             events = [event async for event in self.stream(deadline, self._is_mcp_settled)]
         finally:
             await stop(deadline)
         if self.translation.mcp_state != "connected":
-            raise RuntimeError(f"Kiro couldn't connect to orbit's MCP server at {self.url}")
+            raise RuntimeError(f"{KIRO_MCP_UNREACHABLE} {self.url}{self._word_mcp_error()}")
         return events
+
+    def _word_mcp_error(self) -> str:
+        reason = clean_mcp_error(self.translation.mcp_error or "", self.launch.agent.token)
+        return f": {reason}" if reason else ""
 
     def read(self, message: dict[str, Any]) -> list[Event]:
         if message.get("method") == PERMISSION_METHOD:

@@ -8,7 +8,12 @@ import pytest
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.acp_client import AcpError, parse_error
-from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation, McpState
+from orbit.agent.external.kiro_acp_updates import (
+    LONGEST_MCP_ERROR,
+    KiroAcpTranslation,
+    McpState,
+    clean_mcp_error,
+)
 from orbit.protocol import (
     AGENT_FAILED,
     AssistantMessage,
@@ -21,6 +26,7 @@ from orbit.protocol import (
     TurnFinished,
     Usage,
 )
+from orbit.wording import ELLIPSIS
 
 ACP = Path(__file__).parent / "fixtures" / "kiro" / "acp"
 ELAPSED = timedelta(seconds=2)
@@ -504,6 +510,86 @@ def test_display_error_connecting_to_orbit_fails_the_mcp_state(
     )
 
     assert translation.mcp_state == state
+
+
+def failed_status(**server: Any) -> dict[str, Any]:
+    reported = [{"name": "orbit", "status": "failed", **server}]
+    return {"jsonrpc": "2.0", "method": "_kiro/mcp/status", "params": {"servers": reported}}
+
+
+def orbit_display_error(message: str) -> dict[str, Any]:
+    error = {"errorType": "mcp_connection_error", "message": message}
+    return summary(kind="display_error", displayError=error)
+
+
+def test_a_failed_status_keeps_its_error_message() -> None:
+    assert fed_translation(failed_status(errorMessage="fetch failed")).mcp_error == "fetch failed"
+
+
+@pytest.mark.parametrize("server", [{}, {"errorMessage": "  "}, {"errorMessage": 7}])
+def test_a_failed_status_without_an_error_message_keeps_no_error(server: dict[str, Any]) -> None:
+    assert fed_translation(failed_status(**server)).mcp_error is None
+
+
+def test_a_connecting_status_drops_an_earlier_error() -> None:
+    translation = fed_translation(
+        failed_status(errorMessage="fetch failed"), mcp_status(("orbit", "connecting"))
+    )
+
+    assert translation.mcp_error is None
+
+
+def test_a_display_error_keeps_the_reason_after_failed_to_connect() -> None:
+    translation = fed_translation(
+        orbit_display_error('MCP server "orbit" failed to connect: fetch failed')
+    )
+
+    assert translation.mcp_error == "fetch failed"
+
+
+def test_a_display_error_without_a_reason_keeps_the_error_before_it() -> None:
+    translation = fed_translation(
+        failed_status(errorMessage="refused"), orbit_display_error('MCP server "orbit" failed')
+    )
+
+    assert translation.mcp_error == "refused"
+
+
+def test_a_failed_status_without_a_message_keeps_the_display_errors_reason() -> None:
+    translation = fed_translation(
+        orbit_display_error('MCP server "orbit" failed to connect: fetch failed'), failed_status()
+    )
+
+    assert translation.mcp_error == "fetch failed"
+
+
+def test_replaying_an_unreachable_server_keeps_kiros_reason() -> None:
+    assert fed_translation(*sent("mcp-unreachable.jsonl")).mcp_error == "fetch failed"
+
+
+AGENT_TOKEN = "tok-0123456789abcdef"
+
+
+@pytest.mark.parametrize(
+    ("error", "cleaned"),
+    [
+        ("fetch failed", "fetch failed"),
+        (f"refused {AGENT_TOKEN} here", "refused [redacted:agent-token] here"),
+        ("got Bearer abc.def-123 back", "got Bearer [redacted:bearer-token] back"),
+        ("Authorization: bearer abc123", "Authorization: bearer [redacted:bearer-token]"),
+        ("first\nsecond\r\n", "first second"),
+        ("", ""),
+    ],
+)
+def test_an_mcp_error_is_cleaned_of_tokens_and_line_breaks(error: str, cleaned: str) -> None:
+    assert clean_mcp_error(error, AGENT_TOKEN) == cleaned
+
+
+def test_an_overlong_mcp_error_is_cut_to_its_bound() -> None:
+    cleaned = clean_mcp_error("x" * (LONGEST_MCP_ERROR * 2), AGENT_TOKEN)
+
+    assert len(cleaned) == LONGEST_MCP_ERROR
+    assert cleaned.endswith(ELLIPSIS)
 
 
 def before_load_response(name: str) -> list[dict[str, Any]]:

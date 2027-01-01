@@ -24,6 +24,8 @@ _KIRO_LIMIT = re.compile(r"\b(?:limit(?:s|ed)?|quotas?|credits?)\b", re.IGNORECA
 
 KIRO_LIMIT_RETRY = timedelta(hours=1)
 
+KIRO_MCP_UNREACHABLE = "Kiro couldn't connect to orbit's MCP server at"
+
 _OUTAGE_DELAYS = tuple(timedelta(minutes=minutes) for minutes in (2, 5, 10, 20, 30))
 
 RESUMING_NOTE = "Starting the run again after the usage limit."
@@ -135,6 +137,8 @@ def claude_failure(message: str) -> Failure | None:
 
 
 def kiro_failure(message: str) -> Failure | None:
+    if KIRO_MCP_UNREACHABLE in message:
+        return None
     if _KIRO_RETRYABLE_ERROR_TYPE in message or _KIRO_UNAVAILABLE.search(message):
         return Failure("api_unavailable")
     if _KIRO_LIMIT.search(message):

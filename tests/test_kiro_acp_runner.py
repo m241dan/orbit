@@ -87,6 +87,7 @@ PLAIN_CREDITS = 0.01139611791044776
 PLAIN_DURATION_MS = 1140
 KIRO_URL = f"http://127.0.0.1:{KIRO_MCP_PORT}/mcp"
 UNREACHABLE = f"orbit's MCP server at {re.escape(KIRO_URL)}$"
+FETCH_FAILED = f"orbit's MCP server at {re.escape(KIRO_URL)}: fetch failed$"
 EFFORT_NOTE = "kiro's model auto ignores effort; coder runs without it."
 
 
@@ -391,7 +392,7 @@ async def test_a_cancelled_turn_stops_its_forwarder(tmp_path: Path) -> None:
 
 async def test_a_failed_turn_stops_its_forwarder(tmp_path: Path) -> None:
     runner, spawner, _ = tracked_runner(tmp_path, LISTENING, transcript="mcp-unreachable.jsonl")
-    with pytest.raises(RuntimeError, match=UNREACHABLE):
+    with pytest.raises(RuntimeError, match=FETCH_FAILED):
         await run_agent(runner, launch_of(CODER))
 
     assert spawner.stopped[-1] == FORWARDER
@@ -652,11 +653,50 @@ async def test_an_mcp_server_connected_before_the_session_opens_needs_no_wait(
 
 async def test_an_unreachable_mcp_server_fails_the_turn_without_a_prompt(tmp_path: Path) -> None:
     runner, scenario = make_runner(tmp_path, transcript="mcp-unreachable.jsonl")
-    with pytest.raises(RuntimeError, match=UNREACHABLE):
+    with pytest.raises(RuntimeError, match=FETCH_FAILED):
         await run_agent(runner, launch_of(CODER))
 
     assert "session/prompt" not in received_methods(scenario)
     assert configs(tmp_path) == []
+
+
+def orbit_failed_with(error_message: str) -> dict[str, Any]:
+    failed = next(
+        line
+        for line in recorded("mcp-unreachable.jsonl")
+        if line["message"].get("method") == "_kiro/mcp/status" and '"failed"' in json.dumps(line)
+    )
+    [server] = failed["message"]["params"]["servers"]
+    reported = {**server, "errorMessage": error_message}
+    params = {**failed["message"]["params"], "servers": [reported]}
+    return {**failed, "message": {**failed["message"], "params": params}}
+
+
+async def test_an_mcp_error_naming_the_agents_token_fails_the_turn_without_it(
+    tmp_path: Path,
+) -> None:
+    token = "tok-0123456789abcdef"
+    lines = recorded("plain.jsonl")
+    opened = index_of_response(lines, 2) + 1
+    failure = orbit_failed_with(f"refused {token}\nwith Bearer xyz")
+    runner, _ = make_runner(tmp_path, messages=[*lines[:opened], failure])
+    agent = Agent(id="agent-3", role="coder", task_id="7", token=token)
+    with pytest.raises(RuntimeError) as raised:
+        await run_agent(runner, launch_of(agent))
+
+    assert str(raised.value).endswith(
+        ": refused [redacted:agent-token] with Bearer [redacted:bearer-token]"
+    )
+
+
+async def test_an_mcp_failure_without_a_reason_fails_the_turn_naming_only_the_url(
+    tmp_path: Path,
+) -> None:
+    lines = recorded("plain.jsonl")
+    opened = index_of_response(lines, 2) + 1
+    runner, _ = make_runner(tmp_path, messages=[*lines[:opened], orbit_failed_with("")])
+    with pytest.raises(RuntimeError, match=UNREACHABLE):
+        await run_agent(runner, launch_of(CODER))
 
 
 async def test_an_mcp_server_never_reported_connected_fails_the_turn_after_the_wait(
@@ -970,7 +1010,7 @@ async def test_a_resume_whose_mcp_server_fails_fails_the_turn_without_a_prompt(
     )
     runner, scenario = make_runner(tmp_path, messages=[*lines[:moved], failed])
     runner.set_conversation("agent-3", SESSION_ID)
-    with pytest.raises(RuntimeError, match=UNREACHABLE):
+    with pytest.raises(RuntimeError, match=FETCH_FAILED):
         await converse(runner, launch_of(RESUMED))
 
     assert "session/prompt" not in received_methods(scenario)

@@ -27,6 +27,8 @@ The `SERVER_ERROR` label always makes an error an outage, even one that mentions
 error not labelled `SERVER_ERROR` and naming no outage is a usage limit when it mentions a limit, a
 quota or credits. Kiro's wordings for its limits and outages are mostly guessed, so if one of
 them fails a task rather than pausing the run, or an error that's neither pauses it, please report
-its message. Which runtime's work a pause stops is in [Pauses](../tasks/pauses.md).
+its message. `Kiro couldn't connect to orbit's MCP server at <url>` is orbit's own failure, not
+Kiro's, so it never pauses the run, whatever the reason Kiro gave after it (`: fetch failed`, or a
+`HTTP 503` from orbit's side) says. Which runtime's work a pause stops is in [Pauses](../tasks/pauses.md).
 
 The [Kiro runtime plan](../plans/00032-feature-kiro-runtime.md) records the requirements.
