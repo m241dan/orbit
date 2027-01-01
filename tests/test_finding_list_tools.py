@@ -4,6 +4,13 @@ from orbit.agent.application.finding_list import build_finding_list_tools
 from orbit.agent.application.keeper import NewSessions, SessionKeeper
 from orbit.agent.application.ports import Reply, StoreFailed, TreeFailed
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.reviews import (
+    CommitReview,
+    Concern,
+    ReviewJob,
+    list_findings_by_task,
+    start_review_group,
+)
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     INTERNAL,
@@ -303,4 +310,34 @@ async def test_with_an_unreadable_session_in_the_window_a_since_the_open_one_lac
     assert reply == Reply(
         "No task in this workspace landed as abcdef0, and git knows no commit abcdef0.",
         is_error=True,
+    )
+
+
+async def test_a_since_lists_the_concern_of_a_coder_running_when_that_commit_landed() -> None:
+    store = store_with_recent_landing()
+    landed_at = WHEN + timedelta(hours=1)
+    job = ReviewJob(
+        commits=("fedcba9876",),
+        round=1,
+        kind=CommitReview(reviewed=("2",), concerns=(Concern("2", "retries aren't bounded"),)),
+    )
+    coder = TaskState(
+        id="2",
+        task=TaskSpec(prompt="Bound it"),
+        status="completed",
+        origin=PLANNER_ORIGIN,
+        commit="fedcba9876",
+        started_at=landed_at - timedelta(minutes=10),
+        ended_at=landed_at + timedelta(minutes=10),
+        findings=list_findings_by_task(start_review_group(job))["2"],
+    )
+    recent = store.saved[-1]
+    store.saved[-1] = recent.model_copy(update={"tasks": (*recent.tasks, coder)})
+    board, keeper, _ = tools_over(store)
+    reply = await list_findings(board, keeper, since=RECENT_LANDING[:7])
+    assert reply.text.startswith("Planned commits: 2\n")
+    assert "\nCoders' concerns: 1\n\n" in reply.text
+    assert (
+        f"{RECENT} · task 2 · F1 · retries aren't bounded · coder · no kind · undecided"
+        " · commit fedcba9" in reply.text
     )

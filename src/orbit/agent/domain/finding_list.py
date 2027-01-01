@@ -150,8 +150,8 @@ def _list_entries(
             None if finding.task is None else by_id.get(finding.task),
         )
         for review in tasks
-        if _is_after(review.started_at, cutoff)
         for finding in review.findings
+        if _is_after(_find_reached_at(review, finding), cutoff)
     )
 
 
@@ -161,6 +161,10 @@ def _is_after(when: datetime | None, cutoff: datetime | None) -> bool:
 
 def _is_concern(finding: FindingState) -> bool:
     return finding.lens == CONCERN_REPORTER
+
+
+def _find_reached_at(holder: TaskState, finding: FindingState) -> datetime | None:
+    return holder.ended_at if _is_concern(finding) else holder.started_at
 
 
 def _find_commit(
@@ -175,9 +179,9 @@ def _find_reviewed_commit(review: TaskState, by_id: Mapping[str, TaskState]) -> 
 
 
 def _order_newest_first(entry: FindingEntry) -> tuple[bool, float, int, str]:
-    started_at = entry.review.started_at
-    newest = 0.0 if started_at is None else -started_at.timestamp()
-    return started_at is None, newest, len(entry.finding.id), entry.finding.id
+    reached_at = _find_reached_at(entry.review, entry.finding)
+    newest = 0.0 if reached_at is None else -reached_at.timestamp()
+    return reached_at is None, newest, len(entry.finding.id), entry.finding.id
 
 
 def count_planned_commits(sessions: Sequence[SessionTasks], cutoff: datetime | None) -> int:
@@ -250,7 +254,8 @@ def word_finding_page(
     cutoff: datetime | None,
 ) -> str:
     """Page ``query.page`` of the findings in ``sessions``, opening with the counts over every
-    finding of a review started after ``cutoff``, whatever its kind."""
+    finding of a review started after ``cutoff`` and every concern of a coder that ended after
+    it, whatever its kind."""
     window = pick_findings(sessions, cutoff)
     entries = tuple(entry for entry in window if _is_of_kind(entry, query.kind))
     pages = count_pages(len(entries), FINDINGS_PER_PAGE)

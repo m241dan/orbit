@@ -46,8 +46,10 @@ kind).
 - `kind` lists only that kind's findings. An unknown kind is refused as `report_finding` refuses
   it, listing the kinds.
 - `since` is a commit, in full or as a prefix. When some task in this workspace's sessions landed
-  as it, only findings from review tasks started after that task ended count, and only planned
-  commits that ended after it; a task without the time needed is left out. A prefix of more than
+  as it, only lens findings from review tasks started after that task ended count, coders'
+  concerns whose coder task landed (ended) after it, as that is when a concern reaches its review,
+  though the coder may have started before, and only planned commits that ended after it; a task
+  without the time needed is left out. A prefix of more than
   one landing commit is refused (`abc1 matches more than one commit; give more of it.`). When no
   task landed as it, as for the base's head a hand-fired lessons run records after a commit made
   outside orbit, the cutoff is instead when git committed it: the handler asks the coder tree's
@@ -55,7 +57,8 @@ kind).
   knows, or one git can't single out, is refused naming it (`No task in this workspace landed as
   abc1234, and git knows no commit abc1234.`), as it is in a workspace without a git tree, and a
   git failure is refused with git's message (`Couldn't look abc1234 up in git: …`).
-- `page` pages 20 entries at a time, newest first by the review task's start (none last), then by
+- `page` pages 20 entries at a time, newest first by the moment that windows each finding, a
+  lens finding's review task's start or a concern's coder task's end (none last), then by
   finding id. A footer names the page as [`list_tasks`](../planning/task-list-tools.md)' does
   (`Findings: page 1 of 2; list_findings(kind="weak_test", page=2) shows the next 20.`), and a bad
   or past-the-end page is answered as there (`There are only 2 pages of findings.`).
