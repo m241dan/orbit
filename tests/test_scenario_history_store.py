@@ -141,6 +141,25 @@ async def test_the_step_past_the_limit_drops_the_oldest_keeping_exactly_the_limi
     assert kept == (*history[1:], newest)
 
 
+async def test_trimming_a_full_history_in_a_shared_update_keeps_a_short_one_whole(
+    store: SessionStore,
+) -> None:
+    full = await store.add_scenario(SCENARIO)
+    short = await store.add_scenario(SCENARIO)
+    history = tuple(build_step(at(n), "retired") for n in range(MAX_SCENARIO_STEPS))
+    few = tuple(build_step(at(MAX_SCENARIO_STEPS + n), "retired") for n in range(3))
+    await store.add_scenario_steps(full, history)
+    await store.add_scenario_steps(short, few)
+    newest = build_step(at(2 * MAX_SCENARIO_STEPS), "edited")
+
+    await store.update_scenarios(
+        [ChangedScenario(full, SCENARIO, (newest,)), ChangedScenario(short, SCENARIO, (newest,))]
+    )
+
+    assert await store.list_scenario_steps("s1", full) == (*history[1:], newest)
+    assert await store.list_scenario_steps("s1", short) == (*few, newest)
+
+
 async def test_each_scenario_keeps_its_own_history(store: SessionStore) -> None:
     first = await store.add_scenario(SCENARIO)
     second = await store.add_scenario(SCENARIO)
