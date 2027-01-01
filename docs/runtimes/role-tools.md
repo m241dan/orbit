@@ -82,7 +82,8 @@ is now a table; write [roles.coder.tools] orbit = ["get_task", "complete_task"].
 
 ## Tasks and sessions
 
-A role's workspace level and web access are the defaults for tasks orbit queues in it. `--tools`
+A role's workspace level and web access are the defaults for tasks orbit queues in it, and for an
+`AddTask` whose task leaves its settings out, such as a batch's hub handoff. `--tools`
 on `orbit serve` sets the level new tasks start with, `none`, `read`, `write` or `shell`, and
 `--web` or `--no-web` their web access; in the web app `ctrl+l` picks the level, keeping their
 web access. It shows a task's or a conversational role's as the level followed by ` + web` with

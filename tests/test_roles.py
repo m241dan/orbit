@@ -18,6 +18,7 @@ from orbit.agent.domain.roles import (
     disabled_roles,
     edits_files,
     enabled_roles,
+    fill_task_settings,
     find_enabled_role,
     list_removed_fields,
     load_built_in_roles,
@@ -461,6 +462,25 @@ def test_a_role_task_names_no_skills_unless_given_them() -> None:
     reviewer = BUILT_IN_ROLES["reviewer"]
     assert role_task("reviewer", reviewer, "Review.").skills == ()
     assert role_task("reviewer", reviewer, "Review.", ("python",)).skills == ("python",)
+
+
+def test_a_task_sent_without_settings_takes_its_roles_settings() -> None:
+    coder = Role(
+        instructions="Code.", model="opus", effort="max", tools=RoleTools(workspace="shell")
+    )
+    filled = fill_task_settings(TaskSpec(prompt="Code."), coder)
+    assert filled == TaskSpec(prompt="Code.", settings=coder.settings)
+
+
+def test_a_task_sent_with_settings_keeps_them_exactly() -> None:
+    coder = Role(instructions="Code.", tools=RoleTools(workspace="shell"))
+    task = TaskSpec(prompt="Code.", settings=Settings(workspace_level="read"))
+    assert fill_task_settings(task, coder) is task
+
+
+def test_a_task_for_a_role_there_is_none_of_keeps_its_default_settings() -> None:
+    task = TaskSpec(prompt="Survey.", role="nobody")
+    assert fill_task_settings(task, None) is task
 
 
 def test_a_role_that_consults_and_proposes_is_granted_draft_tools_consult_and_read_skill() -> None:

@@ -11,6 +11,7 @@ from orbit.protocol import (
     AddTask,
     CancelTurn,
     RunTasks,
+    Settings,
     TaskSpec,
     TurnEndReason,
 )
@@ -89,7 +90,9 @@ async def test_an_unlisted_coder_calling_run_command_gets_the_refusal_of_a_tool_
 
 async def test_a_read_level_task_of_a_listed_coder_keeps_its_level_and_lacks_run_command() -> None:
     scenario = await run_scenario(
-        CommandingCoder(), RecordedSteps(), task=TaskSpec(prompt="Add a flag.")
+        CommandingCoder(),
+        RecordedSteps(),
+        task=TaskSpec(prompt="Add a flag.", settings=Settings(workspace_level="read")),
     )
 
     [launch] = scenario.launcher.launches

@@ -354,7 +354,7 @@ async def test_a_task_naming_no_model_is_traced_with_none_as_it_is_launched() ->
     traced = Traced()
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"model": "sonnet"})}
     session, _, launcher = session_for(claims_done, telemetry=traced.telemetry, roles=roles)
-    await asyncio.wait_for(run(session, TaskSpec(prompt="a")), 5)
+    await asyncio.wait_for(run(session, TaskSpec(prompt="a", settings=Settings())), 5)
 
     [launch] = launcher.launches
     assert launch.settings.model is None

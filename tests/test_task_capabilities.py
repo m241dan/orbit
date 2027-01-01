@@ -81,9 +81,21 @@ async def test_settings_beyond_the_conversations_runtime_are_refused() -> None:
 @pytest.mark.parametrize("role", [CODER, "nobody"])
 async def test_a_task_with_levels_its_runtime_accepts_is_added(role: str) -> None:
     session = session_for()
-    events = await answer_to(session, AddTask(task=TaskSpec(prompt="a", role=role)))
+    task = TaskSpec(prompt="a", settings=Settings(), role=role)
+    events = await answer_to(session, AddTask(task=task))
     await session.close()
     assert events[-1] == ACCEPTED
+
+
+async def test_a_task_without_settings_is_checked_with_its_roles_settings() -> None:
+    session = session_for()
+    events = await answer_to(session, AddTask(task=TaskSpec(prompt="a")))
+    await session.close()
+    message = (
+        "Role coder's runtime claude accepts only workspace_level \"read\", so it can't take"
+        ' workspace_level "shell".'
+    )
+    assert events[-1] == refused(INVALID, message)
 
 
 async def test_a_task_edited_to_levels_its_runtime_accepts_is_edited() -> None:

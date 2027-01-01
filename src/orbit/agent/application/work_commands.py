@@ -26,7 +26,7 @@ from orbit.agent.domain.catalog import check_trigger_roles, trigger_names, word_
 from orbit.agent.domain.merge_holds import NOT_HELD
 from orbit.agent.domain.refusals import Refused, unknown
 from orbit.agent.domain.role_runtimes import check_model, check_settings
-from orbit.agent.domain.roles import Role
+from orbit.agent.domain.roles import Role, fill_task_settings
 from orbit.agent.domain.run_images import (
     check_role_work,
     is_exempt_trigger,
@@ -341,7 +341,8 @@ class WorkCommands:
 
     async def _handle_tasks(self, command: AddTask | RunTasks | ReleaseHold) -> None:
         match command:
-            case AddTask(task=task):
+            case AddTask(task=sent):
+                task = fill_task_settings(sent, self._roles().get(sent.role))
                 check_role_work(self._roles(), task.role, self._parts.refuse_work)
                 self._check_model(task.role, task.settings)
                 self._check_skills(task)

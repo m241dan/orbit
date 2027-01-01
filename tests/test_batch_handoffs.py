@@ -9,6 +9,7 @@ from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.protocol import (
     AUTO_PHASE_CAP,
+    CODER,
     PLANNER,
     AddWorkspace,
     CommandAccepted,
@@ -23,7 +24,9 @@ from orbit.protocol import (
 from orbit.protocol.batches import BatchSpec, BatchSummary, HandoffCounts
 from tests.agent_fakes import (
     HELLO,
+    ROLES,
     Call,
+    FakeStore,
     FakeTree,
     ScriptedLauncher,
     attach_to,
@@ -37,6 +40,7 @@ from tests.batch_runner_fakes import (
     HeldFrontend,
     Running,
     batch_host,
+    batch_host_over,
     coderless_host,
     launched,
     logged,
@@ -84,6 +88,28 @@ async def test_a_stage_ending_done_hands_its_filled_handoff_to_the_hub_and_runs_
     assert [launch.agent.role for launch in hub_launcher.launches] == ["coder"]
     assert batch.handoffs == HandoffCounts(landed=1)
     assert (batch.repos[0].stage, batch.repos[0].state) == (1, "running")
+
+
+async def test_a_handoff_the_hub_adds_runs_at_the_coder_roles_workspace_level() -> None:
+    coder = ROLES[CODER].model_copy(update={"effort": "max"})
+    hub, hub_launcher = batch_host_over(
+        "hub", FakeStore(workspace_id="hub"), roles={**ROLES, CODER: coder}
+    )
+    hub_launcher.scripts = [claims_done]
+    source = AgentSource()
+    running = Running(source, hosts=(hub,))
+    await running.begin()
+    await running.start(hub_spec("/src/one"))
+    await started(running, source, "one")
+
+    await running.end_auto("one", summary="Fixed two bugs.")
+    await running.until(lambda batch: batch.handoffs.landed == 1)
+    snapshot = await running.snapshot("hub")
+    await running.close()
+
+    [task] = snapshot.tasks
+    assert task.task.settings == coder.settings
+    assert [launch.settings.workspace_level for launch in hub_launcher.launches] == ["shell"]
 
 
 async def test_a_cloned_repository_hands_off_its_served_path_and_its_url_as_the_repo() -> None:

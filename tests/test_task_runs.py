@@ -283,7 +283,8 @@ async def test_a_host_verifies_with_the_task_checks_its_agents_hold_given_no_oth
 
 async def test_verification_progress_is_reported_step_by_step() -> None:
     session, _, _ = session_for(claims_done, verification=verified(Steps(True)))
-    await send(session, AddTask(task=TaskSpec(prompt="one")))
+    task = TaskSpec(prompt="one", settings=Settings())
+    await send(session, AddTask(task=task))
     await send(session, RunTasks())
     events = await asyncio.wait_for(idle(session), 5)
 
@@ -291,7 +292,7 @@ async def test_verification_progress_is_reported_step_by_step() -> None:
         return VerificationChanged(steps=(StepState(name="Unit tests", status=status),))  # type: ignore[arg-type]
 
     def state(status: str) -> TaskState:
-        return TaskState(id="1", task=TaskSpec(prompt="one"), status=status)  # type: ignore[arg-type]
+        return TaskState(id="1", task=task, status=status)  # type: ignore[arg-type]
 
     def landed(status: str) -> TaskState:
         return state(status).model_copy(update={"merge": "merged", "commit": "c1"})

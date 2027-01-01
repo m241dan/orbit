@@ -56,7 +56,11 @@ commit subjects, the task-list tools, duplicate checks and notes alike, so a
 prompt such as `"\n  Fix the parser\nbody"` is titled `Fix the parser` everywhere.
 
 - `AddTask(task)` appends `task`, a `TaskSpec` with its `prompt`, `settings`, `role` and
-  `skills`, to the list as a pending task, with the next id. It's refused with `not_configured`
+  `skills`, to the list as a pending task, with the next id. A `task` that leaves `settings` out
+  takes its role's settings (its model, effort, workspace level and web access), as a trigger's
+  tasks do; one that gives them, even the defaults, keeps them as given, and a task of a role
+  the session has none of keeps the defaults. The role's settings are what the model check
+  below sees. It's refused with `not_configured`
   for a disabled role: `coder is disabled in this project's configuration.`, with `invalid`
   for a model its role's runtime doesn't take, naming the runtime's aliases: `coder's model
   "sonet" doesn't resolve: the runtime claude takes the aliases fable, opus, sonnet, haiku or a

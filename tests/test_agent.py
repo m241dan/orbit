@@ -181,11 +181,12 @@ async def test_adding_a_task_publishes_the_board_and_editing_it_publishes_the_ta
     assert isinstance(await anext(stream), Snapshot)
     assert await anext(stream) == Notice(message=NO_STEPS_NOTE)
 
-    await send(session, AddTask(task=TaskSpec(prompt="one")))
+    task = TaskSpec(prompt="one", settings=Settings(model="opus"))
+    await send(session, AddTask(task=task))
     listed = await anext(stream)
     assert isinstance(listed, TaskListChanged)
     [added] = listed.changed
-    assert added == TaskState(id=added.id, task=TaskSpec(prompt="one"))
+    assert added == TaskState(id=added.id, task=task)
     assert listed.order == (added.id,)
     assert await anext(stream) == ACCEPTED
 

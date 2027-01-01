@@ -50,7 +50,8 @@ or a handoff that comes out blank, queues nothing.
 The queue is kept in the batch's record (`BatchSummary.handoff_queue`), in order, so handoffs
 queued while the hub's batch session can't open, or while the batch is stopped, survive a
 restart. Once the session is open, the runner adds each queued handoff with `AddTask`, its prompt
-the filled text and its role the default coder role, then starts the hub's run as `RunTasks`
+the filled text, its role the default coder role and its settings left out, so it runs with the
+coder role's settings, such as its workspace level, then starts the hub's run as `RunTasks`
 does. Tasks added while that run goes join it, and the hub's tasks run one at a time, in its work
 lane, as any session's do. A handoff the hub refuses, such as with the coder role disabled, is
 dropped and counted failed.

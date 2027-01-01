@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from orbit.agent.domain.server import ServerSettings
 from orbit.agent.external.control_plane import Connectable, ControlPlaneServer, Say
 from orbit.execution import ignore_change
-from orbit.protocol import TaskSpec
+from orbit.protocol import Settings, TaskSpec
 
 TOKEN = "the-token"
 
@@ -16,7 +16,7 @@ URL = "ws://127.0.0.1:7433/"
 LOOPBACK = ServerSettings(port=0)
 
 
-TASK = TaskSpec(prompt="Add a flag.")
+TASK = TaskSpec(prompt="Add a flag.", settings=Settings())
 
 
 class Lines:

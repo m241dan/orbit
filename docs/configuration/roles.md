@@ -18,7 +18,8 @@ skills it gets (see [Skills](../skills/index.md)), what it may use (which of orb
 may call, what it may do in its workspace and whether it has the web; see
 [What a role's agents may use](../runtimes/role-tools.md)), whether its claims of being done are
 verified, and an optional time limit. Its model, workspace level and web access are the defaults
-for tasks orbit queues in that role; a task you queue keeps its own settings. A role also says
+for tasks orbit queues in that role, and for a task you queue without settings; a task you queue
+with settings keeps them. A role also says
 which lane runs it, where it works, whether you talk to it, whether its work merges, whether it's
 enabled, how hard its agents think, what they run on and whether its agents' suggestions are queued
 or drafted for you to accept (see [A role's fields](role-fields.md)).

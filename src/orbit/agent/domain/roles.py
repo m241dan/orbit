@@ -508,6 +508,12 @@ def role_task(role_name: str, role: Role, prompt: str, skills: tuple[str, ...] =
     return TaskSpec(prompt=prompt, settings=role.settings, role=role_name, skills=skills)
 
 
+def fill_task_settings(task: TaskSpec, role: Role | None) -> TaskSpec:
+    if role is None or "settings" in task.model_fields_set:
+        return task
+    return task.model_copy(update={"settings": role.settings})
+
+
 def names_file(instructions: str) -> bool:
     return "\n" not in instructions and instructions.endswith(".md")
 
