@@ -147,8 +147,9 @@ class GitCheckouts:
     async def move(self, path: str, commit: str) -> None:
         """Check out ``commit`` detached in the checkout at ``path``, from the mirror caught up
         with the repository, fetching it first when the checkout can't see it, and point the
-        checkout's ref at it; a failure or cancel leaves the ref naming the commit the
-        checkout's HEAD ends at, and git leaves the files as they were when it refuses.
+        checkout's ref at it; a failure or cancel leaves the ref naming ``commit`` when the
+        checkout's HEAD ends there, else the commit the ref named before, even when HEAD is a
+        commit only the checkout has, and git leaves the files as they were when it refuses.
         Cancelled, it waits for git to finish. Moves and makes of one checkout take turns."""
         workspace_id, name = self._split_path(path)
         tree = self._build_path(workspace_id, name)
@@ -552,9 +553,8 @@ async def _find_head(tree: Path, pinned: Mapping[str, str]) -> str | None:
 async def _settle_ref(
     mirror: Path, ref: str, commit: str, previous: str | None, head: Awaitable[str | None]
 ) -> None:
-    found = await head
-    if found != commit:
-        await _restore_ref(mirror, ref, commit, found or previous)
+    if await head != commit:
+        await _restore_ref(mirror, ref, commit, previous)
 
 
 async def _resolve(mirror: Path, commit: str) -> str:
