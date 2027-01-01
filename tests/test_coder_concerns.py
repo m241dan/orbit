@@ -2,30 +2,47 @@ import asyncio
 from functools import partial
 from typing import Any
 
+from orbit.agent.application.merge_holds import HoldParts, MergeHolds
 from orbit.agent.application.ports import Merge
+from orbit.agent.application.tasks import Tasks
+from orbit.agent.application.verifier import Verifier
 from orbit.agent.application.work_lane import WorkLane
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.reviews import CONCERNS_HEADING
-from orbit.protocol import TaskMerged
+from orbit.agent.domain.sessions import SavedWaiting
+from orbit.execution import ignore_awaited, ignore_change
+from orbit.protocol import ActivateSession, NewSession, RunTasks, TaskMerged, TaskSpec
 from tests.agent_fakes import (
     LINT,
     REVIEW,
     REVIEW_TRIGGER,
+    ROLES,
     TRIGGERS,
+    FakeHalt,
     FakeStore,
     FakeTree,
+    Script,
+    beside_for,
     board,
+    board_of,
     checking,
     claims_done,
+    counted_on,
+    desk_for,
     greeted,
     run,
+    send,
     session_for,
     start,
     work_lane_of,
 )
+from tests.habitat_fakes import PlacedSteps
+from tests.history_tree import HistoryTree
 from tests.merge_hold_helpers import (
     FAILED,
+    NO_REVIEW,
     STRESS,
     LandingTree,
     SetSteps,
@@ -33,12 +50,16 @@ from tests.merge_hold_helpers import (
     parts_of,
     reviews,
     status,
+    waits_for,
 )
+from tests.pair_pods import PairedMail
 from tests.waiting import eventually
 
 CONCERN = "retries aren't bounded"
 SUMMARY = f"Add the widget\nConcern: {CONCERN}"
 CONCERN_LINE = f"- Task 1: {CONCERN}"
+FIX_CONCERN = "the fix skips the cache"
+FIX_SUMMARY = f"Fix it\nConcern: {FIX_CONCERN}"
 KEPT = Hold("stress", "base", "Stress tests", FAILED, 1)
 CONFLICT = Merge("conflict", "The work on orbit/coder conflicts with main: a.txt.")
 
@@ -69,13 +90,14 @@ def concerns_of(session: WorkspaceHost) -> dict[str, tuple[str, ...]]:
     return lane._concerns
 
 
-def held(store: FakeStore, tree: FakeTree) -> WorkspaceHost:
+def held(store: FakeStore, tree: FakeTree, **options: Any) -> WorkspaceHost:
     store.holds = (KEPT,)
     return concerned(
         verification=checking((LINT,), SetSteps(stress=[True])),
         sets=(STRESS,),
         tree=tree,
         store=store,
+        **options,
     )
 
 
@@ -165,3 +187,187 @@ async def test_a_landing_with_reviews_off_drops_its_concerns() -> None:
     await session.close()
 
     assert concerns_of(session) == {}
+
+
+def told(task_id: str, concern: str) -> str:
+    return f"{CONCERNS_HEADING}\n- Task {task_id}: {concern}"
+
+
+async def reopen_held(store: FakeStore, tree: FakeTree) -> WorkspaceHost:
+    reopened = held(store, tree, new_id=lambda: "session-2")
+    await reopened.open_latest()
+    await counted_on(reopened)
+    _, holds = parts_of(reopened)
+    await eventually(lambda: holds.held and list_waiting_to_merge(reopened) == ("1",))
+    return reopened
+
+
+async def test_held_work_keeps_its_concerns_across_a_restart_and_its_review_carries_them() -> None:
+    store, tree = FakeStore(), LandingTree()
+    first = held(store, tree)
+    await complete_while_held(first)
+    await first.close()
+    assert [each.concerns for each in store.saved[-1].waiting] == [(CONCERN,)]
+
+    reopened = await reopen_held(store, tree)
+    assert concerns_of(reopened) == {"1": (CONCERN,)}
+    await lift_hold(reopened)
+    await eventually(lambda: len(reviews(reopened)) == 1)
+    await reopened.close()
+
+    assert review_prompts(reopened) == [f"Review c1.\n\n{told('1', CONCERN)}"]
+
+
+async def test_held_work_reopened_whose_stacked_merge_fails_forgets_its_concerns() -> None:
+    store, tree = FakeStore(), LandingTree()
+    first = held(store, tree)
+    await complete_while_held(first)
+    await first.close()
+    tree.merges = [CONFLICT]
+
+    reopened = await reopen_held(store, tree)
+    await lift_hold(reopened)
+    await reopened.close()
+
+    assert concerns_of(reopened) == {}
+    assert store.saved[-1].waiting == ()
+    assert reviews(reopened) == []
+
+
+async def test_work_stacked_beneath_a_landing_fix_carries_only_its_own_concerns_to_its_review() -> (
+    None
+):
+    a_done, fix_done = asyncio.Event(), asyncio.Event()
+    session, _, _ = session_for(
+        waits_for(a_done, SUMMARY),
+        waits_for(fix_done, FIX_SUMMARY),
+        reviewers=(claims_done,) * 2,
+        verification=checking((LINT,), SetSteps(stress=[False, True])),
+        sets=(STRESS,),
+        tree=LandingTree(),
+        review=True,
+        triggers=TELLING,
+    )
+    sets, holds = parts_of(session)
+    await start(session, "Add the widget.")
+    await eventually(lambda: status(session, "1")() == "running")
+    sets.run("stress", "nightly")
+    await eventually(lambda: holds.held)
+    a_done.set()
+    await eventually(lambda: status(session, "2")() == "running")
+    sets.run("stress", "by-hand")
+    await eventually(lambda: not holds.held)
+    fix_done.set()
+    await eventually(lambda: len(reviews(session)) == 1 and concerns_of(session) == {})
+    await session.close()
+
+    assert review_prompts(session) == [f"Review c1.\n\n{told('1', CONCERN)}"]
+
+
+async def test_a_fix_of_held_work_keeps_its_own_concerns_on_its_own_piece() -> None:
+    store = FakeStore()
+    store.holds = (KEPT,)
+    session, _, _ = session_for(
+        partial(claims_done, summary=SUMMARY),
+        partial(claims_done, summary=FIX_SUMMARY),
+        verification=checking((LINT,), SetSteps(stress=[True])),
+        sets=(STRESS,),
+        tree=FakeTree(),
+        store=store,
+        triggers=NO_REVIEW,
+    )
+    await complete_while_held(session)
+
+    board_of(session).add(TaskSpec(prompt="Fix the widget."), fixes="1")
+    await send(session, RunTasks())
+    await eventually(lambda: list_waiting_to_merge(session) == ("1", "2"))
+    await session.close()
+
+    assert concerns_of(session) == {"1": (CONCERN,), "2": (FIX_CONCERN,)}
+    assert [(each.state.id, each.concerns) for each in store.saved[-1].waiting] == [
+        ("1", (CONCERN,)),
+        ("2", (FIX_CONCERN,)),
+    ]
+
+
+async def test_switching_sessions_keeps_each_sessions_concerns_with_its_own_waiting_work() -> None:
+    store, tree = FakeStore(), LandingTree()
+    ids = iter(("session-1", "session-2"))
+    session = held(store, tree, new_id=lambda: next(ids))
+    await complete_while_held(session)
+
+    await send(session, NewSession(name="other"))
+    await eventually(lambda: board_of(session).tasks == ())
+    assert concerns_of(session) == {}
+    await send(session, ActivateSession(session="session-1"))
+    await eventually(lambda: list_waiting_to_merge(session) == ("1",))
+    assert concerns_of(session) == {"1": (CONCERN,)}
+
+    await counted_on(session)
+    await lift_hold(session)
+    await eventually(lambda: len(reviews(session)) == 1)
+    await session.close()
+
+    assert review_prompts(session) == [f"Review c1.\n\n{told('1', CONCERN)}"]
+
+
+def test_work_saved_waiting_without_concerns_reopens_with_none() -> None:
+    session = concerned()
+    lane = work_lane_of(session)
+    assert isinstance(lane, WorkLane)
+    state = board_of(session).get(board_of(session).add(TaskSpec(prompt="Add the widget.")))
+    saved = SavedWaiting(state=state, count=1, interface_changes=("login takes a token",))
+
+    lane.reset(waiting=(saved,))
+
+    assert lane._concerns == {}
+    assert lane._interface_changes == {state.id: ("login takes a token",)}
+
+
+def parking_lane(*scripts: Script) -> tuple[WorkLane, list[str]]:
+    tasks = Tasks(TaskBoard(), ignore_awaited)
+    task_ids = [tasks.board.add(TaskSpec(prompt=f"Task {n}.")) for n in range(len(scripts))]
+    tree = HistoryTree(*(("src/api.py",), ("README.md",))[: len(scripts)])
+    desk = desk_for(ignore_awaited, *scripts, tree=tree, triggers=NO_REVIEW)
+    desk.pairs = PairedMail({task_ids[0]}, tasks.board.find)
+    verifying = checking((), PlacedSteps()).verification
+    verifier = Verifier(verifying, tuple, tasks, ignore_awaited, tree)
+    parts = HoldParts(
+        tasks,
+        lambda: ROLES,
+        tree,
+        ignore_awaited,
+        FakeStore(),
+        FakeHalt(),
+        ignore_change,
+        ignore_change,
+    )
+    beside = beside_for(desk, tasks, holds=MergeHolds((), 3, parts))
+    return WorkLane(desk, tasks, verifier, beside), task_ids
+
+
+async def test_parked_work_keeps_its_concerns_across_a_restart_and_forgets_them_as_it_lands() -> (
+    None
+):
+    lane, [paired] = parking_lane(partial(claims_done, summary=SUMMARY))
+    assert await asyncio.wait_for(lane.run(), 5) == "finished"
+    saved = lane.parked
+    assert [each.concerns for each in saved] == [(CONCERN,)]
+
+    lane.reset()
+    assert lane._concerns == {}
+    lane.reset(parked=saved)
+    assert lane._concerns == {paired: (CONCERN,)}
+    assert await lane.land_parked(paired) is None
+
+    assert lane._concerns == {}
+
+
+async def test_parked_work_moved_onto_a_moved_base_keeps_its_concerns() -> None:
+    lane, [paired, _] = parking_lane(partial(claims_done, summary=SUMMARY), claims_done)
+    assert await asyncio.wait_for(lane.run(), 5) == "finished"
+
+    assert await lane.rebase_parked(paired) == "rebased"
+
+    assert [each.concerns for each in lane.parked] == [(CONCERN,)]
+    assert lane._concerns == {paired: (CONCERN,)}

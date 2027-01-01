@@ -314,8 +314,9 @@ class WorkLane:
         self._stopped_at = None
         self._merged_commit_by_task.clear()
         self._fixes_landed.clear()
-        self._interface_changes = _collect_interface_changes((*waiting, *parked))
-        self._concerns.clear()
+        pieces: tuple[_Landable, ...] = (*waiting, *parked)
+        self._interface_changes = _collect_lines(pieces, lambda piece: piece.interface_changes)
+        self._concerns = _collect_lines(pieces, lambda piece: piece.concerns)
         self._proven.clear()
         self._head_at_start.clear()
         self._waiting_in_tree = list(waiting)
@@ -1153,6 +1154,7 @@ class WorkLane:
                     count=len(made),
                     subjects=subjects,
                     interface_changes=self._interface_changes.get(state.id, ()),
+                    concerns=self._concerns.get(state.id, ()),
                 )
             )
             await self._waiting_changed()
@@ -1270,6 +1272,7 @@ class WorkLane:
 
     async def _ask_for_held_rebase(self, piece: SavedWaiting, need: HabitatNeed) -> None:
         await self._finish_for_rebase(piece.state.id, need)
+        self._concerns.pop(piece.state.id, None)
         self._waiting_in_tree = [each for each in self._waiting_in_tree if each != piece]
         await self._waiting_changed()
         await self._waits.ask(piece.state.id, need)
@@ -1393,6 +1396,7 @@ class WorkLane:
             tip="",
             base="",
             interface_changes=self._interface_changes.get(state.id, ()),
+            concerns=self._concerns.get(state.id, ()),
         )
         await self._take_off(tree, parked)
         await self._desk.pairs.note_parked(pairing)
@@ -1604,8 +1608,10 @@ def _find_merged(
     )
 
 
-def _collect_interface_changes(pieces: Sequence[_Landable]) -> dict[str, tuple[str, ...]]:
-    return {piece.state.id: piece.interface_changes for piece in pieces if piece.interface_changes}
+def _collect_lines(
+    pieces: Sequence[_Landable], read: Callable[[_Landable], tuple[str, ...]]
+) -> dict[str, tuple[str, ...]]:
+    return {piece.state.id: lines for piece in pieces if (lines := read(piece))}
 
 
 def _describe_stacked(work: _Landable) -> Stacked:

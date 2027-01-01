@@ -1,4 +1,5 @@
 import asyncio
+from functools import partial
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_waits import NEED_WAIT_LIMIT
@@ -56,7 +57,7 @@ def waits_on(gate: asyncio.Event) -> Script:
 
 
 async def held_beside_a_paused_wait(
-    store: FakeStore, tree: CommittingTree, gate: asyncio.Event
+    store: FakeStore, tree: CommittingTree, gate: asyncio.Event, first: Script = claims_done
 ) -> WorkspaceHost:
     """A host whose first task's work, carrying its proven recipe, waits under a stress hold,
     while the run pauses for the second task's need with the forge smith asked; returned once
@@ -69,7 +70,7 @@ async def held_beside_a_paused_wait(
         tree=tree,
         store=store,
         checkouts=tree.checkouts,
-        scripts=(claims_done, asks(), waits_on(gate), waits_on(gate)),
+        scripts=(first, asks(), waits_on(gate), waits_on(gate)),
         habitats=LISTED,
         sets=(STRESS,),
         triggers=NO_REVIEW,
@@ -130,6 +131,23 @@ async def test_held_work_asks_for_its_rebase_once_another_tasks_wait_clears() ->
         await eventually(
             lambda: any("Task 1's habitat recipe" in t.task.prompt for t in builder_tasks(host))
         )
+    finally:
+        gate.set()
+        await host.close()
+
+
+async def test_held_work_asked_for_its_rebase_forgets_its_concerns_with_its_piece() -> None:
+    store, tree = FakeStore(), CommittingTree(WrittenCheckouts(), BASE_FILES)
+    gate = asyncio.Event()
+    concerned = partial(claims_done, summary="Add the codec\nConcern: retries aren't bounded")
+    host = await held_beside_a_paused_wait(store, tree, gate, concerned)
+    try:
+        assert host._work._concerns == {"1": ("retries aren't bounded",)}
+        await send(host, RemoveTask(task_id="2"))
+        await eventually(lambda: host._board.get("1").status == "pending")
+
+        assert host._work.waiting_to_merge == ()
+        assert host._work._concerns == {}
     finally:
         gate.set()
         await host.close()

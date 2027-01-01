@@ -63,8 +63,10 @@ raised as they finished: each `Concern:` line of a task's `complete_task` summar
 `orbit.agent.domain.summary_lines`), at most 5 per task, in order, repeats across its claims
 dropped, each cut to 500 characters with `…`, a line saying nothing after `Concern:` left out. The
 work lane notes them by task as the work is committed to land, as it does `Interface changed:`
-lines, and forgets them when the task ends without landing, its merge fails, or the session
-resets; a claim taken back as its agent restarts takes its summary's concerns with it. On landing
+lines, and forgets them when the task ends without landing, its merge fails, its held work is
+asked to run again for a rebase, or the session resets. Work waiting behind a merge hold or parked
+for its pair keeps its concerns saved with it, so a session opened again, after a restart or a
+switch back, takes them up with its work ([Merge holds](../verification/merge-holds.md#holds-outlive-restarts)); a claim taken back as its agent restarts takes its summary's concerns with it. On landing
 they go to `ReviewLane.landed`, which puts them on the review job as `Concern(task, text)`:
 `CommitReview.concerns` for a task's own commit, and, for a task of a batch, the batch's
 `BatchSnapshot.concerns`, gathered as each of its tasks lands and handed to the `BatchReview` it
