@@ -820,6 +820,44 @@ async def test_unexpected_output_mid_prompt_fails_the_turn_and_stops_kiro(tmp_pa
     await wait_until_gone(call["pid"])
 
 
+async def test_a_tool_call_failing_with_text_output_lets_the_turn_complete(
+    tmp_path: Path,
+) -> None:
+    lines = recorded("plain.jsonl")
+    prompted = index_of(lines, "session/prompt") + 1
+    failed_call = {
+        "direction": "out",
+        "message": {
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": SESSION_ID,
+                "update": {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": "call-1",
+                    "status": "failed",
+                    "rawOutput": "Tool read failed: no such file",
+                },
+            },
+        },
+    }
+    runner, _ = make_runner(tmp_path, messages=[*lines[:prompted], failed_call, *lines[prompted:]])
+    events = await run_agent(runner, launch_of(CODER))
+
+    assert (
+        ToolCallFinished(
+            turn_id="agent-3",
+            agent_id="agent-3",
+            call_id="call-1",
+            output="Tool read failed: no such file",
+            is_error=True,
+        )
+        in events
+    )
+    finished = events[-1]
+    assert isinstance(finished, TurnFinished) and finished.reason == "completed"
+
+
 async def test_a_refused_permission_is_recorded_on_the_span_and_the_turn_goes_on(
     tmp_path: Path,
 ) -> None:

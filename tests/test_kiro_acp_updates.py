@@ -291,6 +291,60 @@ def test_mcp_result_marked_as_an_error_is_an_error(raw: dict[str, Any]) -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("output_fields", "output"),
+    [
+        ({"rawOutput": "Tool read failed: no such file"}, "Tool read failed: no such file"),
+        ({"rawOutput": '{"message": "not read"}'}, '{"message": "not read"}'),
+        ({"rawOutput": ["first", {"Text": "second"}]}, '["first", {"Text": "second"}]'),
+        ({"rawOutput": 3}, "3"),
+        ({"rawOutput": 2.5}, "2.5"),
+        ({"rawOutput": False}, "false"),
+        ({"rawOutput": None}, ""),
+        ({}, ""),
+    ],
+)
+def test_failed_tool_call_of_any_output_shape_is_an_error_and_the_turn_goes_on(
+    output_fields: dict[str, Any], output: str
+) -> None:
+    assert finished(
+        call_update(toolCallId="call-1", status="failed", **output_fields),
+        chunk("agent_message_chunk", "Trying another way."),
+    )[:-1] == [
+        ToolCallFinished(turn_id="t", call_id="call-1", output=output, is_error=True),
+        AssistantMessage(turn_id="t", text="Trying another way."),
+    ]
+
+
+def test_failed_tool_call_with_an_object_output_keeps_its_message() -> None:
+    assert fed(call_update(status="failed", rawOutput={"message": "denied"})) == [
+        ToolCallFinished(turn_id="t", call_id="c", output="denied", is_error=True)
+    ]
+
+
+def test_list_output_holding_an_item_marked_as_an_error_is_an_error() -> None:
+    raw = [{"type": "text", "text": "ok"}, {"isError": True}]
+
+    assert fed(call_update(status="completed", rawOutput=raw)) == [
+        ToolCallFinished(turn_id="t", call_id="c", output=json.dumps(raw), is_error=True)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("raw", "output"),
+    [
+        ("isError", "isError"),
+        (["isError", 1, None, {"isError": False}], '["isError", 1, null, {"isError": false}]'),
+        (7, "7"),
+        (True, "true"),
+    ],
+)
+def test_completed_output_of_another_shape_is_not_an_error(raw: object, output: str) -> None:
+    assert fed(call_update(status="completed", rawOutput=raw)) == [
+        ToolCallFinished(turn_id="t", call_id="c", output=output)
+    ]
+
+
 def test_unknown_notifications_and_updates_give_nothing() -> None:
     assert (
         fed(

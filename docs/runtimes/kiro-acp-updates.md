@@ -30,9 +30,13 @@ give none.
 - `tool_call` gives `ToolCallStarted`, named by `_meta.kiro.toolName`, else the call's `title` (V3
   titles orbit's tools `@orbit/get_task`). Its arguments are `rawInput`, or the `arguments` V3
   wraps an MCP call's in beside its `tool_id`, without Kiro's `__tool_use_purpose`.
-- `tool_call_update` with status `completed` or `failed` gives `ToolCallFinished`. Its output is
-  `rawOutput.message`, the text V3 gives a tool's reply, else the `Text` items and MCP text parts,
-  a line each, else the JSON. It is an error when the call failed or an MCP result says `isError`.
+- `tool_call_update` with status `completed` or `failed` gives `ToolCallFinished`, whatever shape
+  its `rawOutput` has, so a failed call never ends the turn. When `rawOutput` is an object, the
+  output is its `message`, the text V3 gives a tool's reply, else the `Text` items and MCP text
+  parts, a line each, else the JSON. Text is the output as it is, never parsed further, even when
+  it looks like JSON; a missing or `null` `rawOutput` is an empty output; a list, number or bool
+  is its JSON. It is an error when the call failed, or when the object, an MCP result in its
+  `items`, or an object item of a list `rawOutput` says `isError: true`.
 - An update Kiro marks `_meta.kiro.replay: true`, as it marks a resumed session's history, gives
   nothing and counts no credits, but sets `replayed`, which a runner reads after `session/load`
   to tell a resumed session from an empty one Kiro made in place of a lost one.

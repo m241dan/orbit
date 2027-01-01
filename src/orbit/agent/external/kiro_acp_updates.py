@@ -285,9 +285,19 @@ def _end_call(turn_id: str, update: dict[str, Any]) -> list[Event]:
     ]
 
 
-def _tool_output(raw: dict[str, Any] | None) -> str:
-    if raw is None:
-        return ""
+def _tool_output(raw: object) -> str:
+    match raw:
+        case None:
+            return ""
+        case str():
+            return raw
+        case dict():
+            return _read_object_output(raw)
+        case _:
+            return json.dumps(raw)
+
+
+def _read_object_output(raw: dict[str, Any]) -> str:
     message = raw.get("message")
     if isinstance(message, str):
         return message
@@ -319,6 +329,18 @@ def _is_text_part(part: object) -> bool:
     )
 
 
-def _reports_error(raw: dict[str, Any] | None) -> bool:
-    values = _list_results(raw) if raw is not None else []
-    return any(isinstance(value, dict) and value.get("isError") is True for value in values)
+def _reports_error(raw: object) -> bool:
+    return any(
+        isinstance(value, dict) and value.get("isError") is True
+        for value in _list_error_holders(raw)
+    )
+
+
+def _list_error_holders(raw: object) -> list[object]:
+    match raw:
+        case dict():
+            return _list_results(raw)
+        case list():
+            return raw
+        case _:
+            return []
