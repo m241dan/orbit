@@ -55,6 +55,7 @@ from orbit.agent.domain.scenarios import (
     ArbiterVerdict,
     LoadedScenario,
     ScenarioRefused,
+    ScenarioStop,
     ScenarioVerdict,
     StoredScenario,
     answer_owner,
@@ -256,7 +257,11 @@ class ScenarioJudging:
     async def _stop_and_tell(
         self, kind: _NoticeKind, scenario_id: int, stopped: str, message: str
     ) -> None:
-        await save_stopped(self._parts.scenarios, scenario_id, stopped)
+        scenarios = self._parts.scenarios
+        await save_stopped(scenarios, scenario_id, ScenarioStop(stopped, "failing"))
+        held = scenarios.find(scenario_id)
+        if held is not None and is_failure_over(held):
+            return
         await self._tell_once(kind, scenario_id, message)
 
     async def _tell_once(self, kind: _NoticeKind, scenario_id: int, message: str) -> None:
@@ -358,7 +363,8 @@ class ScenarioJudging:
 @dataclass(frozen=True)
 class _Stop:
     """A notice of the ``kind`` to tell once, its ``message``, and why Orbit stopped on its
-    scenario, ``stopped``, saved each time."""
+    scenario, ``stopped``, saved each time; neither while the scenario is no longer approved
+    and failing."""
 
     kind: _NoticeKind
     stopped: str

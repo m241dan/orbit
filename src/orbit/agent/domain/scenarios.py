@@ -23,6 +23,7 @@ ArbiterVerdict = Literal["code", "scenario", "unclear"]
 ScenarioRunResult = Literal["passed", "failed"]
 ScenarioWriting = Literal["unwritten", "written"]
 ScenarioListing = Literal["unlisted", "on_time", "late", "listed"]
+StopScope = Literal["failing", "live"]
 UnrecordedRunReason = Literal[
     "unconfirmed", "changed", "unsaved", "killed", "unprepared", "unstarted", "unsent"
 ]
@@ -144,6 +145,16 @@ class ScenarioCommand:
 
     stored: StoredScenario
     command: tuple[str, ...] = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ScenarioStop:
+    """Why Orbit stopped working on a scenario, ``reason``, and the states it applies to,
+    ``scope``: ``failing`` while the scenario is approved and failing, as judging's caps and
+    missing roles are, ``live`` while it isn't retired, as the repairs' cap is."""
+
+    reason: str
+    scope: StopScope
 
 
 @dataclass(frozen=True)
@@ -369,12 +380,22 @@ def keep_verdict(stored: StoredScenario, verdict: ScenarioVerdict) -> StoredScen
     return replace(stored, scenario=replace(stored.scenario, verdict=verdict))
 
 
-def mark_stopped(stored: StoredScenario, stopped: str | None) -> StoredScenario:
-    """``stored`` with ``stopped`` as why Orbit stopped working on it, none clearing it; a
-    retired scenario stays as it was."""
-    if is_retired(stored):
+def mark_stopped(stored: StoredScenario, stop: ScenarioStop | None) -> StoredScenario:
+    """``stored`` with ``stop``'s reason as why Orbit stopped working on it, none clearing it;
+    a retired scenario, or one out of ``stop``'s scope, stays as it was."""
+    if is_retired(stored) or (stop is not None and not _is_in_scope(stored, stop.scope)):
         return stored
+    stopped = None if stop is None else stop.reason
     return replace(stored, scenario=replace(stored.scenario, stopped=stopped))
+
+
+def _is_in_scope(stored: StoredScenario, scope: StopScope) -> bool:
+    return scope == "live" or is_approved_failing(stored)
+
+
+def is_approved_failing(stored: StoredScenario) -> bool:
+    scenario = stored.scenario
+    return scenario.approval == APPROVED_SCENARIO and scenario.status == FAILING_SCENARIO
 
 
 def refuse_retired(stored: StoredScenario) -> ScenarioRefused:

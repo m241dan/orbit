@@ -35,7 +35,7 @@ from orbit.agent.domain.scenario_writing import (
     word_scenario_repair,
     word_writer_prompt,
 )
-from orbit.agent.domain.scenarios import StoredScenario, dispute_scenario
+from orbit.agent.domain.scenarios import ScenarioStop, StoredScenario, dispute_scenario
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
     SCENARIO_ORIGIN,
@@ -254,7 +254,7 @@ class ScenarioRepairs:
         decided = await self._writing.queue_repair(stored, prompt)
         if decided != "capped":
             return
-        await self.stop(stored.id, REPAIRS_STOPPED)
+        await self.stop(stored.id, ScenarioStop(REPAIRS_STOPPED, "live"))
         if stored.id in self._capped:
             return
         self._capped = self._capped | {stored.id}

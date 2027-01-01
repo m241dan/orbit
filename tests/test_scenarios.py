@@ -13,7 +13,9 @@ from orbit.agent.domain.scenarios import (
     ScenarioRefused,
     ScenarioRunResult,
     ScenarioStatus,
+    ScenarioStop,
     ScenarioVerdict,
+    StopScope,
     StoredScenario,
     UnrecordedRunReason,
     UnrecordedRuns,
@@ -484,13 +486,45 @@ def test_keeping_a_verdict_replaces_the_last_and_changes_nothing_else() -> None:
 
 
 def test_marking_why_orbit_stopped_sets_or_clears_it_keeping_the_verdict() -> None:
-    assert mark_stopped(stored(), STOPPED) == changed(stored(), stopped=STOPPED)
+    failing = changed(judged(), stopped=None)
+    assert mark_stopped(failing, ScenarioStop(STOPPED, "failing")) == judged()
     assert mark_stopped(judged(), None) == changed(judged(), stopped=None)
+
+
+@pytest.mark.parametrize(
+    ("status", "approval", "scope", "is_set"),
+    [
+        ("failing", "approved", "failing", True),
+        ("passing", "approved", "failing", False),
+        ("waiting", "approved", "failing", False),
+        ("disputed", "approved", "failing", False),
+        ("failing", "draft", "failing", False),
+        ("failing", "approved", "live", True),
+        ("passing", "approved", "live", True),
+        ("waiting", "approved", "live", True),
+        ("disputed", "approved", "live", True),
+        ("retired", "approved", "live", False),
+        ("retired", "approved", "failing", False),
+    ],
+)
+def test_a_stop_is_set_only_on_a_scenario_in_its_scope(
+    status: ScenarioStatus, approval: ScenarioApproval, scope: StopScope, is_set: bool
+) -> None:
+    before = stored(status, approval)
+    marked = mark_stopped(before, ScenarioStop(STOPPED, scope))
+    assert marked == (changed(before, stopped=STOPPED) if is_set else before)
+
+
+@pytest.mark.parametrize("status", ["waiting", "failing", "passing", "disputed"])
+def test_clearing_why_orbit_stopped_needs_no_scope(status: ScenarioStatus) -> None:
+    held = changed(stored(status), stopped=STOPPED)
+    assert mark_stopped(held, None) == changed(held, stopped=None)
 
 
 def test_marking_a_retired_scenario_stopped_leaves_it_as_it_was() -> None:
     retired = changed(stored("retired"), stopped="before")
-    assert mark_stopped(retired, STOPPED) == retired
+    assert mark_stopped(retired, ScenarioStop(STOPPED, "live")) == retired
+    assert mark_stopped(retired, None) == retired
 
 
 def test_a_pass_clears_the_verdict_and_why_orbit_stopped() -> None:

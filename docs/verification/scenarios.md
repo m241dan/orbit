@@ -178,7 +178,7 @@ Each transition is a Domain function of a `StoredScenario`, returning the next o
 | `wait_scenario` | status → waiting; a retired scenario stays retired | never |
 | `count_scenario_fix` | one more fix attempt | never |
 | `keep_verdict` | given a `ScenarioVerdict`: the verdict replaced | never |
-| `mark_stopped` | given why Orbit stopped, or none: `stopped` set or cleared; a retired scenario stays as it was | never |
+| `mark_stopped` | given a `ScenarioStop`, why Orbit stopped and its scope, or none: `stopped` set or cleared; a retired scenario stays as it was, and so, for a reason, does one out of the stop's scope: `failing`, judging's caps' and missing roles', applies while it's approved and failing (`is_approved_failing`), `live`, the repairs' cap's, while it isn't retired | never |
 
 ## How they reach frontends
 
@@ -820,7 +820,12 @@ notice's own sentence without the scenario's sentence or words: `Orbit stopped j
 (`word_fixes_stopped`), `No coder is enabled to fix it.` (`NO_CODER_STOPPED`) and `No scenario
 writer is enabled to repair it.` (`NO_WRITER_STOPPED`), the repairs' cap's as above, through
 `save_stopped`, which notes a save that fails on the span current as `orbit.scenario.unsaved`,
-and the notice still goes out, once, as before. Queuing work clears `stopped` but keeps the
+and the notice still goes out, once, as before. Judging's reasons are saved in the `failing`
+scope, so `mark_stopped` rechecks, in the change that saves one, that the scenario is still
+approved and failing: a pass recorded meanwhile, say while the verdict was being saved or after
+the arbiters' cap was decided from `find()`, leaves it passing with no verdict and no `stopped`,
+and then no notice goes out either. The repairs' cap is saved in the `live` scope, since a
+scenario whose run couldn't start may still be passing. Queuing work clears `stopped` but keeps the
 verdict: `count_fix` clears it in the same change that counts the fix, the owner's answer in
 the same change that clears the question, and `queue_arbiter`, when the scenario has one and
 would get an arbiter, clears it first and then decides afresh, so a second call meanwhile can't

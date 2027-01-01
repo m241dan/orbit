@@ -17,6 +17,7 @@ from orbit.agent.domain.scenarios import (
     ScenarioVerdict,
     StoredScenario,
     count_scenario_fix,
+    is_approved_failing,
     is_retired,
     keep_verdict,
     mark_stopped,
@@ -25,7 +26,6 @@ from orbit.agent.domain.scenarios import (
 )
 from orbit.agent.domain.tool_arguments import read_text
 from orbit.protocol import (
-    APPROVED_SCENARIO,
     ARBITER,
     FAILING_SCENARIO,
     SCENARIO_FIX_ORIGIN,
@@ -144,7 +144,7 @@ def decide_arbiter(
 ) -> ArbiterNext:
     """What ``stored`` gets next; ``unacted`` is its last verdict left unacted, held until
     ``policy`` gives a fix or ``writer`` can repair it."""
-    if not _is_approved_failing(stored):
+    if not is_approved_failing(stored):
         return "unneeded"
     if _is_going(stored.id, tasks):
         return "going"
@@ -190,21 +190,14 @@ def find_stale(stored: StoredScenario, tasks: Sequence[TaskState]) -> JudgementS
     """Why a verdict on ``stored`` can't be acted on now, or none: it must still be approved and
     failing, with none of ``tasks`` fixing it; arbiters' tasks, the judging one's included, don't
     count."""
-    needed = _is_approved_failing(stored) and not any(
-        is_fixing(state, stored.id) for state in tasks
-    )
+    needed = is_approved_failing(stored) and not any(is_fixing(state, stored.id) for state in tasks)
     return None if needed else JudgementStale(stored.id)
-
-
-def _is_approved_failing(stored: StoredScenario) -> bool:
-    scenario = stored.scenario
-    return scenario.approval == APPROVED_SCENARIO and scenario.status == FAILING_SCENARIO
 
 
 def is_failure_over(stored: StoredScenario) -> bool:
     """Whether the failure a verdict on ``stored`` judged is over: it's no longer approved and
     failing, as once it passes, is disputed, edited or retired."""
-    return not _is_approved_failing(stored)
+    return not is_approved_failing(stored)
 
 
 def act_on_judged(

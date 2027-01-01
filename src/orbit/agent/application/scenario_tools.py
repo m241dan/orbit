@@ -39,6 +39,7 @@ from orbit.agent.domain.scenarios import (
     Scenario,
     ScenarioFiles,
     ScenarioRefused,
+    ScenarioStop,
     StoredScenario,
     mark_stopped,
     word_unknown_scenario,
@@ -78,17 +79,18 @@ def note_unsaved(scenario_id: int, error: StoreFailed) -> None:
     )
 
 
-SaveStopped = Callable[[int, str | None], Awaitable[None]]
-"""Saves why Orbit stopped working on the scenario of the id given, none clearing it; a save that
-fails is noted on the span current, never raised."""
+SaveStopped = Callable[[int, ScenarioStop | None], Awaitable[None]]
+"""Saves why Orbit stopped working on the scenario of the id given, in the same change that
+checks it's still in the stop's scope, none clearing it; a save that fails is noted on the span
+current, never raised."""
 
 
-async def save_stopped(scenarios: Scenarios, scenario_id: int, stopped: str | None) -> None:
-    """Save ``stopped`` for the scenario ``scenario_id`` of ``scenarios`` as :data:`SaveStopped`
+async def save_stopped(scenarios: Scenarios, scenario_id: int, stop: ScenarioStop | None) -> None:
+    """Save ``stop`` for the scenario ``scenario_id`` of ``scenarios`` as :data:`SaveStopped`
     says."""
 
     def mark(stored: StoredScenario) -> StoredScenario:
-        return mark_stopped(stored, stopped)
+        return mark_stopped(stored, stop)
 
     try:
         await scenarios.change(scenario_id, mark)
