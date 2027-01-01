@@ -6,6 +6,7 @@ import pytest
 from orbit.agent.domain.agent_task import (
     CLAIM_RESTARTED,
     HIDDEN_SCENARIOS_SENTENCE,
+    MAX_PROGRESS_NOTE_CHARACTERS,
     NO_STEPS,
     NO_SUGGESTIONS,
     REFUSALS,
@@ -22,6 +23,7 @@ from orbit.agent.domain.agent_task import (
     choose_self_check,
     choose_task_end,
     find_scenario_check,
+    read_progress_note,
     task_brief,
     word_unknown_step,
 )
@@ -36,6 +38,7 @@ from orbit.agent.domain.scenarios import (
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_change
 from orbit.protocol import PLANNER_SCENARIO_AUTHOR, AgentExitReason, TaskSpec
+from orbit.wording import ELLIPSIS
 
 STEP = VerificationStep(name="Unit tests", command=("pytest",))
 
@@ -50,6 +53,22 @@ def verifying(limits: Limits | None = None) -> AgentTask:
     agent_task = working(limits)
     assert agent_task.claim_done("added it").verify
     return agent_task
+
+
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        ("  reading the CLI\n", "reading the CLI"),
+        ("x" * MAX_PROGRESS_NOTE_CHARACTERS, "x" * MAX_PROGRESS_NOTE_CHARACTERS),
+        (
+            "x" * (MAX_PROGRESS_NOTE_CHARACTERS + 1),
+            "x" * (MAX_PROGRESS_NOTE_CHARACTERS - 1) + ELLIPSIS,
+        ),
+    ],
+    ids=["padded", "at the limit", "one over"],
+)
+def test_a_progress_note_is_stripped_and_cut_short_at_the_limit(note: str, expected: str) -> None:
+    assert read_progress_note({"note": note}) == expected
 
 
 def test_starts_assigned() -> None:

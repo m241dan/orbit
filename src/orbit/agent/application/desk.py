@@ -171,7 +171,6 @@ from orbit.tracing import (
     no_span,
     use_span,
 )
-from orbit.wording import ELLIPSIS, keep_head
 
 UNKNOWN_AGENT = Reply("Unknown or expired agent token.", is_error=True)
 
@@ -235,13 +234,6 @@ def _prove_findings(task_id: str) -> ProverJob:
     return "finding"
 
 
-MAX_NOTE_CHARACTERS = 200
-
-
-def progress_note(text: str) -> str:
-    return keep_head(text.strip(), MAX_NOTE_CHARACTERS, ELLIPSIS)
-
-
 async def dispatch(
     role_name: str,
     granted: Collection[str],
@@ -264,7 +256,7 @@ def refuse_arguments(refused: ArgumentsRefused) -> Reply:
 async def report_progress(
     publish: Publish, agent_id: str, task_id: str, arguments: dict[str, Any]
 ) -> Reply:
-    note = progress_note(read_progress_note(arguments))
+    note = read_progress_note(arguments)
     await publish(ProgressNoted(agent_id=agent_id, task_id=task_id, note=note))
     return Reply("Noted.")
 

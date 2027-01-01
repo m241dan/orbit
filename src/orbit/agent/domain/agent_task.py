@@ -32,6 +32,7 @@ from orbit.agent.domain.verification import (
     word_kill,
 )
 from orbit.protocol import AgentExitReason, TaskSpec
+from orbit.wording import ELLIPSIS, keep_head
 
 Phase = Literal[
     "assigned",
@@ -133,8 +134,11 @@ def read_give_up_reason(arguments: Mapping[str, Any]) -> str:
     return read_text(arguments, "reason")
 
 
+MAX_PROGRESS_NOTE_CHARACTERS = 200
+
+
 def read_progress_note(arguments: Mapping[str, Any]) -> str:
-    return read_text(arguments, "note")
+    return keep_head(read_text(arguments, "note").strip(), MAX_PROGRESS_NOTE_CHARACTERS, ELLIPSIS)
 
 
 _FINISHING: dict[TaskEnd, str] = {
