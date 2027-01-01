@@ -283,22 +283,23 @@ def _word_line_head(scenario_id: int) -> str:
 
 
 def is_listing_line(state: TaskState, scenario_id: int) -> bool:
-    """Whether ``state`` is a writer's task, in any status and not a repair, that lists the line
-    ``scenario_id``: in its ``scenarios``, or, for one saved before they were kept, in its
-    prompt."""
+    """Whether ``state`` is a writer's task, in any status and not a repair, queued to list the
+    line ``scenario_id``: its prompt lists it, and its ``scenarios``, unless saved before they
+    were kept, hold it. A scenario the task proposed joins its ``scenarios`` but never its
+    prompt, so the task doesn't list it."""
     if state.task.role != SCENARIO_WRITER or _is_repair(state):
         return False
-    if state.scenarios:
-        return scenario_id in state.scenarios
     head = _word_line_head(scenario_id)
-    return any(line.startswith(head) for line in state.task.prompt.splitlines())
+    is_queued = any(line.startswith(head) for line in state.task.prompt.splitlines())
+    return is_queued and (not state.scenarios or scenario_id in state.scenarios)
 
 
 def is_on_scenario(state: TaskState, scenario_id: int, head: str) -> bool:
-    """Whether ``state`` works on the scenario ``scenario_id``: as its ``scenarios`` say, or, for
-    a task saved before they were kept, as its title starting with ``head`` says."""
+    """Whether ``state`` works on the scenario ``scenario_id``: the first of its ``scenarios``,
+    the one it was queued for, before any it proposed, or, for a task saved before they were
+    kept, as its title starting with ``head`` says."""
     if state.scenarios:
-        return scenario_id in state.scenarios
+        return state.scenarios[0] == scenario_id
     return extract_title(state.task.prompt).startswith(head)
 
 

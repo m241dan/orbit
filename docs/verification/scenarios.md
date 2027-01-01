@@ -257,9 +257,11 @@ phase's writer lists it. Whether a line is late is decided once, as it's approve
 `WorkCommands` approves with, given the board's tasks and the phase opening): it's late when
 it's live, `unwritten` with no writes tried, not marked `listed`, every need is a task on the
 board that's no longer a draft and none is the phase opening's, and no writer's task on the
-board, in any status, lists it (`is_listing_line`: the line's id is among the task's
-`scenarios`, or, for a task saved before they were kept, its prompt lists it as `- S<id>:`; a
-repair lists none). A late line is marked
+board, in any status, lists it (`is_listing_line`: the task was queued with the line, its
+prompt listing it as `- S<id>:` and its `scenarios` holding it, or, for a task saved before
+they were kept, its prompt alone; a scenario the task proposed is among its `scenarios` but not
+in its prompt, so a writer that proposed a line and ended without saving it doesn't list it,
+and the line is late once approved; a repair lists none). A late line is marked
 `late` in its `listing`, in the same save as its approval; any other approval marks it
 `on_time`, left to its phase's writer, and a line marked `listed` stays so. Later events never
 decide it again: a need the owner accepts after the line was approved, an unrelated approval or
@@ -300,7 +302,9 @@ one scenario, and a writer started from a proof none at first. Each scenario a w
 proposes, once `propose_scenario` stores it, is added to that task's `scenarios`
 (`TaskBoard.link_scenario`) and the task's `TaskChanged` published; a planner's proposal changes
 no task. The rules below find a scenario's tasks by that field (`is_on_scenario`, in
-`orbit.agent.domain.scenario_writing`), with the role or origin they checked before; only a task
+`orbit.agent.domain.scenario_writing`: the first of its `scenarios`, the one a repair, an
+arbiter or a fix was queued for, before any a repair proposed), with the role or origin they
+checked before; only a task
 whose `scenarios` is empty, one saved before they were kept, is still known by its title or the
 lines its prompt lists, so a session saved before keeps working. A fix of a scenario's fix task
 takes its origin but no `scenarios`, so it's still known by its title, as before.

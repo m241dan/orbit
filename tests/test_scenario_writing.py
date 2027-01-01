@@ -753,21 +753,21 @@ REPAIR_PROMPT = "Repair hidden scenario S3: Case 3"
 @pytest.mark.parametrize(
     ("state", "listing"),
     [
-        (linked("Write the hidden scenarios of phase 4", (32,)), True),
+        (linked(PHASE_PROMPT, (32,)), True),
         (linked(PHASE_PROMPT, (7,)), False),
-        (linked("Start a hidden scenario from finding F2: x", (32, 40)), True),
+        (linked("Start a hidden scenario from finding F2: x", (32, 40)), False),
         (linked("Repair hidden scenario S32: Case 32", (32,)), False),
         (writer_listing(PHASE_PROMPT, "pending"), True),
     ],
     ids=[
-        "linked to it",
+        "queued with it",
         "listing it in its prompt but linked to another",
         "a proof's writer that proposed it",
         "its repair",
         "saved before links, by its prompt",
     ],
 )
-def test_a_writer_lists_the_lines_it_is_linked_to_or_its_prompt_lists_when_unlinked(
+def test_a_writer_lists_only_the_lines_it_was_queued_with_never_those_it_proposed(
     state: TaskState, listing: bool
 ) -> None:
     assert is_listing_line(state, 32) is listing
