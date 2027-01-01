@@ -43,6 +43,7 @@ from tests.scenario_helpers import MARKER, SCENARIO, ScenarioSetRun
 FILE_LINE = f"assert login(expired) == '{MARKER}'"
 WRITTEN = ScenarioFiles({"test_login.py": f"def test_login():\n    {FILE_LINE}\n"}, ("pytest",))
 FAILED = StepFailed(f"E   AssertionError: {MARKER} was let in", 1)
+UNSTARTED = StepFailed(f"podman: no such image {MARKER}")
 WORDS = "An expired token's login is let in; the login should be refused."
 LATER_WORDS = "The login still lets an expired token in."
 QUESTION = "Is a token expired at its expiry second, or only after it?"
@@ -214,6 +215,45 @@ async def test_the_arbiters_cap_keeps_why_orbit_stopped_and_tells_the_owner_once
     assert kept(run) == (None, "Orbit stopped judging it after 2 arbiters.")
     assert sent(run)[1] == "Orbit stopped judging it after 2 arbiters."
     assert count_told(run, "S1 still fails after 2 arbiters") == 1
+
+
+@pytest.mark.parametrize(
+    ("role", "verdict", "stopped"),
+    [(CODER, "code", NO_CODER_STOPPED), (SCENARIO_WRITER, "scenario", NO_WRITER_STOPPED)],
+    ids=["no coder", "no writer"],
+)
+async def test_a_rerun_that_queues_no_arbiter_keeps_why_orbit_stopped(
+    role: str, verdict: ArbiterVerdict, stopped: str
+) -> None:
+    run = ScenarioSetRun(FakeStore())
+    run.roles = disabled(role)
+    await failing(run)
+    await judge(run, verdict)
+
+    await run.scenarios.change(1, wait_scenario)
+    await fail_confirmed(run, 4)
+
+    assert len(tasks_of(run, ARBITER)) == 1
+    assert kept(run)[1] == stopped
+    assert sent(run)[1] == stopped
+
+
+async def test_a_run_that_couldnt_start_at_the_repairs_cap_keeps_why_orbit_stopped() -> None:
+    run = ScenarioSetRun(FakeStore())
+    scenario_id = await run.add(replace(SCENARIO, write_attempts=3), WRITTEN)
+    await run.scenarios.change(scenario_id, approve_scenario)
+    run.outcomes = {"S1": UNSTARTED}
+    run.runs.fire("scenarios")
+    await run.ended(1)
+    assert kept(run)[1] == REPAIRS_STOPPED
+    changes = len(run.changes())
+
+    run.runs.fire("scenarios")
+    await run.ended(2)
+
+    assert kept(run)[1] == REPAIRS_STOPPED
+    assert {change.stopped for change in run.changes()[changes:]} <= {REPAIRS_STOPPED}
+    assert tasks_of(run, SCENARIO_WRITER) == []
 
 
 async def test_a_pass_clears_the_verdict_and_why_orbit_stopped() -> None:
