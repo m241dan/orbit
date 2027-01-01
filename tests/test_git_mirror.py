@@ -4,14 +4,18 @@ from pathlib import Path
 import pytest
 
 from orbit.agent.application.ports import TreeFailed
+from orbit.agent.domain.mirror_upkeep import ObjectCounts, UpkeepThresholds
 from orbit.agent.external.git_mirror import (
     HELD_WORK_REFS,
     PUBLISHED,
     PUBLISHED_HEAD,
     GitMirror,
     find_mirror_path,
+    parse_object_counts,
 )
+from orbit.tracing import AttributeKey, SpanEventName, use_span
 from tests.git_repo import commit_file, git
+from tests.habitat_fakes import EventSpan
 from tests.os_errors import DENIED
 
 
@@ -214,3 +218,100 @@ def test_find_mirror_path_gives_none_for_an_id_that_isnt_one_segment(
     workspace_id: str, tmp_path: Path
 ) -> None:
     assert find_mirror_path(tmp_path, workspace_id) is None
+
+
+def count_objects(mirror: Path) -> ObjectCounts:
+    return parse_object_counts(git(mirror, "count-objects", "-v"))
+
+
+def commit_files(repo: Path, count: int, prefix: str) -> None:
+    for number in range(count):
+        commit_file(repo, f"{prefix}{number}.txt", f"{prefix} {number}\n", f"{prefix} {number}")
+
+
+async def test_a_mirror_within_its_thresholds_is_left_unpacked(repo: Path, tmp_path: Path) -> None:
+    mirror = GitMirror(tmp_path / "state", "ws1", str(repo))
+    await mirror.sync()
+    commit_files(repo, 3, "more")
+
+    await mirror.sync()
+
+    assert count_objects(mirror.path).loose > 0
+    assert count_objects(mirror.path).packs == 0
+
+
+async def test_upkeep_packs_loose_objects_past_the_threshold_and_keeps_borrowed_commits(
+    repo: Path, tmp_path: Path
+) -> None:
+    git(repo, "checkout", "-q", "-b", "gone")
+    commit_file(repo, "gone.txt", "gone\n", "Gone")
+    gone = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "main")
+    mirror = GitMirror(tmp_path / "state", "ws1", str(repo), UpkeepThresholds(loose=20))
+    await mirror.sync()
+    checkout = tmp_path / "checkout"
+    git(tmp_path, "clone", "-q", "--shared", str(mirror.path), str(checkout))
+    borrowed = git(checkout, "rev-list", "--all")
+    git(repo, "branch", "-q", "-D", "gone")
+    await mirror.sync()
+    loose_before = count_objects(mirror.path).loose
+    commit_files(repo, 8, "more")
+
+    await mirror.sync()
+
+    assert gone not in git(mirror.path, "for-each-ref", "--format=%(objectname)")
+    assert 0 < loose_before <= 20
+    assert count_objects(mirror.path).loose == 0
+    assert (mirror.path / "objects" / "pack" / "multi-pack-index").is_file()
+    assert git(checkout, "rev-list", "--all") == borrowed
+    assert git(checkout, "cat-file", "-t", gone) == "commit"
+    git(checkout, "fsck", "--connectivity-only", "--no-dangling")
+
+
+async def test_upkeep_rolls_packs_past_the_threshold_together(repo: Path, tmp_path: Path) -> None:
+    mirror = GitMirror(tmp_path / "state", "ws1", str(repo), UpkeepThresholds(packs=2))
+    await mirror.sync()
+    git(mirror.path, "config", "fetch.unpackLimit", "1")
+    for round_number in range(2):
+        commit_files(repo, 1, f"round{round_number}-")
+        await mirror.sync()
+    packs_before = count_objects(mirror.path).packs
+    commit_files(repo, 1, "last")
+
+    await mirror.sync()
+
+    assert packs_before == 2
+    assert count_objects(mirror.path).packs == 1
+    assert git(mirror.path, "rev-parse", "refs/heads/main") == git(repo, "rev-parse", "HEAD")
+    git(mirror.path, "fsck", "--connectivity-only", "--no-dangling")
+
+
+async def test_a_failed_upkeep_is_recorded_and_leaves_the_sync_as_it_was(
+    repo: Path, tmp_path: Path
+) -> None:
+    mirror = GitMirror(tmp_path / "state", "ws1", str(repo), UpkeepThresholds(loose=0))
+    await mirror.sync()
+    git(mirror.path, "config", "repack.writeBitmaps", "notabool")
+    commit_file(repo, "b.txt", "two\n", "second")
+    span = EventSpan("sync")
+
+    with use_span(span):
+        path = await mirror.sync()
+
+    assert path == str(mirror.path)
+    assert git(mirror.path, "rev-parse", "refs/heads/main") == git(repo, "rev-parse", "HEAD")
+    [(name, attributes)] = span.events
+    assert name == SpanEventName.MIRROR_UPKEEP_FAILED
+    assert "repack.writebitmaps" in str(attributes[AttributeKey.ERROR_MESSAGE])
+
+
+def test_parse_object_counts_reads_the_loose_objects_and_packs() -> None:
+    text = "count: 12\nsize: 48\nin-pack: 30\npacks: 2\nsize-pack: 9\nprune-packable: 0\n"
+
+    assert parse_object_counts(text) == ObjectCounts(loose=12, packs=2)
+
+
+@pytest.mark.parametrize("text", ["", "count: 12\n", "count: many\npacks: 2\n"])
+def test_parse_object_counts_refuses_output_without_both_counts(text: str) -> None:
+    with pytest.raises(TreeFailed, match="no object counts"):
+        parse_object_counts(text)

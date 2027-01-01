@@ -69,6 +69,7 @@ class SpanEventName:
     SCENARIO_UNREAD: Final = "orbit.scenario.unread"
     SCENARIO_UNRECORDED: Final = "orbit.scenario.unrecorded"
     SCENARIO_FLAKY: Final = "orbit.scenario.flaky"
+    MIRROR_UPKEEP_FAILED: Final = "orbit.mirror.upkeep_failed"
 
 
 class AttributeKey:

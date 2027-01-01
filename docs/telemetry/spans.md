@@ -158,6 +158,9 @@ span: it goes to log records tied to spans by trace and span id (see
   or once it has exited, adds an `orbit.habitat.memory_events_unread` event to the span current,
   its `error` Podman's; the command's ending then counts as `exited` (see
   [The runner](../habitats/runner.md#a-kill-for-memory)).
+- A mirror's upkeep after a sync that fails, or whose object counts can't be read, adds an
+  `orbit.mirror.upkeep_failed` event to the span current, with git's `error`; the sync still
+  succeeds (see [Mirrors and checkouts](../habitats/mirrors.md#upkeep)).
 - As an agent's turn ends, before its container is removed, the span current, the task's for a
   task's run and the conversational turn's for a conversation, gets the memory the turn used:
   `orbit.role`, `orbit.turn_memory.minutes` (a float), `orbit.turn_memory.held_mb` (the size its

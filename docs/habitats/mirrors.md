@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Mirrors and checkouts
-description: Each workspace's bare git mirror in orbit's state directory, the shared checkouts made from it, the coder's checkout, their refs under refs/orbit, when the mirror fetches, the alternates check, why nothing in a checkout names the main repository, and why orbit never trusts a checkout's .git.
+description: Each workspace's bare git mirror in orbit's state directory, the shared checkouts made from it, the coder's checkout, their refs under refs/orbit, when the mirror fetches, the alternates check, the mirror's object upkeep, why nothing in a checkout names the main repository, and why orbit never trusts a checkout's .git.
 covers:
   - src/orbit/agent/external/git_mirror.py
   - src/orbit/agent/external/git_checkouts.py
@@ -10,6 +10,7 @@ covers:
   - src/orbit/agent/external/confined_files.py
   - src/orbit/agent/external/moved_dirs.py
   - src/orbit/agent/domain/path_segments.py
+  - src/orbit/agent/domain/mirror_upkeep.py
 ---
 
 # Mirrors and checkouts
@@ -49,7 +50,24 @@ every checkout orbit makes at that commit (a fails-before check's, a proof's, a 
 snapshot, a set run's) finds it in the mirror. The fetch is atomic, so one that can't fetch
 them, or can't update any one ref, leaves every ref as it was and fails; the make then fails as
 any make whose sync fails does. A ref the repository no longer publishes is pruned. `gc.auto` is 0, and orbit never runs
-`gc --prune=now` or `repack -a -d` in a mirror.
+`gc`, `--prune=now`, `repack -a -d` or anything else that deletes an unreachable object in a
+mirror, since the checkouts borrow its objects through their alternates.
+
+### Upkeep
+
+Each fetch leaves loose objects or a new pack behind, and every later read in the mirror, and in
+each checkout borrowing from it, searches them all. So once the fetch is done, still holding the
+mirror's lock, `sync` reads `git count-objects -v` (parsed by `parse_object_counts` into an
+`ObjectCounts`), and when the loose objects or the packs pass their thresholds
+(`is_upkeep_due` in `orbit.agent.domain.mirror_upkeep`) runs `git repack --geometric=2 -d`, which
+rolls every loose object, reachable or not, and the smaller packs into one pack and deletes only
+what that pack now holds, then `git multi-pack-index write`. No object is ever dropped, so a
+checkout can still read a commit the mirror's refs no longer reach. The thresholds,
+`UpkeepThresholds`, default to git's own automatic limits, 6700 loose objects (`gc.auto`) and 50
+packs (`gc.autoPackLimit`); they don't depend on the machine, so they're constants, and
+`GitMirror` takes others for tests. Upkeep that fails, or whose counts can't be read, adds an
+`orbit.mirror.upkeep_failed` event to the span current, with git's `error`, and the sync returns
+as it would have; the next sync tries again.
 
 The mirror fetches before each checkout is made from it, and, for the coder's checkout, before
 it catches up with the base, before its work lands and after it has landed.
