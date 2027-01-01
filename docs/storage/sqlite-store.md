@@ -126,7 +126,8 @@ workspace and recipe name (see [Recipe images](../habitats/records.md#recipe-ima
 habitat and slice digests, allowed hosts and files as JSON, the proof's id, the session and
 task that asked, and, since migration 45, which changes only this table, the name of the base's
 recipe it was proven over (empty for a row kept before), and the Dockerfile path and target its
-record takes. `save_recipe_image` replaces a recipe's row, numbered newest,
+record takes, and, since migration 52, which changes only this table, the confirmed `verify`
+steps its record takes, as JSON in the habitat record's encoding (null for a row kept before). `save_recipe_image` replaces a recipe's row, numbered newest,
 `delete_recipe_images` deletes a workspace's rows of the recipes named in one transaction, and
 `list_recipe_images` reads a workspace's rows, oldest first, as `RecipeImage` values (all in
 `sqlite_recipe_images`, on `WorkspaceStore`); a row that isn't one fails the read.

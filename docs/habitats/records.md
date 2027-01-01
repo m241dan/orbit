@@ -128,13 +128,15 @@ texts' ends stripped, so other files and other config keys never change it. A `R
 holds the recipe's name, the habitat and slice digests, the allowed hosts, the id of the proof
 that passed (`ProvenBuild.proof_id`, from `save_habitat_proof`), the session and task that asked,
 the recipe's files as the proposal wrote them over the base, a path mapped to null deleted, the
-name of the base's recipe it was proven over (`base_recipe`), and the Dockerfile path and target
-the record takes when it lands.
+name of the base's recipe it was proven over (`base_recipe`), and the Dockerfile path, target and
+confirmed `verify` steps (the proof's `ProvenBuild.verify`) the record takes when it lands; an
+image kept before images kept their steps has none, and lands with the record's own `verify`.
 
 The store keeps them in the `recipe_images` table (migration 44, which changes no other table or
 row, and migration 45, which adds `base_recipe`, empty for a row kept before it, as no base's
-recipe is named so, and `dockerfile_path` and `target`): one row per workspace and recipe name,
-the hosts and files as JSON; `save_recipe_image` replaces a recipe's row as the newest,
+recipe is named so, and `dockerfile_path` and `target`, and migration 52, which adds `verify`,
+null for a row kept before it): one row per workspace and recipe name, the hosts, files and
+`verify` steps as JSON, the steps encoded as the habitat record's are; `save_recipe_image` replaces a recipe's row as the newest,
 `delete_recipe_images` deletes those of the recipes named, and `list_recipe_images` reads a
 workspace's, oldest first, a row that can't be read failing the read. `RecipeImages` (in
 `orbit.agent.application.recipe_images`) owns them for the workspace: read as the workspace

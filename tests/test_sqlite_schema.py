@@ -53,13 +53,13 @@ def racing(
     monkeypatch.setattr(sqlite_schema, "_schema_version", read_then_race)
 
 
-async def test_a_database_one_version_past_kept_finding_details_is_refused(
+async def test_a_database_one_version_past_recipe_image_verify_steps_is_refused(
     open_store: Opener, state: Path, workspace: Path
 ) -> None:
     await (await open_store(workspace)).close()
     with database(state) as connection:
-        connection.execute("INSERT INTO schema_version (version) VALUES (52)")
-    with pytest.raises(StoreError, match=r"schema version 52, newer than .* 51;"):
+        connection.execute("INSERT INTO schema_version (version) VALUES (53)")
+    with pytest.raises(StoreError, match=r"schema version 53, newer than .* 52;"):
         await open_store(workspace)
 
 
@@ -370,6 +370,13 @@ UPGRADES = (
         insert="INSERT INTO recipe_images VALUES"
         " (1, ?, 'recipe:a', 'h', 's', '[]', NULL, 's1', '1', '{}')",
     ),
+    Upgrade(
+        51,
+        "SELECT name, target, verify FROM recipe_images",
+        ("recipe:a", "test", None),
+        insert="INSERT INTO recipe_images VALUES"
+        " (1, ?, 'recipe:a', 'h', 's', '[]', NULL, 's1', '1', '{}', '', 'Dockerfile', 'test')",
+    ),
 )
 
 
@@ -387,7 +394,6 @@ async def test_an_older_database_upgrades_to_the_newest_version_keeping_its_rows
 
 
 BEFORE_SCENARIOS = 34
-WITH_KEPT_FINDING_DETAILS = 51
 BEFORE_SCENARIOS_WRITING = 36
 
 
@@ -407,7 +413,7 @@ async def test_a_database_before_scenarios_upgrades_keeping_its_rows_with_no_sce
 
     with database(state) as connection:
         assert connection.execute("SELECT max(version) FROM schema_version").fetchone() == (
-            WITH_KEPT_FINDING_DETAILS,
+            len(MIGRATIONS),
         )
         assert connection.execute("SELECT id, name FROM sessions").fetchall() == [("s", "kept")]
         assert connection.execute("SELECT id, finding FROM finding_proofs").fetchall() == [

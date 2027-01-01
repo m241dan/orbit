@@ -6,6 +6,7 @@ from typing import Any
 from pydantic import TypeAdapter, ValidationError
 
 from orbit.agent.domain.recipes import RecipeImage
+from orbit.agent.external.sqlite_habitats import VERIFY_STEPS
 from orbit.agent.external.sqlite_schema import transaction
 
 _COLUMNS = (
@@ -20,8 +21,9 @@ _COLUMNS = (
     "base_recipe",
     "dockerfile_path",
     "target",
+    "verify",
 )
-_JSON_COLUMNS = frozenset({"allowed_hosts", "files"})
+_JSON_COLUMNS = frozenset({"allowed_hosts", "files", "verify"})
 _IMAGE = TypeAdapter(RecipeImage)
 
 
@@ -77,13 +79,14 @@ def _encode(image: RecipeImage) -> tuple[object, ...]:
         image.base_recipe,
         image.dockerfile_path,
         image.target,
+        None if image.verify is None else VERIFY_STEPS.dump_json(image.verify).decode(),
     )
 
 
 def _decode(row: dict[str, Any]) -> RecipeImage:
     try:
         fields = {
-            column: json.loads(value) if column in _JSON_COLUMNS else value
+            column: json.loads(value) if column in _JSON_COLUMNS and value is not None else value
             for column, value in row.items()
         }
         return _IMAGE.validate_python(fields)

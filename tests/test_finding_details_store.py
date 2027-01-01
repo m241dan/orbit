@@ -146,9 +146,11 @@ async def test_a_store_from_before_details_were_kept_opens_and_keeps_them_from_t
     proof_id = await store.save_proof(PROOF)
     await store.close()
     with database(state) as connection:
+        connection.execute("ALTER TABLE recipe_images DROP COLUMN verify")
         connection.execute("DROP TABLE finding_details")
         connection.execute(
-            "DELETE FROM schema_version WHERE version = (SELECT max(version) FROM schema_version)"
+            "DELETE FROM schema_version"
+            " WHERE version > (SELECT max(version) - 2 FROM schema_version)"
         )
 
     reopened = await open_store(workspace)

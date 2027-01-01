@@ -220,7 +220,8 @@ When the coder's work lands carrying the recipe proven for its task, the landing
 recipe (see [The habitat builder](builder.md#the-role)); a recipe of the coder's own is refused as
 any other change to the habitat's Dockerfile or keys. Once the merge succeeds, the repository's
 record takes the recipe's image (`RecipeLandings.take`, from the work lane right after the
-landing): the record proven with its digests, hosts, Dockerfile and target, the landing's commit
+landing): the record proven with its digests, hosts, Dockerfile, target and the verify steps
+confirmed with it (the record's own for an image kept without them), the landing's commit
 and the inputs there (`take_recipe_image`), saved, and then the recipe image deleted, so the next
 coder's work, carrying the base's recipe again, runs on it, and the landing's input check finds
 nothing stale to rebuild. Runs that started before, a prover's or a reviewer's, keep the image

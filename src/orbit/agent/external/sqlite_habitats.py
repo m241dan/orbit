@@ -28,7 +28,7 @@ _COLUMNS = (
 )
 _JSON_COLUMNS = frozenset({"inputs", "verify", "allowed_hosts"})
 _RECORD = TypeAdapter(HabitatRecord)
-_STEPS = TypeAdapter(tuple[VerificationStep, ...])
+VERIFY_STEPS = TypeAdapter(tuple[VerificationStep, ...])
 
 
 class UndecodableHabitat(Exception):
@@ -88,7 +88,7 @@ def load(connection: sqlite3.Connection, workspace_id: str) -> HabitatRecord | N
 def _encode(record: HabitatRecord) -> tuple[str | None, ...]:
     structured = {
         "inputs": json.dumps(dict(record.inputs)),
-        "verify": _STEPS.dump_json(record.verify).decode(),
+        "verify": VERIFY_STEPS.dump_json(record.verify).decode(),
         "allowed_hosts": json.dumps(list(record.allowed_hosts)),
         "proven_at": None if record.proven_at is None else stored_time(record.proven_at),
     }

@@ -432,6 +432,7 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             PRIMARY KEY (workspace_id, session_id, task_id, finding)
         )""",
     ),
+    ("ALTER TABLE recipe_images ADD COLUMN verify TEXT",),
 )
 
 

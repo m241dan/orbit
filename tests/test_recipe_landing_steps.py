@@ -11,6 +11,7 @@ from orbit.agent.application.recipe_landings import RecipeLandingParts, RecipeLa
 from orbit.agent.application.run_site import RunSite
 from orbit.agent.domain.habitats import HabitatOrigin, HabitatRecord, start_habitat
 from orbit.agent.domain.recipes import RecipeImage, name_recipe, read_recipe
+from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import TaskSpec, TaskState
 from orbit.tracing import NoTelemetry
@@ -117,6 +118,26 @@ async def test_a_landed_recipe_takes_its_image_as_the_repositorys_and_drops_it()
     assert made.record.built_at_commit == made.tree.base
     assert made.store.habitat_kept == made.record
     assert made.store.recipe_images == ()
+
+
+async def test_a_landed_recipe_proves_the_record_with_the_verify_steps_kept_with_it() -> None:
+    confirmed = (VerificationStep("Tool", ("protoc", "--version")),)
+    made = await landings_over(replace(image_of("1"), verify=confirmed))
+    land(made, {"Dockerfile": PROTOC})
+
+    await made.landings.take()
+
+    assert made.record.verify == confirmed
+    assert made.store.habitat_kept == made.record
+
+
+async def test_a_landed_recipe_kept_without_verify_steps_keeps_the_records() -> None:
+    made = await landings_over(image_of("1"))
+    land(made, {"Dockerfile": PROTOC})
+
+    await made.landings.take()
+
+    assert made.record.verify == PROVEN.verify
 
 
 async def test_a_base_without_a_proven_recipe_takes_nothing() -> None:

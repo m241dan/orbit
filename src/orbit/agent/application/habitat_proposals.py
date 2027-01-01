@@ -465,6 +465,7 @@ class HabitatProposals:
             name_recipe(read_recipe(base)),
             candidate.dockerfile_path,
             candidate.target,
+            built.verify,
         )
         try:
             await keeping.images.keep(image)

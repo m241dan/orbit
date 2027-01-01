@@ -26,7 +26,7 @@ from orbit.agent.domain.habitat_proposals import (
 from orbit.agent.domain.habitat_settings import HabitatSettings
 from orbit.agent.domain.habitat_waits import CoderAsking, HabitatWait
 from orbit.agent.domain.habitats import HabitatRecord
-from orbit.agent.domain.recipes import RecipeImage
+from orbit.agent.domain.recipes import RecipeImage, take_recipe_image
 from orbit.agent.domain.verification import VerificationStep
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import HabitatStep
@@ -165,6 +165,21 @@ async def test_a_confirmed_proposal_kept_for_a_paused_coder_restores_the_records
     assert (after.allowed_hosts, after.verify) == (before.allowed_hosts, before.verify)
     [image] = setup.keeping.kept
     assert (image.task_id, image.allowed_hosts) == ("7", ("pypi.org",))
+
+
+async def test_a_confirmed_proposal_kept_for_a_paused_coder_lands_with_its_verify_steps() -> None:
+    setup = set_up()
+    before = await held(setup, HabitatWait(task_id="7", needs=("the-recipes-tool",), asks=1))
+
+    await setup.proposals.confirm(CONFIRMED_STEPS, ["pypi.org"])
+    await eventually(lambda: len(setup.keeping.kept) == 1)
+    await setup.proposals.close()
+
+    [image] = setup.keeping.kept
+    record = setup.detection.record
+    assert record is not None and record.verify == before.verify != (TOOL,)
+    assert image.verify == (TOOL,)
+    assert take_recipe_image(record, image, ("c9", {}), clock()).verify == (TOOL,)
 
 
 async def test_a_confirmed_proposal_no_coder_waits_for_lands_with_its_hosts_and_verify() -> None:

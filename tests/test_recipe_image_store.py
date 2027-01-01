@@ -6,6 +6,7 @@ import pytest
 
 from orbit.agent.application.ports import ReadFailed, SessionStore
 from orbit.agent.domain.recipes import RecipeImage
+from orbit.agent.domain.verification import VerificationStep
 from orbit.agent.external.sqlite_store import SqliteStore
 from orbit.agent.external.workspace_registry import WorkspaceRegistry
 from tests.agent_fakes import FakeStore
@@ -55,6 +56,37 @@ async def test_a_recipe_image_kept_is_listed_whole(make_store: MakeStore, state:
     await store.save_recipe_image(IMAGE)
 
     assert await store.list_recipe_images() == [IMAGE]
+
+
+async def test_a_recipe_image_keeps_its_confirmed_verify_steps(
+    make_store: MakeStore, state: Path
+) -> None:
+    store = await make_store(state, "a")
+    step = VerificationStep("Tool", ("tool", "--version"), "nightly", ("src/*",), narrows=True)
+    confirmed = replace(IMAGE, verify=(step,))
+
+    await store.save_recipe_image(confirmed)
+
+    assert await store.list_recipe_images() == [confirmed]
+
+
+async def test_a_store_from_before_verify_steps_were_kept_lists_its_images_with_none(
+    state: Path,
+) -> None:
+    store = await open_view(state, state.parent / "a")
+    await store.save_recipe_image(IMAGE)
+    await store.close()
+    with database(state) as connection:
+        connection.execute("ALTER TABLE recipe_images DROP COLUMN verify")
+        connection.execute(
+            "DELETE FROM schema_version WHERE version = (SELECT max(version) FROM schema_version)"
+        )
+
+    reopened = await open_view(state, state.parent / "a")
+    try:
+        assert await reopened.list_recipe_images() == [IMAGE]
+    finally:
+        await reopened.close()
 
 
 async def test_recipe_images_are_listed_oldest_first_one_per_recipe(

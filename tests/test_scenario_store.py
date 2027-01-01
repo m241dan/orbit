@@ -271,13 +271,15 @@ VERDICT_COLUMNS = ("verdict_kind", "verdict_words", "stopped")
 UNRECORDED_COLUMNS = ("unrecorded_count", "unrecorded_since", "unrecorded_reason")
 
 
-LATER_MIGRATIONS = 2
+LATER_MIGRATIONS = 3
 
 
 def drop_columns(state: Path, columns: tuple[str, ...], migrations: int) -> None:
     """Take the store back to before the ``migrations`` that added ``columns`` to scenarios,
-    and the scenarios' histories and findings' details after them."""
+    and the scenarios' histories, findings' details and recipe images' verify steps after
+    them."""
     with database(state) as connection:
+        connection.execute("ALTER TABLE recipe_images DROP COLUMN verify")
         connection.execute("DROP TABLE finding_details")
         connection.execute("DROP TABLE scenario_history")
         for column in columns:

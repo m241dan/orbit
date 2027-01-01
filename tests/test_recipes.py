@@ -36,6 +36,7 @@ from orbit.agent.domain.recipes import (
     word_recipe_files,
 )
 from orbit.agent.domain.step_images import StepsRefused
+from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import TaskSpec, TaskState
 
 CONFIG = ".orbit/config.toml"
@@ -451,6 +452,27 @@ def test_a_landed_image_proves_the_record_with_its_digests_hosts_and_recipe() ->
         proven_at=now,
         last_failure=None,
     )
+
+
+def test_a_landed_image_proves_the_record_with_the_verify_steps_confirmed_with_it() -> None:
+    confirmed = (VerificationStep("Tool", ("tool", "--version")),)
+    image = replace(image_for(WITH_PROTOC), verify=confirmed)
+    record = replace(PROVEN, verify=(VerificationStep("Old", ("old",)),))
+
+    taken = take_recipe_image(record, image, ("c9", {}), datetime(2026, 12, 30, tzinfo=UTC))
+
+    assert taken.verify == confirmed
+
+
+def test_an_image_kept_without_verify_steps_proves_the_record_with_its_own() -> None:
+    own = (VerificationStep("Old", ("old",)),)
+    record = replace(PROVEN, verify=own)
+
+    taken = take_recipe_image(
+        record, image_for(WITH_PROTOC), ("c9", {}), datetime(2026, 12, 30, tzinfo=UTC)
+    )
+
+    assert taken.verify == own
 
 
 LIVE_IMAGE = image_for(WITH_PROTOC, "3")

@@ -252,11 +252,12 @@ async def test_a_store_from_before_histories_were_kept_opens_with_every_scenario
     scenario_id = await store.add_scenario(APPROVED)
     await store.close()
     with database(state) as connection:
+        connection.execute("ALTER TABLE recipe_images DROP COLUMN verify")
         connection.execute("DROP TABLE finding_details")
         connection.execute("DROP TABLE scenario_history")
         connection.execute(
             "DELETE FROM schema_version"
-            " WHERE version > (SELECT max(version) - 2 FROM schema_version)"
+            " WHERE version > (SELECT max(version) - 3 FROM schema_version)"
         )
 
     reopened = await open_store(workspace)

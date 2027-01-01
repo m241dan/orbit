@@ -25,6 +25,7 @@ from orbit.agent.domain.habitats import (
 )
 from orbit.agent.domain.step_images import StepsRefused
 from orbit.agent.domain.tools import NEEDS_HABITAT
+from orbit.agent.domain.verification import VerificationStep
 from orbit.protocol import TaskState
 from orbit.protocol.habitats import HABITAT_NOT_READY, word_work_refusal
 from orbit.wording import CUT_MARK, keep_head
@@ -65,8 +66,9 @@ class RecipeImage:
     """The habitat proven for the recipe ``name``, asked for by the task ``task_id`` of the
     session ``session_id``, with the recipe's ``files`` as its proposal wrote them over the base,
     a path mapped to ``None`` deleted, the name of the base's recipe it was proven over,
-    ``base_recipe``, and the ``dockerfile_path`` and ``target`` the repository's record takes when
-    it lands."""
+    ``base_recipe``, and the ``dockerfile_path``, ``target`` and confirmed ``verify`` steps the
+    repository's record takes when it lands, ``verify`` none for an image kept before images kept
+    their steps."""
 
     name: str
     habitat_digest: str
@@ -79,6 +81,7 @@ class RecipeImage:
     base_recipe: str
     dockerfile_path: str | None
     target: str | None
+    verify: tuple[VerificationStep, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -251,16 +254,19 @@ def take_recipe_image(
     record: HabitatRecord, image: RecipeImage, landed: tuple[str, Mapping[str, str]], now: datetime
 ) -> HabitatRecord:
     """``record`` proven with ``image``, which landed at the commit and with the inputs of
-    ``landed``, as a landed proposal's is."""
+    ``landed``, as a landed proposal's is, with the verify steps confirmed with ``image``, or
+    ``record``'s for an image kept without them."""
     commit, inputs = landed
+    verify = record.verify if image.verify is None else image.verify
     candidate = replace(
         record,
         source="builder",
         dockerfile_path=image.dockerfile_path,
         target=image.target,
         allowed_hosts=image.allowed_hosts,
+        verify=verify,
     )
-    build = ProvenBuild(image.habitat_digest, image.slice_digest, commit, inputs, record.verify)
+    build = ProvenBuild(image.habitat_digest, image.slice_digest, commit, inputs, verify)
     return prove(candidate, build, now)
 
 
