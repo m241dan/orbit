@@ -31,10 +31,13 @@ from orbit.agent.domain.kiro_forwarder import (
     BUSYBOX,
     build_forwarder_command,
     build_forwarder_probe,
+    build_reporting_command,
 )
 from orbit.agent.domain.mounts import AGENT_HOME
 from orbit.agent.domain.runner_networks import KIRO_MCP_PORT
+from orbit.agent.domain.runner_rules import STAT_START_INDEX
 from orbit.agent.domain.runtimes import KIRO, Failure
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external import claude_cli, kiro_acp_runner, kiro_forwarding
 from orbit.agent.external.cli_turns import Crashed
 from orbit.agent.external.container_spawner import ContainerSpawner
@@ -84,7 +87,7 @@ from orbit.tracing import (
 )
 from tests.agent_fakes import ROLES, plan, read_notices, send, session_for
 from tests.fake_acp import read_calls
-from tests.fake_busybox import EXITS, LISTENS, REFUSES
+from tests.fake_busybox import EXITS, GARBLED, LISTENS, REFUSES, UNREPORTED
 from tests.kiro_messages import (
     PLANTED,
     UNREADABLE_SHAPE,
@@ -403,7 +406,9 @@ def tracked_runner(
     return runner, spawner, scenario_path
 
 
-FORWARDER = build_forwarder_command(LISTENING.busybox, URL, KIRO_MCP_PORT)
+TCPSVD = build_forwarder_command(LISTENING.busybox, URL, KIRO_MCP_PORT)
+
+FORWARDER = build_reporting_command(LISTENING.busybox, TCPSVD)
 
 
 async def test_the_forwarder_starts_and_accepts_before_kiro_and_stops_after_it(
@@ -425,7 +430,7 @@ async def test_the_forwarder_starts_and_accepts_before_kiro_and_stops_after_it(
         "nc",
         "orbit-gateway-r1",
         "8080",
-    ) == FORWARDER
+    ) == TCPSVD
     assert forwarder.command == FORWARDER
     assert probe.command == build_forwarder_probe(LISTENING.busybox, KIRO_MCP_PORT)
     assert kiro.command[-len(ACP_ARGS) :] == ACP_ARGS
@@ -477,8 +482,8 @@ async def test_a_forwarder_that_never_accepts_fails_the_turn_and_starts_no_kiro(
     assert naps.taken == [PROBE_INTERVAL] * 3
     assert read_calls(scenario) == []
     assert kiro_spawns(spawner) == []
-    forwarder = build_forwarder_command(refusing.busybox, URL, KIRO_MCP_PORT)
-    assert spawner.stopped[-1] == forwarder
+    tcpsvd = build_forwarder_command(refusing.busybox, URL, KIRO_MCP_PORT)
+    assert spawner.stopped[-1] == build_reporting_command(refusing.busybox, tcpsvd)
 
 
 async def test_a_forwarder_that_exits_fails_the_turn_with_its_stderr(
@@ -496,6 +501,85 @@ async def test_a_forwarder_that_exits_fails_the_turn_with_its_stderr(
     assert read_calls(scenario) == []
 
 
+class OwnProcesses:
+    """Notes each process a turn says it started, with its command line and start ticks as
+    ``/proc`` shows them while it lives."""
+
+    def __init__(self) -> None:
+        self.noted: list[ProcessIdentity] = []
+        self.seen: list[tuple[str, int]] = []
+
+    def note(self, process: ProcessIdentity) -> None:
+        self.noted.append(process)
+        proc = Path("/proc") / str(process.pid)
+        command_line = (proc / "cmdline").read_bytes().replace(b"\0", b" ").decode()
+        stat = (proc / "stat").read_text().rpartition(")")[2].split()
+        self.seen.append((command_line, int(stat[STAT_START_INDEX])))
+
+
+async def run_noting(
+    tmp_path: Path, forwarding: KiroForwarding
+) -> tuple[list[Event], OwnProcesses, TrackingSpawner]:
+    runner, spawner, _ = tracked_runner(tmp_path, forwarding, transcript="plain.jsonl")
+    own = OwnProcesses()
+    events = await run_agent(runner, replace(launch_of(CODER), note_own_process=own.note))
+    return events, own, spawner
+
+
+async def test_a_turn_notes_its_forwarders_own_process_before_starting_kiro(
+    tmp_path: Path,
+) -> None:
+    events, own, spawner = await run_noting(tmp_path, LISTENING)
+
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
+    [forwarder] = own.noted
+    [(command_line, start_ticks)] = own.seen
+    assert " tcpsvd " in command_line
+    assert start_ticks == forwarder.start_ticks
+    assert len(spawner.spawns) == 3
+
+
+@pytest.mark.parametrize("mode", [UNREPORTED, GARBLED])
+async def test_a_forwarder_whose_report_of_itself_never_comes_or_is_garbled_notes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    monkeypatch.setattr(kiro_forwarding, "REPORT_WAIT", timedelta(seconds=0.05))
+    events, own, _ = await run_noting(tmp_path, forwarding_as(mode))
+
+    assert isinstance(events[-1], TurnFinished) and events[-1].reason == "completed"
+    assert own.noted == []
+
+
+async def test_a_forwarder_report_longer_than_a_line_may_be_or_with_no_stdout_names_none() -> None:
+    overlong = asyncio.StreamReader(limit=16)
+    overlong.feed_data(b"7" * 64 + b"\n")
+    overlong.feed_eof()
+
+    assert await kiro_forwarding._read_report(overlong) is None
+    assert await kiro_forwarding._read_report(None) is None
+
+
+async def test_a_turn_cancelled_waiting_for_its_forwarders_report_notes_nothing_and_stops_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_forwarding, "REPORT_WAIT", timedelta(minutes=5))
+    unreported = forwarding_as(UNREPORTED)
+    runner, spawner, scenario = tracked_runner(tmp_path, unreported, transcript="plain.jsonl")
+    own = OwnProcesses()
+    launch = replace(launch_of(CODER), note_own_process=own.note)
+    turn = asyncio.create_task(run_agent(runner, launch))
+    probe = build_forwarder_probe(unreported.busybox, KIRO_MCP_PORT)
+    await eventually(lambda: probe in spawner.stopped)
+    turn.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await turn
+
+    tcpsvd = build_forwarder_command(unreported.busybox, URL, KIRO_MCP_PORT)
+    assert spawner.stopped[-1] == build_reporting_command(unreported.busybox, tcpsvd)
+    assert own.noted == []
+    assert read_calls(scenario) == []
+
+
 async def test_a_runner_forwards_with_the_tools_images_busybox_to_the_kiro_port(
     tmp_path: Path,
 ) -> None:
@@ -507,7 +591,8 @@ async def test_a_runner_forwards_with_the_tools_images_busybox_to_the_kiro_port(
         await run_agent(runner, launch_of(CODER))
 
     [spawn] = spawner.spawns
-    assert spawn.command == build_forwarder_command((BUSYBOX,), URL, KIRO_MCP_PORT)
+    tcpsvd = build_forwarder_command((BUSYBOX,), URL, KIRO_MCP_PORT)
+    assert spawn.command == build_reporting_command((BUSYBOX,), tcpsvd)
 
 
 async def test_a_missing_busybox_fails_the_turn_naming_the_tools_image(tmp_path: Path) -> None:

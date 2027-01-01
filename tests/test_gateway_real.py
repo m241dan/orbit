@@ -301,18 +301,21 @@ async def call_through_forwarder(
     client: RunnerClient,
     containers: tuple[StartedContainer, StartedContainer],
     gateway_url: str,
-) -> tuple[str, str]:
-    """What a streamed call through the forwarder in the first of ``containers`` printed, and
-    what the second printed knocking on the forwarder's port; the forwarder is stopped after."""
+) -> tuple[str, str, list[str]]:
+    """What a streamed call through the forwarder in the first of ``containers`` printed, what
+    the second printed knocking on the forwarder's port, and the command lines the container's
+    listing gives the process the forwarder reported as its own; the forwarder is stopped after."""
     turn, other = containers
     assert turn.address is not None
     async with contextlib.AsyncExitStack() as stack:
         launch = launch_in(turn.container_id, gateway_url)
-        await start_forwarder(stack, ContainerSpawner(client), CONTAINED_FORWARDING, launch)
+        spawner = ContainerSpawner(client)
+        forwarder = await start_forwarder(stack, spawner, CONTAINED_FORWARDING, launch)
+        listed = await runner.list_processes(turn.container_id)
         called = await run_python(runner, turn.container_id, STREAMING_CLIENT, KIRO_URL)
         port = str(KIRO_MCP_PORT)
         knocked = await run_python(runner, other.container_id, KNOCK, turn.address, port)
-    return called, knocked
+    return called, knocked, [process.command for process in listed if process == forwarder]
 
 
 async def test_a_kiro_turns_forwarder_streams_a_tool_call_to_the_gateway_on_its_loopback_alone(
@@ -342,7 +345,9 @@ async def test_a_kiro_turns_forwarder_streams_a_tool_call_to_the_gateway_on_its_
                 spec = ContainerSpec(sliced, "root", (), {}, RunNetwork(workspace_id), None, labels)
                 turn, other = await runner.start(spec), await runner.start(spec)
                 client = RunnerClient(socket_path)
-                called, knocked = await call_through_forwarder(runner, client, (turn, other), url)
+                called, knocked, reported = await call_through_forwarder(
+                    runner, client, (turn, other), url
+                )
                 after = await run_python(runner, turn.container_id, GONE, str(KIRO_MCP_PORT))
         finally:
             podman(test_podman, "rm", "--force", stand_in)
@@ -358,3 +363,5 @@ async def test_a_kiro_turns_forwarder_streams_a_tool_call_to_the_gateway_on_its_
     assert answer["held"] >= HELD_SECONDS - 1
     assert knocked == "refused\n"
     assert after == "gone\n"
+    [command] = reported
+    assert " tcpsvd " in command

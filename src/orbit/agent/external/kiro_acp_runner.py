@@ -317,7 +317,11 @@ class _Turn:
         yield TurnStarted(turn_id=self._turn_id, agent_id=self._launch.agent.id)
         name = name_contained_config(self._launch.agent.id)
         async with contextlib.AsyncExitStack() as stack:
-            await start_forwarder(stack, self._kiro.spawner, self._kiro.forwarding, self._launch)
+            forwarder = await start_forwarder(
+                stack, self._kiro.spawner, self._kiro.forwarding, self._launch
+            )
+            if forwarder is not None:
+                self._launch.note_own_process(forwarder)
             process = await self._start(stack)
             connection = await stack.enter_async_context(AcpConnection.open(process))
             translation = KiroAcpTranslation(self._turn_id)

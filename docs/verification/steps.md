@@ -78,7 +78,18 @@ when Orbit can show its pass is the run verification would make now:
   of the call that took it, the turn's first start of one of Orbit's tools: a foreign start
   reported before it reuses nothing even when the scan has landed, and a claim waits for that
   start, within the same five seconds, as for its `complete_task` start. A scan that fails, or
-  finds the container gone, reuses nothing.
+  finds the container gone, reuses nothing. The processes Orbit itself started in the turn's
+  container, Kiro's [forwarder](../runtimes/kiro-acp-runner.md#the-forwarder), and every process
+  whose chain of parents within the scan reaches one, such as the `nc` the forwarder forks for
+  each connection to Orbit's tools, aren't strays (`find_strays` in
+  `orbit.agent.domain.stray_processes`, the parent pid each process carries not part of its
+  identity). They're told by the process Orbit started, its pid and start time as the container
+  sees them, which the runtime hands the turn's run window through the launch's
+  `note_own_process` (a note from an earlier turn is ignored), never by program name: an `nc` the
+  agent starts under its own shell still counts, and so does a process whose parent has left the
+  scan or isn't known, as from an older runner. A turn that never learns its forwarder's process,
+  as when it's cancelled first or the forwarder's report of itself doesn't come, leaves nothing
+  out.
 
 An agent that may run checks is asked, in `get_task`'s reply and in each fix reply, to make a
 `run_check` with no step its last call before `complete_task`, so that one call makes the whole

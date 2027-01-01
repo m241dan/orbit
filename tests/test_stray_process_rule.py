@@ -23,16 +23,18 @@ _BUILD = ProcessIdentity(pid=42, start_ticks=200)
 
 
 def test_the_baseline_processes_alone_leave_no_strays() -> None:
-    assert find_strays(frozenset({_SLEEP}), frozenset({_SLEEP})) == frozenset()
+    assert find_strays(frozenset({_SLEEP}), frozenset({_SLEEP}), frozenset()) == frozenset()
 
 
 def test_a_process_beyond_the_baseline_is_a_stray() -> None:
-    assert find_strays(frozenset({_SLEEP}), frozenset({_SLEEP, _BUILD})) == frozenset({_BUILD})
+    assert find_strays(frozenset({_SLEEP}), frozenset({_SLEEP, _BUILD}), frozenset()) == frozenset(
+        {_BUILD}
+    )
 
 
 def test_a_reused_pid_with_another_start_time_is_a_stray() -> None:
     reused = ProcessIdentity(pid=_SLEEP.pid, start_ticks=999)
-    assert find_strays(frozenset({_SLEEP}), frozenset({reused})) == frozenset({reused})
+    assert find_strays(frozenset({_SLEEP}), frozenset({reused}), frozenset()) == frozenset({reused})
 
 
 def test_processes_differing_in_their_command_alone_are_the_same_process() -> None:
@@ -68,7 +70,70 @@ def test_processes_differing_in_their_command_alone_are_the_same_process() -> No
 def test_the_strays_are_the_processes_now_beyond_a_known_baseline(
     baseline: ProcessScan, now: ProcessScan, strays: frozenset[ProcessIdentity] | Unscanned
 ) -> None:
-    assert find_strays(baseline, now) == strays
+    assert find_strays(baseline, now, frozenset()) == strays
+
+
+_FORWARDER = ProcessIdentity(pid=20, start_ticks=3, parent_pid=1)
+_CONNECTION = ProcessIdentity(pid=21, start_ticks=4, parent_pid=20)
+_UNDER_CONNECTION = ProcessIdentity(pid=22, start_ticks=5, parent_pid=21)
+_ORPHAN = ProcessIdentity(pid=23, start_ticks=6, parent_pid=99)
+_AGENT_SHELL = ProcessIdentity(pid=30, start_ticks=2, parent_pid=1)
+_AGENTS_NC = ProcessIdentity(pid=31, start_ticks=7, command="busybox nc", parent_pid=30)
+_UNKNOWN_PARENT = ProcessIdentity(pid=32, start_ticks=8)
+_REUSED_PID = ProcessIdentity(pid=20, start_ticks=9, parent_pid=1)
+_UNDER_REUSED = ProcessIdentity(pid=24, start_ticks=10, parent_pid=20)
+_LOOP_A = ProcessIdentity(pid=40, start_ticks=11, parent_pid=41)
+_LOOP_B = ProcessIdentity(pid=41, start_ticks=12, parent_pid=40)
+_BASE = frozenset({_SLEEP, _FORWARDER, _AGENT_SHELL})
+
+
+@pytest.mark.parametrize(
+    ("now", "own", "strays"),
+    [
+        (_BASE | {_CONNECTION}, {_FORWARDER}, set()),
+        (_BASE | {_CONNECTION, _UNDER_CONNECTION}, {_FORWARDER}, set()),
+        (_BASE | {_UNDER_CONNECTION}, {_FORWARDER}, {_UNDER_CONNECTION}),
+        (_BASE | {_ORPHAN}, {_FORWARDER}, {_ORPHAN}),
+        (_BASE | {_CONNECTION}, set(), {_CONNECTION}),
+        (_BASE | {_CONNECTION, _AGENTS_NC}, {_FORWARDER}, {_AGENTS_NC}),
+        (_BASE | {_UNKNOWN_PARENT}, {_FORWARDER}, {_UNKNOWN_PARENT}),
+        (
+            {_SLEEP, _AGENT_SHELL, _REUSED_PID, _UNDER_REUSED},
+            {_FORWARDER},
+            {_REUSED_PID, _UNDER_REUSED},
+        ),
+        (_BASE | {_LOOP_A, _LOOP_B}, {_FORWARDER}, {_LOOP_A, _LOOP_B}),
+        (frozenset({_SLEEP, _CONNECTION}), {_FORWARDER}, {_CONNECTION}),
+    ],
+    ids=[
+        "the forwarder's connection",
+        "a descendant two levels under the forwarder",
+        "a process whose parent left the scan",
+        "a process whose parent was never scanned",
+        "no forwarder excludes nothing",
+        "an nc the agent started",
+        "a process whose parent isn't known",
+        "a process under the forwarder's pid reused",
+        "a loop of parents",
+        "the forwarder gone from the scan",
+    ],
+)
+def test_the_processes_under_those_orbit_started_are_no_strays(
+    now: frozenset[ProcessIdentity],
+    own: set[ProcessIdentity],
+    strays: set[ProcessIdentity],
+) -> None:
+    assert find_strays(_BASE, frozenset(now), frozenset(own)) == frozenset(strays)
+
+
+def test_a_process_orbit_started_after_the_baseline_is_no_stray() -> None:
+    strays = find_strays(frozenset({_SLEEP}), _BASE, frozenset({_FORWARDER}))
+
+    assert strays == frozenset({_AGENT_SHELL})
+
+
+def test_a_process_left_out_of_the_strays_keeps_its_parent_out_of_equality() -> None:
+    assert ProcessIdentity(1, 5, parent_pid=2) == ProcessIdentity(1, 5, parent_pid=3)
 
 
 @pytest.mark.parametrize(

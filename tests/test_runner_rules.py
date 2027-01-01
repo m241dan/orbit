@@ -1055,8 +1055,8 @@ def test_read_removal_of_an_image_counts_an_image_gone_already_as_removed_and_no
     assert read_removal(status, errors, IMAGE_NOT_KNOWN_MESSAGE) == removal
 
 
-def stat_line(pid: str, name: str = "sleep", start_ticks: str = "4242") -> str:
-    before = " ".join(["S", *(["0"] * 18)])
+def stat_line(pid: str, name: str = "sleep", start_ticks: str = "4242", parent: str = "0") -> str:
+    before = " ".join(["S", parent, *(["0"] * 17)])
     return f"{pid} ({name}) {before} {start_ticks} 1000 200"
 
 
@@ -1074,6 +1074,14 @@ def test_parsing_stat_lines_gives_each_process_by_its_pid_and_start_ticks() -> N
     assert parse_process_stats(output) == frozenset(
         {ProcessIdentity(1, 4242), ProcessIdentity(7, 99)}
     )
+
+
+def test_each_process_carries_its_parent_pid_from_its_stat_line() -> None:
+    output = listed(stat_line("1", "catatonit")) + listed(stat_line("7", parent="1"))
+    processes = parse_process_stats(output)
+
+    assert isinstance(processes, frozenset)
+    assert {(process.pid, process.parent_pid) for process in processes} == {(1, 0), (7, 1)}
 
 
 def test_each_process_carries_its_command_line_or_else_its_stat_name() -> None:
@@ -1129,6 +1137,8 @@ NOT_A_PID = f"isn't a whole number from 1 to {MAX_PID}"
 
 NOT_A_START_TIME = f"isn't a whole number from 0 to {MAX_START_TICKS}"
 
+NOT_A_PARENT = f"isn't a whole number from 0 to {MAX_PID}"
+
 
 @pytest.mark.parametrize(
     ("line", "reason"),
@@ -1153,6 +1163,11 @@ NOT_A_START_TIME = f"isn't a whole number from 0 to {MAX_START_TICKS}"
             f"its start time '{MAX_START_TICKS + 1}' {NOT_A_START_TIME}",
         ),
         (stat_line("7", start_ticks="soon"), f"its start time 'soon' {NOT_A_START_TIME}"),
+        (stat_line("7", parent="-1"), f"its parent process id '-1' {NOT_A_PARENT}"),
+        (
+            stat_line("7", parent=str(MAX_PID + 1)),
+            f"its parent process id '{MAX_PID + 1}' {NOT_A_PARENT}",
+        ),
         (stat_line("\u0667"), f"its process id '\u0667' {NOT_A_PID}"),
     ],
 )

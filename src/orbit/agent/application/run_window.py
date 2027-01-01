@@ -1,9 +1,10 @@
 import asyncio
 from collections.abc import Collection
 from dataclasses import dataclass, replace
+from functools import partial
 from itertools import count
 
-from orbit.agent.application.ports import ContainerScan, ProcessScanFailed
+from orbit.agent.application.ports import ContainerScan, OwnProcessNote, ProcessScanFailed
 from orbit.agent.domain.check_reuse import (
     COMPLETION_WAIT,
     EMPTY_WINDOW,
@@ -48,6 +49,7 @@ class TurnScan:
     baseline: ProcessScan | None = None
     own_start: OwnStart = "awaited"
     opened_with: str | None = None
+    own: frozenset[ProcessIdentity] = frozenset()
 
 
 class RunWindow:
@@ -95,10 +97,18 @@ class RunWindow:
         self._window, ticket = admit_completion_call(self._window, summary)
         return ticket
 
-    def start_turn(self, scan: ContainerScan | None) -> None:
+    def start_turn(self, scan: ContainerScan | None) -> OwnProcessNote:
         """Scan the processes with ``scan`` from now on, the baseline dropped so the turn's first
-        tool call takes it afresh."""
-        self._scan = TurnScan(scan, next(self._turn_numbers))
+        tool call takes it afresh; the note returned leaves the processes it's told of, and those
+        under them, out of this turn's strays, and does nothing once another turn has started."""
+        turn = next(self._turn_numbers)
+        self._scan = TurnScan(scan, turn)
+        return partial(self._note_own_process, turn)
+
+    def _note_own_process(self, turn: int, process: ProcessIdentity) -> None:
+        now = self._scan
+        if now.turn == turn:
+            self._scan = replace(now, own=now.own | {process})
 
     async def see_orbit_call(self) -> None:
         """Take the baseline at a call of one of Orbit's tools, before it's answered, if it's the
@@ -114,7 +124,7 @@ class RunWindow:
         scan = self._scan
         if scan.baseline is None:
             return UNSCANNED
-        return find_strays(scan.baseline, await _list_processes(scan))
+        return find_strays(scan.baseline, await _list_processes(scan), scan.own)
 
     async def find_reuse(self, ticket: CompletionTicket, environment: str) -> Reuse | ReuseStop:
         """What the verification of the claim made by the ``complete_task`` call with ``ticket`` may

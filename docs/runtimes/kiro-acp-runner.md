@@ -68,6 +68,17 @@ the foreground, for up to 64 connections at once, and running busybox's `nc` to 
 launch's URL for each (`build_forwarder_command` in `orbit.agent.domain.kiro_forwarder`). Neither
 sets an idle timeout, so a call streams and is held as long as the gateway holds it.
 
+The forwarder is started through busybox's `sh` (`build_reporting_command`), which first prints
+its own process's record on its stdout, as the runner's process listing prints one: its pid, its
+`/proc/<pid>/stat` line and an empty command line (`REPORT_OWN_PROCESS`), then `exec`s `tcpsvd`
+with its stdout thrown away, so the record names the forwarder's process, pid and start time, as
+the container sees it. Once a probe is accepted, the runner waits up to 1 s (`REPORT_WAIT`) for
+the report, parses it as untrusted input (`read_own_process`: exactly one process's record, or
+nothing), and tells the launch's `note_own_process` of it before starting `kiro-cli`, so neither
+the forwarder nor the `nc` it forks per connection counts as a process the agent left running
+(see [Reused steps](../verification/steps.md#reused-steps)). A report that doesn't come in time
+or can't be read notes nothing, and the turn goes on.
+
 It probes the port with `busybox nc -z` in the container, up to 50 times 100 ms apart
 (`PROBE_ATTEMPTS`, `PROBE_INTERVAL`, through the sleep port), and the turn raises
 `ForwarderFailed`, starting no `kiro-cli`, when busybox can't start (naming the tools image), when

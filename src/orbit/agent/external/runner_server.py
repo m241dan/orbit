@@ -452,7 +452,10 @@ def _build_processes_frame(identities: frozenset[ProcessIdentity]) -> ProcessesF
     return ProcessesFrame(
         processes=tuple(
             WireProcess(
-                pid=identity.pid, start_ticks=identity.start_ticks, command=identity.command
+                pid=identity.pid,
+                start_ticks=identity.start_ticks,
+                command=identity.command,
+                parent_pid=identity.parent_pid,
             )
             for identity in sorted(identities, key=lambda identity: identity.pid)
         )

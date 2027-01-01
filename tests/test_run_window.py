@@ -214,6 +214,32 @@ async def test_processes_beyond_the_baseline_are_strays() -> None:
     assert await (await baselined(RUNTIME, RUNTIME | {BUILD})).find_strays() == frozenset({BUILD})
 
 
+FORWARDER = ProcessIdentity(pid=20, start_ticks=3, parent_pid=1)
+
+CONNECTION = ProcessIdentity(pid=21, start_ticks=4, parent_pid=20)
+
+
+async def test_a_process_under_one_the_turn_noted_is_no_stray() -> None:
+    baseline = RUNTIME | {FORWARDER}
+    live = FakeLiveProcesses(baseline, baseline | {CONNECTION, BUILD})
+    run_window = RunWindow()
+    note = run_window.start_turn(partial(live, "c1"))
+    note(FORWARDER)
+    await run_window.take_baseline()
+
+    assert await run_window.find_strays() == frozenset({BUILD})
+
+
+async def test_a_note_from_an_earlier_turn_leaves_nothing_out_of_the_next() -> None:
+    run_window = RunWindow()
+    earlier = run_window.start_turn(None)
+    run_window.start_turn(partial(FakeLiveProcesses(RUNTIME, RUNTIME | {CONNECTION}), "c2"))
+    earlier(ProcessIdentity(pid=21, start_ticks=4))
+    await run_window.take_baseline()
+
+    assert await run_window.find_strays() == frozenset({CONNECTION})
+
+
 @pytest.mark.parametrize(
     "scans", [(UNSCANNED, RUNTIME), (RUNTIME, UNSCANNED)], ids=["baseline failed", "later failed"]
 )

@@ -34,6 +34,7 @@ from orbit.agent.application.ports import (
     JudgeScenario,
     KilledForMemory,
     LaunchPlan,
+    OwnProcessNote,
     ProposalTaken,
     Reply,
     ResumeFailed,
@@ -571,8 +572,8 @@ class AgentRun:
         await self._run_window.see_orbit_call()
         return await dispatch(name, granted, tools, tool, arguments)
 
-    def start_turn(self, container_id: str) -> None:
-        self._run_window.start_turn(self._desk.agents.container_scanner(container_id))
+    def start_turn(self, container_id: str) -> OwnProcessNote:
+        return self._run_window.start_turn(self._desk.agents.container_scanner(container_id))
 
     async def _stream(self) -> None:
         reason: AgentExitReason = "crashed"
@@ -633,8 +634,9 @@ class AgentRun:
             contained,
             container,
         ):
-            self.start_turn(container.container_id)
-            return await self._follow_launched(start, contained, container)
+            note = self.start_turn(container.container_id)
+            noting = replace(contained, note_own_process=note)
+            return await self._follow_launched(start, noting, container)
 
     async def _follow_launched(
         self, start: StartTurn, launch: AgentLaunch, container: AgentContainer

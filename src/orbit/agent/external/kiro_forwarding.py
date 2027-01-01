@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+from asyncio import StreamReader
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -8,11 +9,15 @@ from orbit.agent.application.ports import AgentLaunch, RunningProcess, Spawner, 
 from orbit.agent.domain.inherited_env import build_agent_env
 from orbit.agent.domain.kiro_forwarder import (
     BUSYBOX,
+    REPORT_LINES,
     build_forwarder_command,
     build_forwarder_probe,
     build_kiro_mcp_url,
+    build_reporting_command,
+    read_own_process,
 )
 from orbit.agent.domain.runner_networks import KIRO_MCP_PORT
+from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.cli_turns import StderrTail
 from orbit.agent.external.processes import start_failure
 from orbit.execution.cancelling import stop
@@ -21,6 +26,7 @@ from orbit.execution.sleeping import sleep_for
 PROBE_ATTEMPTS = 50
 PROBE_INTERVAL = timedelta(milliseconds=100)
 STDERR_WAIT = timedelta(seconds=1)
+REPORT_WAIT = timedelta(seconds=1)
 MISSING_HINT = "Is busybox (busybox) in the habitat's tools image ([habitats] tools_image)?"
 
 
@@ -47,31 +53,50 @@ async def start_forwarder(
     spawner: Spawner,
     forwarding: KiroForwarding,
     launch: AgentLaunch,
-) -> None:
+) -> ProcessIdentity | None:
     """Start the forwarder from ``forwarding``'s port to the gateway at ``launch``'s url in
-    ``launch``'s container, stopped when ``stack`` closes, and return once it accepts a connection.
-    Raises :class:`ForwarderFailed` saying why when it can't start, exits first, or accepts none
-    within :data:`PROBE_ATTEMPTS` probes."""
-    command = build_forwarder_command(forwarding.busybox, launch.url, forwarding.port)
+    ``launch``'s container, stopped when ``stack`` closes, and return its process as the container
+    sees it once it accepts a connection, or ``None`` when its report of itself doesn't come within
+    :data:`REPORT_WAIT` or can't be read. Raises :class:`ForwarderFailed` saying why when it can't
+    start, exits first, or accepts none within :data:`PROBE_ATTEMPTS` probes."""
+    forwarder = build_forwarder_command(forwarding.busybox, launch.url, forwarding.port)
+    command = build_reporting_command(forwarding.busybox, forwarder)
     process = await _start(stack, spawner, command, launch)
     tail = StderrTail()
     draining = asyncio.create_task(tail.drain(process.stderr))
     stack.push_async_callback(stop, draining)
+    reading = asyncio.create_task(_read_report(process.stdout))
+    stack.push_async_callback(stop, reading)
     probe = build_forwarder_probe(forwarding.busybox, forwarding.port)
     for _ in range(PROBE_ATTEMPTS):
         if process.returncode is not None:
             await asyncio.wait({draining}, timeout=STDERR_WAIT.total_seconds())
             raise ForwarderFailed(_word_exit(forwarding, tail.read()))
         if await _is_accepting(spawner, probe, launch):
-            return
+            return await _take_report(reading)
         await sleep_for(PROBE_INTERVAL)
     raise ForwarderFailed(_word_silence(forwarding))
+
+
+async def _read_report(stdout: StreamReader | None) -> ProcessIdentity | None:
+    if stdout is None:
+        return None
+    try:
+        lines = [await stdout.readline() for _ in range(REPORT_LINES)]
+    except ValueError:
+        return None
+    return read_own_process(b"".join(lines).decode(errors="replace"))
+
+
+async def _take_report(reading: asyncio.Task[ProcessIdentity | None]) -> ProcessIdentity | None:
+    await asyncio.wait({reading}, timeout=REPORT_WAIT.total_seconds())
+    return reading.result() if reading.done() else None
 
 
 async def _start(
     stack: contextlib.AsyncExitStack, spawner: Spawner, command: Sequence[str], launch: AgentLaunch
 ) -> RunningProcess:
-    options = _build_options(launch, asyncio.subprocess.DEVNULL)
+    options = _build_options(launch, asyncio.subprocess.PIPE)
     try:
         return await stack.enter_async_context(spawner.spawn(command, launch.place, options))
     except OSError as error:

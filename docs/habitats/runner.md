@@ -218,8 +218,10 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   left out.
 - `processes`: `container_id`. Answered `{"frame": "processes", "processes": [...]}`, every
   process in the container, each with `pid`, `start_ticks`, the clock ticks since boot it
-  started at, and `command`, its command line of at most 1024 characters, by pid; check reuse
-  compares pids and start times alone to tell the processes an agent left running
+  started at, `command`, its command line of at most 1024 characters, and `parent_pid`, its
+  parent's pid, the fourth field of its stat line, by pid; check reuse compares pids and start
+  times alone to tell the processes an agent left running, and follows parent pids only to leave
+  out those under a process Orbit started for the turn
   (see [Reused steps](../verification/steps.md#reused-steps)). The runner reads them with
   `podman exec <id> /bin/sh -c <script>`, `runner_rules`' `LIST_PROCESSES`, which prints, for
   each process but its own shell, a record of three lines: its pid, taken from its `/proc` path
@@ -235,7 +237,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   mid-listing is left out, and one whose command line can't be read gets an empty one. The
   command is that command line, or, when it's empty, as for a kernel thread or a zombie, the
   stat line's command name. An answer without `command`, from an older runner, reads as an
-  empty one. Unlike `podman top`'s elapsed time, the stat line's start time is the same from
+  empty one, and one without `parent_pid` as a process whose parent isn't known, which is left off
+  the frame likewise. Unlike `podman top`'s elapsed time, the stat line's start time is the same from
   one listing to the next, and the script needs only the `sh` the runner already runs commands
   under, Debian's `dash` and Wolfi's busybox `ash` alike; its tests run it once under each, the
   busybox case only where `busybox` is on `PATH`, with a hostile `head` and `tr` first on `PATH`

@@ -74,7 +74,7 @@ from orbit.agent.domain.usage import UsageFetch
 from orbit.agent.domain.usage_totals import SpendFill, UsageRow, UsageTotalsData
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
 from orbit.agent.domain.workspaces import RegisteredWorkspace
-from orbit.execution import ignore_awaited
+from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import (
     Event,
     EventEnvelope,
@@ -691,12 +691,19 @@ class LaunchPlan:
     process_tag: str = field(kw_only=True)
 
 
+OwnProcessNote = Callable[[ProcessIdentity], None]
+"""Tells the turn of a process Orbit started in its container for it, as the container sees it, so
+neither it nor any process under it counts as one the agent left running."""
+
+
 @dataclass(frozen=True)
 class AgentLaunch(LaunchPlan):
     """A :class:`LaunchPlan` placed in the container the desk houses the agent in; a runtime
-    starts only this, so every agent runs in a container."""
+    starts only this, so every agent runs in a container, and tells ``note_own_process`` of each
+    process it starts there beside the agent's."""
 
     place: ContainerPlace = field(kw_only=True)
+    note_own_process: OwnProcessNote = field(default=ignore_change, kw_only=True, compare=False)
 
     @property
     def workdir(self) -> str:

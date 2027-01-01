@@ -294,8 +294,8 @@ async def test_processes_answers_the_containers_processes_by_pid(tmp_path: Path)
         {
             "frame": "processes",
             "processes": [
-                {"pid": 1, "start_ticks": 500, "command": "catatonit"},
-                {"pid": 9, "start_ticks": 900, "command": "sleep 300"},
+                {"pid": 1, "start_ticks": 500, "command": "catatonit", "parent_pid": 0},
+                {"pid": 9, "start_ticks": 900, "command": "sleep 300", "parent_pid": 1},
             ],
         }
     ]

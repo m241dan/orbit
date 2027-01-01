@@ -380,9 +380,10 @@ async def test_processes_returns_the_containers_processes(tmp_path: Path) -> Non
     async with served(socket_path, runner):
         processes = await RunnerClient(socket_path).list_processes("own")
 
-    assert [(process.pid, process.start_ticks, process.command) for process in processes] == [
-        (9, 900, "sleep 300")
-    ]
+    assert [
+        (process.pid, process.start_ticks, process.command, process.parent_pid)
+        for process in processes
+    ] == [(9, 900, "sleep 300", 1)]
 
 
 async def test_a_path_nothing_listens_on_fails_naming_it(tmp_path: Path) -> None:

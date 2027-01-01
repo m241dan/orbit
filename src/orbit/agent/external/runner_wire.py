@@ -255,9 +255,18 @@ class ContainersFrame(_Closed):
 
 
 class WireProcess(_Closed):
+    """``parent_pid`` is left out when it isn't known, and a process without it, from an older
+    runner, reads as one whose parent isn't known."""
+
     pid: Annotated[int, Field(ge=1, le=MAX_PID)]
     start_ticks: Annotated[int, Field(ge=0, le=MAX_START_TICKS)]
     command: Annotated[str, Field(max_length=MAX_COMMAND_CHARACTERS)] = ""
+    parent_pid: Annotated[int, Field(ge=0, le=MAX_PID)] | None = None
+
+    @model_serializer(mode="wrap")
+    def _drop_unknown_parent(self, dump: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        dumped: dict[str, Any] = dump(self)
+        return dumped if self.parent_pid is not None else _drop_field(dumped, "parent_pid")
 
 
 class ProcessesFrame(_Closed):

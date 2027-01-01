@@ -449,6 +449,25 @@ def test_a_process_without_a_command_reads_as_having_an_empty_one() -> None:
     assert frame == ProcessesFrame(processes=(WireProcess(pid=1, start_ticks=5, command=""),))
 
 
+def test_a_process_without_a_parent_pid_from_an_older_runner_reads_as_its_parent_unknown() -> None:
+    frame = parse_runner_frame(
+        b'{"frame": "processes", "processes": [{"pid": 1, "start_ticks": 5, "command": "sh"}]}'
+    )
+
+    assert frame == ProcessesFrame(processes=(WireProcess(pid=1, start_ticks=5, command="sh"),))
+    assert isinstance(frame, ProcessesFrame) and frame.processes[0].parent_pid is None
+
+
+def test_a_process_carries_its_parent_pid_and_leaves_an_unknown_one_off_the_wire() -> None:
+    known = WireProcess(pid=9, start_ticks=5, parent_pid=0)
+    unknown = WireProcess(pid=10, start_ticks=6)
+    line = encode_frame(ProcessesFrame(processes=(known, unknown)))
+
+    assert parse_runner_frame(line) == ProcessesFrame(processes=(known, unknown))
+    assert b'"parent_pid":0' in line
+    assert line.count(b"parent_pid") == 1
+
+
 def test_a_command_of_the_longest_length_is_accepted() -> None:
     process = WireProcess(pid=1, start_ticks=5, command="x" * MAX_COMMAND_CHARACTERS)
 
@@ -466,6 +485,8 @@ def test_a_command_of_the_longest_length_is_accepted() -> None:
         b'{"pid": 1, "start_ticks": 9223372036854775808}',
         b'{"pid": "1", "start_ticks": 1}',
         b'{"pid": 1, "start_ticks": 1, "command": "' + b"x" * 1025 + b'"}',
+        b'{"pid": 1, "start_ticks": 1, "parent_pid": -1}',
+        b'{"pid": 1, "start_ticks": 1, "parent_pid": 4194305}',
     ],
 )
 def test_a_processes_frame_with_a_process_out_of_bounds_raises(process: bytes) -> None:

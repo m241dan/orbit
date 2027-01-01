@@ -40,6 +40,9 @@ START_TICKS_FIELD = 22 - 3
 ``/proc/<pid>/stat`` that follow its name: the 22nd field of all, the 3rd being the first after
 it."""
 
+PARENT_FIELD = 4 - 3
+"""Where a process's parent's pid is among those fields: the 4th field of all."""
+
 
 @dataclass(frozen=True)
 class LocalContainer:
@@ -204,7 +207,10 @@ def _read_identity(process: Path) -> ProcessIdentity | None:
     command = command_line.replace(b"\0", b" ").decode(errors="replace").rstrip(" ")
     try:
         return ProcessIdentity(
-            int(process.name), int(fields_after_name[START_TICKS_FIELD]), command
+            int(process.name),
+            int(fields_after_name[START_TICKS_FIELD]),
+            command,
+            int(fields_after_name[PARENT_FIELD]),
         )
     except IndexError, ValueError:
         return None

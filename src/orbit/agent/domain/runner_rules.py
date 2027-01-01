@@ -845,6 +845,10 @@ STAT_FIELDS_THROUGH_NAME = 2
 
 STAT_START_INDEX = STAT_START_TIME_FIELD_NUMBER - FIRST_STAT_FIELD_NUMBER - STAT_FIELDS_THROUGH_NAME
 
+STAT_PARENT_FIELD_NUMBER = 4
+
+STAT_PARENT_INDEX = STAT_PARENT_FIELD_NUMBER - FIRST_STAT_FIELD_NUMBER - STAT_FIELDS_THROUGH_NAME
+
 MAX_QUOTED_STAT_FIELD_CHARACTERS = 24
 
 MAX_PID = 2**22
@@ -947,14 +951,27 @@ def _parse_stat(line: str, command_line: str) -> ProcessIdentity | StatsUnreadab
             f"it has {len(fields)} fields after its name,"
             f" too few to reach its start time, field {STAT_START_TIME_FIELD_NUMBER}"
         )
-    pid = _parse_stat_number("process id", pid_text, 1, MAX_PID)
-    start_ticks = _parse_stat_number("start time", fields[STAT_START_INDEX], 0, MAX_START_TICKS)
-    if isinstance(pid, StatsUnreadable):
-        return pid
-    if isinstance(start_ticks, StatsUnreadable):
-        return start_ticks
+    numbers = _parse_stat_numbers(pid_text, fields)
+    if isinstance(numbers, StatsUnreadable):
+        return numbers
+    pid, start_ticks, parent_pid = numbers
     command = command_line.rstrip(" ") or name
-    return ProcessIdentity(pid, start_ticks, command[:MAX_COMMAND_CHARACTERS])
+    return ProcessIdentity(pid, start_ticks, command[:MAX_COMMAND_CHARACTERS], parent_pid)
+
+
+def _parse_stat_numbers(
+    pid_text: str, fields: Sequence[str]
+) -> tuple[int, int, int] | StatsUnreadable:
+    numbers = [
+        _parse_stat_number("process id", pid_text, 1, MAX_PID),
+        _parse_stat_number("start time", fields[STAT_START_INDEX], 0, MAX_START_TICKS),
+        _parse_stat_number("parent process id", fields[STAT_PARENT_INDEX], 0, MAX_PID),
+    ]
+    unreadable = [each for each in numbers if isinstance(each, StatsUnreadable)]
+    if unreadable:
+        return unreadable[0]
+    pid, start_ticks, parent_pid = [each for each in numbers if isinstance(each, int)]
+    return pid, start_ticks, parent_pid
 
 
 def _parse_stat_number(

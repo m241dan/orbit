@@ -162,7 +162,7 @@ class RunnerClient:
         request = ProcessesRequest(request="processes", container_id=container_id)
         answer = await self._ask(request, ProcessesFrame)
         return frozenset(
-            ProcessIdentity(process.pid, process.start_ticks, process.command)
+            ProcessIdentity(process.pid, process.start_ticks, process.command, process.parent_pid)
             for process in answer.processes
         )
 
