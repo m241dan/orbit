@@ -186,6 +186,7 @@ say "" "Clone each project orbit is to serve into $projects, such as" \
 
 say "" "Ready. From deploy/:" \
     "  podman-compose up -d          # nginx, orbit serve, its runner and the observability stack" \
+    "  ./limit-processes.sh          # then the runner's process limit, which podman-compose doesn't set" \
     "  orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token   # the TUI, from an orbit-tui checkout" \
     "nginx publishes orbit (7433), Grafana (3000), OTLP (4318) and the web app (8433) on this" \
     "machine's loopback alone. From another machine, forward them over SSH:" \

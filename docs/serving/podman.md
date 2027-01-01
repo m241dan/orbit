@@ -7,6 +7,7 @@ covers:
   - deploy/setup.sh
   - deploy/start-runner.sh
   - deploy/.env.example
+  - deploy/limit-processes.sh
 ---
 
 # Running the stack on podman
@@ -91,6 +92,10 @@ podman-compose 1.3 departs from the Compose specification in ways the files work
 - It can't default a variable a service names in its own `environment:`: with `COLORTERM` unset
   in the shell, `COLORTERM: ${COLORTERM:-truecolor}` reaches the container as that very text. So
   a service's own variable is given a fixed value.
+- It passes no process limit to `podman run`, neither `pids_limit` nor
+  `deploy.resources.limits.pids`, so the compose files set none and `deploy/limit-processes.sh`,
+  run after `podman-compose up -d`, sets the runner's and the test Podman's with
+  `podman update --pids-limit` (see [The runner service](container.md#the-runner-service)).
 - It has no `cp`: copy a file out of a container with `podman cp deploy_orbit_1:<path> <file>`.
 
 ## Healthchecks and reboots

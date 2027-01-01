@@ -160,6 +160,7 @@ origin as where they were made (see [Your projects](docs/serving/container.md#yo
 
 ```sh
 podman-compose up -d
+./limit-processes.sh                        # the runner's process limit, which podman-compose doesn't set
 podman ps                                   # deploy_orbit_1 shows healthy once it's serving
 curl -fsk https://127.0.0.1:7433/readyz     # {"status": "pass"}, through nginx
 ```
@@ -266,7 +267,7 @@ own telemetry and log events, and orbit's traces.
 | --- | --- |
 | orbit's log | `podman-compose logs -f orbit` |
 | stop everything | `podman-compose down` (add `-v` only to delete every volume: the store, Claude's login and all telemetry) |
-| update orbit | `git pull && podman-compose up -d --build && ./load-images.sh` |
+| update orbit | `git pull && podman-compose up -d --build && ./limit-processes.sh && ./load-images.sh` |
 | back up the store | `podman-compose exec orbit orbit db backup /home/orbit/.local/state/orbit/backup.db --force && podman cp deploy_orbit_1:/home/orbit/.local/state/orbit/backup.db ./orbit-backup.db` |
 | rotate the token | `podman-compose exec orbit orbit token rotate`, then copy it to your machine again |
 | orbit without the stack | `exporter = "none"` in `orbit-config/config.toml`, then `podman-compose up -d runner orbit nginx` (orbit serve needs its runner) |

@@ -303,7 +303,12 @@ dangling images older than six hours, as it does its containers.
 For Orbit's own development, the stack's `podman-test` service
 (`deploy/compose.habitat-dev.yaml`) provides the socket and the scratch, and shares them with the
 `runner` service alone, which it starts with `--test-socket /run/podman-test/podman.sock
---test-scratch /var/lib/orbit-test`; the `orbit` service gets neither. Orbit's own
+--test-scratch /var/lib/orbit-test`; the `orbit` service gets neither. It holds 8 GB and 4,096
+processes, the limit `deploy/limit-processes.sh` sets after `podman-compose up -d`, as
+podman-compose 1.3.0 passes none on (see [The runner service](../serving/container.md#the-runner-service)).
+A containers.conf drop-in of its own sets `exit_command_delay = 1` in `[engine]`, so its API
+service ends each exec's `conmon` a second after the exec exits rather than five minutes, when a
+few hundred execs would hold over 1,000 processes. Orbit's own
 `.orbit/config.toml` sets `[habitat] test_podman = true`, so the runner mounts them into Orbit's
 check containers, with all four variables set, `ORBIT_PODMAN_USERNS_TESTS=1` among them, and the
 real-Podman tests run in Orbit's own "Container tests (real Podman)" step, only for a task changing

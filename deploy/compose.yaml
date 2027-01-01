@@ -5,6 +5,7 @@
 #
 #   ./setup.sh [name-or-ip ...]   # once: .env, grafana.env, orbit-config/, the images, certificates
 #   podman-compose up -d          # nginx, orbit serve, its runner and the stack
+#   ./limit-processes.sh          # after each up: the runner's process limit, ORBIT_RUNNER_PIDS
 #   ./load-images.sh              # after each rebuild: the images agents run on, into the runner
 #   orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token   # the TUI, from an orbit-tui checkout
 #
@@ -218,8 +219,8 @@ services:
     # orbit's MCP server as `orbit` there, as orbit is on edge too. No internal network.
     networks: [edge]
     # Bounded by what it can hold, not by a clock: ORBIT_RUNNER_MEMORY and ORBIT_RUNNER_PIDS in .env.
+    # podman-compose 1.3.0 passes no process limit on, so ./limit-processes.sh sets ORBIT_RUNNER_PIDS.
     mem_limit: ${ORBIT_RUNNER_MEMORY:-8g}
-    pids_limit: ${ORBIT_RUNNER_PIDS:-4096}
     restart: unless-stopped
 
   # The web app: `orbit web`, serving it to browsers through nginx and relaying their WebSockets to

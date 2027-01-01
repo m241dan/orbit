@@ -24,6 +24,8 @@ observability stack:
   sessions come along.
 - `load-images.sh` builds the images agents run on and loads them, with orbit's, into the
   runner's own Podman: setup.sh runs it, and you run it again after each rebuild.
+- `limit-processes.sh` sets the process limits of the runner and `podman-test` after
+  `podman-compose up -d`, as podman-compose 1.3.0 passes none on.
 - `backup.sh` backs the stack up into a new dated folder: orbit's database, each other volume, and
   orbit's config, `.env` and `grafana.env`.
 
@@ -32,6 +34,7 @@ deploy/setup.sh                # once; it prints how to log Claude in, from the 
 git clone <url> ~/orbit-projects/<name>   # each project; then add it in the web app's workspace picker
 deploy/import-state.sh         # optional: your own orbit's sessions, before adding projects
 cd deploy && podman-compose up -d
+./limit-processes.sh           # after each up: the runner's process limit, which podman-compose doesn't set
 ./load-images.sh               # after each rebuild: the images agents run on, into the runner
 orbit-tui chat --connect wss://localhost:7433/ --ca orbit-config/certs/ca.pem --token-file orbit-config/token    # the TUI, from an orbit-tui checkout
 ssh -L 7433:127.0.0.1:7433 -L 3000:127.0.0.1:3000 server   # from your machine: orbit and Grafana

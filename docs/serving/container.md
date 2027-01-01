@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Hosting in a container
-description: The images deploy/Containerfile builds, the compose file's services, networks and mounts, the runner service and the volumes it shares with orbit, loading images into it with deploy/load-images.sh, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude and Kiro in, connecting orbit-tui on the server or over SSH, the web app's orbit-web container and connecting from a browser, its healthcheck, and what it protects.
+description: The images deploy/Containerfile builds, the compose file's services, networks and mounts, the runner service and the volumes it shares with orbit, loading images into it with deploy/load-images.sh, its process limit set by deploy/limit-processes.sh, nginx in front, setting it up with deploy/setup.sh, your projects folder, bringing your state in and out, logging Claude and Kiro in, connecting orbit-tui on the server or over SSH, the web app's orbit-web container and connecting from a browser, its healthcheck, and what it protects.
 covers:
   - deploy/Containerfile
   - deploy/compose.yaml
@@ -10,6 +10,7 @@ covers:
   - deploy/backup.sh
   - deploy/start-runner.sh
   - deploy/load-images.sh
+  - deploy/limit-processes.sh
   - deploy/config.example.toml
   - deploy/.env.example
   - deploy/nginx/nginx.conf.template
@@ -227,8 +228,15 @@ read-only, at its own path, for the planner's uploads; and `ORBIT_REGISTRIES_AUT
 It's on `edge` alone: it pulls base images over it, and the gateway it starts for each task
 reaches orbit's MCP server as `orbit` there, as orbit is on `edge` too. Its memory and processes
 are bounded by `ORBIT_RUNNER_MEMORY` (`8g` by default) and `ORBIT_RUNNER_PIDS` (4096) in
-`deploy/.env`, and it restarts unless stopped. podman-compose 1.3.0 passes no `pids_limit` on, so
-under it the bound on processes is Podman's own default, 2048. The service sets `init: true`, so
+`deploy/.env`, and it restarts unless stopped. podman-compose 1.3.0 passes no process limit on
+(neither `pids_limit` nor `deploy.resources.limits.pids`), so the compose files set none and
+`deploy/limit-processes.sh` applies it to the running runner with
+`podman update --pids-limit`: `ORBIT_RUNNER_PIDS` from the environment or `deploy/.env`, else
+4096, and 4096 to the development stack's test Podman (`podman-test`) when it's up. It fails,
+setting nothing, when the runner isn't up. A restart keeps the limit, but a container
+podman-compose recreates, as `up -d` does after a compose file changes, gets Podman's default of
+2048 again, so run it after each `podman-compose up -d`; running it again does no harm. The
+service sets `init: true`, so
 Podman's init is PID 1 and reaps the `conmon` each container the runner starts leaves behind.
 
 ### Loading images into the runner
@@ -389,7 +397,8 @@ The device flow suits a server with no browser: it prints a URL and a code to en
 your own machine. The same command with `whoami` in place of `login --use-device-flow` says
 whether it's logged in.
 
-Then start it, from `deploy/`: `podman-compose up -d`. `orbit serve`
+Then start it, from `deploy/`: `podman-compose up -d`, then `./limit-processes.sh` for the
+runner's process limit (see [The runner service](#the-runner-service)). `orbit serve`
 uses the token setup.sh made in `deploy/orbit-config/token`; `podman-compose logs orbit` shows
 its line with the URL.
 

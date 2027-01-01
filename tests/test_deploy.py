@@ -760,7 +760,15 @@ def test_the_bases_command_is_cleared_after_the_entrypoint() -> None:
 
 
 @pytest.mark.parametrize(
-    "script", ["smoke.sh", "setup.sh", "load-images.sh", "backup.sh", "import-state.sh"]
+    "script",
+    [
+        "smoke.sh",
+        "setup.sh",
+        "load-images.sh",
+        "limit-processes.sh",
+        "backup.sh",
+        "import-state.sh",
+    ],
 )
 def test_each_script_run_by_hand_is_executable(script: str) -> None:
     assert os.access(ROOT / "deploy" / script, os.X_OK)
@@ -1467,9 +1475,8 @@ def test_the_runner_is_on_the_edge_network_with_orbit_whose_mcp_server_its_gatew
     assert "edge" in ORBIT["networks"]
 
 
-def test_the_runner_is_bounded_by_env_settings_with_defaults() -> None:
+def test_the_runners_memory_is_bounded_by_an_env_setting_with_a_default() -> None:
     assert RUNNER["mem_limit"] == "${ORBIT_RUNNER_MEMORY:-8g}"
-    assert RUNNER["pids_limit"] == "${ORBIT_RUNNER_PIDS:-4096}"
 
 
 def test_the_runner_runs_under_an_init_that_reaps_the_processes_its_podman_leaves() -> None:
@@ -1756,20 +1763,150 @@ def test_the_habitat_dev_override_gives_orbit_none_of_the_test_podman() -> None:
     assert "ORBIT_TEST_CONTAINER_HOST" not in HABITAT_DEV
 
 
-def read_test_podman_isolation(compose: str) -> dict[str, object]:
+def read_test_podman_files(compose: str) -> dict[str, str]:
     script = yaml.safe_load(compose)["services"]["podman-test"]["command"][-1]
-    found = {
+    return {
         match["path"]: match["text"].replace("\\n", "\n") for match in WRITTEN_FILE.finditer(script)
     }
-    text = found.get(ISOLATED_CONF)
+
+
+def read_test_podman_isolation(compose: str) -> dict[str, object]:
+    text = read_test_podman_files(compose).get(ISOLATED_CONF)
     return tomllib.loads(text) if text is not None else {}
 
 
+def read_test_podman_drop_ins(compose: str) -> dict[str, object]:
+    return {
+        table: settings
+        for path, text in sorted(read_test_podman_files(compose).items())
+        if path.startswith(CONTAINERS_CONF_D)
+        for table, settings in tomllib.loads(text).items()
+    }
+
+
+CONTAINERS_CONF_D = "/etc/containers/containers.conf.d/"
 TEST_PODMAN_ISOLATION = {"containers": {**S1_ISOLATION["containers"], "netns": "none"}}
 
 
 def test_the_test_podmans_containers_get_no_network_by_default() -> None:
     assert read_test_podman_isolation(HABITAT_DEV) == TEST_PODMAN_ISOLATION
+
+
+def test_the_test_podman_ends_exec_monitors_a_second_after_exit_beside_its_isolation() -> None:
+    assert read_test_podman_drop_ins(HABITAT_DEV) == {
+        **TEST_PODMAN_ISOLATION,
+        "engine": {"exit_command_delay": 1},
+    }
+
+
+def test_no_compose_service_claims_a_process_limit_podman_compose_ignores() -> None:
+    services = [*COMPOSE_SERVICES.values(), *HABITAT_DEV_SERVICES.values()]
+    assert [service for service in services if "pids_limit" in service] == []
+    assert [service for service in services if "deploy" in service] == []
+
+
+LIMIT_PROCESSES = ROOT / "deploy" / "limit-processes.sh"
+LIMIT_STAND_IN = """#!/bin/sh
+PROJECT=label=io.podman.compose.project=deploy
+printf '%s\\n' "$*" >> "$LIMIT_LOG"
+case "$*" in
+    "ps -q --filter $PROJECT --filter label=com.docker.compose.service=runner")
+        printf '%s\\n' $LIMIT_RUNNER ;;
+    "ps -q --filter $PROJECT --filter label=com.docker.compose.service=podman-test")
+        printf '%s\\n' $LIMIT_TEST ;;
+esac
+"""
+"""A stand-in podman, logging each call: the project's runner is ``LIMIT_RUNNER``'s ids and its test
+Podman ``LIMIT_TEST``'s."""
+
+
+@dataclass(frozen=True)
+class LimitRun:
+    status: int
+    output: str
+    updates: list[str]
+
+
+def run_limit_processes(
+    tmp_path: Path,
+    running: Mapping[str, str],
+    env_file: str | None = None,
+    environment: Mapping[str, str] | None = None,
+) -> LimitRun:
+    """Run ``limit-processes.sh`` from a ``deploy/`` with ``env_file`` as its ``.env``, beside a
+    stand-in podman whose running services' ids ``running`` gives by service."""
+    deploy = tmp_path / "deploy"
+    deploy.mkdir()
+    shutil.copy2(LIMIT_PROCESSES, deploy / LIMIT_PROCESSES.name)
+    if env_file is not None:
+        (deploy / ".env").write_text(env_file)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "podman").write_text(LIMIT_STAND_IN)
+    (bin_dir / "podman").chmod(0o755)
+    for tool in ("dirname", "grep", "tail", "tr"):
+        found = shutil.which(tool)
+        assert found is not None, tool
+        (bin_dir / tool).symlink_to(found)
+    log = tmp_path / "limit.log"
+    log.touch()
+    bash = shutil.which("bash")
+    assert bash is not None
+    finished = subprocess.run(
+        [bash, str(deploy / LIMIT_PROCESSES.name)],
+        env={
+            "PATH": str(bin_dir),
+            "LIMIT_LOG": str(log),
+            "LIMIT_RUNNER": running.get("runner", ""),
+            "LIMIT_TEST": running.get("podman-test", ""),
+            **(environment or {}),
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    updates = [call for call in log.read_text().splitlines() if call.startswith("update ")]
+    return LimitRun(finished.returncode, finished.stdout + finished.stderr, updates)
+
+
+def test_limit_processes_sets_the_runners_limit_to_4096_unless_orbit_runner_pids_is_set(
+    tmp_path: Path,
+) -> None:
+    run = run_limit_processes(tmp_path, {"runner": "r1"}, env_file="UID=1000\n")
+    assert run.status == 0, run.output
+    assert run.updates == ["update --pids-limit 4096 r1"]
+
+
+@pytest.mark.parametrize(
+    ("env_file", "environment", "limit"),
+    [
+        ("ORBIT_RUNNER_PIDS=2000\nORBIT_RUNNER_PIDS=6000\n", {}, "6000"),
+        ("ORBIT_RUNNER_PIDS=6000\n", {"ORBIT_RUNNER_PIDS": "8000"}, "8000"),
+        ("# ORBIT_RUNNER_PIDS=6000\n", {}, "4096"),
+    ],
+)
+def test_limit_processes_sets_the_runners_limit_orbit_runner_pids_names_as_compose_would(
+    tmp_path: Path, env_file: str, environment: Mapping[str, str], limit: str
+) -> None:
+    run = run_limit_processes(tmp_path, {"runner": "r1"}, env_file, environment)
+    assert run.status == 0, run.output
+    assert run.updates == [f"update --pids-limit {limit} r1"]
+
+
+def test_limit_processes_sets_the_test_podmans_limit_to_4096_when_it_is_up(tmp_path: Path) -> None:
+    run = run_limit_processes(
+        tmp_path, {"runner": "r1", "podman-test": "t1"}, environment={"ORBIT_RUNNER_PIDS": "6000"}
+    )
+    assert run.status == 0, run.output
+    assert run.updates == ["update --pids-limit 6000 r1", "update --pids-limit 4096 t1"]
+
+
+def test_limit_processes_fails_setting_nothing_when_the_runner_is_down(tmp_path: Path) -> None:
+    run = run_limit_processes(tmp_path, {"podman-test": "t1"})
+    assert run.status == 1
+    assert "the runner isn't up" in run.output
+    assert run.updates == []
 
 
 def test_the_test_podman_chooses_its_storage_as_the_runner_does() -> None:
