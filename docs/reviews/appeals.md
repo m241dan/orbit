@@ -136,7 +136,8 @@ or for a rule of the base's `lint/` folder the session's rule proof holding it, 
 does, or, to be tried again, when the session's proofs can't be read; a refusal is answered with why, as `attach_proof`'s
 are. A test whose proof has a hidden variant gets a new one with the repair, given as `hidden`
 and confirmed as the repaired test is, which replaces the old one once both are confirmed; with
-none, or one refused, the old variant is dropped (see
+none, the old variant is dropped as the repair is agreed, and a variant refused refuses the
+repair, the old one kept (see
 [Repairing an appeal](provers.md#repairing-an-appeal)). The coder hears of neither.
 
 Confirmed, the edited files' texts are the appeal's agreed change, and it's `answered`, its verdict

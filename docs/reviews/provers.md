@@ -394,7 +394,8 @@ names, a non-empty list of repository paths. It's refused as a new proof's varia
 leave hidden out.`), for a test no proof holds (`No proof holds <test>, so it has no hidden
 variant; leave hidden out.`), for a file that isn't new at the commit Orbit kept, isn't in
 `bug-regression/`, is one of the proof's own or another proof's, or isn't among the copy's
-changes, the proof's and the variant's files counted in the same 20 files and 256 KB. Once the
+changes, the repaired test's files, the proof's with the edited ones over them, and the variant's
+counted in the same 20 files and 256 KB, as a new proof's are (`pick_variant_files`). Once the
 repaired test confirms, the variant runs as the test did (`ProofRuns.check_variant`,
 `check_variant_ran`), in a fresh checkout named `hidden-<task>`, sealed as a proof's variant runs:
 three times at the reviewed commit, failing on an assertion each time, for a proof not yet landed;
@@ -402,13 +403,16 @@ once on the coder's work, at the commit Orbit kept, with the repaired files writ
 failing on an assertion, for a test already in the folder, a refusal there saying `Your hidden
 variant doesn't pass or fail on an assertion on the coder's work, as a repaired test there must:`
 and why. Once both are confirmed, the new variant replaces the proof's old one in the store
-(`choose_variant_change`, `Appeals.change_variant`, the store's `set_proof_hidden`), before the
+(`choose_variant_change`, `Appeals.agree_repair`, the store's `set_proof_hidden`), before the
 appeal is answered, so a restart keeps it. A repair given no `hidden` drops the old variant as it's
-agreed, and the repaired test stands without one. A variant refused drops the old one too and
-refuses the repair, its reason followed by `The test's old hidden variant is dropped; fix the
-variant and try again.` when there was one (`word_variant_dropped`); the prover may hand the
-repair in again. When the store can't change the variant, the repair is refused with `Orbit
-couldn't change the test's hidden variant; try repair_proof again: <error>`
+agreed, and the repaired test stands without one. The stored variant changes only so, as a repair
+is agreed: a variant refused, for any reason, the session's proofs unread or its runs unstarted
+among them, refuses the repair and leaves the old variant as it was, its reason followed by `Your
+repair isn't agreed, and the test keeps its old hidden variant; fix the variant, or leave hidden
+out to drop it, and try again.` when there was one (`word_variant_refusal`). The prover may hand
+the repair in again, and a repair never agreed, referred and kept by the planner, or its task
+cancelled, leaves the old variant stored. When the store can't change the variant, the repair is
+refused with `Orbit couldn't change the test's hidden variant; try repair_proof again: <error>`
 (`word_variant_unsaved`) and isn't agreed. No variant, old or new, reaches the coder: the agreed
 change holds only the repaired test's files.
 

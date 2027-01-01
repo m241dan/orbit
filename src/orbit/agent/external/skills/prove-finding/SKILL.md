@@ -125,8 +125,9 @@ as `hidden`. Orbit refuses and checks it as it does a new proof's variant, and r
 repaired test runs: three times at the reviewed commit, failing on an assertion each time, for a
 proof not yet landed, or once on the coder's work, passing or failing on an assertion, for a test
 already in the spec folder. Once both are confirmed, the new variant replaces the old one. With
-no `hidden`, or a variant Orbit refuses, the old variant is dropped and the repaired test stands
-without one; Orbit says why it refused the variant, and you may hand the repair in again.
+no `hidden`, the old variant is dropped as the repair is agreed, and the repaired test stands
+without one. A variant Orbit refuses refuses the repair and leaves the old variant in place;
+Orbit says why, and you may hand the repair in again.
 
 When the repair would change what the test means, call `refer_appeal` with the appeal's id and
 why instead, and the planner answers it; a `change` the planner asked for can't be referred.

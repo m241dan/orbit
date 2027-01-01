@@ -21,7 +21,9 @@ from orbit.agent.domain.proving import (
     MAX_PROOF_FILES,
     NO_HIDDEN,
     RULE_HIDDEN,
+    CopyFilesRefused,
     is_repository_path,
+    pick_copy_files,
     refuse_proof_reuse,
     refuse_variant_paths,
 )
@@ -260,6 +262,23 @@ def refuse_repair_variant(
     ) or refuse_proof_reuse(hidden, place.kept)
 
 
+def pick_variant_files(
+    hidden: Sequence[str],
+    subject: RepairSubject,
+    texts: Mapping[str, str],
+    changed: Mapping[str, str | None],
+) -> dict[str, str] | CopyFilesRefused:
+    """The texts of the new hidden variant's files ``hidden``, read from the copy's ``changed``
+    files; refused as a new proof's files are, the repaired test's, ``subject``'s with the new
+    ``texts`` over them, counted with the variant's."""
+    repaired = {**subject.texts, **texts}
+    variant = {path: changed.get(path) for path in hidden}
+    picked = pick_copy_files((*repaired, *hidden), {**repaired, **variant}, "proof")
+    if isinstance(picked, CopyFilesRefused):
+        return picked
+    return {path: picked[path] for path in hidden}
+
+
 def choose_variant_change(
     subject: RepairSubject, hidden: Mapping[str, str]
 ) -> VariantChange | None:
@@ -302,8 +321,16 @@ def word_no_variant_proof(test: str) -> str:
     return f"No proof holds {test}, so it has no hidden variant; leave hidden out."
 
 
-def word_variant_dropped(reason: str) -> str:
-    return f"{reason} The test's old hidden variant is dropped; fix the variant and try again."
+def word_variant_refusal(subject: RepairSubject, reason: str) -> str:
+    """Why a repair's new hidden variant is refused, ``reason``, saying the test's old variant is
+    kept when its proof has one."""
+    proof = subject.proof
+    if proof is None or not proof.proof.hidden:
+        return reason
+    return (
+        f"{reason} Your repair isn't agreed, and the test keeps its old hidden variant; fix the"
+        " variant, or leave hidden out to drop it, and try again."
+    )
 
 
 def word_repair_proofs_unread(error: str) -> str:

@@ -13,9 +13,11 @@ from orbit.agent.domain.proofs import (
     StoredProof,
 )
 from orbit.agent.domain.proving import (
+    MAX_PROOF_BYTES,
     NO_HIDDEN,
     RULE_HIDDEN,
     TOO_MANY_FILES,
+    CopyFilesRefused,
     ProofConfirmed,
     ProofRefused,
     check_rule_examples,
@@ -37,6 +39,7 @@ from orbit.agent.domain.repairs import (
     check_repair_texts,
     choose_repair_subject,
     choose_variant_change,
+    pick_variant_files,
     read_referral,
     read_repair_request,
     refuse_repair_files,
@@ -46,6 +49,7 @@ from orbit.agent.domain.repairs import (
     word_no_rule_command,
     word_no_variant_proof,
     word_repair_proofs_unread,
+    word_variant_refusal,
 )
 from orbit.agent.domain.verification import (
     StepFailed,
@@ -209,6 +213,39 @@ def test_no_new_variant_drops_the_proofs_old_one() -> None:
 )
 def test_nothing_changes_without_a_variant_to_replace_or_drop(subject: RepairSubject) -> None:
     assert choose_variant_change(subject, {}) is None
+
+
+HALF = "#" * (MAX_PROOF_BYTES // 2)
+OVER_HALF = f"{HALF}#"
+
+
+def test_a_variants_files_are_picked_from_the_copys_changes() -> None:
+    subject = replace(held_subject(stored({TEST: "t"})), texts={TEST: "t"})
+    picked = pick_variant_files((VARIANT,), subject, {TEST: "new"}, {TEST: "new", VARIANT: "v"})
+    assert picked == {VARIANT: "v"}
+
+
+@pytest.mark.parametrize(
+    ("texts", "changed", "refusal"),
+    [
+        ({TEST: "new"}, {TEST: "new"}, f"{VARIANT} isn't among your copy's new files."),
+        ({TEST: HALF}, {TEST: HALF, VARIANT: OVER_HALF}, "Your proof's files hold"),
+        ({}, {VARIANT: OVER_HALF}, "Your proof's files hold"),
+    ],
+    ids=["missing", "over-with-edited", "over-with-unedited"],
+)
+def test_a_variant_is_refused_missing_or_over_the_size_with_the_repaired_test(
+    texts: dict[str, str], changed: dict[str, str | None], refusal: str
+) -> None:
+    subject = replace(held_subject(stored({TEST: HALF})), texts={TEST: HALF})
+    picked = pick_variant_files((VARIANT,), subject, texts, changed)
+    assert isinstance(picked, CopyFilesRefused) and picked.reason.startswith(refusal)
+
+
+def test_a_refused_variant_says_the_old_one_is_kept_only_when_there_is_one() -> None:
+    with_old = held_subject(with_hidden(stored({TEST: "t"}), {OLD: "old"}))
+    assert "keeps its old hidden variant" in word_variant_refusal(with_old, "Why.")
+    assert word_variant_refusal(held_subject(stored({TEST: "t"})), "Why.") == "Why."
 
 
 def test_a_referral_reads_as_its_appeal_and_reason() -> None:

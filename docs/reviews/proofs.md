@@ -344,8 +344,9 @@ writes only the proof's own files into the folder.
 
 When a prover repairs an appealed test a proof holds, the variant doesn't stay in its old form:
 a new variant handed in with the repair, confirmed as the repaired test is, replaces it in the
-store, the old one deleted (`set_proof_hidden`); a repair with no new variant, or one Orbit
-refuses, drops it, and the proof runs with no variant from then on (see
+store, the old one deleted (`set_proof_hidden`); a repair with no new variant drops it, and the
+proof runs with no variant from then on. Either happens only as the repair is agreed: a variant
+Orbit refuses refuses the repair, and the old one stays stored (see
 [Provers](provers.md#repairing-an-appeal)).
 
 ### New tests fail before the fix

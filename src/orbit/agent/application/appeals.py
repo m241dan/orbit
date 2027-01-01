@@ -401,7 +401,7 @@ class Appeals:
         assert appeal is not None
         if variant is not None:
             try:
-                await self.change_variant(variant)
+                await self._change_variant(variant)
             except StoreFailed as error:
                 return Reply(word_variant_unsaved(error), is_error=True)
         answered = agree_repair(appeal, agreed, note)
@@ -409,7 +409,7 @@ class Appeals:
         await self._drop_work(name_work_ref(appeal.id))
         return reply
 
-    async def change_variant(self, variant: VariantChange) -> None:
+    async def _change_variant(self, variant: VariantChange) -> None:
         """Give the stored proof ``variant`` names its hidden variant, the old one deleted.
         Raises :class:`StoreFailed` when it can't be stored."""
         await self._parts.store.set_proof_hidden(variant.proof, variant.hidden)
