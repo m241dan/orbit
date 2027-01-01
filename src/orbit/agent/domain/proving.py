@@ -831,17 +831,22 @@ def _word_nothing_ran(marker: str, output: str) -> str:
 
 MAX_NAMED_COLLECTION_ERRORS: Final = 5
 MAX_COLLECTION_ERROR_PATH: Final = 200
-_COLLECTION_ERROR: Final = re.compile(r"^[_ ]*ERROR collecting (?P<path>[^\n]+?)[_ ]*$", re.M)
+_COLLECTION_ERROR: Final = re.compile(r"^[_ ]*ERROR collecting (?P<path>[^\n]*)", re.M)
+_BANNER_TAIL: Final = "_ "
 
 
 def find_collection_errors(output: str) -> list[str]:
     """The paths pytest's ``output`` says failed to collect, each once, in order, cut to
     :data:`MAX_COLLECTION_ERROR_PATH` characters."""
     paths = (
-        keep_head(strip_controls(match["path"]).strip(), MAX_COLLECTION_ERROR_PATH, ELLIPSIS)
-        for match in _COLLECTION_ERROR.finditer(output)
+        _clean_collection_error_path(match["path"]) for match in _COLLECTION_ERROR.finditer(output)
     )
-    return list(dict.fromkeys(paths))
+    return list(dict.fromkeys(path for path in paths if path))
+
+
+def _clean_collection_error_path(path: str) -> str:
+    cleaned = strip_controls(path).rstrip(_BANNER_TAIL).strip()
+    return keep_head(cleaned, MAX_COLLECTION_ERROR_PATH, ELLIPSIS)
 
 
 def _check_status(status: int, runner: str | None) -> str | None:

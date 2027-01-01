@@ -232,7 +232,9 @@ The markers, matched case-insensitively, are `error collecting`, `ImportError`,
 output holds pytest's collection errors, lines such as `ERROR collecting <path>` and their
 `___ ERROR collecting <path> ___` headers, the refusal names those files in place of the marker,
 as `error collecting <path>, <path>`: each once, in order, five at most and then `and <n> more`,
-each path cut to 200 characters (`find_collection_errors`); no other output goes in. Repairs
+each path cleaned of control characters, trailing underscores and surrounding spaces, and cut
+to 200 characters (`find_collection_errors`, read in time linear in the output); a line naming
+no path is skipped, and no other output goes in. Repairs
 and new proofs both word it this way, through `check_test_ran` and `check_test_runs`. The runner
 is the first of the command's words, by its last path part, that the table knows: `pytest`,
 `vitest`, `jest`, `npm` and `go` fail tests with status 1, and `cargo` with 101
