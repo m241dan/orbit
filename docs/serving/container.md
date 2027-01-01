@@ -11,6 +11,7 @@ covers:
   - deploy/start-runner.sh
   - deploy/load-images.sh
   - deploy/limit-processes.sh
+  - deploy/process-limits.sh
   - deploy/config.example.toml
   - deploy/.env.example
   - deploy/nginx/nginx.conf.template
@@ -235,8 +236,11 @@ are bounded by `ORBIT_RUNNER_MEMORY` (`8g` by default) and `ORBIT_RUNNER_PIDS` (
 4096, and 4096 to the development stack's test Podman (`podman-test`) when it's up. It fails,
 setting nothing, when the runner isn't up. A restart keeps the limit, but a container
 podman-compose recreates, as `up -d` does after a compose file changes, gets Podman's default of
-2048 again, so run it after each `podman-compose up -d`; running it again does no harm. The
-service sets `init: true`, so
+2048 again, so run it after each `podman-compose up -d`; running it again does no harm.
+`setup.sh`, `backup.sh` and `import-state.sh`, which start the runner when it's down with the
+`start_runner` of `deploy/start-runner.sh`, set the limit of the runner they start the same way,
+sharing that step with `limit-processes.sh` through `deploy/process-limits.sh`; a runner already
+up is left as it is. The service sets `init: true`, so
 Podman's init is PID 1 and reaps the `conmon` each container the runner starts leaves behind.
 
 ### Loading images into the runner
@@ -328,7 +332,8 @@ status 2 without them (see [Running orbit serve](orbit-serve.md)). Then it:
    podman-compose makes it when the stack is brought up before the certificates are made;
 4. builds the orbit and runner images (`podman-compose build orbit runner`) and starts the
    runner (`podman-compose up -d runner`) unless it's up, as podman-compose 1.3 requires the
-   services orbit depends on even for `run --no-deps`; then runs `orbit token ensure` in orbit's
+   services orbit depends on even for `run --no-deps`, setting the process limit of the runner it
+   starts (see [The runner service](#the-runner-service)); then runs `orbit token ensure` in orbit's
    image (see [The token](token.md)), which makes the token, readable by you alone, unless one is
    there, so it exists before the stack first comes up; `--no-deps` leaves `orbit-web` and its
    mount alone;

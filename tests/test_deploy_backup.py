@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-READS = ["deploy/backup.sh", "deploy/start-runner.sh"]
+READS = ["deploy/*.sh"]
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "deploy" / "backup.sh"
-HELPER = ROOT / "deploy" / "start-runner.sh"
+HELPERS = (ROOT / "deploy" / "start-runner.sh", ROOT / "deploy" / "process-limits.sh")
 
 FAKE_COMPOSE = f"""#!{sys.executable} -IS
 import os, sys
@@ -62,7 +62,7 @@ exit 0
 ``RUNNING`` names for the compose project ``UP_IN`` names, and a volume exists when ``EXISTING``
 names it."""
 
-TOOLS = ("dirname", "date", "mkdir", "tar", "sh", "rm", "cmp", "ln", "mv")
+TOOLS = ("dirname", "date", "mkdir", "tar", "sh", "rm", "cmp", "ln", "mv", "grep", "tail", "tr")
 
 ALL_VOLUMES = (
     "claude-login",
@@ -88,7 +88,8 @@ def build_sandbox(root: Path) -> Path:
     deploy = root / "deploy"
     deploy.mkdir()
     shutil.copy2(SCRIPT, deploy / SCRIPT.name)
-    shutil.copy2(HELPER, deploy / HELPER.name)
+    for helper in HELPERS:
+        shutil.copy2(helper, deploy / helper.name)
     (deploy / "orbit-config").mkdir()
     (deploy / "orbit-config" / "token").write_text("t0ken")
     (deploy / ".env").write_text("UID=1000\n")
@@ -223,6 +224,7 @@ def test_the_runner_is_started_before_the_one_off_run_when_it_isnt_up(sandbox: P
 
 def test_a_runner_already_up_is_left_alone(made_backup: MadeBackup) -> None:
     assert not [c for c in made_backup.run.commands if c.startswith("podman-compose up")]
+    assert not [c for c in made_backup.run.commands if c.startswith("podman update")]
 
 
 def test_a_runner_up_in_another_project_doesnt_stop_the_runner_starting(sandbox: Path) -> None:

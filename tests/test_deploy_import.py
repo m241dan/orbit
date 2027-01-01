@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-READS = ["deploy/import-state.sh", "deploy/start-runner.sh"]
+READS = ["deploy/*.sh"]
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "deploy" / "import-state.sh"
-HELPER = ROOT / "deploy" / "start-runner.sh"
+HELPERS = (ROOT / "deploy" / "start-runner.sh", ROOT / "deploy" / "process-limits.sh")
 
 FAKE_COMPOSE = f"""#!{sys.executable}
 import os, subprocess, sys
@@ -53,7 +53,7 @@ cp "$4/orbit.db" "$5"
 echo "Backed up orbit's database to $5."
 """
 
-TOOLS = ("dirname", "date", "mv", "cp")
+TOOLS = ("dirname", "date", "mv", "cp", "grep", "tail", "tr")
 
 
 @dataclass(frozen=True)
@@ -91,7 +91,8 @@ def sandbox(tmp_path: Path) -> Sandbox:
     made = Sandbox(tmp_path)
     made.deploy.mkdir()
     shutil.copy2(SCRIPT, made.deploy / SCRIPT.name)
-    shutil.copy2(HELPER, made.deploy / HELPER.name)
+    for helper in HELPERS:
+        shutil.copy2(helper, made.deploy / helper.name)
     made.host_state.mkdir(parents=True)
     (made.host_state / "orbit.db").write_text("host")
     made.volume.mkdir()

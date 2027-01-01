@@ -773,6 +773,7 @@ def build_sandbox(root: Path) -> Path:
         "setup.sh",
         "load-images.sh",
         "start-runner.sh",
+        "process-limits.sh",
         ".env.example",
         "config.example.toml",
     ):

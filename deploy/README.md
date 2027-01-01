@@ -25,7 +25,8 @@ observability stack:
 - `load-images.sh` builds the images agents run on and loads them, with orbit's, into the
   runner's own Podman: setup.sh runs it, and you run it again after each rebuild.
 - `limit-processes.sh` sets the process limits of the runner and `podman-test` after
-  `podman-compose up -d`, as podman-compose 1.3.0 passes none on.
+  `podman-compose up -d`, as podman-compose 1.3.0 passes none on; `setup.sh`, `backup.sh` and
+  `import-state.sh` set the limit of a runner they start themselves.
 - `backup.sh` backs the stack up into a new dated folder: orbit's database, each other volume, and
   orbit's config, `.env` and `grafana.env`.
 

@@ -12,9 +12,6 @@
 # See docs/serving/container.md.
 set -euo pipefail
 
-RUNNER_PIDS_DEFAULT=4096
-TEST_PODMAN_PIDS=4096
-
 fail() {
     printf 'limit-processes.sh: %s\n' "$1" >&2
     shift
@@ -23,42 +20,13 @@ fail() {
 }
 
 cd "$(dirname "$0")"
+. ./process-limits.sh
 
 project=${COMPOSE_PROJECT_NAME:-${PWD##*/}}
 
-# The setting $1 as compose finds it: the environment's, else the last $1= line of .env, read
-# rather than sourced, without its quotes, else $2.
-setting() {
-    local line=''
-    if [ -n "${!1:-}" ]; then
-        printf '%s' "${!1}"
-        return
-    fi
-    if [ -f .env ]; then
-        line=$(grep -E "^[[:space:]]*$1=" .env | tail -n 1 || true)
-    fi
-    line=$(printf '%s' "${line#*=}" | tr -d "\"' \t\r")
-    printf '%s' "${line:-$2}"
-}
-
-# The ids of the running containers of this project's service $1.
-service_containers() {
-    podman ps -q --filter "label=io.podman.compose.project=$project" \
-        --filter "label=com.docker.compose.service=$1"
-}
-
-# Sets the process limit of each running container of service $1 to $2.
-limit_service() {
-    local id
-    for id in $(service_containers "$1"); do
-        podman update --pids-limit "$2" "$id" >/dev/null
-        printf 'Limited %s to %s processes.\n' "$1" "$2"
-    done
-}
-
-[ -n "$(service_containers runner)" ] \
+[ -n "$(service_containers "$project" runner)" ] \
     || fail "the runner isn't up, so there's no process limit to set: start the stack with" \
         "podman-compose up -d"
 
-limit_service runner "$(setting ORBIT_RUNNER_PIDS "$RUNNER_PIDS_DEFAULT")"
-limit_service podman-test "$TEST_PODMAN_PIDS"
+limit_runner "$project"
+limit_service "$project" podman-test "$TEST_PODMAN_PIDS"

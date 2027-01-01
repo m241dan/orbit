@@ -8,6 +8,7 @@ covers:
   - deploy/start-runner.sh
   - deploy/.env.example
   - deploy/limit-processes.sh
+  - deploy/process-limits.sh
 ---
 
 # Running the stack on podman
@@ -68,8 +69,8 @@ podman-compose 1.3 departs from the Compose specification in ways the files work
 - `run --no-deps` still requires the services in `depends_on`, so `orbit` depends on the runner
   alone, and `setup.sh`, `backup.sh` and `import-state.sh` start the runner, unless it's up,
   before their one-off runs of orbit, such as `orbit token` and `orbit db backup`, with the
-  `start_runner` they share from `deploy/start-runner.sh`; with the stack down, the runner is
-  left running. orbit's exporter retries until the collector is up.
+  `start_runner` they share from `deploy/start-runner.sh`, which also sets the process limit of
+  the runner it starts; with the stack down, the runner is left running. orbit's exporter retries until the collector is up.
 - `up --force-recreate <service>` takes down and recreates the services `<service>` depends on
   too, `--no-deps` or not: its `down` leaves out only the services the one named doesn't depend
   on. So `up -d --force-recreate --no-deps orbit-web` restarts orbit and the runner with it, and
@@ -95,7 +96,8 @@ podman-compose 1.3 departs from the Compose specification in ways the files work
 - It passes no process limit to `podman run`, neither `pids_limit` nor
   `deploy.resources.limits.pids`, so the compose files set none and `deploy/limit-processes.sh`,
   run after `podman-compose up -d`, sets the runner's and the test Podman's with
-  `podman update --pids-limit` (see [The runner service](container.md#the-runner-service)).
+  `podman update --pids-limit`, as `start_runner` sets the runner's after its `up -d runner`
+  (see [The runner service](container.md#the-runner-service)).
 - It has no `cp`: copy a file out of a container with `podman cp deploy_orbit_1:<path> <file>`.
 
 ## Healthchecks and reboots

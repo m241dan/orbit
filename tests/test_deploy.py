@@ -1806,6 +1806,7 @@ def test_no_compose_service_claims_a_process_limit_podman_compose_ignores() -> N
 
 
 LIMIT_PROCESSES = ROOT / "deploy" / "limit-processes.sh"
+PROCESS_LIMITS = ROOT / "deploy" / "process-limits.sh"
 LIMIT_STAND_IN = """#!/bin/sh
 PROJECT=label=io.podman.compose.project=deploy
 printf '%s\\n' "$*" >> "$LIMIT_LOG"
@@ -1838,6 +1839,7 @@ def run_limit_processes(
     deploy = tmp_path / "deploy"
     deploy.mkdir()
     shutil.copy2(LIMIT_PROCESSES, deploy / LIMIT_PROCESSES.name)
+    shutil.copy2(PROCESS_LIMITS, deploy / PROCESS_LIMITS.name)
     if env_file is not None:
         (deploy / ".env").write_text(env_file)
     bin_dir = tmp_path / "bin"
