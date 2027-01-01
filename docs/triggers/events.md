@@ -16,7 +16,7 @@ name in braces (see [Template variables](variables.md)):
 | Event | Fires when | `when` fields | Variables |
 |---|---|---|---|
 | `session_started` | orbit opens a workspace with its session | `verification`: `configured` or `missing` | `{checks}` |
-| `task_landed` | a task's work lands, or a batch is done and due its review | `role`, `origin`; `review`: `commit` or `batch` | `{commit}`, `{task}`, `{title}`, `{diff}`, `{missing}`, `{cap}`, `{queued}`, `{landed_since}`, `{own_findings}`, `{test_changes}`, `{task_skills}` |
+| `task_landed` | a task's work lands, or a batch is done and due its review | `role`, `origin`; `review`: `commit` or `batch` | `{commit}`, `{task}`, `{title}`, `{diff}`, `{missing}`, `{concerns}`, `{cap}`, `{queued}`, `{landed_since}`, `{own_findings}`, `{test_changes}`, `{task_skills}` |
 | `task_finished` | a task finishes | `role`, `origin`, `status` | none |
 | `commits` | every `every` landings matching its `when` on `role` and `origin` | `role`, `origin` | `{commit}`, `{cap}`, `{queued}`, `{since_commits}`, `{changed_files}`, `{last_commit}`, `{last_run}`, `{sample}`, `{touched_concepts}`, `{concept_sample}`, `{all_concepts}` |
 | `manual` | you fire it by hand, with `FireTrigger`, raised for it alone | none | `{checks}` |

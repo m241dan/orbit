@@ -129,7 +129,7 @@ async def test_a_review_lane_firing_its_agents_triggers_leaves_other_lanes_tasks
     planner = ReviewPlanner(ReviewLimits())
     lane = ReviewLane(desk, tasks, planner, review_hooks_for(desk, tasks))
     landed = TaskState(id="1", task=TaskSpec(prompt="Add a flag."), status="completed")
-    await lane.landed(landed, "c1", NoSpan("none"))
+    await lane.landed(landed, "c1", NoSpan("none"), ())
     assert shown(tasks.board.tasks) == [(CODER, "document", "Document c1")]
     assert not lane.running
     await lane.close()

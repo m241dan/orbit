@@ -14,6 +14,7 @@ from orbit.agent.domain.reviews import (
     BatchReview,
     BatchSnapshot,
     CommitReview,
+    Concern,
     Finding,
     KnowledgeReview,
     LaneSnapshot,
@@ -91,6 +92,7 @@ SESSION_V60 = FIXTURES / "session-v60.json"
 SESSION_V61 = FIXTURES / "session-v61.json"
 SESSION_V62 = FIXTURES / "session-v62.json"
 SESSION_V63 = FIXTURES / "session-v63.json"
+SESSION_V64 = FIXTURES / "session-v64.json"
 UNCHECKED = ("6",)
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
@@ -480,7 +482,7 @@ def golden(
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=63,
+        version=64,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -578,7 +580,7 @@ def undelivered(record: SessionRecord) -> SessionRecord:
     return unchanged(record.model_copy(update={"autopilot": kept}))
 
 
-def golden_rows(fixture: Path = SESSION_V63) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V64) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -588,14 +590,47 @@ def read_golden(record: dict[str, Any]) -> SessionRecord | Unreadable:
     return parse_record(json.dumps(record), [json.dumps(row) for row in rows])
 
 
-def test_a_version_63_session_file_reads_as_its_record() -> None:
-    assert read_golden(golden_rows()[0]) == golden()
+CONCERNS = (Concern("2", "retries aren't bounded"), Concern("5", "the flag is undocumented"))
 
 
-def test_a_session_record_is_written_in_the_version_63_format_its_tasks_in_rows() -> None:
-    record = golden()
+def concerned(record: SessionRecord) -> SessionRecord:
+    """``record`` with concerns on its commit and batch review jobs and its open batch."""
+    lane = record.reviews
+    assert lane is not None
+    jobs = {
+        task: replace(job, kind=replace(job.kind, concerns=CONCERNS))
+        if isinstance(job.kind, CommitReview | BatchReview)
+        else job
+        for task, job in lane.jobs.items()
+    }
+    batches = {
+        name: batch.model_copy(update={"concerns": CONCERNS})
+        for name, batch in lane.planner.batches.items()
+    }
+    planner = lane.planner.model_copy(update={"batches": batches})
+    reviews = lane.model_copy(update={"jobs": jobs, "planner": planner})
+    return record.model_copy(update={"reviews": reviews})
+
+
+def test_a_version_64_session_file_reads_as_its_record() -> None:
+    record, rows = golden_rows()
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == concerned(golden())
+
+
+def test_a_session_record_is_written_in_the_version_64_format_its_tasks_in_rows() -> None:
+    record = concerned(golden())
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V63.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V64.name)
+
+
+def test_a_version_63_session_file_reads_as_its_record_with_no_concerns() -> None:
+    record, rows = golden_rows(SESSION_V63)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == golden()
+    assert isinstance(read, SessionRecord) and read.reviews is not None
+    assert [job.concerns for job in read.reviews.jobs.values()] == [()] * len(EVERY_KIND_OF_JOB)
+    assert [batch.concerns for batch in read.reviews.planner.batches.values()] == [()]
 
 
 def test_a_version_62_session_file_reads_as_its_record_its_goal_held_until_it_runs() -> None:

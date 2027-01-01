@@ -217,3 +217,24 @@ def test_fixes_of_the_same_step_for_different_tasks_have_different_bodies() -> N
     assert has_commit_of_any([ours], ((fix, "3"), (OWN, None)))
     assert not has_commit_of_any([theirs], ((fix, "3"), (OWN, None)))
     assert has_commit_of_any([theirs], ((fix, "7"),))
+
+
+def test_a_subject_is_the_summarys_first_line_that_isnt_a_concern() -> None:
+    message = commit_message(
+        TaskSpec(prompt="Go"), ("Concern: retries aren't bounded\nAdd the widget",)
+    )
+    assert message.partition("\n\n")[0] == "Add the widget"
+    assert "Concern:" not in message
+
+
+def test_a_later_summarys_fix_line_is_its_first_line_that_isnt_a_concern() -> None:
+    message = commit_message(
+        TaskSpec(prompt="Go"),
+        ["Add --fast", "  Concern: the flag is undocumented\nFix the test", "Concern: only this"],
+    )
+    assert message == "Add --fast\n\nOrbit task:\n\nGo\n\nFixed after verification:\n- Fix the test"
+
+
+def test_a_summary_of_concerns_alone_leaves_the_task_to_title_the_commit() -> None:
+    message = commit_message(TaskSpec(prompt="Tidy up"), ["Concern: nothing was asked"])
+    assert message == "Tidy up\n\nOrbit task:\n\nTidy up"

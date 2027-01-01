@@ -39,7 +39,9 @@ class Hearing(ReviewLane):
         self.tasks = tasks
         self.heard: list[tuple[str, ...]] = []
 
-    async def landed(self, state: TaskState, commit: str, span: Span) -> None:
+    async def landed(
+        self, state: TaskState, commit: str, span: Span, concerns: tuple[str, ...]
+    ) -> None:
         self.heard.append(("landed", state.id, commit))
 
     async def ended(self, state: TaskState, stop: RuntimeStop | None = None) -> None:

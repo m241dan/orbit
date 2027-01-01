@@ -536,13 +536,16 @@ class ReviewLane:
             return
         await self._settle(batch, end_task_in(group, task_id), "quiet")
 
-    async def landed(self, state: TaskState, commit: str, span: Span) -> None:
+    async def landed(
+        self, state: TaskState, commit: str, span: Span, concerns: tuple[str, ...]
+    ) -> None:
         """Raise ``task_landed`` for the task that ended as ``state`` landing ``commit``, queue the
-        reviews it makes due, and end the batch it suggested into. Its fixed findings are counted on
-        ``span``, a :class:`~orbit.tracing.NoSpan` for work that landed after waiting; the task
-        isn't looked up, as it may have been removed since it finished."""
+        reviews it makes due, carrying the ``concerns`` its coder raised, and end the batch it
+        suggested into. Its fixed findings are counted on ``span``, a
+        :class:`~orbit.tracing.NoSpan` for work that landed after waiting; the task isn't looked
+        up, as it may have been removed since it finished."""
         await self._end_filed(state, "fixed", span)
-        job = self.planner.landed(state, commit)
+        job = self.planner.landed(state, commit, concerns)
         fired = self._triggers.fire_checks(await self._count(state, commit))
         wholes = self._start_wholes(fired, commit)
         end = await self._land(state, commit, job)

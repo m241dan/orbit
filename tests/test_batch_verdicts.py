@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
@@ -595,8 +596,8 @@ def shift_rounds_once_planned(
     planner.limits = replace(planner.limits, rounds=planned)
     plan = planner.landed
 
-    def landed(state: TaskState, commit: str) -> ReviewJob | None:
-        job = plan(state, commit)
+    def landed(state: TaskState, commit: str, concerns: Sequence[str]) -> ReviewJob | None:
+        job = plan(state, commit, concerns)
         if job is not None and job.round == 2:
             planner.limits = replace(planner.limits, rounds=rounds)
         return job

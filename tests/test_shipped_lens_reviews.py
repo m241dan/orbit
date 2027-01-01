@@ -1,6 +1,7 @@
 import asyncio
 import json
 from collections.abc import Sequence
+from functools import partial
 from typing import Any
 
 from orbit.agent.application.ports import Reply, TreeFailed
@@ -9,6 +10,7 @@ from orbit.agent.domain.agent_task import Limits
 from orbit.agent.domain.endings import QUEUED_BEFORE_LENSES
 from orbit.agent.domain.reviews import (
     BLOCKING_REFUSED,
+    CONCERNS_HEADING,
     DIFF_HELD,
     MAX_DIFF_CHARACTERS,
     BatchSnapshot,
@@ -434,3 +436,55 @@ async def test_with_the_lens_triggers_disabled_and_none_of_its_own_nothing_is_re
     await session.close()
 
     assert shown(board(events)) == [(CODER, "manual", None, "completed")]
+
+
+CONCERN = "retries aren't bounded"
+
+
+async def test_a_coders_concern_is_in_the_prompt_of_each_lens_review_of_its_commit() -> None:
+    lenses = [reports() for _ in LENS_REVIEWERS]
+    session = shipped(partial(claims_done, summary=f"Add the widget\nConcern: {CONCERN}"), *lenses)
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    reviews = board(events)[1:]
+    assert shown(reviews) == LENS_TASKS
+    assert [f"{CONCERNS_HEADING}\n- Task 1: {CONCERN}" in t.task.prompt for t in reviews] == [
+        True
+    ] * len(LENS_REVIEWERS)
+
+
+async def test_a_summary_without_a_concern_gives_the_lens_prompts_no_concerns() -> None:
+    lenses = [reports() for _ in LENS_REVIEWERS]
+    session = shipped(partial(claims_done, summary="Add the widget"), *lenses)
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    reviews = board(events)[1:]
+    assert shown(reviews) == LENS_TASKS
+    assert [CONCERNS_HEADING in t.task.prompt for t in reviews] == [False] * len(LENS_REVIEWERS)
+    assert all("\n\n\n" not in t.task.prompt for t in reviews)
+
+
+async def test_a_fix_batchs_review_lists_its_own_tasks_concerns_not_the_fixed_tasks() -> None:
+    session = shipped(
+        partial(claims_done, summary=f"Add the widget\nConcern: {CONCERN}"),
+        *lenses_finding(tests=("No test for it", "normal")),
+        partial(claims_done, summary="Add a test\nConcern: the fixture is shared"),
+        reports(),
+        reports(),
+        reviewers=(files("Add a test", ["F1"], []),),
+        review_limits=TWO_ROUNDS,
+    )
+    await start(session)
+    events = await asyncio.wait_for(settle(session), 10)
+    await session.close()
+
+    fix = board(events)[8]
+    assert (fix.id, fix.batch) == ("9", "batch-1")
+    prompts = [t.task.prompt for t in board(events)[9:]]
+    assert len(prompts) == 2
+    assert all("- Task 9: the fixture is shared" in prompt for prompt in prompts)
+    assert not any(CONCERN in prompt for prompt in prompts)

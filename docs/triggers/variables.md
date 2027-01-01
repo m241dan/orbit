@@ -37,6 +37,10 @@ in its place, and the triggers on the landing still fire and queue their tasks.
 `{missing}` is a line for each task of the reviewed batch that ended without landing a commit,
 leaving out a fix closed because its proofs already pass at the base
 ([Already fixed](../reviews/proofs.md#already-fixed));
+`{concerns}` the concerns the coders of the reviewed tasks raised in `Concern:` lines of their
+summaries, under a heading calling them claims to check, one `- Task <id>: <text>` line each, or
+empty when there are none, as [Lens reviews](../reviews/lens-reviews.md#what-a-lens-reviewer-reads)
+describes; a template that doesn't quote it shows none;
 `{cap}` the suggestions the review may make; `{queued}` the tasks still queued or running,
 `{landed_since}` the commits landed since the reviewed one, as they stand when the review starts
 (its task is rendered again from its template then, the other variables as they were when it was

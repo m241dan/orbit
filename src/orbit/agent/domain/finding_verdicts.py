@@ -25,8 +25,9 @@ from orbit.agent.domain.reviews import (
     ProofState,
     ReviewGroup,
     ReviewJob,
+    word_concerns,
 )
-from orbit.agent.domain.template_variables import OWN_FINDINGS, TITLE
+from orbit.agent.domain.template_variables import CONCERNS, OWN_FINDINGS, TITLE
 from orbit.agent.domain.tool_arguments import read_text, read_words
 from orbit.agent.domain.verification import StepOutcome
 from orbit.wording import (
@@ -392,7 +393,7 @@ def build_verdict_check_values(job: ReviewJob) -> dict[str, str]:
         " give each finding below a verdict with verify_finding, report nothing new and review"
         " nothing else."
     )
-    return {TITLE: title, OWN_FINDINGS: ""}
+    return {TITLE: title, OWN_FINDINGS: "", CONCERNS: word_concerns(job.concerns)}
 
 
 def word_own_findings(

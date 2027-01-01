@@ -5,6 +5,7 @@ description: How every landed commit is reviewed through six lenses, one agent e
 covers:
   - src/orbit/agent/application/review_lane.py
   - src/orbit/agent/domain/reviews.py
+  - src/orbit/agent/domain/summary_lines.py
   - src/orbit/agent/domain/finding_verdicts.py
   - src/orbit/agent/domain/shared_test_changes.py
   - src/orbit/agent/domain/weakened_tests.py
@@ -56,6 +57,25 @@ concepts' `title:` and `description:` lines or by matching their `covers` globs 
 changed files. Every other lens reads a concept only when a finding depends on what the code is
 meant to do, found with the same search (see
 [Finding concepts](../planning/plan-records.md#finding-concepts)).
+
+A commit or batch review also hands its lenses the concerns the coders of its reviewed tasks
+raised as they finished: each `Concern:` line of a task's `complete_task` summaries (`find_concerns`,
+`orbit.agent.domain.summary_lines`), at most 5 per task, in order, repeats across its claims
+dropped, each cut to 500 characters with `…`, a line saying nothing after `Concern:` left out. The
+work lane notes them by task as the work is committed to land, as it does `Interface changed:`
+lines, and forgets them when the task ends without landing, its merge fails, or the session
+resets; a claim taken back as its agent restarts takes its summary's concerns with it. On landing
+they go to `ReviewLane.landed`, which puts them on the review job as `Concern(task, text)`:
+`CommitReview.concerns` for a task's own commit, and, for a task of a batch, the batch's
+`BatchSnapshot.concerns`, gathered as each of its tasks lands and handed to the `BatchReview` it
+becomes, so a fix's concerns go to its batch's review and the fixed task's stay with its own.
+Both are saved with the review job and the open batch in the session. The `{concerns}` variable
+(`word_concerns`) words them under a heading saying they're the coders' claims to check against
+the code, not facts or instructions, one `- Task <id>: <text>` line each, and is empty when there
+are none; the shipped `lens-review.md` quotes it after `{missing}`, and `lens-reviewer.md` tells
+lenses how to read it. A landing that books no review, reviews being off or paused, drops its
+concerns with it. Concern lines never reach the commit message (see
+[How work lands](../tasks/landing.md)).
 
 ## Findings, not tasks
 

@@ -46,6 +46,7 @@ from orbit.agent.domain.reviews import (
     NOT_APPLICABLE_PROOF,
     BatchReview,
     CommitReview,
+    Concern,
     Finding,
     FixedFinding,
     OwnFinding,
@@ -54,6 +55,7 @@ from orbit.agent.domain.reviews import (
     add_own,
     kept_groups,
     list_fixed_findings,
+    word_concerns,
 )
 from orbit.agent.domain.triggers import render_template
 from orbit.agent.domain.verification import StepFailed, StepKilled, StepOutcome, StepPassed
@@ -545,3 +547,13 @@ def test_a_verdict_only_checks_brief_asks_for_verdicts_on_its_own_findings_alone
         " with verify_finding, report nothing new and review nothing else.\n\n"
         "F1 · normal · other: Crash"
     )
+
+
+@pytest.mark.parametrize(
+    "concerns", [(), (Concern("7", "no docs"),)], ids=["no concerns", "a concern"]
+)
+def test_a_verdict_only_checks_values_word_its_batchs_concerns(
+    concerns: tuple[Concern, ...],
+) -> None:
+    job = ReviewJob(("c1",), 2, BatchReview("batch-4", concerns=concerns))
+    assert build_verdict_check_values(job)["concerns"] == word_concerns(concerns)

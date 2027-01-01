@@ -101,9 +101,12 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 63 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves whether the auto goal has ended (the `autopilot`'s
-`hold`); version 62 kept nothing of it, and its goal opens held until the session runs, every
+Each record carries a format version, 64 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with each commit and batch review job and each open
+batch the concerns its coders raised (`concerns`, see
+[Lens reviews](../reviews/lens-reviews.md#what-a-lens-reviewer-reads)); version 63 kept none, and
+its jobs and batches open with none, every other field as saved. Since version 63 it saves
+whether the auto goal has ended (the `autopilot`'s `hold`); version 62 kept nothing of it, and its goal opens held until the session runs, every
 other field as saved. Since version 62 it saves with each finding of a task what proved it, when
 proven, and why it's unproven, when unproven (`proof_kind` and `proof_reason`, see
 [Finding proofs](../reviews/proofs.md#whats-kept-of-a-finding-and-shown)); version 61 kept

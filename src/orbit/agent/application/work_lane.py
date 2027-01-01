@@ -138,6 +138,7 @@ from orbit.agent.domain.spec_folder import (
     word_session_proofs_unread,
     word_spec_unwritten,
 )
+from orbit.agent.domain.summary_lines import find_concerns
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.unchecked_work import (
     choose_unchecked_end,
@@ -284,6 +285,7 @@ class WorkLane:
         self._merged_commit_by_task: dict[str, str] = {}
         self._fixes_landed: set[str] = set()
         self._interface_changes: dict[str, tuple[str, ...]] = {}
+        self._concerns: dict[str, tuple[str, ...]] = {}
         self._proven: set[str] = set()
         self._head_at_start: dict[str, str] = {}
         self._fallbacks = FallbackFixes()
@@ -313,6 +315,7 @@ class WorkLane:
         self._merged_commit_by_task.clear()
         self._fixes_landed.clear()
         self._interface_changes = _collect_interface_changes((*waiting, *parked))
+        self._concerns.clear()
         self._proven.clear()
         self._head_at_start.clear()
         self._waiting_in_tree = list(waiting)
@@ -654,6 +657,7 @@ class WorkLane:
 
     async def _report_ended(self, state: TaskState, stop: RuntimeStop | None) -> None:
         self._interface_changes.pop(state.id, None)
+        self._concerns.pop(state.id, None)
         if self._review is not None:
             await self._review.ended(state, stop)
 
@@ -662,10 +666,11 @@ class WorkLane:
 
     async def _report_landed(self, state: TaskState, commit: str, span: Span) -> None:
         changes = self._interface_changes.pop(state.id, ())
+        concerns = self._concerns.pop(state.id, ())
         if changes:
             await self._interfaces(state, changes)
         if self._review is not None:
-            await self._review.landed(state, commit, span)
+            await self._review.landed(state, commit, span, concerns)
         else:
             self._triggers.run(await self._triggers.landed(state, commit))
 
@@ -905,6 +910,7 @@ class WorkLane:
     ) -> Outcome:
         message = _message(state, outcome)
         self._note_interface_changes(state.id, outcome.summaries)
+        self._note_concerns(state.id, outcome.summaries)
         pairing = await self._desk.pairs.find_pairing(state.id)
         if pairing is not None:
             await self._hold_for_pair(state, message, pairing)
@@ -930,6 +936,13 @@ class WorkLane:
             self._interface_changes[task_id] = changes
         else:
             self._interface_changes.pop(task_id, None)
+
+    def _note_concerns(self, task_id: str, summaries: Sequence[str]) -> None:
+        concerns = find_concerns(summaries)
+        if concerns:
+            self._concerns[task_id] = concerns
+        else:
+            self._concerns.pop(task_id, None)
 
     async def _put_spec_copy(
         self, tree: CoderTree, mounts: RunMounts, state: TaskState, root: str
@@ -1326,6 +1339,7 @@ class WorkLane:
 
     async def _report_unlanded(self, state: TaskState) -> None:
         self._interface_changes.pop(state.id, None)
+        self._concerns.pop(state.id, None)
         if self._review is not None:
             await self._review.ended(state)
 

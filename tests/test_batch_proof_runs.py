@@ -2,13 +2,11 @@ import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
-from functools import partial
 from typing import Any
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
 from orbit.agent.application.ports import ContainerPlace, Reply, StepRunner, TreeFailed
 from orbit.agent.application.proof_runs import CheckoutRuns, ProofRuns
-from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.checks import Setup
 from orbit.agent.domain.finding_verdicts import (
@@ -147,7 +145,7 @@ class GatedRuns(ProofRuns):
         return ProofRefused("Unreachable once cancelled.")
 
 
-type LaneLanded = Callable[[TaskState, str, Span], Awaitable[None]]
+type LaneLanded = Callable[[TaskState, str, Span, tuple[str, ...]], Awaitable[None]]
 
 
 class LandingCalls:
@@ -158,12 +156,14 @@ class LandingCalls:
         self.tasks: list[asyncio.Task[Any]] = []
         self.cancelled: list[asyncio.CancelledError] = []
 
-    async def __call__(self, state: TaskState, commit: str, span: Span) -> None:
+    async def __call__(
+        self, state: TaskState, commit: str, span: Span, concerns: tuple[str, ...]
+    ) -> None:
         task = asyncio.current_task()
         assert task is not None
         self.tasks.append(task)
         try:
-            await self._landed(state, commit, span)
+            await self._landed(state, commit, span, concerns)
         except asyncio.CancelledError as cancelled:
             self.cancelled.append(cancelled)
             raise
@@ -175,17 +175,18 @@ class QuietLandingCalls(LandingCalls):
 
     def __init__(self, session: WorkspaceHost) -> None:
         super().__init__(session)
-        self._landed = partial(land_fix_quietly, lane_of(session), self._landed)
+        self._lane = lane_of(session)
+        self._lane_landed: LaneLanded = self._landed
+        self._landed = self._land_fix_quietly
 
-
-async def land_fix_quietly(
-    lane: ReviewLane, landed: LaneLanded, state: TaskState, commit: str, span: Span
-) -> None:
-    if state.origin != "merge-pass":
-        await landed(state, commit, span)
-        return
-    await lane._end_filed(state, "fixed", span)
-    await lane._queue_quietly(lane.planner.landed(state, commit))
+    async def _land_fix_quietly(
+        self, state: TaskState, commit: str, span: Span, concerns: tuple[str, ...]
+    ) -> None:
+        if state.origin != "merge-pass":
+            await self._lane_landed(state, commit, span, concerns)
+            return
+        await self._lane._end_filed(state, "fixed", span)
+        await self._lane._queue_quietly(self._lane.planner.landed(state, commit, concerns))
 
 
 def find_own_brief(briefs: list[str]) -> str:
@@ -1014,8 +1015,10 @@ class SignallingLandingCalls(LandingCalls):
         super().__init__(session)
         self.landed = landed
 
-    async def __call__(self, state: TaskState, commit: str, span: Span) -> None:
-        await super().__call__(state, commit, span)
+    async def __call__(
+        self, state: TaskState, commit: str, span: Span, concerns: tuple[str, ...]
+    ) -> None:
+        await super().__call__(state, commit, span, concerns)
         self.landed.set()
 
 

@@ -15,6 +15,7 @@ from orbit.agent.domain.reviews import (
     BatchReview,
     BatchSnapshot,
     CommitReview,
+    Concern,
     Finding,
     FindingOutcome,
     JobKind,
@@ -49,6 +50,7 @@ from orbit.agent.domain.reviews import (
     runnable_tasks,
     set_review,
     tell_landed_since,
+    word_concerns,
 )
 from orbit.protocol import (
     LOGIC_REVIEWER,
@@ -84,13 +86,81 @@ def planner(rounds: int = 3, cap: int = 5) -> ReviewPlanner:
 
 def test_a_commit_from_the_users_task_is_reviewed_in_round_zero() -> None:
     reviews = planner()
-    job = reviews.landed(state("1"), "abc123")
+    job = reviews.landed(state("1"), "abc123", ())
     assert job == ReviewJob(commits=("abc123",), round=0, kind=CommitReview(reviewed=("1",)))
+
+
+def test_a_commit_review_carries_the_concerns_its_coder_raised_each_with_the_task() -> None:
+    job = planner().landed(state("1"), "abc123", ("retries aren't bounded", "no docs"))
+    assert job is not None
+    assert job.concerns == (Concern("1", "retries aren't bounded"), Concern("1", "no docs"))
+
+
+def test_a_landing_reviews_are_off_for_books_no_review_and_so_no_concerns() -> None:
+    reviews = ReviewPlanner(ReviewLimits(), reviewing=lambda: False)
+    assert reviews.landed(state("1"), "abc123", ("retries aren't bounded",)) is None
+
+
+def test_a_batch_review_gathers_the_concerns_of_its_landed_tasks_in_landing_order() -> None:
+    reviews = planner()
+    batch = filled(reviews, "2", "3", "4")
+    assert reviews.landed(state("3", origin="review", batch=batch), "c3", ("b",)) is None
+    assert reviews.ended(state("4", status="gave_up", origin="review", batch=batch)) is None
+    job = reviews.landed(state("2", origin="review", batch=batch), "c2", ("a", "c"))
+    assert job is not None
+    assert job.concerns == (Concern("3", "b"), Concern("2", "a"), Concern("2", "c"))
+
+
+def test_a_batch_keeps_its_landed_tasks_concerns_across_a_snapshot_and_restore() -> None:
+    reviews = planner()
+    batch = filled(reviews, "2", "3")
+    reviews.landed(state("2", origin="review", batch=batch), "c2", ("a",))
+    again = planner()
+    again.restore(reviews.snapshot())
+    job = again.landed(state("3", origin="review", batch=batch), "c3", ())
+    assert job is not None
+    assert job.concerns == (Concern("2", "a"),)
+
+
+def test_jobs_other_than_commit_and_batch_reviews_carry_no_concerns() -> None:
+    assert set_review("mutation", "c1").concerns == ()
+    assert ReviewJob(commits=("c1",), round=0, kind=SuperReview()).concerns == ()
+
+
+def test_concerns_are_worded_as_claims_to_check_each_with_its_task() -> None:
+    worded = word_concerns((Concern("3", "retries aren't bounded"), Concern("5", "no docs")))
+    heading, *lines = worded.splitlines()
+    assert "claim" in heading and "check it against the code" in heading
+    assert lines == ["- Task 3: retries aren't bounded", "- Task 5: no docs"]
+
+
+def test_no_concerns_are_worded_as_nothing() -> None:
+    assert word_concerns(()) == ""
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        CommitReview(("1",), concerns=(Concern("1", "no docs"),)),
+        BatchReview("batch-1", ("1",), concerns=(Concern("1", "no docs"),)),
+    ],
+    ids=["commit", "batch"],
+)
+def test_a_reviews_values_word_its_concerns(kind: JobKind) -> None:
+    job = ReviewJob(commits=("abc1234def",), round=1, kind=kind)
+    values = review_values(job, 5, ())
+    assert values["concerns"] == word_concerns(job.concerns)
+    assert values["concerns"].endswith("- Task 1: no docs")
+
+
+def test_a_whole_reviews_values_carry_no_concerns() -> None:
+    job = ReviewJob(commits=("abc1234def",), round=1, kind=SuperReview())
+    assert "concerns" not in review_values(job, 5, ())
 
 
 def test_a_review_opens_a_batch_its_suggestions_join_one_round_on() -> None:
     reviews = planner()
-    job = reviews.landed(state("1"), "abc123")
+    job = reviews.landed(state("1"), "abc123", ())
     assert job is not None
     batch = reviews.open_batch(job)
     assert reviews.round_of(batch) == 1
@@ -107,8 +177,8 @@ def filled(reviews: ReviewPlanner, *tasks: str) -> str:
 def test_a_batch_is_reviewed_once_all_its_tasks_have_finished() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3")
-    assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
-    job = reviews.landed(state("3", origin="review", batch=batch), "c3")
+    assert reviews.landed(state("2", origin="review", batch=batch), "c2", ()) is None
+    job = reviews.landed(state("3", origin="review", batch=batch), "c3", ())
     assert job == ReviewJob(
         commits=("c2", "c3"), round=1, kind=BatchReview(batch, reviewed=("2", "3"))
     )
@@ -118,7 +188,7 @@ def test_batch_tasks_that_end_without_a_commit_still_finish_the_batch() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3")
     assert reviews.ended(state("2", status="gave_up", origin="review", batch=batch)) is None
-    job = reviews.landed(state("3", origin="review", batch=batch), "c3")
+    job = reviews.landed(state("3", origin="review", batch=batch), "c3", ())
     assert job == ReviewJob(
         commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",), missing=("2",))
     )
@@ -129,7 +199,7 @@ def test_a_batch_task_closed_by_its_proofs_finishes_without_being_missing() -> N
     batch = filled(reviews, "2", "3", "4")
     assert reviews.hear_proven(state("2", origin="review", batch=batch)) is None
     assert reviews.ended(state("3", status="gave_up", origin="review", batch=batch)) is None
-    job = reviews.landed(state("4", origin="review", batch=batch), "c4")
+    job = reviews.landed(state("4", origin="review", batch=batch), "c4", ())
     assert job == ReviewJob(
         commits=("c4",), round=1, kind=BatchReview(batch, reviewed=("4",), missing=("3",))
     )
@@ -156,13 +226,13 @@ def test_a_batch_with_no_suggestions_is_closed_without_a_review() -> None:
 def last_round_job(reviews: ReviewPlanner) -> ReviewJob | None:
     """The job of the round-2 batch of ``reviews``, which allows two rounds."""
     first = filled(reviews, "2")
-    job = reviews.landed(state("2", origin="review", batch=first), "c2")
+    job = reviews.landed(state("2", origin="review", batch=first), "c2", ())
     assert job is not None and job.round == 1
     second = reviews.open_batch(job)
     assert reviews.round_of(second) == 2
     reviews.added(second, "3")
     reviews.review_ended(second)
-    return reviews.landed(state("3", origin="review", batch=second), "c3")
+    return reviews.landed(state("3", origin="review", batch=second), "c3", ())
 
 
 def test_the_last_rounds_batch_is_checked_for_verdicts_only_and_review_pauses() -> None:
@@ -178,7 +248,7 @@ def test_the_last_rounds_batch_is_checked_for_verdicts_only_and_review_pauses() 
 def test_a_batch_below_the_last_round_is_given_a_full_review_and_review_carries_on() -> None:
     reviews = planner(rounds=2)
     first = filled(reviews, "2")
-    job = reviews.landed(state("2", origin="review", batch=first), "c2")
+    job = reviews.landed(state("2", origin="review", batch=first), "c2", ())
     assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview("batch-1", ("2",)))
     assert job.scope == "full"
     assert not reviews.paused
@@ -191,7 +261,7 @@ def test_a_batch_past_the_last_round_is_not_reviewed_and_review_pauses() -> None
     third = reviews.open_batch(job)
     reviews.added(third, "4")
     reviews.review_ended(third)
-    assert reviews.landed(state("4", origin="review", batch=third), "c4") is None
+    assert reviews.landed(state("4", origin="review", batch=third), "c4", ()) is None
     assert reviews.paused
 
 
@@ -231,9 +301,9 @@ def test_a_verdict_only_check_queues_the_lenses_judging_and_a_full_review_those_
 def test_a_commit_from_the_users_task_resumes_review() -> None:
     reviews = planner(rounds=1)
     batch = filled(reviews, "2")
-    reviews.landed(state("2", origin="review", batch=batch), "c2")
+    reviews.landed(state("2", origin="review", batch=batch), "c2", ())
     assert reviews.paused
-    job = reviews.landed(state("9", origin="planner"), "c9")
+    job = reviews.landed(state("9", origin="planner"), "c9", ())
     assert job is not None and job.round == 0
     assert not reviews.paused
 
@@ -263,7 +333,7 @@ def test_a_fix_batch_is_reviewed_once_its_task_lands_as_no_review_fills_it() -> 
     batch = reviews.open_fix_batch(2)
     reviews.added(batch, "4", "Fix the crash")
     assert reviews.round_of(batch) == 2 and not reviews.filling(batch)
-    job = reviews.landed(state("4", origin="review", batch=batch), "c4")
+    job = reviews.landed(state("4", origin="review", batch=batch), "c4", ())
     assert job == ReviewJob(commits=("c4",), round=2, kind=BatchReview(batch, reviewed=("4",)))
     assert batch not in reviews.open_batches
 
@@ -346,7 +416,7 @@ def test_a_closed_batch_and_the_cap_are_refused_before_a_repeat() -> None:
 
 def test_tasks_outside_any_batch_from_reviews_are_not_reviewed() -> None:
     reviews = planner()
-    assert reviews.landed(state("4", origin="review"), "c4") is None
+    assert reviews.landed(state("4", origin="review"), "c4", ()) is None
     assert reviews.ended(state("4", status="error")) is None
 
 
@@ -360,16 +430,16 @@ def test_a_task_whose_fix_carries_its_work_on_is_not_missing() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3")
     assert reviews.ended(state("2", status="unverified", origin="review", batch=batch)) is None
-    job = reviews.landed(state("3", origin="review", batch=batch), "c3")
+    job = reviews.landed(state("3", origin="review", batch=batch), "c3", ())
     assert job == ReviewJob(commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",)))
 
 
 def test_a_batch_review_names_the_tasks_that_landed_in_task_order() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3", "4")
-    assert reviews.landed(state("4", origin="review", batch=batch), "c4") is None
+    assert reviews.landed(state("4", origin="review", batch=batch), "c4", ()) is None
     assert reviews.ended(state("3", status="unverified", origin="review", batch=batch)) is None
-    job = reviews.landed(state("2", origin="review", batch=batch), "c2")
+    job = reviews.landed(state("2", origin="review", batch=batch), "c2", ())
     assert job is not None and job.reviewed == ("2", "4")
 
 
@@ -386,8 +456,8 @@ def test_a_lane_snapshot_given_jobs_of_kinds_already_built_keeps_them() -> None:
 def test_landing_after_its_batch_closed_is_not_reviewed_again() -> None:
     reviews = planner()
     batch = filled(reviews, "2")
-    reviews.landed(state("2", origin="review", batch=batch), "c2")
-    assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
+    reviews.landed(state("2", origin="review", batch=batch), "c2", ())
+    assert reviews.landed(state("2", origin="review", batch=batch), "c2", ()) is None
 
 
 QUEUED = "Tasks already queued (don't suggest these):"
@@ -403,6 +473,7 @@ def test_a_commit_reviews_values_are_its_title_its_limit_and_what_it_is_told() -
         "cap": "5",
         "title": "Review commit abc1234",
         "missing": "",
+        "concerns": "",
         "queued": f"{QUEUED}\n- Add tests\n- Rename x",
         "landed_since": f"{LANDED}\n- Add B\n- Add C",
         "own_findings": "",
@@ -558,6 +629,7 @@ def test_a_sets_report_reviews_values_title_it_by_its_commit() -> None:
         "cap": "5",
         "title": "Review commit abc1234",
         "missing": "",
+        "concerns": "",
         "queued": "",
         "landed_since": "",
         "own_findings": "",
@@ -886,10 +958,10 @@ def test_a_batch_is_not_reviewed_while_its_review_is_still_suggesting() -> None:
     reviews = planner()
     batch = reviews.open_batch(ReviewJob(commits=("a",), round=0, kind=CommitReview()))
     reviews.added(batch, "2")
-    assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
+    assert reviews.landed(state("2", origin="review", batch=batch), "c2", ()) is None
     assert reviews.refusal(batch, "More", tasks=()) is None
     reviews.added(batch, "3")
-    assert reviews.landed(state("3", origin="review", batch=batch), "c3") is None
+    assert reviews.landed(state("3", origin="review", batch=batch), "c3", ()) is None
     job = reviews.review_ended(batch)
     assert job == ReviewJob(
         commits=("c2", "c3"), round=1, kind=BatchReview(batch, reviewed=("2", "3"))
@@ -903,7 +975,7 @@ def test_a_batch_still_working_when_its_review_ends_is_reviewed_later() -> None:
     reviews.added(batch, "2")
     assert reviews.review_ended(batch) is None
     assert batch in reviews.open_batches
-    job = reviews.landed(state("2", origin="review", batch=batch), "c2")
+    job = reviews.landed(state("2", origin="review", batch=batch), "c2", ())
     assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
 
 
@@ -935,7 +1007,7 @@ def test_a_batch_is_filling_only_while_its_review_runs() -> None:
 def test_removing_a_batchs_last_unfinished_task_has_the_batch_reviewed_without_it() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3")
-    assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
+    assert reviews.landed(state("2", origin="review", batch=batch), "c2", ()) is None
     job = reviews.removed(state("3", status="pending", origin="review", batch=batch))
     assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
     assert reviews.open_batches == ()
@@ -945,7 +1017,7 @@ def test_after_a_removal_the_batch_is_reviewed_once_the_rest_finish() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3")
     assert reviews.removed(state("2", status="pending", origin="review", batch=batch)) is None
-    job = reviews.landed(state("3", origin="review", batch=batch), "c3")
+    job = reviews.landed(state("3", origin="review", batch=batch), "c3", ())
     assert job == ReviewJob(commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",)))
 
 
@@ -954,7 +1026,7 @@ def test_a_removed_task_that_ended_without_a_commit_is_not_reported_missing() ->
     batch = filled(reviews, "2", "3")
     assert reviews.ended(state("2", status="gave_up", origin="review", batch=batch)) is None
     assert reviews.removed(state("2", status="gave_up", origin="review", batch=batch)) is None
-    job = reviews.landed(state("3", origin="review", batch=batch), "c3")
+    job = reviews.landed(state("3", origin="review", batch=batch), "c3", ())
     assert job == ReviewJob(commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",)))
 
 
@@ -989,8 +1061,8 @@ def test_a_reopened_task_holds_its_batch_open_until_it_finishes_again() -> None:
     batch = filled(reviews, "2", "3")
     assert reviews.ended(state("2", status="error", origin="review", batch=batch)) is None
     reviews.reopened(state("2", status="pending", origin="review", batch=batch))
-    assert reviews.landed(state("3", origin="review", batch=batch), "c3") is None
-    job = reviews.landed(state("2", origin="review", batch=batch), "c2")
+    assert reviews.landed(state("3", origin="review", batch=batch), "c3", ()) is None
+    job = reviews.landed(state("2", origin="review", batch=batch), "c2", ())
     assert job == ReviewJob(
         commits=("c3", "c2"), round=1, kind=BatchReview(batch, reviewed=("2", "3"))
     )
@@ -999,9 +1071,9 @@ def test_a_reopened_task_holds_its_batch_open_until_it_finishes_again() -> None:
 def test_a_reopened_task_that_had_landed_is_waited_for_again() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3")
-    assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
+    assert reviews.landed(state("2", origin="review", batch=batch), "c2", ()) is None
     reviews.reopened(state("2", status="pending", origin="review", batch=batch))
-    assert reviews.landed(state("3", origin="review", batch=batch), "c3") is None
+    assert reviews.landed(state("3", origin="review", batch=batch), "c3", ()) is None
     assert reviews.open_batches == (batch,)
 
 
@@ -1010,14 +1082,14 @@ def test_reopening_a_task_outside_any_open_batch_changes_nothing() -> None:
     batch = filled(reviews, "2")
     reviews.reopened(state("1", status="pending"))
     reviews.reopened(state("9", status="pending", origin="review", batch="batch-7"))
-    job = reviews.landed(state("2", origin="review", batch=batch), "c2")
+    job = reviews.landed(state("2", origin="review", batch=batch), "c2", ())
     assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
 
 
 def busy() -> ReviewPlanner:
     reviews = planner(rounds=1, cap=2)
     done = filled(reviews, "2")
-    reviews.landed(state("2", origin="review", batch=done), "c2")
+    reviews.landed(state("2", origin="review", batch=done), "c2", ())
     waiting = filled(reviews, "3", "4")
     reviews.ended(state("3", status="gave_up", origin="review", batch=waiting))
     reviews.open_batch(ReviewJob(commits=("c5",), round=0, kind=CommitReview()))
@@ -1036,7 +1108,7 @@ def test_a_snapshot_holds_the_planners_session_state() -> None:
     reviews = planner(rounds=1, cap=2)
     batch = filled(reviews, "2", "3")
     reviews.ended(state("2", status="gave_up", origin="review", batch=batch))
-    reviews.landed(state("3", origin="review", batch=batch), "c3")
+    reviews.landed(state("3", origin="review", batch=batch), "c3", ())
     reviews.open_batch(ReviewJob(commits=("c4",), round=0, kind=CommitReview()))
     assert reviews.snapshot() == PlannerSnapshot(
         paused=True,
@@ -1117,7 +1189,7 @@ def test_a_snapshot_saved_as_an_unordered_set_of_titles_restores_them() -> None:
 def test_a_batch_whose_last_task_lands_is_due_at_once() -> None:
     reviews = planner()
     batch = filled(reviews, "2")
-    job = reviews.landed(state("2", origin="review", batch=batch), "c2")
+    job = reviews.landed(state("2", origin="review", batch=batch), "c2", ())
     assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
     assert batch not in reviews.snapshot().batches
 
@@ -1125,7 +1197,7 @@ def test_a_batch_whose_last_task_lands_is_due_at_once() -> None:
 def test_a_batch_whose_last_task_ends_unlanded_is_due_at_once() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3")
-    assert reviews.landed(state("3", origin="review", batch=batch), "c3") is None
+    assert reviews.landed(state("3", origin="review", batch=batch), "c3", ()) is None
     job = reviews.ended(state("2", status="gave_up", origin="review", batch=batch))
     assert job == ReviewJob(
         commits=("c3",), round=1, kind=BatchReview(batch, reviewed=("3",), missing=("2",))
@@ -1135,7 +1207,7 @@ def test_a_batch_whose_last_task_ends_unlanded_is_due_at_once() -> None:
 def test_a_batch_whose_last_unfinished_task_is_removed_is_due_at_once() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3")
-    assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
+    assert reviews.landed(state("2", origin="review", batch=batch), "c2", ()) is None
     job = reviews.removed(state("3", origin="review", batch=batch))
     assert job == ReviewJob(commits=("c2",), round=1, kind=BatchReview(batch, reviewed=("2",)))
 
@@ -1143,7 +1215,7 @@ def test_a_batch_whose_last_unfinished_task_is_removed_is_due_at_once() -> None:
 def test_a_landing_is_kept_in_the_batchs_snapshot() -> None:
     reviews = planner()
     batch = filled(reviews, "2", "3")
-    reviews.landed(state("2", origin="review", batch=batch), "c2")
+    reviews.landed(state("2", origin="review", batch=batch), "c2", ())
     assert reviews.snapshot().batches[batch] == BatchSnapshot(
         round=1,
         cap=5,
@@ -1172,10 +1244,10 @@ def test_a_restored_planner_refuses_and_reviews_as_before() -> None:
         assert each.refusal("batch-3", "More", ()) is not None
         assert each.refusal("batch-1", "More", ()) is not None
         assert each.review_ended("batch-3") is None
-        each.landed(state("5", origin="review", batch="batch-3"), "c5")
+        each.landed(state("5", origin="review", batch="batch-3"), "c5", ())
         assert each.round_of("batch-3") == 1
-    assert again.landed(state("6", origin="review", batch="batch-3"), "c6") == reviews.landed(
-        state("6", origin="review", batch="batch-3"), "c6"
+    assert again.landed(state("6", origin="review", batch="batch-3"), "c6", ()) == reviews.landed(
+        state("6", origin="review", batch="batch-3"), "c6", ()
     )
     assert again.snapshot() == reviews.snapshot()
 
@@ -1284,13 +1356,13 @@ def reviewing_while(fires: list[bool]) -> ReviewPlanner:
 
 def test_while_no_review_trigger_can_fire_no_commit_is_reviewed() -> None:
     reviews = reviewing_while([False])
-    assert reviews.landed(state("1"), "abc123") is None
+    assert reviews.landed(state("1"), "abc123", ()) is None
 
 
 def test_while_no_review_trigger_can_fire_a_finished_batch_closes_unreviewed_and_unpaused() -> None:
     reviews = reviewing_while([False])
     batch = filled(reviews, "2")
-    assert reviews.landed(state("2", origin="review", batch=batch), "c2") is None
+    assert reviews.landed(state("2", origin="review", batch=batch), "c2", ()) is None
     assert reviews.open_batches == ()
     assert not reviews.paused
 
@@ -1298,9 +1370,9 @@ def test_while_no_review_trigger_can_fire_a_finished_batch_closes_unreviewed_and
 def test_commits_are_reviewed_again_once_a_review_trigger_can_fire_again() -> None:
     fires = [False]
     reviews = reviewing_while(fires)
-    assert reviews.landed(state("4"), "abc123") is None
+    assert reviews.landed(state("4"), "abc123", ()) is None
     fires.append(True)
-    assert reviews.landed(state("5"), "def456") is not None
+    assert reviews.landed(state("5"), "def456", ()) is not None
 
 
 COMMIT_JOB = ReviewJob(commits=("c1",), round=0, kind=CommitReview(reviewed=("1",)))

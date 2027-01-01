@@ -40,6 +40,10 @@ instructions, `coder.md`, hold a numbered "How to work" list; the calls it makes
 8. **Fixes** a failed verification at its cause, runs that step again, then `run_check` with no
    step again before claiming done.
 9. **Writes its summary** as the commit subject: one imperative line of about 60 characters.
+   When the finished work leaves a gap, or its instructions look wrong, it adds a line starting
+   `Concern:` for each, which goes to the commit's review and never into the commit message; the
+   "Code" section's "Build the correct solution now" points at the same line for a part left
+   outside the task.
 
 It reports its progress as it moves between stages: reading, tests, implementation, self-check,
 checks and fixing.

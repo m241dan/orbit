@@ -206,7 +206,7 @@ class TriggerEngine:
         await self._hear_landed(state)
         fields = {"role": state.task.role, "origin": state.origin, REVIEW_FIELD: "commit"}
         event = TriggerEvent(TASK_LANDED, fields, state, (commit,))
-        job = commit_review(state.id, commit)
+        job = commit_review(state.id, commit) if review is None else review.job
         values = partial(self._values, job, state.task.skills)
         return await self.fire(event, values, review)
 

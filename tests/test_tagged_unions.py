@@ -70,14 +70,16 @@ def test_a_tagged_union_reads_a_tagless_record_as_its_default() -> None:
 @pytest.mark.parametrize(
     ("kind", "saved"),
     [
-        (CommitReview(("2",)), '{"type":"commit","reviewed":["2"]}'),
+        (CommitReview(("2",)), '{"type":"commit","reviewed":["2"],"concerns":[]}'),
         (
             BatchReview("b1", ("1",), ("6",)),
-            '{"type":"batch","batch":"b1","reviewed":["1"],"missing":["6"],"scope":"full"}',
+            '{"type":"batch","batch":"b1","reviewed":["1"],"missing":["6"],"scope":"full",'
+            '"concerns":[]}',
         ),
         (
             BatchReview("b1", scope="verdicts"),
-            '{"type":"batch","batch":"b1","reviewed":[],"missing":[],"scope":"verdicts"}',
+            '{"type":"batch","batch":"b1","reviewed":[],"missing":[],"scope":"verdicts",'
+            '"concerns":[]}',
         ),
         (SuperReview(), '{"type":"super"}'),
         (KnowledgeReview(), '{"type":"knowledge"}'),

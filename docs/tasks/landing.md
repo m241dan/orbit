@@ -14,7 +14,9 @@ covers:
 
 When a task passes verification, orbit commits its work in the coder's checkout, the mirror
 checkout `<state>/checkouts/<workspace-id>/coder` (see [Where tasks run](worktree.md)), the
-agent's summary as the subject and the task as the body, and fast-forwards the base to it, so the
+agent's summary as the subject (its first line that isn't a `Concern:` line; concerns go to the
+commit's review instead, see [Lens reviews](../reviews/lens-reviews.md#what-a-lens-reviewer-reads))
+and the task as the body, and fast-forwards the base to it, so the
 commit appears on your branch and in your checkout (`⇢ Merged into the base branch.`). If you committed to the base in the meantime, the work is
 rebased onto your commits and, if its role is verified, verified again before merging, its step
 containers binding a copy of Orbit's spec folder built afresh from the base it was rebased onto,

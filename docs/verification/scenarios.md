@@ -562,9 +562,11 @@ scenario's title, files or command from orbit, only the sentences its Done part 
 ### When a task changes a declared interface
 
 The work lane reads the summaries a task completed with as its work is committed to land
-(`find_interface_changes`, `orbit.agent.domain.scenario_writing`): the text after
+(`find_interface_changes`, `orbit.agent.domain.scenario_writing`, through the rule it shares with
+`Concern:` lines, `find_marked_lines` in `orbit.agent.domain.summary_lines`): the text after
 `Interface changed:` on each line starting with it, case-sensitive and after any leading spaces,
-a line saying nothing after it left out. The commit message keeps only the summary's first line,
+a line saying nothing after it left out. The commit message keeps only the summary's first line
+that isn't a `Concern:` line,
 so the lines are held by task until the work lands or ends unlanded. Work waiting behind a merge
 hold or parked for its pair keeps them in its saved record too (`interface_changes` on
 `SavedWaiting` and `SavedParked`, in `orbit.agent.domain.sessions`), and the work lane takes them

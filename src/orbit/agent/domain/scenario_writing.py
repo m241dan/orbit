@@ -18,6 +18,7 @@ from orbit.agent.domain.scenarios import (
     approve_draft,
     is_retired,
 )
+from orbit.agent.domain.summary_lines import find_marked_lines
 from orbit.protocol import (
     APPROVED_SCENARIO,
     OWNER_APPROVAL,
@@ -228,12 +229,7 @@ def list_affected_scenarios(
 def find_interface_changes(summary: str) -> tuple[str, ...]:
     """What each line of ``summary`` that starts with :data:`INTERFACE_CHANGE`, after any
     leading spaces, says changed; a line saying nothing after it is left out."""
-    return tuple(
-        change
-        for line in summary.splitlines()
-        if (stripped := line.lstrip()).startswith(INTERFACE_CHANGE)
-        and (change := stripped.removeprefix(INTERFACE_CHANGE).strip())
-    )
+    return find_marked_lines(summary, INTERFACE_CHANGE)
 
 
 def word_phase_title(phase: int) -> str:

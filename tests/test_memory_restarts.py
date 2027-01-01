@@ -12,6 +12,7 @@ from orbit.agent.domain.agent_task import CLAIM_RESTARTED
 from orbit.agent.domain.agents import RESUME_AFTER_KILL
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.containers import ContainerSpec
+from orbit.agent.domain.reviews import CONCERNS_HEADING
 from orbit.agent.domain.trees import NotTaken
 from orbit.agent.domain.verification import (
     CHECK_RESTARTED,
@@ -31,8 +32,11 @@ from orbit.protocol import (
     TurnEndReason,
 )
 from tests.agent_fakes import (
+    REVIEW,
+    REVIEW_TRIGGER,
     RUN_PLACE,
     STEP,
+    TRIGGERS,
     Call,
     ScriptedLauncher,
     board,
@@ -42,8 +46,10 @@ from tests.agent_fakes import (
     run,
     session_for,
 )
+from tests.agent_fakes import claims_done as reviews_nothing
 from tests.habitat_fakes import FakeIdentityStates
 from tests.local_runtime import LocalRuntime
+from tests.waiting import eventually
 
 SHELL_TASK = TaskSpec(prompt="Add a flag.", settings=Settings(workspace_level="shell"))
 
@@ -175,6 +181,45 @@ async def test_a_claim_being_verified_when_killed_is_taken_back_and_a_later_clai
     [task] = board(events)
     assert task.status == "completed"
     await session.close()
+
+
+TELLING = {
+    **TRIGGERS,
+    REVIEW: REVIEW_TRIGGER.model_copy(update={"prompt": "Review {commit}.\n\n{concerns}"}),
+}
+
+
+async def test_a_claim_taken_back_when_killed_drops_its_concerns_from_the_review() -> None:
+    runtime = LocalRuntime()
+    runner = HangsFirst(runtime)
+    held: list[asyncio.Future[Reply]] = []
+
+    async def killed_while_verified(call: Call) -> TurnEndReason:
+        await call("get_task")
+        claim = call("complete_task", summary="first\nConcern: the flag is unread")
+        held.append(asyncio.ensure_future(claim))
+        await asyncio.wait_for(runner.began.wait(), 5)
+        raise KilledForMemory("claude was killed for memory")
+
+    session, _, _ = session_for(
+        killed_while_verified,
+        claims_done,
+        reviewers=(reviews_nothing,),
+        review=True,
+        triggers=TELLING,
+        habitat_runtime=runtime,
+        verification=checking((STEP,), runner),
+    )
+
+    await asyncio.wait_for(run(session, SHELL_TASK), 5)
+    await eventually(lambda: len(session._board.tasks) == 2)
+    await session.close()
+
+    assert await asyncio.wait_for(held[0], 5) == Reply(CLAIM_RESTARTED, is_error=True)
+    coder, review = session._board.tasks
+    assert coder.status == "completed"
+    assert review.task.prompt == "Review c1."
+    assert CONCERNS_HEADING not in review.task.prompt
 
 
 class HeldInbox[T](asyncio.Queue[T]):

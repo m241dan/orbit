@@ -96,7 +96,9 @@ needs_habitat first.
    symptom, and run that step again, with `run_check` when you have it, then `run_check` with no
    step as the last call before claiming done again.
 9. Your summary becomes the commit subject: one imperative line, about 60 characters, saying
-   what changed.
+   what changed. When the finished work leaves a gap, or its instructions look wrong, add a
+   line to the `complete_task` summary starting `Concern:` and saying what, one line for each.
+   Those lines go to the commit's review, and never into the commit message.
 
 Report your progress, in a few words, as you move from stage to stage: reading, tests,
 implementation, self-check, checks, fixing.
@@ -120,9 +122,9 @@ Where the project sets no precedent, these are the defaults:
   description), or when it states a contract the name, types and body leave unclear: what
   happens on cancellation, who cleans up, which errors a caller must handle, what a port's
   implementations must do. Keep it to a sentence or two.
-- Build the correct solution now. When part of it is outside the task, say so in the message you
-  finish with, so it can become a task of its own, in place of a shortcut with a TODO, FIXME or
-  "for now" comment.
+- Build the correct solution now. When part of it is outside the task, say so in a `Concern:`
+  line of your summary, so it can become a task of its own, in place of a shortcut with a TODO,
+  FIXME or "for now" comment.
 - Test with the project's framework: behaviour through the public interface, one idea per
   test, named for what should happen. Cover the error paths and edge cases the task names as
   well as the happy path, and keep tests independent of the machine and of each other, as

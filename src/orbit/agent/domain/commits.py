@@ -2,6 +2,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from orbit.agent.domain.summary_lines import drop_concerns
 from orbit.protocol import TaskSpec, extract_title
 from orbit.wording import ELLIPSIS, keep_head
 
@@ -19,7 +20,7 @@ class Commit:
 
 def commit_message(task: TaskSpec, summaries: Sequence[str], fixes: str | None = None) -> str:
     message = f"{_subject(task, summaries)}\n\n{_body(task, fixes)}"
-    later = [line for line in map(extract_title, summaries[1:]) if line]
+    later = [line for line in map(_extract_summary_title, summaries[1:]) if line]
     if later:
         message += f"\n\n{_FIXES_HEADING}\n" + "\n".join(f"- {line}" for line in later)
     return message
@@ -68,8 +69,12 @@ def _clean(text: str) -> str:
 
 
 def _subject(task: TaskSpec, summaries: Sequence[str]) -> str:
-    first = extract_title(summaries[0]) if summaries else ""
+    first = _extract_summary_title(summaries[0]) if summaries else ""
     return keep_head(first, MAX_SUBJECT_CHARACTERS, ELLIPSIS) if first else task_title(task)
+
+
+def _extract_summary_title(summary: str) -> str:
+    return extract_title(drop_concerns(summary))
 
 
 def task_title(task: TaskSpec) -> str:
