@@ -12,7 +12,15 @@ from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.execution import ignore_awaited
-from orbit.protocol import REVIEWER, MergeHold, TaskSpec, TaskState, TurnEndReason
+from orbit.protocol import (
+    BUGS_REVIEWER,
+    REVIEWER,
+    MergeHold,
+    TaskSpec,
+    TaskState,
+    TaskStatus,
+    TurnEndReason,
+)
 from orbit.tracing import NoSpan
 from tests.agent_fakes import (
     LINT,
@@ -35,7 +43,17 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR
-from tests.lens_sessions import CRASH, Cast, files, finds, held_session, titled
+from tests.lens_sessions import (
+    CRASH,
+    LENS_TRIGGERS,
+    ROLES_WITH_LENSES,
+    TESTS,
+    Cast,
+    files,
+    finds,
+    held_session,
+    titled,
+)
 from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import (
     FAILED,
@@ -302,15 +320,22 @@ NOTE = Trigger(on="task_landed", role="coder", prompt="Note {commit}")
 def lane_for(
     checkouts: FakeCheckouts, tree: FakeTree | None = None, reviewer: Script = claims_done
 ) -> tuple[ReviewLane, Tasks, TaskState]:
-    tasks = Tasks(TaskBoard(), ignore_awaited)
-    desk = desk_for(
-        ignore_awaited,
+    return held_lane(
+        checkouts,
         reviewers=(reviewer,),
         tree=tree or FakeTree(),
         triggers={**TRIGGERS, "note": NOTE},
-        habitat_checkouts=HabitatCheckouts(checkouts, LOCAL_MIRROR),
     )
+
+
+def held_lane(
+    checkouts: FakeCheckouts, *scripts: Script, **options: Any
+) -> tuple[ReviewLane, Tasks, TaskState]:
+    tasks = Tasks(TaskBoard(), ignore_awaited)
+    in_mirror = HabitatCheckouts(checkouts, LOCAL_MIRROR)
+    desk = desk_for(ignore_awaited, *scripts, habitat_checkouts=in_mirror, **options)
     lane = ReviewLane(desk, tasks, ReviewPlanner(ReviewLimits()), review_hooks_for(desk, tasks))
+    desk.report_finding = lane.report
     task_id = tasks.board.add(TaskSpec(prompt="Add A."))
     held = tasks.board.get(task_id).model_copy(update={"status": "completed", "origin": "planner"})
     return lane, tasks, held
@@ -385,6 +410,40 @@ async def test_a_running_review_keeps_its_held_checkout_when_the_work_lands_reba
     await lane.close()
 
     assert made_commits(checkouts) == ["h1"] and checkouts.moves == []
+
+
+async def test_findings_of_held_work_that_lands_rebased_are_merged_at_the_landed_commit() -> None:
+    looking = asyncio.Event()
+    cast = Cast({"as bugs-reviewer": [finds(CRASH)], "as tests-reviewer": [finds(gate=looking)]})
+    lane, tasks, held = held_lane(
+        FakeCheckouts(),
+        cast,
+        cast,
+        reviewers=(claims_done,),
+        roles=ROLES_WITH_LENSES,
+        triggers=LENS_TRIGGERS,
+        tree=FakeTree(),
+    )
+    assert await lane.book_held(held, "h1", ()) == "booked"
+    lane.kick()
+    await eventually(lambda: len(cast.briefs) == 2)
+    await eventually(lambda: lenses(tasks) == {BUGS_REVIEWER: "completed", TESTS: "running"})
+
+    await lane.landed(held, "c9", NoSpan("none"), (), "booked")
+    looking.set()
+    await eventually(lambda: len(prompts(tasks, REVIEWER)) == 1)
+    await lane.close()
+
+    [merge] = prompts(tasks, REVIEWER)
+    assert merge.startswith("Merge the findings of the review of commit c9")
+
+
+def lenses(tasks: Tasks) -> dict[str | None, TaskStatus]:
+    return {
+        state.task.role: state.status
+        for state in tasks.board.tasks
+        if state.task.role in (BUGS_REVIEWER, TESTS)
+    }
 
 
 async def test_held_work_of_a_fix_batch_or_another_origin_books_nothing_early() -> None:
