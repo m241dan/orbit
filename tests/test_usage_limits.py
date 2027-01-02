@@ -2,10 +2,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from orbit.agent.domain.agent_errors import word_mcp_unreachable
 from orbit.agent.domain.runtimes import CLAUDE, KIRO, Failure, FailureKind
 from orbit.agent.domain.usage_limits import (
     KIRO_LIMIT_RETRY,
-    LONGEST_MCP_ERROR,
     LimitWaits,
     Outage,
     Outages,
@@ -25,10 +25,8 @@ from orbit.agent.domain.usage_limits import (
     outage_resuming_note,
     paused_note,
     resume_time,
-    word_mcp_unreachable,
 )
 from orbit.protocol import UsageChanged, UsageLimit
-from orbit.wording import ELLIPSIS
 
 NOW = datetime(2026, 10, 21, 15, 30, tzinfo=UTC)
 WAITS = LimitWaits(retry=timedelta(minutes=15), grace=timedelta(minutes=1))
@@ -419,37 +417,6 @@ def test_kiros_other_errors_are_no_failure(message: str) -> None:
 
 MCP_URL = "http://127.0.0.1:8765/mcp"
 AGENT_TOKEN = "tok-0123456789abcdef"
-UNREACHABLE = f"Kiro couldn't connect to orbit's MCP server at {MCP_URL}"
-
-
-@pytest.mark.parametrize(
-    ("reason", "message"),
-    [
-        ("fetch failed", f"{UNREACHABLE}: fetch failed"),
-        (f"refused {AGENT_TOKEN} here", f"{UNREACHABLE}: refused [redacted:agent-token] here"),
-        ("got Bearer abc back", f"{UNREACHABLE}: got Bearer [redacted:bearer-token] back"),
-        (
-            "Authorization: Bearer abc",
-            f"{UNREACHABLE}: Authorization: Bearer [redacted:bearer-token]",
-        ),
-        ("first\nsecond\r\n", f"{UNREACHABLE}: first second"),
-        ("bell\x07 and\ttab", f"{UNREACHABLE}: bell and tab"),
-        ("", UNREACHABLE),
-        (" \n ", UNREACHABLE),
-        (None, UNREACHABLE),
-    ],
-)
-def test_kiros_mcp_error_carries_its_reason_cleaned(reason: str | None, message: str) -> None:
-    assert word_mcp_unreachable(MCP_URL, reason, AGENT_TOKEN) == message
-
-
-def test_an_overlong_mcp_reason_is_cut_to_its_bound() -> None:
-    message = word_mcp_unreachable(MCP_URL, "x" * (LONGEST_MCP_ERROR * 2), AGENT_TOKEN)
-
-    reason = message.removeprefix(f"{UNREACHABLE}: ")
-    assert len(reason) == LONGEST_MCP_ERROR
-    assert reason.endswith(ELLIPSIS)
-    assert LONGEST_MCP_ERROR == 300
 
 
 def test_kiros_mcp_error_is_no_failure_whatever_its_reason() -> None:

@@ -67,8 +67,9 @@ scripts and tests go.
   (`runner_wire`, `runner_server`, `runner_client`, `podman_runner`, `gateway_wire`); the rest
   reach it through `HabitatRuntime`.
 - The domain and the protocol record no telemetry. Tracing goes through `orbit.tracing`, which
-  imports no orbit package but `orbit.wording`; only `orbit.agent.domain.usage_limits` imports any
-  of it, its Domain rules `orbit.tracing.redaction`, to clean Kiro's MCP error (an ignored import
+  imports no orbit package but `orbit.wording`; only `orbit.agent.domain.agent_errors` imports any
+  of it, its Domain rules `orbit.tracing.redaction`, to clean any untrusted error an agent reports,
+  such as Kiro's MCP error or a planner's failure (an ignored import
   in that contract and "Domain does no I/O"); only `orbit.telemetry` uses OpenTelemetry, and only the CLI uses
   `orbit.telemetry` (but for `orbit.agent.external.user_reference`, which reads its
   `TelemetrySettings`) and `orbit.profiling`; only the CLI and `orbit.web` use `orbit.client`, which

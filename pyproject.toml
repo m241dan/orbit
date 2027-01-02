@@ -327,9 +327,10 @@ name = "Neither the domain nor the protocol traces"
 type = "forbidden"
 source_modules = ["orbit.agent.domain", "orbit.protocol"]
 forbidden_modules = ["orbit.tracing"]
-# The redaction rules are Domain too: Kiro's MCP error is cleaned with them before it reaches a
-# user, so a change to what they redact reaches it as well. Nothing is recorded through them.
-ignore_imports = ["orbit.agent.domain.usage_limits -> orbit.tracing.redaction"]
+# The redaction rules are Domain too: an agent's untrusted error, such as Kiro's MCP error, is
+# cleaned with them in agent_errors before it reaches a user, so a change to what they redact
+# reaches it as well. Nothing is recorded through them.
+ignore_imports = ["orbit.agent.domain.agent_errors -> orbit.tracing.redaction"]
 
 # Execution knows how work runs, and nothing of what the work is or of orbit's packages.
 [[tool.importlinter.contracts]]
@@ -451,9 +452,10 @@ name = "Domain does no I/O"
 type = "forbidden"
 source_modules = ["orbit.agent.domain"]
 forbidden_modules = ["asyncio", "subprocess", "os", "pathlib", "json", "uuid", "time"]
-# The redaction rules, which clean Kiro's MCP error, use json only to write a log record's body
-# as text; the "Domain modules" contract holds them to no I/O of their own.
-ignore_imports = ["orbit.agent.domain.usage_limits -> orbit.tracing.redaction"]
+# The redaction rules, which agent_errors cleans an agent's untrusted error with, use json only
+# to write a log record's body as text; the "Domain modules" contract holds them to no I/O of
+# their own.
+ignore_imports = ["orbit.agent.domain.agent_errors -> orbit.tracing.redaction"]
 
 # The headless frontends run a job through a control plane from the command line: they speak
 # only the protocol, and only the CLI, which builds them, knows the client.

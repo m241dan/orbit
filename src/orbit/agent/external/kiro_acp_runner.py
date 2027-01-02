@@ -13,6 +13,7 @@ from orbit.agent.application.ports import (
     RunningProcess,
     Spawner,
 )
+from orbit.agent.domain.agent_errors import word_mcp_unreachable
 from orbit.agent.domain.effort_notes import EffortTold, EffortUse, note_ignored_effort
 from orbit.agent.domain.inherited_env import build_agent_env
 from orbit.agent.domain.runtimes import (
@@ -23,7 +24,7 @@ from orbit.agent.domain.runtimes import (
     describe_missing_executable,
 )
 from orbit.agent.domain.tools import name_orbit_tools
-from orbit.agent.domain.usage_limits import kiro_failure, word_mcp_unreachable
+from orbit.agent.domain.usage_limits import kiro_failure
 from orbit.agent.external.acp_client import AcpClosed, AcpConnection, AcpError
 from orbit.agent.external.cli_turns import (
     CliCommand,

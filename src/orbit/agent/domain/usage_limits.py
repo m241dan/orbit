@@ -1,12 +1,10 @@
 import re
-from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
+from orbit.agent.domain.agent_errors import KIRO_MCP_UNREACHABLE
 from orbit.agent.domain.runtimes import Failure
 from orbit.protocol import PauseReason, UsageChanged, extract_title
-from orbit.tracing.redaction import redact_bare_bearer, redact_text
-from orbit.wording import ELLIPSIS, keep_head, strip_controls
 
 _LIMIT_HIT = re.compile(r"\bhit your\b.*\blimit\b|\busage limit reached\b", re.IGNORECASE)
 
@@ -26,12 +24,6 @@ _KIRO_RETRYABLE_ERROR_TYPE = "SERVER_ERROR"
 _KIRO_LIMIT = re.compile(r"\b(?:limit(?:s|ed)?|quotas?|credits?)\b", re.IGNORECASE)
 
 KIRO_LIMIT_RETRY = timedelta(hours=1)
-
-KIRO_MCP_UNREACHABLE = "Kiro couldn't connect to orbit's MCP server at"
-
-LONGEST_MCP_ERROR = 300
-
-AGENT_TOKEN_KIND = "agent-token"
 
 _OUTAGE_DELAYS = tuple(timedelta(minutes=minutes) for minutes in (2, 5, 10, 20, 30))
 
@@ -151,23 +143,6 @@ def kiro_failure(message: str) -> Failure | None:
     if _KIRO_LIMIT.search(message):
         return Failure("usage_limit", retry=KIRO_LIMIT_RETRY)
     return None
-
-
-def word_mcp_unreachable(url: str, reason: str | None, token: str) -> str:
-    """The error of a Kiro turn that couldn't reach orbit's MCP server at ``url``, with Kiro's
-    untrusted ``reason`` cleaned of the agent's ``token``, bearer tokens and known secrets, made
-    one line and cut to :data:`LONGEST_MCP_ERROR` characters."""
-    cleaned = clean_agent_error(reason or "", {token: AGENT_TOKEN_KIND}, LONGEST_MCP_ERROR)
-    return (
-        f"{KIRO_MCP_UNREACHABLE} {url}: {cleaned}" if cleaned else f"{KIRO_MCP_UNREACHABLE} {url}"
-    )
-
-
-def clean_agent_error(error: str, secrets: Mapping[str, str], longest: int) -> str:
-    """``error``, untrusted, cleaned of ``secrets``, each mapped to its kind, bearer tokens and
-    known secrets, made one line and cut to ``longest`` characters."""
-    redacted = redact_bare_bearer(redact_text(error, secrets))
-    return keep_head(strip_controls(redacted).strip(), longest, ELLIPSIS)
 
 
 def outage_after(last: Outage | None, runtime: str, error: str) -> Outage:

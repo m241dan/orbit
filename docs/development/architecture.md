@@ -65,8 +65,9 @@ a frontend  ──Command──▶  orbit.protocol.Session  ──▶  orbit.age
   span one carries (`carried`), knowing envelopes only as `Carrier`s. `NoTelemetry` records
   and carries nothing but still nests spans. `Gauges` reports live values, each gauge a
   callback read as metrics are collected; `NoGauges` reports nothing. It imports no orbit package but `orbit.wording`, and neither
-  `orbit.protocol` nor the backend's domain imports it, but for `usage_limits`, which cleans Kiro's
-  MCP error with `orbit.tracing.redaction`'s rules. Trace context crosses the wire in the
+  `orbit.protocol` nor the backend's domain imports it, but for `agent_errors`, which cleans any
+  untrusted error an agent reports, such as Kiro's MCP error or a planner's failure, with
+  `orbit.tracing.redaction`'s rules. Trace context crosses the wire in the
   envelopes' `traceparent` and `tracestate`, which `orbit.protocol`'s `trace_carrier` and
   `with_trace_carrier` read and set.
   Beside the port, `orbit.tracing.redaction` holds pure Domain rules for what telemetry text may

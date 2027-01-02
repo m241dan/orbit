@@ -42,7 +42,7 @@ has none:
    it `failed`, the wait runs out, or Kiro's output ends first, no prompt is sent and the turn
    raises `Kiro couldn't connect to orbit's MCP server at <url>`, naming the forwarder's address
    the config gives, spending no credits. The runner only passes the translation's `mcp_error`
-   and the agent's token to `word_mcp_unreachable` (see
+   and the agent's token to `orbit.agent.domain.agent_errors`' `word_mcp_unreachable` (see
    [Kiro's limits and errors](kiro-errors.md#when-orbits-tools-cant-be-reached)), which words
    the error: when Kiro gave a reason, it ends `: <reason>`, as in
    `…at http://127.0.0.1:<port>/mcp: fetch failed`. A wait that runs out while Kiro still

@@ -9,6 +9,7 @@ import pytest
 from orbit.agent.application.batch_frontend import UNANSWERED
 from orbit.agent.application.batches import RETRY_WAIT
 from orbit.agent.application.workspace_host import WorkspaceHost
+from orbit.agent.domain.agent_errors import word_mcp_unreachable
 from orbit.agent.domain.batch_file import PathFacts
 from orbit.agent.domain.batches import (
     DEPTH_CHANGED,
@@ -22,7 +23,6 @@ from orbit.agent.domain.batches import (
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.runner_networks import KIRO_MCP_PORT
 from orbit.agent.domain.sessions import SessionRecord
-from orbit.agent.domain.usage_limits import word_mcp_unreachable
 from orbit.agent.domain.workspaces import PathKind, word_not_repository
 from orbit.agent.external.kiro_acp_updates import KiroAcpTranslation
 from orbit.execution import ignore_awaited

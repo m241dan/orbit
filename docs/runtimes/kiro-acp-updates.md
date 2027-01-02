@@ -94,7 +94,7 @@ types survive in the stored message, so `kiro_failure` can pause the run on `SER
 - `mcp_error` is Kiro's reason for orbit's server failing, raw and untrusted, or `None`: a `failed`
   status's `errorMessage`, or the text after `failed to connect:` in that `displayError`'s message,
   whichever arrived last with one. A status other than `failed` clears it. The runner hands it
-  to the Domain's `word_mcp_unreachable`, which cleans it (see
+  to the Domain's `word_mcp_unreachable`, in `orbit.agent.domain.agent_errors`, which cleans it (see
   [Kiro's limits and errors](kiro-errors.md#when-orbits-tools-cant-be-reached)).
 - `note_session(result)` notes the `model` config option of a `session/new` result's
   `configOptions`, and `config_option_update` notifications fed through `feed` replace it. `model`

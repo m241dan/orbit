@@ -3,6 +3,7 @@ type: concept
 title: Kiro's limits and errors
 description: Which of a Kiro agent's errors pause the run as an outage or its usage limit, the hourly retry, and which fail the task.
 covers:
+  - src/orbit/agent/domain/agent_errors.py
   - src/orbit/agent/domain/usage_limits.py
   - src/orbit/agent/external/kiro_acp_runner.py
 ---
@@ -33,8 +34,9 @@ Kiro's, so it never pauses the run, whatever the reason Kiro gave after it (`: f
 
 ## When orbit's tools can't be reached
 
-`word_mcp_unreachable(url, reason, token)` in `orbit.agent.domain.usage_limits` words that error
-in full, beside the `KIRO_MCP_UNREACHABLE` prefix `kiro_failure` looks for:
+`word_mcp_unreachable(url, reason, token)` in `orbit.agent.domain.agent_errors` words that error
+in full, beside the `KIRO_MCP_UNREACHABLE` prefix `kiro_failure` looks for and
+`clean_agent_error`, which cleans any untrusted error an agent reports:
 `Kiro couldn't connect to orbit's MCP server at <url>: <reason>`, without `: <reason>` when Kiro
 gave none or it cleans to nothing. Kiro's reason is untrusted, so it's cleaned first: the agent's
 `token` and [known secrets](../telemetry/redaction.md) redacted by `redact_text`, any `Bearer <x>`,
