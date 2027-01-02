@@ -123,7 +123,7 @@ async def test_held_work_is_reviewed_as_it_waits_and_not_again_as_it_lands() -> 
     await complete_held(session, "Add A.")
     await eventually(lambda: reviewed(session) == [("1",)])
     assert steps.runs.count(LANDING) == 0
-    assert [each.reviewed for each in store.saved[-1].waiting] == ["booked"]
+    await eventually(lambda: [each.reviewed for each in store.saved[-1].waiting] == ["booked"])
 
     await lift_hold(session)
     await settle_landing(session, steps, 1)

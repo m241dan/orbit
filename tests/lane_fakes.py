@@ -7,6 +7,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner, WaitingReview
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.usage_limits import RuntimeStop
+from orbit.execution import ignore_change
 from orbit.protocol import Event, TaskChanged, TaskListChanged, TaskSpec, TaskState
 from orbit.tracing import Span
 from tests.agent_fakes import ROLES, review_hooks_for
@@ -55,7 +56,11 @@ class Hearing(ReviewLane):
         self.reviewed[state.id] = reviewed
 
     async def book_held(
-        self, state: TaskState, commit: str, concerns: tuple[str, ...]
+        self,
+        state: TaskState,
+        commit: str,
+        concerns: tuple[str, ...],
+        record_booked: Callable[[], None] = ignore_change,
     ) -> WaitingReview:
         self.heard.append(("held", state.id, commit))
         return "at_landing"

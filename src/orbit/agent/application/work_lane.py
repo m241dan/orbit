@@ -1156,14 +1156,17 @@ class WorkLane:
                 **self._save_notes(state.id),
             )
             self._waiting_in_tree.append(piece)
-            await self._book_held_review(piece, made[-1].id)
             await self._waiting_changed()
+            await waited_out(self._book_held_review(piece, made[-1].id))
 
     async def _book_held_review(self, piece: SavedWaiting, commit: str) -> None:
         if self._review is None:
             return
-        reviewed = await self._review.book_held(piece.state, commit, piece.concerns)
-        booked = piece.model_copy(update={"reviewed": reviewed})
+        record_booked = partial(self._record_booked, piece)
+        await self._review.book_held(piece.state, commit, piece.concerns, record_booked)
+
+    def _record_booked(self, piece: SavedWaiting) -> None:
+        booked = piece.model_copy(update={"reviewed": "booked"})
         self._waiting_in_tree = [
             booked if each == piece else each for each in self._waiting_in_tree
         ]

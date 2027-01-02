@@ -41,7 +41,10 @@ lands only once it does. Work of a task the planner or you added, in no batch, i
 as it's committed waiting: its commit review is booked then, at the held commit, with the concerns
 its coder raised, queuing the lens reviews the `review-rounds` guard covers, and isn't booked again
 when it lands, though its landing still marks its findings fixed, counts toward the commit-count
-triggers and fires every other `task_landed` trigger, such as the `scenarios` set, once. A lens
+triggers and fires every other `task_landed` trigger, such as the `scenarios` set, once. The
+waiting work is saved before its review is booked, and the booking is saved together with its mark
+on the work, and finishes even when the coder's run is stopped or the session closes meanwhile, so
+a crash or stop mid-booking neither loses the work nor has it reviewed twice. A lens
 review of held work reads the held commit through the workspace's mirror; one that starts after the
 work landed reads the commit it landed as, rebased or not, as does one whose held commit is gone from
 the mirror by then, and its merge pass, proof reruns and blocking fixes use that commit too. A

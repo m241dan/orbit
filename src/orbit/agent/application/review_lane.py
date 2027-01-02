@@ -315,6 +315,16 @@ def _raise_if_cut_short(end: _RecheckEnd) -> None:
         raise asyncio.CancelledError
 
 
+def _book_recording(
+    book: Callable[[str, ReviewTemplate], None],
+    record_booked: Callable[[], None],
+    task_id: str,
+    template: ReviewTemplate,
+) -> None:
+    book(task_id, template)
+    record_booked()
+
+
 def _load_bookings(snapshot: LaneSnapshot) -> dict[str, _Booking]:
     tasks = dict.fromkeys([*snapshot.batches, *snapshot.jobs, *snapshot.templates])
     return {
@@ -555,11 +565,16 @@ class ReviewLane:
         await self._settle(batch, end_task_in(group, task_id), "quiet")
 
     async def book_held(
-        self, state: TaskState, commit: str, concerns: tuple[str, ...]
+        self,
+        state: TaskState,
+        commit: str,
+        concerns: tuple[str, ...],
+        record_booked: Callable[[], None] = ignore_change,
     ) -> WaitingReview:
         """Book the commit review of the work of the task that ended as ``state``, committed
         waiting to merge as ``commit``, carrying the ``concerns`` its coder raised, queuing only the
-        triggers ``review-rounds`` guards. Returns ``booked`` when it queued any, and otherwise
+        triggers ``review-rounds`` guards. Returns ``booked`` when it queued any, calling
+        ``record_booked`` as it books each, before any save holds them, and otherwise
         ``at_landing``: the work is reviewed as it lands. A task whose work runs again books its
         rerun's commit as new work, the review booked before staying at the commit it read."""
         self._held_commit_by_task.pop(state.id, None)
@@ -567,12 +582,13 @@ class ReviewLane:
         if job is None:
             return "at_landing"
         await self.note_pause()
-        queued = await self._triggers.book_held(state, commit, self._round(job))
+        round_ = self._round(job)
+        recording = replace(round_, book=partial(_book_recording, round_.book, record_booked))
+        queued = await self._triggers.book_held(state, commit, recording)
+        if queued:
+            self._held_commit_by_task[state.id] = commit
         await self._queue_ended(queued)
-        if not queued:
-            return "at_landing"
-        self._held_commit_by_task[state.id] = commit
-        return "booked"
+        return "booked" if queued else "at_landing"
 
     async def landed(
         self,

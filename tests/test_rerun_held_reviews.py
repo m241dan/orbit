@@ -90,6 +90,7 @@ async def held_and_booked(
     waiting = tuple(str(number) for number in range(1, coders + 1))
     await eventually(lambda: host._work.waiting_to_merge == waiting)
     await eventually(lambda: len({state.reviewed for state in host._board.tasks} - {()}) == coders)
+    await eventually(lambda: saved_waiting(store) == [(each, "booked") for each in waiting])
     return host
 
 
@@ -129,6 +130,14 @@ def rebased_for(session_id: str) -> RecipeImage:
     )
 
 
+def find_booked_commits(store: FakeStore, task_id: str) -> tuple[str, ...]:
+    return next(
+        record.reviews.jobs[task_id].commits
+        for record in store.saved
+        if record.reviews is not None and task_id in record.reviews.jobs
+    )
+
+
 def saved_waiting(store: FakeStore) -> list[tuple[str, str]]:
     return [(each.state.id, each.reviewed) for each in store.saved[-1].waiting]
 
@@ -152,7 +161,7 @@ async def test_held_work_run_again_over_a_moved_base_has_its_landed_rerun_review
     scripts = (claims_done, rebases(runtime, checkouts), claims_done)
     host = await held_and_booked(store, tree, 1, *scripts, runtime=runtime)
     [first] = reviews(host)
-    held = review_commits(store)[first.id]
+    held = find_booked_commits(store, first.id)
 
     await lift_over_a_moved_recipe(host, tree)
     await eventually(lambda: host._board.get("1").merge == "merged")
@@ -186,11 +195,11 @@ async def test_held_work_run_again_that_waits_again_is_booked_once_and_not_at_it
     )
     made.append(host)
     [first] = reviews(host)
-    held = review_commits(store)[first.id]
+    held = find_booked_commits(store, first.id)
 
     await lift_over_a_moved_recipe(host, tree)
     await eventually(lambda: host._work.waiting_to_merge == ("1",) and len(reviews(host)) == 2)
-    assert saved_waiting(store) == [("1", "booked")]
+    await eventually(lambda: saved_waiting(store) == [("1", "booked")])
     await parts_of(host)[1].release()
     await eventually(lambda: host._board.get("1").merge == "merged")
     assert await quiet_within(1)
