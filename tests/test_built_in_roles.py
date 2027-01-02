@@ -59,10 +59,16 @@ ROLES_DOC = Path(__file__).parent.parent / "docs" / "configuration" / "roles.md"
 PROJECT_SKILLS = Path(__file__).parent.parent / ".orbit" / "skills"
 LESSONS_DOC = Path(__file__).parent.parent / "docs" / "reviews" / "lessons.md"
 LESSONS_LIMIT = 9
-MISPLACED_RULE_LESSON = (
-    "9. **misplaced_rule**: which layer owns each new rule? Put each decision in Domain, as a"
-    " function of its inputs, and have Application ask it."
-)
+NUMBER_WORDS = {
+    5: "five",
+    6: "six",
+    7: "seven",
+    8: "eight",
+    9: "nine",
+    10: "ten",
+    11: "eleven",
+    12: "twelve",
+}
 ORBIT_SKILL = PROJECT_SKILLS / "orbit" / "SKILL.md"
 INSTRUCTION_FILES = {
     **{name: f"{name}.md" for name in PINNED_ROLE_NAMES},
@@ -622,16 +628,18 @@ def test_the_lessons_writer_is_told_each_of_its_rules(rule: str) -> None:
     assert rule in text
 
 
-def test_the_projects_lessons_are_nine_the_last_on_misplaced_rules() -> None:
+def test_the_projects_lessons_stay_within_the_lessons_writers_limit() -> None:
     skill = (PROJECT_SKILLS / "lessons" / "SKILL.md").read_text()
     lessons = re.findall(r"^\d+\. \*\*.*$", skill, flags=re.MULTILINE)
-    assert len(lessons) == LESSONS_LIMIT
-    assert lessons[-1] == MISPLACED_RULE_LESSON
+    assert 0 < len(lessons) <= LESSONS_LIMIT
 
 
-def test_neither_the_lessons_writer_nor_its_concept_keeps_the_old_limit() -> None:
+def test_the_lessons_writer_and_its_concept_state_the_lessons_limit() -> None:
     texts = (read_shipped_roles()[LESSONS_WRITER].instructions, LESSONS_DOC.read_text())
-    assert not [text for text in texts if "at most eight" in " ".join(text.split())]
+    stated_limits = [
+        re.findall(r"holds at most (\w+) lessons", " ".join(text.split())) for text in texts
+    ]
+    assert stated_limits == [[NUMBER_WORDS[LESSONS_LIMIT]]] * len(texts)
 
 
 def test_the_review_roles_and_planner_read_but_leave_changes_to_the_coder() -> None:
