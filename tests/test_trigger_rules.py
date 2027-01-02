@@ -13,6 +13,7 @@ from orbit.agent.domain.reviews import (
 )
 from orbit.agent.domain.triggers import (
     Counted,
+    ReviewMoment,
     SplitWholes,
     Trigger,
     TriggerEvent,
@@ -26,6 +27,7 @@ from orbit.agent.domain.triggers import (
     is_held_for_checks,
     is_held_for_scenarios,
     keep_due,
+    keep_firing_at,
     listening,
     needs_bundle,
     needs_paths,
@@ -132,6 +134,33 @@ def test_review_rounds_holds_a_trigger_back_unless_a_review_is_due() -> None:
     triggers = {"review": trigger(guards=("review-rounds",)), "look": trigger()}
     assert names(listening(triggers, LANDED, ROLES, None)) == ["look"]
     assert names(listening(triggers, LANDED, ROLES, REVIEW)) == ["review", "look"]
+
+
+MIXED = {
+    "fit": trigger(guards=("review-rounds", "raised-finding")),
+    "scenarios": trigger(guards=("scenario-ready",)),
+    "bugs": trigger(guards=("code-changed", "review-rounds")),
+    "look": trigger(),
+}
+
+
+@pytest.mark.parametrize(
+    ("triggers", "moment", "fired"),
+    [
+        ({"fit": MIXED["fit"]}, "booked", ["fit"]),
+        ({"fit": MIXED["fit"]}, "landed", []),
+        ({"look": MIXED["look"]}, "booked", []),
+        ({"look": MIXED["look"]}, "landed", ["look"]),
+        (MIXED, "booked", ["fit", "bugs"]),
+        (MIXED, "landed", ["scenarios", "look"]),
+        ({}, "booked", []),
+        ({}, "landed", []),
+    ],
+)
+def test_review_rounds_splits_the_triggers_firing_as_a_review_is_booked_from_those_at_landing(
+    triggers: dict[str, Trigger], moment: ReviewMoment, fired: list[str]
+) -> None:
+    assert list(keep_firing_at(triggers, moment)) == fired
 
 
 RAISING = {

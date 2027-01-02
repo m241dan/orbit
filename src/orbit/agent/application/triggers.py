@@ -62,6 +62,7 @@ from orbit.agent.domain.triggers import (
     fires_by_hand,
     firing_roles,
     held_back,
+    keep_firing_at,
     listening,
     narrow_to_raised,
     needs_bundle,
@@ -213,7 +214,7 @@ class TriggerEngine:
         waiting to merge as ``commit``, firing only the triggers ``review-rounds`` guards, each task
         queued booked into ``review``; returns their ids. The task isn't heard landing: its landing
         does that, with :meth:`land_booked`."""
-        guarded = _keep_guarded(self._list_firing_triggers())
+        guarded = keep_firing_at(self._list_firing_triggers(), "booked")
         return await self._fire_landed(guarded, state, commit, review)
 
     async def land_booked(self, state: TaskState, commit: str) -> tuple[str, ...]:
@@ -221,7 +222,7 @@ class TriggerEngine:
         review :meth:`book_held` booked as it waited, firing every trigger but those
         ``review-rounds`` guards; returns the ids of the tasks queued."""
         await self._hear_landed(state)
-        unguarded = _drop_guarded(self._list_firing_triggers())
+        unguarded = keep_firing_at(self._list_firing_triggers(), "landed")
         return await self._fire_landed(unguarded, state, commit, None)
 
     async def _fire_landed(
@@ -421,7 +422,7 @@ class TriggerEngine:
 
     async def _batch_firing(self, review: ReviewRound) -> _Fired:
         job = review.job
-        guarded = _keep_guarded(self._list_firing_triggers())
+        guarded = keep_firing_at(self._list_firing_triggers(), "booked")
         fields = {"role": CODER, "origin": job.origin, REVIEW_FIELD: "batch"}
         event = TriggerEvent(TASK_LANDED, fields, commits=job.commits)
         if job.scope == "verdicts":
@@ -645,16 +646,6 @@ def _queue_for(
 def _choose_template(trigger: Trigger, brief: Brief) -> str:
     assert trigger.prompt is not None
     return VERDICT_CHECK_TEMPLATE if brief == "verdicts" else trigger.prompt
-
-
-def _keep_guarded(triggers: Mapping[str, Trigger]) -> dict[str, Trigger]:
-    return {name: trigger for name, trigger in triggers.items() if REVIEW_ROUNDS in trigger.guards}
-
-
-def _drop_guarded(triggers: Mapping[str, Trigger]) -> dict[str, Trigger]:
-    return {
-        name: trigger for name, trigger in triggers.items() if REVIEW_ROUNDS not in trigger.guards
-    }
 
 
 def _holds_diff(review: ReviewRound | None, role: str) -> bool:

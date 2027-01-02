@@ -958,6 +958,21 @@ def narrow_to_raised(
     }
 
 
+type ReviewMoment = Literal["booked", "landed"]
+
+
+def keep_firing_at(triggers: Mapping[str, Trigger], moment: ReviewMoment) -> dict[str, Trigger]:
+    """The ``triggers`` that fire at ``moment``, by name, in their order: as a review is booked,
+    such as held work's as it's committed waiting or a batch's, those ``review-rounds`` guards;
+    as work whose review was booked lands, every other."""
+    booked = moment == "booked"
+    return {
+        name: trigger
+        for name, trigger in triggers.items()
+        if (REVIEW_ROUNDS in trigger.guards) == booked
+    }
+
+
 def can_queue_reviews(triggers: Mapping[str, Trigger], roles: Collection[str]) -> bool:
     return any(
         trigger.enabled and REVIEW_ROUNDS in trigger.guards and _acts(trigger, roles)
