@@ -49,10 +49,11 @@ Each suggestion is a coder's task in four parts, Where, Change, Keep and Done, q
 text to write and naming the findings behind it by session, task and finding id:
 
 - **A new lesson**, when one cause appears in findings of three or more different tasks. The skill
-  holds at most eight lessons; with eight already, the new one replaces the one whose kind has had
+  holds at most nine lessons; with nine already, the new one replaces the one whose kind has had
   the fewest findings lately, and the suggestion says few findings may mean that lesson is working,
-  with the counts of its kind's findings from before and after it landed, where they exist. A
-  first lesson also creates the skill and adds `lessons` to every `[[skills]]` entry's `use`.
+  with the counts of its kind's findings from before and after it landed, where they exist. The
+  limit is nine, not eight, since the `misplaced_rule` lesson, removed for having the fewest
+  findings, drew 12 findings in the next 80 planned commits. A first lesson also creates the skill and adds `lessons` to every `[[skills]]` entry's `use`.
 - **A check in place of a lesson**, when findings of the lesson's kind come from three or more
   tasks within the 20 commits after it landed: a lint rule, a type change or a test that fails on
   the mistake, as the scan in `tests/test_contracts.py` does for the parameter limit, with its rule

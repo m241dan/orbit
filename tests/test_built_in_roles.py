@@ -57,6 +57,12 @@ FOLDER = files("orbit.agent.external") / "instructions"
 READS = ["docs/configuration/roles.md", ".orbit/skills/**/*.md"]
 ROLES_DOC = Path(__file__).parent.parent / "docs" / "configuration" / "roles.md"
 PROJECT_SKILLS = Path(__file__).parent.parent / ".orbit" / "skills"
+LESSONS_DOC = Path(__file__).parent.parent / "docs" / "reviews" / "lessons.md"
+LESSONS_LIMIT = 9
+MISPLACED_RULE_LESSON = (
+    "9. **misplaced_rule**: which layer owns each new rule? Put each decision in Domain, as a"
+    " function of its inputs, and have Application ask it."
+)
 ORBIT_SKILL = PROJECT_SKILLS / "orbit" / "SKILL.md"
 INSTRUCTION_FILES = {
     **{name: f"{name}.md" for name in PINNED_ROLE_NAMES},
@@ -605,7 +611,7 @@ LESSONS_WRITER_RULES = (
     "few findings may mean the lesson is working",
     "the counts of its kind's findings from before and after the lesson landed",
     "as the scan in `tests/test_contracts.py` turns the parameter limit into a test",
-    "The skill holds at most eight lessons.",
+    "The skill holds at most nine lessons.",
     "Suggest nothing when nothing repeats",
 )
 
@@ -614,6 +620,18 @@ LESSONS_WRITER_RULES = (
 def test_the_lessons_writer_is_told_each_of_its_rules(rule: str) -> None:
     text = " ".join(read_shipped_roles()[LESSONS_WRITER].instructions.split())
     assert rule in text
+
+
+def test_the_projects_lessons_are_nine_the_last_on_misplaced_rules() -> None:
+    skill = (PROJECT_SKILLS / "lessons" / "SKILL.md").read_text()
+    lessons = re.findall(r"^\d+\. \*\*.*$", skill, flags=re.MULTILINE)
+    assert len(lessons) == LESSONS_LIMIT
+    assert lessons[-1] == MISPLACED_RULE_LESSON
+
+
+def test_neither_the_lessons_writer_nor_its_concept_keeps_the_old_limit() -> None:
+    texts = (read_shipped_roles()[LESSONS_WRITER].instructions, LESSONS_DOC.read_text())
+    assert not [text for text in texts if "at most eight" in " ".join(text.split())]
 
 
 def test_the_review_roles_and_planner_read_but_leave_changes_to_the_coder() -> None:

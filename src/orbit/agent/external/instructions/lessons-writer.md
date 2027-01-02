@@ -40,7 +40,7 @@ finding id.
 
 - **A new lesson**, when one cause appears in findings of three or more different tasks: a
   question asked at the moment it applies, with the action that answers it. The skill holds at
-  most eight lessons. With eight already, the new one replaces the weakest: the one whose kind
+  most nine lessons. With nine already, the new one replaces the weakest: the one whose kind
   has had the fewest findings lately. Say in the suggestion that few findings may mean the lesson
   is working, and give the counts of its kind's findings from before and after the lesson landed,
   where they exist.
