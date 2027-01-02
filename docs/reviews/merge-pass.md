@@ -41,7 +41,8 @@ The reviewer checks each finding against the code, what the task asked, the task
 commits landed since, reading the plan's record and the concepts covering the code a finding
 names when the finding touches them, found by searching the concepts' `title:` and `description:`
 lines (see [Finding concepts](../planning/plan-records.md#finding-concepts)), and groups related
-ones, such as a bug and the test that would have caught it, into one task, ranks them by severity, and files the most severe within the cap with
+ones, such as a bug and the test that would have caught it, into one task, keeping each task that changes behaviour as small as it logically can be
+(one change that makes sense on its own), ranks them by severity, and files the most severe within the cap with
 `suggest_task` (a title, kept to one line, and a prompt in four parts: Where, with the reviewed
 task's `Plan:` line, Change, Keep and Done), naming the findings each covers and its severity,
 `blocking` only for a blocking finding that holds up and is proven or has no proof line; an
@@ -64,7 +65,11 @@ A fix that does none of these gets none.
 It puts all of the review's small findings, those that aren't blocking and whose fix changes no
 behaviour (tests, docs, or moving a rule to its right place), into one task, with a Where, Change
 and Done entry for each, naming every finding it covers. A test or docs finding about a bug goes
-with that bug's task instead, and a blocking finding never goes into the small-fix task. As with
+with that bug's task instead, and a blocking finding never goes into the small-fix task. It titles
+the small-fix task by the reviewed change or the places its fixes touch, such as "Tidy tests and
+docs of <change>", never a generic label such as "Tidy the small fixes": a later review's
+suggestion with the same title as an earlier one's would be refused as a repeat (below), and its
+small findings dismissed as covered. As with
 any task naming several findings, the first is recorded `filed` and the rest `merged` into it, and
 when that task lands all of them are recorded `fixed`.
 

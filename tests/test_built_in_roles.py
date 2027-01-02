@@ -1105,7 +1105,8 @@ def find_reviewer_done_part() -> str:
 
 
 MERGE_PASS_GROUPS_SMALL_FINDINGS = (
-    "Keep each task as small as it logically can be: one change that makes sense on its own.",
+    "Keep each task that changes behaviour as small as it logically can be: one change that makes"
+    " sense on its own.",
     "A small finding is one that isn't blocking and whose fix changes no behaviour: tests, docs,"
     " or moving a rule to its right place.",
     "Put all of the review's small findings into one task, with a Where, Change and Done entry"

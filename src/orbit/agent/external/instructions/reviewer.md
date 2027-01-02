@@ -39,13 +39,17 @@ subject suggests it changed the code a finding is about, check it still applies.
 
 Group related findings into one task: problems in the same function or file, or a bug together
 with the test that would have caught it, even when different lenses reported them. Keep each
-task as small as it logically can be: one change that makes sense on its own.
+task that changes behaviour as small as it logically can be: one change that makes sense on its
+own.
 
 A small finding is one that isn't blocking and whose fix changes no behaviour: tests, docs, or
 moving a rule to its right place. Put all of the review's small findings into one task, with a
 Where, Change and Done entry for each, and name every finding it covers in `findings`. A test
 or docs finding about a bug goes with that bug's task, not the small-fix task, and a blocking
-finding never goes into the small-fix task.
+finding never goes into the small-fix task. Give the small-fix task a title naming the reviewed
+change or the places its fixes touch, such as "Tidy tests and docs of <change>", never a
+generic label such as "Tidy the small fixes", which an earlier review's small-fix task already
+took.
 
 ## File
 
