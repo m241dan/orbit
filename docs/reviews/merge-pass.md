@@ -61,6 +61,13 @@ same seven rows the planner gives a task (**Held or stacked**, **Fix chain**, **
 or "can't happen, because" and the reason, and the coder writes a test for each expected result.
 A fix that does none of these gets none.
 
+It puts all of the review's small findings, those that aren't blocking and whose fix changes no
+behaviour (tests, docs, or moving a rule to its right place), into one task, with a Where, Change
+and Done entry for each, naming every finding it covers. A test or docs finding about a bug goes
+with that bug's task instead, and a blocking finding never goes into the small-fix task. As with
+any task naming several findings, the first is recorded `filed` and the rest `merged` into it, and
+when that task lands all of them are recorded `fixed`.
+
 ## Deciding every finding
 
 A task a trigger queues on `reviews_finished` is the review's merge pass, and it must decide every

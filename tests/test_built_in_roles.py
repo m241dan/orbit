@@ -1104,6 +1104,24 @@ def find_reviewer_done_part() -> str:
     return text[text.index("**Done**: ") : text.index("**findings**: ")]
 
 
+MERGE_PASS_GROUPS_SMALL_FINDINGS = (
+    "Keep each task as small as it logically can be: one change that makes sense on its own.",
+    "A small finding is one that isn't blocking and whose fix changes no behaviour: tests, docs,"
+    " or moving a rule to its right place.",
+    "Put all of the review's small findings into one task, with a Where, Change and Done entry"
+    " for each, and name every finding it covers in `findings`.",
+    "A test or docs finding about a bug goes with that bug's task, not the small-fix task, and a"
+    " blocking finding never goes into the small-fix task.",
+)
+
+
+def test_the_merge_pass_groups_the_reviews_small_findings_into_one_task() -> None:
+    text = reviewer_text()
+    check = text[text.index("## Check") : text.index("## File")]
+    for passage in MERGE_PASS_GROUPS_SMALL_FINDINGS:
+        assert passage in check, passage
+
+
 def test_the_planner_gives_a_task_that_meets_the_rule_a_case_table_in_its_done_part() -> None:
     bullet = find_prompt_part(planner_text(), "Done")
     for passage in list_case_table_passages("task"):

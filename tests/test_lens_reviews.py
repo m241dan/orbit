@@ -1308,6 +1308,27 @@ async def test_a_filed_task_landing_or_giving_up_shows_fixed_or_given_up_after_i
     assert list_finding_states(store.last.tasks) == list_finding_states(snapshot.tasks)
 
 
+async def test_one_task_filed_with_three_findings_landing_records_all_three_fixed() -> None:
+    store, seen = FakeStore(), list[LaneSnapshot]()
+    merge = merges(("Tidy the small fixes", ("F1", "F2", "F3")))
+    session = merging(watching(store, seen), reports(), reports(), merge=merge, store=store)
+    await start(session)
+    await asyncio.wait_for(settle(session), 10)
+    snapshot = await snapshot_of(session)
+    await session.close()
+
+    assert outcomes(seen[0]) == [
+        ("F1", "filed", "5", None),
+        ("F2", "merged", "5", None),
+        ("F3", "merged", "5", None),
+    ]
+    assert read_reviews(store).groups == {}
+    assert list_finding_states(snapshot.tasks) == {
+        "2": [("F1", "fixed", "5")],
+        "3": [("F2", "fixed", "5"), ("F3", "fixed", "5")],
+    }
+
+
 async def test_a_merge_pass_giving_up_shows_the_findings_it_left_unanswered() -> None:
     async def files_then_gives_up(call: Call) -> TurnEndReason:
         await call("get_task")
