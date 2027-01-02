@@ -25,6 +25,7 @@ from tests.agent_fakes import (
     claims_done,
     events_until,
     idle,
+    list_events_of,
     proposes_two,
     read_notices,
     send,
@@ -97,10 +98,6 @@ async def test_at_another_depth_drafts_proposed_hearing_a_reply_stay_drafts() ->
     assert {state.status for state in board_of(session).tasks} == {"draft"}
 
 
-def ended(events: list[Event]) -> list[AutoEnded]:
-    return [event for event in events if isinstance(event, AutoEnded)]
-
-
 @pytest.mark.parametrize(
     ("hearing", "outcome", "summary"),
     [(finishes, AUTO_DONE, "Built."), (chats, AUTO_PLANNED_NOTHING, "")],
@@ -121,5 +118,7 @@ async def test_a_wake_up_turn_that_consults_is_judged_by_the_turn_hearing_the_re
     events += await events_until(session, lambda event: isinstance(event, AutoEnded))
     await session.close()
 
-    assert ended(events) == [AutoEnded(outcome=outcome, phases=1, summary=summary)]
+    assert list_events_of(AutoEnded, events) == [
+        AutoEnded(outcome=outcome, phases=1, summary=summary)
+    ]
     assert len(launcher.planner_turns) == 0

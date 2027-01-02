@@ -1,17 +1,20 @@
 from orbit.protocol import (
     AUTO_PLANNER_FAILED,
     AutoEnded,
-    Event,
     PlannerDepth,
     SetPlannerDepth,
 )
-from tests.agent_fakes import board_of, plan, proposes_two, read_notices, send, session_for
+from tests.agent_fakes import (
+    board_of,
+    list_events_of,
+    plan,
+    proposes_two,
+    read_notices,
+    send,
+    session_for,
+)
 
 CRASHED = "Claude Code crashed: Bearer made-up-token-0123456789 was refused."
-
-
-def ended(events: list[Event]) -> list[AutoEnded]:
-    return [event for event in events if isinstance(event, AutoEnded)]
 
 
 async def test_a_failed_planner_turn_at_auto_ends_auto_with_its_error_and_accepts_nothing() -> None:
@@ -23,10 +26,10 @@ async def test_a_failed_planner_turn_at_auto_ends_auto_with_its_error_and_accept
     await session.close()
 
     reason = "Claude Code crashed: Bearer [redacted:bearer-token] was refused."
-    assert ended(events) == [
+    assert list_events_of(AutoEnded, events) == [
         AutoEnded(outcome=AUTO_PLANNER_FAILED, phases=0, summary="", reason=reason)
     ]
-    assert "made-up-token-0123456789" not in repr(ended(events))
+    assert "made-up-token-0123456789" not in repr(list_events_of(AutoEnded, events))
     assert {state.status for state in board_of(session).tasks} == {"draft"}
     assert read_notices(events)[-1] == (
         f"Auto stopped: the planner's turn failed ({reason}). Send a message to carry on."
@@ -43,7 +46,7 @@ async def test_a_planner_turn_cut_off_by_the_usage_limit_at_auto_waits_without_e
     events = await plan(session, "Add a fast flag.")
     await session.close()
 
-    assert ended(events) == []
+    assert list_events_of(AutoEnded, events) == []
     assert any("carries on by itself" in notice for notice in read_notices(events))
 
 
@@ -55,7 +58,7 @@ async def test_a_planner_turn_cut_off_by_an_outage_at_auto_waits_without_ending_
     events = await plan(session, "Add a fast flag.")
     await session.close()
 
-    assert ended(events) == []
+    assert list_events_of(AutoEnded, events) == []
     assert any("carries on by itself" in notice for notice in read_notices(events))
 
 
@@ -68,5 +71,5 @@ async def test_a_failed_planner_turn_at_another_depth_ends_no_auto() -> None:
     events = await plan(session, "Add a fast flag.")
     await session.close()
 
-    assert ended(events) == []
+    assert list_events_of(AutoEnded, events) == []
     assert not any("Auto stopped" in notice for notice in read_notices(events))

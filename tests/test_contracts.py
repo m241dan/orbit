@@ -1956,6 +1956,41 @@ def test_the_noun_baseline_grows_no_larger_than_its_pinned_size() -> None:
     )
 
 
+INLINE_FILTER_BASELINE_SIZE = 215
+"""How many inline ``isinstance`` filters the tests hold; lower it as they move onto
+``list_events_of``, never raise it."""
+INLINE_FILTER = re.compile(
+    r"\[\s*(\w+)\s+for\s+\1\s+in\s+[^\[\]]+?\s+if\s+isinstance\(\s*\1\s*,[^\[\]]*?\)\s*\]"
+)
+
+
+def _count_inline_filters(source: str) -> int:
+    return sum(1 for _ in INLINE_FILTER.finditer(source))
+
+
+def test_inline_filters_are_counted_only_where_the_item_itself_is_kept() -> None:
+    source = (
+        "a = [e for e in events "
+        "if isinstance(e, Notice)]\n"
+        "b = [\n    event\n    for event in self.posted\n    if isinstance(event, AutoEnded)\n]\n"
+        "c = [e.message for e in events if isinstance(e, Notice)]\n"
+        "d = list_events_of(Notice, events)\n"
+    )
+    assert _count_inline_filters(source) == 2
+
+
+def test_inline_filters_in_tests_grow_no_larger_than_their_pinned_size() -> None:
+    count = sum(_count_inline_filters(path.read_text()) for path in TESTS.rglob("*.py"))
+    assert count <= INLINE_FILTER_BASELINE_SIZE, (
+        f"the tests hold {count} inline isinstance filters, more than "
+        f"{INLINE_FILTER_BASELINE_SIZE}: pick events with list_events_of from tests/agent_fakes.py"
+    )
+    assert count == INLINE_FILTER_BASELINE_SIZE, (
+        f"the tests hold {count} inline isinstance filters: lower INLINE_FILTER_BASELINE_SIZE "
+        "to match"
+    )
+
+
 EXAMPLE_FUNCTIONS = (
     "class Panel:\n"
     "    def __init__(self) -> None: ...\n"

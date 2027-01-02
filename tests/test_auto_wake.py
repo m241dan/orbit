@@ -29,6 +29,7 @@ from tests.agent_fakes import (
     gated_planner,
     gives_up,
     idle,
+    list_events_of,
     of_type,
     proposes_two,
     queued,
@@ -115,11 +116,11 @@ async def test_finish_goal_ends_the_goal_with_a_notice_and_auto_ended_once_idle(
     events: list[Event] = await events_until(session, of_type(AutoEnded))
     await settled()
     assert replies == [Reply("Marked the goal done.")]
-    assert [e for e in events if isinstance(e, AutoEnded)] == [
+    assert list_events_of(AutoEnded, events) == [
         AutoEnded(outcome="done", phases=1, summary="The flag works.")
     ]
     done = "Auto: the goal is done after 1 phase. The flag works."
-    assert done in [e.message for e in events if isinstance(e, Notice)]
+    assert done in [e.message for e in list_events_of(Notice, events)]
     assert len(planner_prompts(launcher)) == 2
     await session.close()
 
@@ -173,7 +174,7 @@ async def test_a_session_reopened_after_finish_goal_doesnt_wake() -> None:
     events = await opened(session, ActivateSession(session="auth"))
     await settled()
     assert launcher.launches == []
-    assert [e for e in events if isinstance(e, AutoEnded)] == []
+    assert list_events_of(AutoEnded, events) == []
     await session.close()
 
 
@@ -215,7 +216,7 @@ async def auto_ends_after_reopening(store: FakeStore) -> list[AutoEnded]:
     await opened(session, ActivateSession(session="auth"))
     await send(session, RunTasks())
     await settled()
-    ended = [event for event in queued(session) if isinstance(event, AutoEnded)]
+    ended = list_events_of(AutoEnded, queued(session))
     await session.close()
     return ended
 

@@ -39,13 +39,14 @@ from tests.agent_fakes import (
     board,
     claims_done,
     files,
+    last_of,
     reports,
     send,
     session_for,
     settle,
     verifies,
 )
-from tests.session_builders import last_of, messages, opened, saved, store_with, switching
+from tests.session_builders import messages, opened, saved, store_with, switching
 from tests.task_rows_helpers import reread
 
 SUPER_TASKS = [(role, SUPER_REVIEW, None, "completed") for role in SUPER_LENS_REVIEWERS]

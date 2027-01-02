@@ -155,7 +155,7 @@ async def decided(decision: ApprovalDecision, *after: str) -> tuple[list[Event],
 async def test_allowing_runs_the_consultation() -> None:
     events, _ = await decided("allow")
     assert ApprovalDecided(consultation=2, decision="allow") in events
-    assert sole([e for e in events if answering(2)(e)], ConsultationAnswered).interrupted is None
+    assert sole(ConsultationAnswered, [e for e in events if answering(2)(e)]).interrupted is None
 
 
 async def test_allowing_once_holds_the_next_past_the_limit() -> None:
@@ -172,7 +172,7 @@ async def test_allowing_for_the_hour_lets_the_role_consult_freely() -> None:
 async def test_denying_answers_it_as_declined() -> None:
     events, _ = await decided("deny")
     assert ApprovalDecided(consultation=2, decision="deny") in events
-    answer = sole([e for e in events if answering(2)(e)], ConsultationAnswered)
+    answer = sole(ConsultationAnswered, [e for e in events if answering(2)(e)])
     assert (answer.reply, answer.interrupted) == ("", "you declined it")
 
 
@@ -216,7 +216,7 @@ async def test_one_held_with_no_frontend_connected_expires_denied_after_an_hour(
     assert heard == [Reply(ASKED.format(1)), held(2)]
     assert clock.now == EXPIRY.total_seconds()
     assert ApprovalDecided(consultation=2, decision="deny") in taken
-    answer = sole([e for e in taken if answering(2)(e)], ConsultationAnswered)
+    answer = sole(ConsultationAnswered, [e for e in taken if answering(2)(e)])
     assert answer.interrupted == "it expired waiting for approval"
 
 
@@ -398,7 +398,7 @@ async def test_one_held_as_storage_halts_stays_held_to_decide_once_resumed() -> 
     snapshot = await snapshot_of(session)
     pending = [c.number for c in store.last.consultations]
     await send(session, DecideApproval(consultation=2, decision="allow"))
-    answer = sole(await events_until(session, of_type(ConsultationAnswered)), ConsultationAnswered)
+    answer = sole(ConsultationAnswered, await events_until(session, of_type(ConsultationAnswered)))
     await session.close()
 
     assert snapshot.approvals == (requested(2, "Check Y"),)
@@ -449,7 +449,7 @@ async def test_reopening_a_session_left_holding_one_says_it_was_switched() -> No
     session, launcher = await holding_in(store)
     await opened(session, NewSession())
     await send(session, ActivateSession(session="session-1"))
-    answer = sole(await events_until(session, answering(2)), ConsultationAnswered)
+    answer = sole(ConsultationAnswered, await events_until(session, answering(2)))
     await reopened(SWITCHED, launcher)
     await session.close()
 
@@ -509,7 +509,7 @@ async def test_a_switch_cancelled_as_it_opens_leaves_the_one_held_to_decide() ->
     await cancelled_opening(session, store)
     left = [(c.number, c.why) for c in last_of(store, "session-1").consultations]
     await send(session, DecideApproval(consultation=2, decision="allow"))
-    answer = sole(await events_until(session, of_type(ConsultationAnswered)), ConsultationAnswered)
+    answer = sole(ConsultationAnswered, await events_until(session, of_type(ConsultationAnswered)))
     await session.close()
 
     assert left == [(2, "orbit restarted")]
@@ -537,7 +537,7 @@ async def test_a_decision_after_leaving_then_staying_starts_it() -> None:
     session._seats.leave()
     session._seats.stay()
     await send(session, DecideApproval(consultation=2, decision="allow"))
-    answer = sole(await events_until(session, of_type(ConsultationAnswered)), ConsultationAnswered)
+    answer = sole(ConsultationAnswered, await events_until(session, of_type(ConsultationAnswered)))
     await session.close()
 
     assert (answer.consultation, answer.interrupted) == (2, None)

@@ -50,7 +50,7 @@ def host_directory(**options: Any) -> tuple[WorkspaceHost, ScriptedLauncher]:
 def is_refused_unstarted(events: list[Event], launcher: ScriptedLauncher) -> bool:
     said = [(e.code, e.message) for e in events if isinstance(e, ErrorOccurred)]
     refused = said == [(AGENT_FAILED, word_work_refusal(NOT_A_REPOSITORY))]
-    return refused and sole(events, TurnFinished).reason == "error" and launcher.launches == []
+    return refused and sole(TurnFinished, events).reason == "error" and launcher.launches == []
 
 
 async def test_in_a_plain_directory_autopilots_carry_on_ends_in_error_saying_to_run_git_init() -> (
@@ -73,7 +73,7 @@ async def test_in_a_plain_directory_a_consultations_delivery_ends_in_error_the_s
     events = await events_until(session, of_type(TurnFinished))
     await session.close()
 
-    assert sole(events, ConsultationAnswered).interrupted == "orbit restarted"
+    assert sole(ConsultationAnswered, events).interrupted == "orbit restarted"
     assert is_refused_unstarted(events, launcher)
 
 

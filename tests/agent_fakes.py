@@ -2944,9 +2944,17 @@ async def listed(session: WorkspaceHost) -> tuple[SessionSummary, ...]:
     return await session.saved_session.summaries()
 
 
-def sole[E: Event](events: list[Event], kind: type[E]) -> E:
-    [found] = [event for event in events if isinstance(event, kind)]
+def list_events_of[E: Event](kind: type[E], events: Iterable[Event]) -> list[E]:
+    return [event for event in events if isinstance(event, kind)]
+
+
+def sole[E: Event](kind: type[E], events: Iterable[Event]) -> E:
+    [found] = list_events_of(kind, events)
     return found
+
+
+def last_of[E: Event](kind: type[E], events: Iterable[Event]) -> E:
+    return list_events_of(kind, events)[-1]
 
 
 def next_board(tasks: tuple[TaskState, ...], event: Event) -> tuple[TaskState, ...]:
@@ -3309,8 +3317,8 @@ class GatedLog(FakeStore):
         return await super().append(session_id, envelopes)
 
 
-def payloads_of[T](kind: type[T], sent: Sequence[EventEnvelope]) -> list[T]:
-    return [envelope.payload for envelope in sent if isinstance(envelope.payload, kind)]
+def payloads_of[E: Event](kind: type[E], sent: Iterable[EventEnvelope]) -> list[E]:
+    return list_events_of(kind, (envelope.payload for envelope in sent))
 
 
 async def proposes_two(call: Call) -> TurnEndReason:

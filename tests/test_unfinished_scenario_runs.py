@@ -16,7 +16,7 @@ from orbit.protocol import (
     RunTasks,
 )
 from orbit.protocol.scenarios import STUCK_RUNS
-from tests.agent_fakes import FakeStore
+from tests.agent_fakes import FakeStore, list_events_of
 from tests.autopilot_fakes import autopilot_parts
 from tests.scenario_helpers import MARKER, SCENARIO, ScenarioSetRun
 from tests.task_clocks import NOW
@@ -68,11 +68,8 @@ class HeldRun:
         await eventually(lambda: len(self.run.results) >= count)
         self.autopilot.note_scenarios()
 
-    def ended(self) -> list[AutoEnded]:
-        return [event for event in self.announced if isinstance(event, AutoEnded)]
-
     def notices(self) -> list[str]:
-        return [event.message for event in self.announced if isinstance(event, Notice)]
+        return [event.message for event in list_events_of(Notice, self.announced)]
 
     def unrecorded(self, scenario_id: int) -> UnrecordedRuns | None:
         stored = self.run.scenarios.find(scenario_id)
@@ -88,7 +85,9 @@ async def test_a_held_goals_scenario_whose_runs_are_killed_stops_auto_after_stuc
     await held.run_once(STUCK_RUNS)
 
     assert held.unrecorded(scenario_id) == UnrecordedRuns(STUCK_RUNS, NOW, "killed")
-    assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="scenarios_stuck", phases=1, summary="")
+    ]
     assert held.notices()[-1] == (
         f"Auto stopped: approved scenarios can't pass: S{scenario_id} (A late login is refused)"
         " gave no result in its last 3 runs. Send a message to carry on."
@@ -105,7 +104,9 @@ async def test_a_held_goals_scenario_whose_runs_cant_be_prepared_stops_auto_afte
     await held.run_once(STUCK_RUNS)
 
     assert held.unrecorded(scenario_id) == UnrecordedRuns(STUCK_RUNS, NOW, "unprepared")
-    assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="scenarios_stuck", phases=1, summary="")
+    ]
 
 
 async def test_a_killed_run_fires_once_more_and_the_goal_ends_once_that_run_passes() -> None:
@@ -121,7 +122,9 @@ async def test_a_killed_run_fires_once_more_and_the_goal_ends_once_that_run_pass
     ]
     assert held.run.status(scenario_id) == "passing"
     assert held.unrecorded(scenario_id) is None
-    assert held.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="done", phases=1, summary="Built.")
+    ]
 
 
 async def test_a_confirmed_failure_heard_from_a_run_doesnt_stop_auto() -> None:
@@ -133,4 +136,4 @@ async def test_a_confirmed_failure_heard_from_a_run_doesnt_stop_auto() -> None:
 
     assert held.run.status(scenario_id) == "failing"
     assert held.unrecorded(scenario_id) is None
-    assert held.ended() == []
+    assert list_events_of(AutoEnded, held.announced) == []

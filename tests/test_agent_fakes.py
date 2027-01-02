@@ -11,6 +11,8 @@ from orbit.protocol import (
     PLANNER,
     AgentRequest,
     BusyChanged,
+    Event,
+    Notice,
     SendMessage,
     SettingsChanged,
     TurnEndReason,
@@ -24,14 +26,45 @@ from tests.agent_fakes import (
     claims_done,
     events_until,
     idle,
+    last_of,
+    list_events_of,
     send,
     session_for,
     settle,
+    sole,
     start,
     wait_until_settled,
 )
 from tests.memory_fakes import SHARED_GATE, as_pod, as_turn
 from tests.waiting import eventually
+
+MIXED: list[Event] = [
+    Notice(message="first"),
+    BusyChanged(busy=True),
+    Notice(message="second"),
+]
+
+
+def test_listing_events_of_a_kind_keeps_only_that_kind_in_order() -> None:
+    notices = list_events_of(Notice, MIXED)
+    assert [notice.message for notice in notices] == ["first", "second"]
+
+
+def test_listing_events_of_a_kind_absent_from_the_events_gives_none() -> None:
+    assert list_events_of(SettingsChanged, iter(MIXED)) == []
+
+
+def test_the_sole_event_of_a_kind_is_the_only_one_listed() -> None:
+    assert sole(BusyChanged, MIXED) == BusyChanged(busy=True)
+
+
+def test_the_sole_event_of_a_kind_fails_when_there_are_two() -> None:
+    with pytest.raises(ValueError, match="too many values"):
+        sole(Notice, MIXED)
+
+
+def test_the_last_event_of_a_kind_is_the_latest_listed() -> None:
+    assert last_of(Notice, MIXED).message == "second"
 
 
 async def test_events_until_fails_naming_the_event_when_it_never_comes() -> None:

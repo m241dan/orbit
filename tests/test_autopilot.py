@@ -36,6 +36,7 @@ from orbit.protocol import (
     TaskSpec,
     TurnEndReason,
 )
+from tests.agent_fakes import list_events_of
 from tests.autopilot_fakes import autopilot_parts
 from tests.task_clocks import NOW
 
@@ -172,10 +173,7 @@ class Piloted:
         return {state.id: state.status for state in self.board.tasks}
 
     def notices(self) -> list[str]:
-        return [event.message for event in self.posted if isinstance(event, Notice)]
-
-    def ended(self) -> list[AutoEnded]:
-        return [event for event in self.posted if isinstance(event, AutoEnded)]
+        return [event.message for event in list_events_of(Notice, self.posted)]
 
     async def end(self, reason: TurnEndReason = "completed", role: str = PLANNER) -> None:
         await self.autopilot.turn_ended(EndedTurn(role, reason, PROPOSED, runtime=CLAUDE))
@@ -265,7 +263,7 @@ async def test_a_failed_auto_turn_stops_auto_with_its_error_as_the_reason() -> N
     pilot = piloted()
     await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "error", PROPOSED, error="It crashed."))
     assert set(pilot.statuses().values()) == {"draft"}
-    assert pilot.ended() == [
+    assert list_events_of(AutoEnded, pilot.posted) == [
         AutoEnded(outcome=AUTO_PLANNER_FAILED, phases=0, summary="", reason="It crashed.")
     ]
     assert pilot.notices() == [
@@ -281,14 +279,14 @@ async def test_a_failed_auto_turn_leaves_auto_off_so_idle_wakes_nothing() -> Non
     pilot.board.finish("1", "completed", NOW, "")
     pilot.autopilot.note_idle()
     assert pilot.carried_on == []
-    assert [event.phases for event in pilot.ended()] == [1]
+    assert [event.phases for event in list_events_of(AutoEnded, pilot.posted)] == [1]
 
 
 async def test_a_failed_auto_turns_reason_holds_no_token() -> None:
     pilot = piloted()
     error = "Request failed: Authorization: Bearer made-up-token-123456 was refused"
     await pilot.autopilot.turn_ended(EndedTurn(PLANNER, "error", (), error=error))
-    [ended] = pilot.ended()
+    [ended] = list_events_of(AutoEnded, pilot.posted)
     assert ended.reason is not None
     assert "made-up-token-123456" not in ended.reason
     assert ended.reason.startswith("Request failed: Authorization: Bearer [redacted")

@@ -82,6 +82,7 @@ from tests.agent_fakes import (
     claims_done,
     halt_of,
     lane_of,
+    last_of,
     read_reviews,
     send,
     session_for,
@@ -92,7 +93,7 @@ from tests.habitat_fakes import CHECKOUTS, FakeCheckouts, FakeSpecCopies
 from tests.habitat_path import LOCAL_HABITATS, LOCAL_MIRROR
 from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import LandingTree, SetSteps
-from tests.session_builders import last_of, opened, saved, store_with
+from tests.session_builders import opened, saved, store_with
 from tests.sleep_clocks import Waits
 from tests.telemetry_helpers import Traced, read_attributes
 from tests.waiting import eventually

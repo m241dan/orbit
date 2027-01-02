@@ -49,6 +49,7 @@ from tests.agent_fakes import (
     claims_done,
     close,
     events_until,
+    last_of,
     of_type,
     read_reviews,
     send,
@@ -59,7 +60,7 @@ from tests.agent_fakes import (
     super_every,
 )
 from tests.loop_quiet import quiet_within
-from tests.session_builders import last_of, messages, opened, saved, store_with, switching
+from tests.session_builders import messages, opened, saved, store_with, switching
 from tests.telemetry_helpers import Traced, linked_to
 from tests.waiting import eventually
 

@@ -44,6 +44,7 @@ from tests.agent_fakes import (
     claims_done,
     events_until,
     gated_planner,
+    last_of,
     loses_resume,
     of_type,
     plan,
@@ -55,7 +56,7 @@ from tests.agent_fakes import (
 )
 from tests.attach_fakes import outcome, snapshot_in, stored, viewing, workspace
 from tests.connection_helpers import joined, received, say
-from tests.session_builders import last_of, on_claude, opened, saved, store_with
+from tests.session_builders import on_claude, opened, saved, store_with
 
 DEPTHS: Mapping[PlannerDepth, str] = {
     "technical": "## Depth: technical\n\nAsk about the design too.",

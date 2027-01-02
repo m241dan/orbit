@@ -61,6 +61,7 @@ from tests.agent_fakes import (
     files,
     gives_up,
     lane_of,
+    last_of,
     reports,
     send,
     session_for,
@@ -69,7 +70,7 @@ from tests.agent_fakes import (
 )
 from tests.habitat_fakes import FakeCheckouts
 from tests.habitat_path import LOCAL_MIRROR
-from tests.session_builders import last_of, opened, store_with
+from tests.session_builders import opened, store_with
 from tests.telemetry_helpers import Traced
 from tests.waiting import eventually
 

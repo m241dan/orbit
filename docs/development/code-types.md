@@ -112,6 +112,15 @@ longer than it fails, asking for the new function to be named as a verb, and a s
 until the constant is lowered to match. The web app's functions are held to the same verbs, with
 their own baseline, `web_nouns`, as [the web app's code](web-frontend.md#names) says.
 
+## Picking events in tests
+
+Tests pick the events of a kind with `list_events_of(kind, events)` in `tests/agent_fakes.py`,
+typed to the kind, with `sole(kind, events)` and `last_of(kind, events)` built on it and
+`payloads_of(kind, envelopes)` beside them, all taking the kind first. The inline
+`[e for e in events if isinstance(e, Kind)]` copies still in the tests are counted by a contract
+in `tests/test_contracts.py`: `INLINE_FILTER_BASELINE_SIZE` pins the count, so a new copy fails,
+and moving one onto the helper fails until the constant is lowered to match.
+
 ## Duration constants
 
 Units live in types, as the `code-style` skill says, so a module-level duration is a

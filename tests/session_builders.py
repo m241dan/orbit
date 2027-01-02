@@ -72,10 +72,6 @@ def switching(
     return built, launcher
 
 
-def last_of[E](kind: type[E], events: list[Event]) -> E:
-    return [e for e in events if isinstance(e, kind)][-1]
-
-
 def messages(kind: type[Notice] | type[ErrorOccurred], events: list[Event]) -> list[str]:
     return [e.message for e in events if isinstance(e, kind)]
 

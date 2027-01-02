@@ -55,6 +55,7 @@ from tests.agent_fakes import (
     Script,
     Steps,
     agents_for,
+    list_events_of,
     send,
     serve_workspace,
     session_for,
@@ -104,11 +105,8 @@ class Held:
         )
         return Autopilot(parts)
 
-    def ended(self) -> list[Event]:
-        return [event for event in self.announced if isinstance(event, AutoEnded)]
-
     def notices(self) -> list[str]:
-        return [event.message for event in self.announced if isinstance(event, Notice)]
+        return [event.message for event in list_events_of(Notice, self.announced)]
 
 
 def approved(status: ScenarioStatus = "waiting", **fields: Any) -> StoredScenario:
@@ -141,10 +139,12 @@ async def test_a_goal_whose_approved_scenario_fails_ends_once_its_fix_lands_and_
     autopilot, (task_id,) = await finished_phase(held, "completed")
     held.scenarios = [approved("failing", needs=(task_id,), fix_attempts=1)]
     autopilot.note_idle()
-    assert held.ended() == []
+    assert list_events_of(AutoEnded, held.announced) == []
     held.scenarios = [approved("passing", needs=(task_id,), fix_attempts=1)]
     autopilot.note_idle()
-    assert held.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="done", phases=1, summary="Built.")
+    ]
     assert len(held.woken) == 1
     assert autopilot.state.goal == ENDED_GOAL
 
@@ -153,7 +153,9 @@ async def test_a_goal_with_no_scenarios_ends_at_idle_as_before() -> None:
     held = Held()
     autopilot, _ = await finished_phase(held, "completed")
     autopilot.note_idle()
-    assert held.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="done", phases=1, summary="Built.")
+    ]
 
 
 async def test_a_scenario_out_of_fixes_stops_auto_and_tells_the_owner_why() -> None:
@@ -161,7 +163,9 @@ async def test_a_scenario_out_of_fixes_stops_auto_and_tells_the_owner_why() -> N
     autopilot, (task_id,) = await finished_phase(held, "completed")
     held.scenarios = [approved("failing", needs=(task_id,), fix_attempts=2)]
     autopilot.note_idle()
-    assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="scenarios_stuck", phases=1, summary="")
+    ]
     assert held.notices()[-1] == (
         "Auto stopped: approved scenarios can't pass: S1 (A late login is refused) still fails"
         " after 2 fixes. Send a message to carry on."
@@ -174,10 +178,12 @@ async def test_a_scenario_a_run_is_going_for_holds_the_goal_open_without_stoppin
     autopilot, (task_id,) = await finished_phase(held, "completed")
     held.scenarios = [approved(needs=(task_id,), write_attempts=3)]
     autopilot.note_idle()
-    assert held.ended() == []
+    assert list_events_of(AutoEnded, held.announced) == []
     held.running = frozenset()
     autopilot.note_scenarios()
-    assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="scenarios_stuck", phases=1, summary="")
+    ]
 
 
 @pytest.mark.parametrize("reason", ["killed", "unprepared"])
@@ -188,11 +194,13 @@ async def test_a_scenario_whose_runs_gave_no_result_stuck_runs_times_stops_the_h
     autopilot, (task_id,) = await finished_phase(held, "completed")
     held.scenarios = [approved(needs=(task_id,))]
     autopilot.note_scenarios()
-    assert held.ended() == []
+    assert list_events_of(AutoEnded, held.announced) == []
     held.running = frozenset()
     held.scenarios = [approved(needs=(task_id,), unrecorded=UnrecordedRuns(3, NOW, reason))]
     autopilot.note_scenarios()
-    assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="scenarios_stuck", phases=1, summary="")
+    ]
     assert held.notices()[-1] == (
         "Auto stopped: approved scenarios can't pass: S1 (A late login is refused) gave no"
         " result in its last 3 runs. Send a message to carry on."
@@ -204,7 +212,7 @@ async def test_a_scenario_whose_runs_gave_no_result_fewer_times_holds_the_goal_o
     autopilot, (task_id,) = await finished_phase(held, "completed")
     held.scenarios = [approved(needs=(task_id,), unrecorded=UnrecordedRuns(2, NOW, "killed"))]
     autopilot.note_scenarios()
-    assert held.ended() == []
+    assert list_events_of(AutoEnded, held.announced) == []
 
 
 async def test_a_held_goals_scenario_whose_failure_is_confirmed_waits_for_its_arbiter() -> None:
@@ -215,7 +223,7 @@ async def test_a_held_goals_scenario_whose_failure_is_confirmed_waits_for_its_ar
     held.scenarios = [approved("failing", needs=(task_id,), fix_attempts=0)]
     held.running = frozenset()
     autopilot.note_scenarios()
-    assert held.ended() == []
+    assert list_events_of(AutoEnded, held.announced) == []
 
 
 async def test_a_held_goals_scenario_reopened_as_its_fix_lands_waits_for_its_rerun() -> None:
@@ -225,10 +233,12 @@ async def test_a_held_goals_scenario_reopened_as_its_fix_lands_waits_for_its_rer
     autopilot.note_scenarios()
     held.scenarios = [approved(needs=(task_id,), fix_attempts=1)]
     autopilot.note_scenarios()
-    assert held.ended() == []
+    assert list_events_of(AutoEnded, held.announced) == []
     held.scenarios = [approved("passing", needs=(task_id,), fix_attempts=1)]
     autopilot.note_scenarios()
-    assert held.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="done", phases=1, summary="Built.")
+    ]
 
 
 async def test_a_killed_run_with_another_due_waits_for_it_and_ends_the_goal_as_it_passes() -> None:
@@ -236,11 +246,13 @@ async def test_a_killed_run_with_another_due_waits_for_it_and_ends_the_goal_as_i
     autopilot, (task_id,) = await finished_phase(held, "completed")
     held.scenarios = [approved(needs=(task_id,), unrecorded=UnrecordedRuns(3, NOW, "killed"))]
     autopilot.note_scenarios()
-    assert held.ended() == []
+    assert list_events_of(AutoEnded, held.announced) == []
     held.scenarios = [approved("passing", needs=(task_id,))]
     held.running = frozenset()
     autopilot.note_scenarios()
-    assert held.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="done", phases=1, summary="Built.")
+    ]
 
 
 async def test_hearing_of_scenarios_wakes_nothing_while_the_goal_isnt_done() -> None:
@@ -273,7 +285,9 @@ async def test_a_draft_of_the_done_turn_that_fails_under_a_scenario_stops_auto()
     await autopilot.turn_ended(EndedTurn(PLANNER, "completed", (draft,), done="Built."))
     held.board.finish(draft, "error", NOW, "")
     autopilot.note_idle()
-    assert held.ended() == [AutoEnded(outcome="scenarios_stuck", phases=1, summary="")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="scenarios_stuck", phases=1, summary="")
+    ]
     assert held.notices()[-1] == (
         f"Auto stopped: approved scenarios can't pass: S1 (A late login is refused) covers task"
         f" {draft}, which didn't land. Send a message to carry on."
@@ -464,7 +478,9 @@ async def test_a_held_goals_scenario_retired_no_longer_holds_it_open() -> None:
     autopilot, (task_id,) = await finished_phase(held, "completed")
     held.scenarios = [approved("failing", needs=(task_id,), fix_attempts=1)]
     autopilot.note_scenarios()
-    assert held.ended() == []
+    assert list_events_of(AutoEnded, held.announced) == []
     held.scenarios = [retire_scenario(held.scenarios[0])]
     autopilot.note_scenarios()
-    assert held.ended() == [AutoEnded(outcome="done", phases=1, summary="Built.")]
+    assert list_events_of(AutoEnded, held.announced) == [
+        AutoEnded(outcome="done", phases=1, summary="Built.")
+    ]

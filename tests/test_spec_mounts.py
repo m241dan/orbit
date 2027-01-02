@@ -515,7 +515,7 @@ async def test_a_conversational_turn_whose_copy_cant_be_written_fails_and_the_ne
     assert [(e.code, e.message) for e in events if isinstance(e, ErrorOccurred)] == [
         (AGENT_FAILED, "disk full")
     ]
-    assert sole(events, TurnFinished).reason == "error"
+    assert sole(TurnFinished, events).reason == "error"
     [spec] = conversing.specs()
     assert len(find_spec_binds(spec.binds)) == 1
 

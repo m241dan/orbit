@@ -46,6 +46,7 @@ from tests.agent_fakes import (
     fetch_usage_unseen,
     greet,
     host_for,
+    last_of,
     of_type,
     put_on_board,
     send,
@@ -55,11 +56,6 @@ from tests.agent_fakes import (
 )
 from tests.connection_helpers import published
 from tests.waiting import eventually
-
-
-def last_of[E](kind: type[E], events: list[Event]) -> E:
-    return [e for e in events if isinstance(e, kind)][-1]
-
 
 TASKS = (TaskSpec(prompt="Add a flag."), TaskSpec(prompt="Document it."))
 

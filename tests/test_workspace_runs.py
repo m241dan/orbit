@@ -340,7 +340,7 @@ async def test_a_cancelled_planner_turn_leaves_its_workroom_to_the_next_until_cl
 
 async def test_a_failed_planner_turn_leaves_its_workroom_to_the_next_until_closed() -> None:
     session, launcher, checkouts = planning_in_none(fails_to_start, chats)
-    assert sole(await plan(session, "Plan it."), TurnFinished).reason == "error"
+    assert sole(TurnFinished, await plan(session, "Plan it.")).reason == "error"
     assert checkouts.dropped == []
     await plan(session, "Again.")
     assert cwds(launcher) == [placed("workroom-1")] * 2
@@ -356,7 +356,7 @@ async def test_a_planner_turn_whose_workroom_cant_be_made_ends_in_error() -> Non
     assert [(e.code, e.message) for e in events if isinstance(e, ErrorOccurred)] == [
         (AGENT_FAILED, "disk full")
     ]
-    assert sole(events, TurnFinished).reason == "error"
+    assert sole(TurnFinished, events).reason == "error"
     checkouts.make_failure = None
     await plan(session, "Again.")
     assert cwds(launcher) == [placed("workroom-2")]

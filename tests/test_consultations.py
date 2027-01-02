@@ -152,7 +152,7 @@ async def test_a_consultation_is_answered_and_its_reply_starts_the_idle_askers_t
 
     assert heard == [Reply(ASKED.format(1))]
     assert asked(1) in events
-    assert sole(events, ConsultationAnswered) == ConsultationAnswered(
+    assert sole(ConsultationAnswered, events) == ConsultationAnswered(
         consultation=1, asker=PLANNER, consultant=EXPERIMENTER, title="Check X", reply="X is 3"
     )
     (_, first), (consulted, question), (asker, delivered) = prompts(launcher)
@@ -220,14 +220,14 @@ async def failing(*failures: tuple[str, Failure]) -> tuple[list[Event], str]:
 
 async def test_a_failed_consulted_turn_is_interrupted_with_its_error() -> None:
     events, prompt = await failing()
-    assert sole(events, ConsultationAnswered) == interrupted("it failed: The experiment broke.")
+    assert sole(ConsultationAnswered, events) == interrupted("it failed: The experiment broke.")
     assert prompt.endswith(told("it failed: The experiment broke."))
 
 
 async def test_a_consulted_turn_stopped_by_the_usage_limit_names_it_and_the_runtime() -> None:
     events, prompt = await failing(("The experiment broke.", Failure(kind="usage_limit")))
     assert prompt.endswith(told("Claude's usage limit was reached"))
-    assert sole(events, ConsultationAnswered) == interrupted("Claude's usage limit was reached")
+    assert sole(ConsultationAnswered, events) == interrupted("Claude's usage limit was reached")
 
 
 async def refusal(roles: dict[str, Role], *messages: str, role: str = EXPERIMENTER) -> Reply:
@@ -446,7 +446,7 @@ async def test_cancelling_the_consulted_turn_tells_the_asker_it_was_cancelled() 
     events = await events_until(session, finished("agent-1", 2))
     await session.close()
 
-    assert sole(events, ConsultationAnswered) == interrupted("it was cancelled")
+    assert sole(ConsultationAnswered, events) == interrupted("it was cancelled")
     role, prompt = prompts(launcher)[-1]
     assert (role, prompt.endswith(told("it was cancelled"))) == (PLANNER, True)
 
@@ -485,7 +485,7 @@ async def test_a_session_saved_with_a_consultation_tells_the_asker_orbit_restart
     events += await events_until(session, finished("agent-1", 1))
     await session.close()
 
-    assert sole(events, ConsultationAnswered) == interrupted("orbit restarted")
+    assert sole(ConsultationAnswered, events) == interrupted("orbit restarted")
     [(role, prompt)] = prompts(launcher)
     assert (role, prompt.endswith(told("orbit restarted"))) == (PLANNER, True)
     assert store.last.consultations == ()
@@ -510,7 +510,7 @@ async def test_a_storage_halt_answers_the_consultation_running_as_cancelled() ->
     session, launcher, events = await halted_while_asking(store, "Check X")
     await session.close()
 
-    assert sole(events, ConsultationAnswered) == interrupted("it was cancelled")
+    assert sole(ConsultationAnswered, events) == interrupted("it was cancelled")
     assert prompts(launcher)[-1][1].endswith(told("it was cancelled"))
     assert store.last.consultations == ()
 
@@ -651,7 +651,7 @@ async def test_a_session_left_with_a_consultation_tells_the_asker_it_was_switche
     events += await events_until(session, finished("agent-1", 1))
     await session.close()
 
-    assert sole(events, ConsultationAnswered) == interrupted("the session was switched")
+    assert sole(ConsultationAnswered, events) == interrupted("the session was switched")
     assert prompts(launcher)[0][1].endswith(told("the session was switched"))
 
 
@@ -662,7 +662,7 @@ async def test_a_consultation_saved_for_a_role_without_a_seat_is_still_answered(
     events = await opened(session, ActivateSession(session="talks"))
     await session.close()
 
-    assert sole(events, ConsultationAnswered) == interrupted("orbit restarted", asker="ghost")
+    assert sole(ConsultationAnswered, events) == interrupted("orbit restarted", asker="ghost")
     assert launcher.launches == []
 
 

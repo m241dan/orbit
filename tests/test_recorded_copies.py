@@ -11,9 +11,10 @@ from tests.agent_fakes import (
     chats,
     events_until,
     idle,
+    last_of,
     send,
 )
-from tests.session_builders import last_of, opened, saved, store_with
+from tests.session_builders import opened, saved, store_with
 
 EXPERIMENTER = "experimenter"
 LAB = "lab"
