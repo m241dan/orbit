@@ -1291,3 +1291,29 @@ async def test_a_diff_git_cannot_read_still_flags_the_shared_fixtures(failing: s
             {AttributeKey.ERROR_MESSAGE: "git show failed: bad revision"},
         )
     ]
+
+
+def guarded_and_not() -> dict[str, Trigger]:
+    return {
+        "lens": look(guards=["review-rounds"]),
+        "note": look(role=CODER, prompt="Note {commit}"),
+    }
+
+
+async def test_held_work_fires_only_the_guarded_triggers_booked_into_its_review_unheard() -> None:
+    booked: dict[str, ReviewTemplate] = {}
+    engine = Engine(guarded_and_not())
+    review = ReviewRound(commit_review("1", COMMIT), booked.__setitem__)
+    queued = await engine.engine.book_held(ended(), COMMIT, review)
+    assert [engine.board.get(task_id).task.role for task_id in queued] == [REVIEWER]
+    assert list(booked) == list(queued)
+    assert engine.board.get(queued[0]).queued_as == "review"
+    assert engine.landed == []
+
+
+async def test_booked_work_landing_fires_every_other_trigger_once_heard_first() -> None:
+    engine = Engine(guarded_and_not())
+    queued = await engine.engine.land_booked(ended(), COMMIT)
+    assert [engine.shown()[0][0], engine.shown()[0][3]] == [CODER, "Note c1abcde"]
+    assert len(queued) == 1
+    assert engine.landed == [(ended().id, 0)]

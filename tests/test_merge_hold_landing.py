@@ -144,7 +144,8 @@ async def test_work_beneath_whose_commits_were_dropped_landed_nothing() -> None:
     seen.close()
     await session.close()
     assert seen.merged() == [("2", "c2")]
-    assert shown.waiting_to_merge == () and reviews(session) == []
+    assert shown.waiting_to_merge == ()
+    assert [state.reviewed for state in reviews(session)] == [("1",)]
 
 
 async def test_work_waiting_around_a_fix_that_conflicted_lands_with_its_own_commits() -> None:
@@ -208,7 +209,8 @@ async def test_released_work_that_conflicts_is_told_of_with_the_detail_and_lande
     assert [e for e in seen.events if isinstance(e, TaskMerged)] == [
         TaskMerged(task_id="1", result="conflict", detail=conflict.detail)
     ]
-    assert shown.waiting_to_merge == () and not holds.held and reviews(session) == []
+    assert shown.waiting_to_merge == () and not holds.held
+    assert [state.reviewed for state in reviews(session)] == [("1",)]
 
 
 async def test_released_work_that_conflicts_says_so_on_its_task() -> None:

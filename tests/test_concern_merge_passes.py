@@ -235,36 +235,47 @@ def held(store: FakeStore, tree: LandingTree, *scripts: Script, **options: Any) 
     )
 
 
+def stall_until(stalled: list[asyncio.Event]) -> Script:
+    gate = asyncio.Event()
+    stalled.append(gate)
+
+    async def stalls(call: Call) -> TurnEndReason:
+        await call("get_task")
+        gate.set()
+        await asyncio.Event().wait()
+        return "completed"
+
+    return stalls
+
+
 async def test_a_concern_of_held_work_reaches_the_merge_pass_after_a_restart() -> None:
-    store, tree = FakeStore(), LandingTree()
-    first = held(store, tree, partial(claims_done, summary=SUMMARY))
+    store, tree, stalled = FakeStore(), LandingTree(), list[asyncio.Event]()
+    lenses = [stall_until(stalled), stall_until(stalled)]
+    first = held(store, tree, partial(claims_done, summary=SUMMARY), *lenses)
     _, holds = parts_of(first)
     await greeted(first)
     await eventually(lambda: holds.held)
     await start(first, "Bound the retries.")
     await eventually(lambda: list_waiting_to_merge(first) == ("1",))
+    await asyncio.wait_for(asyncio.gather(*(gate.wait() for gate in stalled)), 10)
     await first.close()
 
     replies: list[Reply] = []
-    reopened = held(
-        store,
-        tree,
-        reports_nothing,
-        reports_nothing,
-        merges=(dismisses(replies),),
-        new_id=lambda: "session-2",
-    )
+    reopened = held(store, tree, merges=(dismisses(replies),), new_id=lambda: "session-2")
     await reopened.open_latest()
     await counted_on(reopened)
     sets, holds = parts_of(reopened)
     await eventually(lambda: holds.held and list_waiting_to_merge(reopened) == ("1",))
+    await send(reopened, RunTasks())
     sets.run("stress", "nightly")
     await eventually(lambda: has_status(reopened, "4", "completed"))
+    await eventually(lambda: list_waiting_to_merge(reopened) == ())
     await reopened.close()
 
     assert merge_prompts(reopened) == [
         "Merge the findings of the review of commit c1\n\n" + concern_paragraph(1, CONCERN, "1")
     ]
+    assert len(board_of(reopened).tasks) == 4
 
 
 async def test_a_review_stopped_by_a_restart_reopens_with_its_concern_for_the_merge_pass() -> None:

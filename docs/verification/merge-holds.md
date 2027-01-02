@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/domain/merge_holds.py
   - src/orbit/agent/application/merge_holds.py
   - src/orbit/agent/application/landing.py
+  - src/orbit/agent/application/work_lane.py
 ---
 
 # Merge holds
@@ -35,8 +36,21 @@ saved before it remembered reads as shown.
 ## Work waits while merges are held
 
 While any hold is on, coders keep working: each task is verified as usual, but its work is
-committed in the coder's checkout and waits there instead of merging, in order, and isn't reviewed
-yet, as a commit is reviewed once it lands; a task's commit lands only once it does. Frontends see
+committed in the coder's checkout and waits there instead of merging, in order; a task's commit
+lands only once it does. Work of a task the planner or you added, in no batch, is reviewed as soon
+as it's committed waiting: its commit review is booked then, at the held commit, with the concerns
+its coder raised, queuing the lens reviews the `review-rounds` guard covers, and isn't booked again
+when it lands, though its landing still marks its findings fixed, counts toward the commit-count
+triggers and fires every other `task_landed` trigger, such as the `scenarios` set, once. A lens
+review of held work reads the held commit through the workspace's mirror; one that starts after the
+work landed reads the commit it landed as, rebased or not, as does one whose held commit is gone from
+the mirror by then, and its merge pass, proof reruns and blocking fixes use that commit too. A
+review already running keeps its checkout; held work isn't reviewed again after a rebase. Batches
+of fixes, work with reviewing off or no lens trigger listening, and
+[paired work](#paired-tasks-holds) are still reviewed when they land. A blocking finding on held
+work holds merges as one on landed work does, its fix placed first and its coder starting on top of
+the held work, and the fix lands together with it (see
+[Blocking findings](../reviews/blocking-findings.md)). Frontends see
 the holds and the waiting tasks in the session's state (`merge_holds` and `waiting_to_merge`; see
 [Session state](../protocol/session-state.md)): the task list's title reads `Task list · merges held:
 benchmarks failed` (several sets joined with `, `, and `· held` after it while the list is held), and
@@ -129,9 +143,10 @@ Holds are kept per repository, beside the super review count, each with the comm
 the fixes tried, and a blocking finding's with whether its finding was proven, the ids of the blocking findings it holds and the batch whose review checks its fix, a fix run again included, so a hold outlives restarting orbit; a set removed from the configuration, or that
 no longer holds merges, drops its hold as orbit opens, or as a landing changes the checks (see
 [Checks reloaded on landing](reloading-checks.md)). The work waiting is saved with its session, so
-it outlives a restart too: it still shows as waiting, and lands, and is reviewed, once no hold is
-left, as orbit opens if none is left by then, each piece's review given the concerns its coder
-raised (see [Lens reviews](../reviews/lens-reviews.md#what-a-lens-reviewer-reads)). Work that
+it outlives a restart too: it still shows as waiting, and lands once no hold is left, as orbit
+opens if none is left by then, with whether its review was booked as it waited, so a piece booked
+before the restart isn't reviewed again and one saved before its booking is reviewed as it lands,
+each piece's review given the concerns its coder raised (see [Lens reviews](../reviews/lens-reviews.md#what-a-lens-reviewer-reads)). Work that
 doesn't merge, or leaves the waiting work to run again on a rebased recipe, forgets its concerns and
 its `Interface changed:` lines; a rerun notes those its new summaries give. Switching sessions keeps the work waiting with the
 session you leave: it lands once that session is open again and no hold is on, though a task of

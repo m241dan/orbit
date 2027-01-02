@@ -36,6 +36,7 @@ from tests.agent_fakes import (
     run,
     send,
     session_for,
+    settle,
     start,
     work_lane_of,
 )
@@ -118,13 +119,12 @@ async def lift_hold(session: WorkspaceHost) -> None:
     await eventually(lambda: not holds.held and list_waiting_to_merge(session) == ())
 
 
-async def test_held_work_carries_its_concerns_to_its_review_when_it_lands() -> None:
+async def test_held_work_carries_its_concerns_to_the_review_booked_as_it_waits() -> None:
     session = held(FakeStore(), LandingTree())
     await complete_while_held(session)
-    assert reviews(session) == []
+    await eventually(lambda: len(reviews(session)) == 1)
 
     await lift_hold(session)
-    await eventually(lambda: len(reviews(session)) == 1)
     await session.close()
 
     [prompt] = review_prompts(session)
@@ -140,7 +140,7 @@ async def test_held_work_whose_stacked_merge_fails_forgets_its_concerns() -> Non
     await session.close()
 
     assert concerns_of(session) == {}
-    assert reviews(session) == []
+    assert [state.reviewed for state in reviews(session)] == [("1",)]
 
 
 async def test_work_rebased_onto_a_moved_base_carries_its_concerns_to_the_landed_commit() -> None:
@@ -233,7 +233,7 @@ async def test_held_work_reopened_whose_stacked_merge_fails_forgets_its_concerns
 
     assert concerns_of(reopened) == {}
     assert store.saved[-1].waiting == ()
-    assert reviews(reopened) == []
+    assert [state.reviewed for state in reviews(reopened)] == [("1",)]
 
 
 async def test_work_stacked_beneath_a_landing_fix_carries_only_its_own_concerns_to_its_review() -> (
@@ -297,6 +297,7 @@ async def test_switching_sessions_keeps_each_sessions_concerns_with_its_own_wait
     ids = iter(("session-1", "session-2"))
     session = held(store, tree, new_id=lambda: next(ids))
     await complete_while_held(session)
+    await asyncio.wait_for(settle(session), 10)
 
     await send(session, NewSession(name="other"))
     await eventually(lambda: board_of(session).tasks == ())
@@ -376,3 +377,13 @@ async def test_parked_work_moved_onto_a_moved_base_keeps_its_concerns() -> None:
 
     assert [each.concerns for each in lane.parked] == [(CONCERN,)]
     assert lane._summary_notes == {paired: SummaryNotes(concerns=(CONCERN,))}
+
+
+async def test_paired_work_isnt_booked_early_and_is_reviewed_as_it_lands() -> None:
+    lane, review, [paired] = parking_lane(claims_done)
+    assert await asyncio.wait_for(lane.run(), 5) == "finished"
+
+    assert await lane.land_parked(paired) is None
+
+    assert [heard for heard in review.heard if heard[0] == "held"] == []
+    assert review.reviewed == {paired: "at_landing"}

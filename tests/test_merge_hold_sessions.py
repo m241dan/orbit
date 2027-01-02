@@ -39,6 +39,7 @@ from tests.agent_fakes import (
     start,
     turns_of,
 )
+from tests.loop_quiet import quiet_within
 from tests.merge_hold_helpers import (
     FAILED,
     HELD,
@@ -57,7 +58,9 @@ from tests.server_fakes import TASK
 from tests.waiting import eventually
 
 
-async def test_held_work_waits_unreviewed_lands_beneath_the_fix_and_the_rest_once_passed() -> None:
+async def test_held_work_reviewed_as_it_waits_lands_beneath_the_fix_and_the_rest_once_passed() -> (
+    None
+):
     a_done, fix_done = asyncio.Event(), asyncio.Event()
     steps = SetSteps(stress=[False, True])
     session, _, _ = session_for(
@@ -92,20 +95,23 @@ async def test_held_work_waits_unreviewed_lands_beneath_the_fix_and_the_rest_onc
         MergeHold(set="stress", commit="base", reason="Stress tests failed"),
     )
     assert status(session, "1")() == "completed"
-    assert seen.merged() == [] and reviews(session) == []
+    assert seen.merged() == []
+    await eventually(lambda: [state.id for state in reviews(session)] == ["4"])
+    assert reviews(session)[0].task.prompt.startswith("Review commit c1\n")
 
     steps.gates["stress"].clear()
     fix_done.set()
     await eventually(lambda: status(session, "2")() == "completed")
-    await eventually(lambda: [state.id for state in reviews(session)] == ["4"])
-    assert reviews(session)[0].task.prompt.startswith("Review commit c1\n")
+    await eventually(lambda: [state.id for state in reviews(session)] == ["4", "5"])
+    assert reviews(session)[1].task.prompt.startswith("Review commit c3\n")
     assert seen.merged() == [("1", "c1"), ("3", "c2")]
     assert (await snapshot_of(session)).waiting_to_merge == ("2",)
     assert steps.runs == ["stress", "stress"] and holds.held
 
     steps.gates["stress"].set()
-    await eventually(lambda: len(reviews(session)) == 2)
-    assert reviews(session)[1].task.prompt.startswith("Review commit c3\n")
+    await eventually(lambda: len(seen.merged()) == 3)
+    assert await quiet_within(1)
+    assert [state.id for state in reviews(session)] == ["4", "5"]
     shown = await snapshot_of(session)
     seen.close()
     await session.close()

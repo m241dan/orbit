@@ -15,6 +15,9 @@ A task a [merge pass](merge-pass.md) files as `blocking` holds merges into your 
 failing set that holds merges does (see [Merge holds](../verification/merge-holds.md)), with a
 notice: `Merges held: a blocking finding from bugs-reviewer in 1a2b3c4: <title>. Its fix is queued
 first.`, naming the lens that raised the first blocking finding it files and the commit reviewed.
+A blocking finding on work still waiting behind a merge hold, reviewed as it was committed
+waiting, holds merges the same way, its fix landing together with that work (see
+[Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)).
 
 ## The fix
 

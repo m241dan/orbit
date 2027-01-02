@@ -4,7 +4,7 @@ from collections.abc import Callable
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
+from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner, WaitingReview
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.protocol import Event, TaskChanged, TaskListChanged, TaskSpec, TaskState
@@ -31,7 +31,8 @@ def running(event: Event) -> bool:
 
 class Hearing(ReviewLane):
     """A review lane on :attr:`tasks` that notes how it hears each task ended, as which state,
-    and the concerns each landed task came with in :attr:`concerns`, and reviews none."""
+    the concerns each landed task came with in :attr:`concerns`, and whether its review was
+    booked as it waited in :attr:`reviewed`, and reviews none."""
 
     def __init__(self, desk: AgentDesk, tasks: Tasks) -> None:
         hooks = review_hooks_for(desk, tasks)
@@ -39,12 +40,25 @@ class Hearing(ReviewLane):
         self.tasks = tasks
         self.heard: list[tuple[str, ...]] = []
         self.concerns: dict[str, tuple[str, ...]] = {}
+        self.reviewed: dict[str, WaitingReview] = {}
 
     async def landed(
-        self, state: TaskState, commit: str, span: Span, concerns: tuple[str, ...]
+        self,
+        state: TaskState,
+        commit: str,
+        span: Span,
+        concerns: tuple[str, ...],
+        reviewed: WaitingReview,
     ) -> None:
         self.heard.append(("landed", state.id, commit))
         self.concerns[state.id] = concerns
+        self.reviewed[state.id] = reviewed
+
+    async def book_held(
+        self, state: TaskState, commit: str, concerns: tuple[str, ...]
+    ) -> WaitingReview:
+        self.heard.append(("held", state.id, commit))
+        return "at_landing"
 
     async def ended(self, state: TaskState, stop: RuntimeStop | None = None) -> None:
         self.heard.append(("ended", state.id, state.status))

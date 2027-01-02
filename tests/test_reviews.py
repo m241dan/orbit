@@ -39,6 +39,8 @@ from orbit.agent.domain.reviews import (
     find_round_scope,
     kept_bookings,
     kept_groups,
+    move_commit_review,
+    move_review_values,
     narrow_lenses,
     pause_notice,
     pending_titles,
@@ -99,6 +101,80 @@ def test_a_commit_review_carries_the_concerns_its_coder_raised_each_with_the_tas
 def test_a_landing_reviews_are_off_for_books_no_review_and_so_no_concerns() -> None:
     reviews = ReviewPlanner(ReviewLimits(), reviewing=lambda: False)
     assert reviews.landed(state("1"), "abc123", ("retries aren't bounded",)) is None
+
+
+def test_held_work_of_a_planned_task_books_its_commit_review_and_lifts_the_pause() -> None:
+    reviews = planner()
+    reviews.paused = True
+    job = reviews.book_held(state("1", origin="planner"), "h1", ("no docs",))
+    assert job == ReviewJob(("h1",), 0, CommitReview(("1",), (Concern("1", "no docs"),)))
+    assert not reviews.paused
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        state("1", origin="review", batch="batch-1"),
+        state("1", origin="nightly"),
+    ],
+    ids=["fix-batch", "triggered"],
+)
+def test_held_work_of_a_batch_or_another_origin_books_no_review(held: TaskState) -> None:
+    reviews = planner()
+    reviews.paused = True
+    assert reviews.book_held(held, "h1", ()) is None
+    assert reviews.paused
+
+
+def test_held_work_books_no_review_while_reviews_are_off() -> None:
+    reviews = ReviewPlanner(ReviewLimits(), reviewing=lambda: False)
+    assert reviews.book_held(state("1"), "h1", ()) is None
+
+
+HELD_JOB = ReviewJob(("h1abcdef9",), 0, CommitReview(("1",)))
+LANDED_JOB = ReviewJob(("c9abcdef9",), 0, CommitReview(("1",)))
+
+
+@pytest.mark.parametrize(
+    ("job", "moved"),
+    [
+        (HELD_JOB, LANDED_JOB),
+        (ReviewJob(("h1",), 0, CommitReview(("2",))), ReviewJob(("h1",), 0, CommitReview(("2",)))),
+        (
+            ReviewJob(("h1",), 1, BatchReview("batch-1", ("1",))),
+            ReviewJob(("h1",), 1, BatchReview("batch-1", ("1",))),
+        ),
+    ],
+    ids=["its-commit-review", "another-tasks", "a-batch-review"],
+)
+def test_only_a_tasks_own_commit_review_moves_to_the_commit_it_landed_as(
+    job: ReviewJob, moved: ReviewJob
+) -> None:
+    assert move_commit_review(job, "1", "c9abcdef9") == moved
+
+
+@pytest.mark.parametrize(
+    ("values", "moved"),
+    [
+        (
+            {"commit": "h1abcde", "title": "Review commit h1abcde", "cap": "5"},
+            {"commit": "c9abcde", "title": "Review commit c9abcde", "cap": "5"},
+        ),
+        (
+            {"title": "Merge the findings of the review of commit h1abcde"},
+            {"title": "Merge the findings of the review of commit c9abcde"},
+        ),
+        (
+            {"commit": "h1abcde", "title": "Crash on empty input", "body": "h1abcde"},
+            {"commit": "c9abcde", "title": "Crash on empty input", "body": "h1abcde"},
+        ),
+    ],
+    ids=["lens", "merge-pass", "prover"],
+)
+def test_a_booked_tasks_values_name_the_landed_commit_in_place_of_the_held_one(
+    values: dict[str, str], moved: dict[str, str]
+) -> None:
+    assert move_review_values(values, HELD_JOB, LANDED_JOB) == moved
 
 
 def test_a_batch_review_gathers_the_concerns_of_its_landed_tasks_in_landing_order() -> None:

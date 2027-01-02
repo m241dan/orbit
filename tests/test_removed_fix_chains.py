@@ -74,7 +74,7 @@ async def test_findings_filed_in_a_removed_fix_and_its_need_are_fixed_when_it_la
     board_of(session).remove(fix)
     lane = lane_of(session)
     lane._group_by_batch = {"batch-1": filed_group(need, fix)}
-    await lane.landed(removed, "c2", NoSpan("landing"), ())
+    await lane.landed(removed, "c2", NoSpan("landing"), (), "at_landing")
     group = lane._group_by_batch.get("batch-1")
     await session.close()
     assert group is not None and [f.outcome for f in group.findings] == ["fixed", "fixed"]

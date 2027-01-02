@@ -14,7 +14,9 @@ covers:
 
 The reviews orbit queued, each task it booked as a review, can't be edited: remove one instead. A
 trigger's task is booked as a review when it reviews what orbit picked: the commits that landed,
-for the trigger `review-rounds` guards, or the codebase, for any `commits` trigger, a project's own
+or the work of a planned or owner-added task committed waiting behind a merge hold (see
+[Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)), for the triggers
+`review-rounds` guards, or the codebase, for any `commits` trigger, a project's own
 included, whatever role its task is for, an `auditor`'s too. A `reviewer` task from a trigger on
 another event, such as `task_finished`, reviews nothing orbit picked, so it isn't booked: it can be
 edited, a draft included, and can't suggest tasks, as a review you add can't.
@@ -80,7 +82,11 @@ A booked review runs at the commit it reviews, the last of its commits, not at t
 in a fresh read-only checkout of that commit, unless its role's `workspace` is `copy`, when it gets
 a fresh writable copy at that commit instead, whose changes stay in it (`enter_review_place`). Either
 is dropped when the run ends, however it ends; one that can't be made ends the task in error, and
-one that can't be dropped is reported while the run's result stands. Every built-in review role's
+one that can't be dropped is reported while the run's result stands. A review booked for held
+work names the held commit until that work lands, and the commit it landed as from then on, for
+the review, its merge pass and its provers alike; one whose held checkout can't be made because the
+commit is gone reads the landed commit if the work has landed, and otherwise ends in error as any
+checkout failure does. Every built-in review role's
 workspace is `snapshot` but the [prover](provers.md)'s, which is `copy`. A role that's gone by then gets the read-only checkout.
 
 Reviews need a git repository, and the review roles in a lane of their own; `--no-review` turns them

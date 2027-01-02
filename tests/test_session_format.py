@@ -94,6 +94,7 @@ SESSION_V62 = FIXTURES / "session-v62.json"
 SESSION_V63 = FIXTURES / "session-v63.json"
 SESSION_V64 = FIXTURES / "session-v64.json"
 SESSION_V65 = FIXTURES / "session-v65.json"
+SESSION_V66 = FIXTURES / "session-v66.json"
 UNCHECKED = ("6",)
 
 PROOF_NOTE = "A test feeding parse() a file without a final newline fails on main."
@@ -483,7 +484,7 @@ def golden(
     experimenter = Usage(cost_usd=1.1, credits=0.5)
     wait = HabitatWait("2", ("protoc", "postgres"), 2, "sha256:slice-1", proven_at=ASKED_AT)
     return SessionRecord(
-        version=65,
+        version=66,
         id="s-golden",
         name="Golden session",
         created=datetime(2026, 10, 7, 9, 5, tzinfo=UTC),
@@ -581,7 +582,7 @@ def undelivered(record: SessionRecord) -> SessionRecord:
     return unchanged(record.model_copy(update={"autopilot": kept}))
 
 
-def golden_rows(fixture: Path = SESSION_V65) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+def golden_rows(fixture: Path = SESSION_V66) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     saved = json.loads(fixture.read_text(encoding="utf-8"))
     return saved["record"], saved["tasks"]
 
@@ -628,16 +629,30 @@ def held_concerned(record: SessionRecord) -> SessionRecord:
     return record.model_copy(update={"waiting": waiting, "parked": parked})
 
 
-def test_a_version_65_session_file_reads_as_its_record() -> None:
+def booked(record: SessionRecord) -> SessionRecord:
+    """``record`` with the review of its waiting work booked as it was committed waiting."""
+    waiting = tuple(each.model_copy(update={"reviewed": "booked"}) for each in record.waiting)
+    return record.model_copy(update={"waiting": waiting})
+
+
+def test_a_version_66_session_file_reads_as_its_record() -> None:
     record, rows = golden_rows()
     read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
-    assert read == held_concerned(concerned(golden()))
+    assert read == booked(held_concerned(concerned(golden())))
 
 
-def test_a_session_record_is_written_in_the_version_65_format_its_tasks_in_rows() -> None:
-    record = held_concerned(concerned(golden()))
+def test_a_session_record_is_written_in_the_version_66_format_its_tasks_in_rows() -> None:
+    record = booked(held_concerned(concerned(golden())))
     written = json.loads(record_json(record)), [json.loads(task_json(t)) for t in record.tasks]
-    assert written == golden_rows(), BUMP.format(fixture=SESSION_V65.name)
+    assert written == golden_rows(), BUMP.format(fixture=SESSION_V66.name)
+
+
+def test_a_version_65_session_file_reads_as_its_record_its_held_work_reviewed_as_it_lands() -> None:
+    record, rows = golden_rows(SESSION_V65)
+    read = parse_record(json.dumps(record), [json.dumps(row) for row in rows])
+    assert read == held_concerned(concerned(golden()))
+    assert isinstance(read, SessionRecord)
+    assert [each.reviewed for each in read.waiting] == ["at_landing"]
 
 
 def test_a_version_64_session_file_reads_as_its_record_its_held_work_with_no_concerns() -> None:

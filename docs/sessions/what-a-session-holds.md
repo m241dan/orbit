@@ -41,7 +41,10 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
   filed was filed at;
 - the verified work waiting in the coder's checkout while merges are held, in the order it lands:
   each task as it ended and how many commits it made, with their subjects, which find its commits
-  after a rebase, and the `Interface changed:` lines and concerns its summary gave, so it lands, and is reviewed, once no hold is left, after a restart too, and a
+  after a rebase, the `Interface changed:` lines and concerns its summary gave, and whether its
+  review was booked as it was committed waiting (`reviewed`, see
+  [Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)), so it lands
+  once no hold is left, after a restart too, reviewed then only if it wasn't already, and a
   switch leaves it with the session it belongs to;
 - the paired work parked off the coder's tree until its pairs pass their integration checks, in
   the order it parked: each side's task, its pair, the task as it ended, the parked commits'
@@ -101,11 +104,14 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 65 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves with each piece of work waiting or parked the concerns
-its coder raised (`concerns`), so they still reach its review when it lands after a restart or a
-switch back; version 64 kept none there, and its waiting and parked work opens with none, every
-other field as saved. Since version 64 it saves with each commit and batch review job and each open
+Each record carries a format version, 66 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with each piece of work waiting whether its review was
+booked as it was committed waiting (`reviewed`, `at_landing` or `booked`), so its landing after a
+restart books no second review; version 65 kept nothing of it, and its waiting work opens
+`at_landing`, reviewed when it lands, every other field as saved. Since version 65 it saves with
+each piece of work waiting or parked the concerns its coder raised (`concerns`), so they still
+reach its review when it lands after a restart or a switch back; version 64 kept none there, and
+its waiting and parked work opens with none, every other field as saved. Since version 64 it saves with each commit and batch review job and each open
 batch the concerns its coders raised (`concerns`, see
 [Lens reviews](../reviews/lens-reviews.md#what-a-lens-reviewer-reads)); version 63 kept none, and
 its jobs and batches open with none, every other field as saved. Since version 63 it saves

@@ -124,6 +124,10 @@ class CommitReview:
 
 ReviewScope = Literal["full", "verdicts"]
 
+WaitingReview = Literal["at_landing", "booked"]
+"""Whether the review of work waiting to merge was booked as it was committed waiting, or waits
+for its landing."""
+
 
 @dataclass(frozen=True)
 class BatchReview:
@@ -964,17 +968,24 @@ class ReviewPlanner:
     def landed(self, state: TaskState, commit: str, concerns: Sequence[str]) -> ReviewJob | None:
         """The review the landing of ``commit`` by the task that ended as ``state`` makes due, if
         any, carrying the ``concerns`` its coder raised."""
-        raised = tuple(Concern(state.id, text) for text in concerns)
         if state.batch is None:
-            if state.origin not in (MANUAL_ORIGIN, PLANNER_ORIGIN):
-                return None
-            self.paused = False
-            return commit_review(state.id, commit, raised) if self._reviewing() else None
+            return self.book_held(state, commit, concerns)
         batch = self._open.get(state.batch)
         if batch is None:
             return None
+        raised = _raise_concerns(state, concerns)
         self._open[state.batch] = _land_in(batch, state.id, commit, raised)
         return self._due(state.batch)
+
+    def book_held(self, state: TaskState, commit: str, concerns: Sequence[str]) -> ReviewJob | None:
+        """The commit review of ``commit``, by the task that ended as ``state``, carrying the
+        ``concerns`` its coder raised: due for a task of no batch the planner or the owner added,
+        while reviewing is on, which clears the pause as a landing does."""
+        if state.batch is not None or state.origin not in (MANUAL_ORIGIN, PLANNER_ORIGIN):
+            return None
+        self.paused = False
+        raised = _raise_concerns(state, concerns)
+        return commit_review(state.id, commit, raised) if self._reviewing() else None
 
     def ended(self, state: TaskState) -> ReviewJob | None:
         return self._finish(state, _end_in)
@@ -1030,6 +1041,36 @@ class ReviewPlanner:
 def commit_review(task_id: str, commit: str, concerns: tuple[Concern, ...] = ()) -> ReviewJob:
     kind = CommitReview(reviewed=(task_id,), concerns=concerns)
     return ReviewJob(commits=(commit,), round=0, kind=kind)
+
+
+def _raise_concerns(state: TaskState, concerns: Sequence[str]) -> tuple[Concern, ...]:
+    return tuple(Concern(state.id, text) for text in concerns)
+
+
+def move_commit_review(job: ReviewJob, task_id: str, commit: str) -> ReviewJob:
+    """``job`` at ``commit`` when it's the commit review of task ``task_id``, whose work landed
+    there; any other job as it is."""
+    match job.kind:
+        case CommitReview(reviewed=reviewed) if reviewed == (task_id,):
+            return replace(job, commits=(commit,))
+        case _:
+            return job
+
+
+def move_review_values(
+    values: Mapping[str, str], held: ReviewJob, landed: ReviewJob
+) -> dict[str, str]:
+    """The ``values`` of a task booked into the review ``held`` naming the commit of ``landed``, the
+    same review once its work landed, in its place."""
+    moved = {
+        shorten_commit(held.commits[-1]): shorten_commit(landed.commits[-1]),
+        _review_title(held): _review_title(landed),
+        _merge_title(held): _merge_title(landed),
+    }
+    return {
+        name: moved.get(value, value) if name in (COMMIT, TITLE) else value
+        for name, value in values.items()
+    }
 
 
 def set_review(name: str, commit: str) -> ReviewJob:

@@ -29,7 +29,7 @@ from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes, PlannerNot
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.landed_fixes import fill_landed_fixes
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.reviews import LaneSnapshot
+from orbit.agent.domain.reviews import LaneSnapshot, WaitingReview
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -43,7 +43,7 @@ from orbit.protocol import (
 )
 from orbit.wording import counted, noun
 
-FORMAT_VERSION = 65
+FORMAT_VERSION = 66
 
 OLDEST_READABLE_VERSION = 44
 
@@ -96,7 +96,9 @@ class SavedConsultation(BaseModel):
 class SavedWaiting(BaseModel):
     """``subjects`` are oldest first, and find the commits after a rebase; none if they aren't
     known. ``interface_changes`` are the interface-change lines the task's summary gave, and
-    ``concerns`` the concerns it raised, as the work lane kept them."""
+    ``concerns`` the concerns it raised, as the work lane kept them; ``reviewed`` says whether its
+    review was booked as it was committed waiting, work saved before that being reviewed as it
+    lands."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -105,6 +107,7 @@ class SavedWaiting(BaseModel):
     subjects: tuple[str, ...] = ()
     interface_changes: tuple[str, ...] = ()
     concerns: tuple[str, ...] = ()
+    reviewed: WaitingReview = "at_landing"
 
 
 class SavedParked(BaseModel):

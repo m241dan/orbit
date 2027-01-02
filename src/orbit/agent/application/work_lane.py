@@ -127,6 +127,7 @@ from orbit.agent.domain.proofs import (
     word_landed_unlisted,
 )
 from orbit.agent.domain.recipes import choose_held_work_step
+from orbit.agent.domain.reviews import WaitingReview
 from orbit.agent.domain.roles import Workspace
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.spec_folder import (
@@ -282,7 +283,7 @@ class WorkLane:
         self._waiting_in_tree: list[SavedWaiting] = []
         self._parked_by_side: dict[str, SavedParked] = {}
         self._unchecked: tuple[str, ...] = ()
-        self._stacked: list[tuple[TaskState, str | None]] = []
+        self._stacked: list[tuple[TaskState, str | None, WaitingReview]] = []
         self._tree_lock = asyncio.Lock()
         self._releasing = Background("landing", desk.publish)
         self._rearming = Background("pair landing", desk.publish)
@@ -624,7 +625,7 @@ class WorkLane:
         proven = self._take_proven(state.id)
         if outcome is None or is_waiting(outcome):
             if commit is not None:
-                await self._report_landed(state, commit, current_span())
+                await self._report_landed(state, commit, current_span(), "at_landing")
             return
         ended = state.model_copy(update={"status": outcome.status})
         if proven:
@@ -655,7 +656,7 @@ class WorkLane:
         self, state: TaskState, commit: str | None, stop: RuntimeStop | None
     ) -> None:
         if commit is not None:
-            await self._report_landed(state, commit, current_span())
+            await self._report_landed(state, commit, current_span(), "at_landing")
         elif not self._is_held(state.id):
             await self._report_ended(state, stop)
         self._triggers.run(await self._triggers.finished(state))
@@ -668,12 +669,14 @@ class WorkLane:
     def _is_held(self, task_id: str) -> bool:
         return task_id in self.held_tasks
 
-    async def _report_landed(self, state: TaskState, commit: str, span: Span) -> None:
+    async def _report_landed(
+        self, state: TaskState, commit: str, span: Span, reviewed: WaitingReview
+    ) -> None:
         notes = self._summary_notes.pop(state.id, NO_SUMMARY_NOTES)
         if notes.interface_changes:
             await self._interfaces(state, notes.interface_changes)
         if self._review is not None:
-            await self._review.landed(state, commit, span, notes.concerns)
+            await self._review.landed(state, commit, span, notes.concerns, reviewed)
         else:
             self._triggers.run(await self._triggers.landed(state, commit))
 
@@ -1146,15 +1149,24 @@ class WorkLane:
         if made:
             done = state.model_copy(update={"status": "completed"})
             subjects = tuple(commit.subject for commit in made)
-            self._waiting_in_tree.append(
-                SavedWaiting(
-                    state=done,
-                    count=len(made),
-                    subjects=subjects,
-                    **self._save_notes(state.id),
-                )
+            piece = SavedWaiting(
+                state=done,
+                count=len(made),
+                subjects=subjects,
+                **self._save_notes(state.id),
             )
+            self._waiting_in_tree.append(piece)
+            await self._book_held_review(piece, made[-1].id)
             await self._waiting_changed()
+
+    async def _book_held_review(self, piece: SavedWaiting, commit: str) -> None:
+        if self._review is None:
+            return
+        reviewed = await self._review.book_held(piece.state, commit, piece.concerns)
+        booked = piece.model_copy(update={"reviewed": reviewed})
+        self._waiting_in_tree = [
+            booked if each == piece else each for each in self._waiting_in_tree
+        ]
 
     def _list_beneath(self, asked: _AskedWork | None) -> tuple[SavedWaiting, ...]:
         deferred = None if asked is None else asked.deferred
@@ -1186,18 +1198,20 @@ class WorkLane:
     def _take_stacked(self, beneath: Sequence[_Landable], stacked: Sequence[str | None]) -> None:
         if not stacked:
             return
-        self._stacked += [(w.state, c) for w, c in zip(beneath, stacked, strict=True)]
+        self._stacked += [
+            (w.state, c, _find_reviewed(w)) for w, c in zip(beneath, stacked, strict=True)
+        ]
         self._waiting_in_tree = [
             waiting for waiting in self._waiting_in_tree if waiting not in beneath
         ]
 
     async def _report_stacked(self) -> None:
         stacked, self._stacked = self._stacked, []
-        for state, commit in stacked:
+        for state, commit, reviewed in stacked:
             if commit is None:
                 await self._report_unlanded(state)
             else:
-                await self._report_landed(state, commit, NoSpan("none"))
+                await self._report_landed(state, commit, NoSpan("none"), reviewed)
         if stacked:
             await self._waiting_changed()
 
@@ -1609,6 +1623,10 @@ def _read_notes(pieces: Sequence[_Landable]) -> dict[str, SummaryNotes]:
         for piece in pieces
         if (notes := SummaryNotes(piece.interface_changes, piece.concerns)) != NO_SUMMARY_NOTES
     }
+
+
+def _find_reviewed(work: _Landable) -> WaitingReview:
+    return work.reviewed if isinstance(work, SavedWaiting) else "at_landing"
 
 
 def _describe_stacked(work: _Landable) -> Stacked:

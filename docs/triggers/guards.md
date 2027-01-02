@@ -15,7 +15,9 @@ A trigger's `guards` name the rules that may hold it back:
 
 - `review-rounds`: today's review rounds and batches decide whether there's a review and what it
   reviews (see [Batches and rounds](../reviews/batches.md)): the commit that landed, if it's from
-  your task or the planner's, or a batch's commits once its last task has finished, landed or
+  your task or the planner's, that task's commit as it's committed waiting behind a merge hold, in
+  which case its landing fires only the triggers it doesn't guard (see
+  [Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)), or a batch's commits once its last task has finished, landed or
   not, which fires the triggers it guards with no task causing it; it holds the trigger back
   otherwise, as while review is paused. Its task gets the skills of the tasks it reviews, and is
   booked into that review, so it guards only triggers on `task_landed`; it may guard any number

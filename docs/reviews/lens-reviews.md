@@ -1,7 +1,7 @@
 ---
 type: concept
 title: Lens reviews
-description: How every landed commit is reviewed through six lenses, one agent each, side by side in the review lane, what each lens reviewer reads, and the verdicts a batch review's lenses give on their own findings once their proofs have run again.
+description: How every landed commit, or held planned work as it waits, is reviewed through six lenses, one agent each, side by side in the review lane, what each lens reviewer reads, and the verdicts a batch review's lenses give on their own findings once their proofs have run again.
 covers:
   - src/orbit/agent/application/review_lane.py
   - src/orbit/agent/domain/reviews.py
@@ -22,7 +22,9 @@ covers:
 
 Every commit from one of your tasks that merged into the base is reviewed in the background while
 the next task runs (one that couldn't be merged isn't, and doesn't count toward a
-[super review](super-reviews.md)). Each review looks at the change through six **lenses**, one
+[super review](super-reviews.md)); the work of a task the planner or you added that waits behind a
+merge hold is reviewed as soon as it's committed waiting, and not again when it lands (see
+[Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)). Each review looks at the change through six **lenses**, one
 agent each: the `fit-review`, `bugs-review`, `tests-review`, `logic-review`, `security-review` and
 `performance-review` triggers each queue a task for their lens reviewer, `fit-reviewer`,
 `bugs-reviewer`, `tests-reviewer`, `logic-reviewer`, `security-reviewer` and

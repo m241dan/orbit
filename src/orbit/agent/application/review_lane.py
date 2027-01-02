@@ -1,7 +1,7 @@
 import asyncio
 import random
 from collections.abc import Awaitable, Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager, contextmanager, nullcontext
+from contextlib import AbstractContextManager, AsyncExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial, reduce
 from typing import Literal, assert_never
@@ -27,10 +27,11 @@ from orbit.agent.application.lane_runner import (
 from orbit.agent.application.lanes import SessionGate
 from orbit.agent.application.merge_holds import MergeHolds
 from orbit.agent.application.outcomes import Outcome, UserStop, run_task_to_end
-from orbit.agent.application.ports import CoderTree, Reply, TreeFailed
+from orbit.agent.application.ports import CheckoutFailed, CoderTree, Reply, TreeFailed
 from orbit.agent.application.proof_runs import ProofRuns
 from orbit.agent.application.review_trace import Proving, Queued, ReviewTally, ReviewTracing
 from orbit.agent.application.role_workspace import RunTask, enter_review_place
+from orbit.agent.application.run_mounts import RunPlace
 from orbit.agent.application.spec_change import read_spec_folder
 from orbit.agent.application.tasks import Changed, Tasks
 from orbit.agent.application.triggers import (
@@ -163,6 +164,7 @@ from orbit.agent.domain.reviews import (
     ReviewPlanner,
     ReviewTemplate,
     Severity,
+    WaitingReview,
     add_own,
     blocking_roles,
     cap_report,
@@ -177,6 +179,8 @@ from orbit.agent.domain.reviews import (
     kept_groups,
     list_findings_by_task,
     list_fixed_findings,
+    move_commit_review,
+    move_review_values,
     narrow_lenses,
     pause_notice,
     pending_titles,
@@ -333,6 +337,19 @@ def _list_no_appeals() -> Sequence[Appeal]:
 
 def _clear_booking(booking: _Booking) -> _Booking:
     return replace(booking, job=None, batch=None)
+
+
+def _move_booking(booking: _Booking, task_id: str, commit: str) -> _Booking:
+    job = booking.job
+    if job is None or (moved := move_commit_review(job, task_id, commit)) == job:
+        return booking
+    template = booking.template
+    pointed = (
+        None
+        if template is None
+        else replace(template, values=move_review_values(template.values, job, moved))
+    )
+    return replace(booking, job=moved, template=pointed)
 
 
 @dataclass(frozen=True)
@@ -536,24 +553,63 @@ class ReviewLane:
             return
         await self._settle(batch, end_task_in(group, task_id), "quiet")
 
+    async def book_held(
+        self, state: TaskState, commit: str, concerns: tuple[str, ...]
+    ) -> WaitingReview:
+        """Book the commit review of the work of the task that ended as ``state``, committed
+        waiting to merge as ``commit``, carrying the ``concerns`` its coder raised, queuing only the
+        triggers ``review-rounds`` guards. Returns ``booked`` when it queued any, and otherwise
+        ``at_landing``: the work is reviewed as it lands."""
+        job = self.planner.book_held(state, commit, concerns)
+        if job is None:
+            return "at_landing"
+        await self.note_pause()
+        queued = await self._triggers.book_held(state, commit, self._round(job))
+        await self._queue_ended(queued)
+        return "booked" if queued else "at_landing"
+
     async def landed(
-        self, state: TaskState, commit: str, span: Span, concerns: tuple[str, ...]
+        self,
+        state: TaskState,
+        commit: str,
+        span: Span,
+        concerns: tuple[str, ...],
+        reviewed: WaitingReview,
     ) -> None:
         """Raise ``task_landed`` for the task that ended as ``state`` landing ``commit``, queue the
         reviews it makes due, carrying the ``concerns`` its coder raised, and end the batch it
-        suggested into. Its fixed findings are counted on ``span``, a
+        suggested into. Work whose review was ``booked`` as it waited books it no more: that review
+        reads ``commit`` from now on. Its fixed findings are counted on ``span``, a
         :class:`~orbit.tracing.NoSpan` for work that landed after waiting; the task isn't looked
         up, as it may have been removed since it finished."""
         await self._end_filed(state, "fixed", span)
-        job = self.planner.landed(state, commit, concerns)
+        job = self._find_landed_job(state, commit, concerns, reviewed)
         fired = self._triggers.fire_checks(await self._count(state, commit))
         wholes = self._start_wholes(fired, commit)
-        end = await self._land(state, commit, job)
+        end = await self._land(state, commit, job, reviewed)
         for whole in wholes:
             await self._queue_whole(whole)
         await self._ended(state.id)
         await self._hooks.changed()
         _raise_if_cut_short(end)
+
+    def _find_landed_job(
+        self, state: TaskState, commit: str, concerns: tuple[str, ...], reviewed: WaitingReview
+    ) -> ReviewJob | None:
+        if reviewed == "booked":
+            self._move_review(state.id, commit)
+            return None
+        return self.planner.landed(state, commit, concerns)
+
+    def _move_review(self, task_id: str, commit: str) -> None:
+        self._bookings = {
+            each: _move_booking(booking, task_id, commit)
+            for each, booking in self._bookings.items()
+        }
+        self._group_by_batch = {
+            batch: replace(group, job=move_commit_review(group.job, task_id, commit))
+            for batch, group in self._group_by_batch.items()
+        }
 
     async def _count(self, state: TaskState, commit: str) -> list[tuple[str, Trigger]]:
         counted = self._triggers.count(state, self.planner.counts)
@@ -570,13 +626,19 @@ class ReviewLane:
         started = [self._super_review(supers, commit)] if supers else []
         return started + [self._start_named_review(*named, commit) for named in parted.named]
 
-    async def _land(self, state: TaskState, commit: str, job: ReviewJob | None) -> _RecheckEnd:
+    async def _land(
+        self, state: TaskState, commit: str, job: ReviewJob | None, reviewed: WaitingReview
+    ) -> _RecheckEnd:
         """Book the reviews the landing of ``commit`` makes due. A cancel that cut the batch's proof
         rechecks short still books them, and is left in the result for the caller to raise."""
         await self.note_pause()
         own = job if job is not None and job.batch is None else None
         review = None if own is None else self._round(own)
-        queued = await self._triggers.landed(state, commit, review)
+        queued = (
+            await self._triggers.land_booked(state, commit)
+            if reviewed == "booked"
+            else await self._triggers.landed(state, commit, review)
+        )
         batch = await self._book_job(job if own is None else None, "published")
         await self._queue_ended((*queued, *batch.queued))
         return batch.end
@@ -1428,12 +1490,29 @@ class ReviewLane:
             return await run_in_role_workspace(task_id, self._tasks, self._desk)
         agent_run = AgentRun(task_id, self._tasks, None, self._desk)
         agent_run.replace_prompt(await self._brief_reviewer(task_id, job))
+        async with AsyncExitStack() as stack:
+            place = await self._enter_checkout(stack, task_id, job)
+            return await agent_run.run(NotTaken(), place.root, place=place)
+
+    async def _enter_checkout(
+        self, stack: AsyncExitStack, task_id: str, job: ReviewJob
+    ) -> RunPlace:
+        """The checkout review task ``task_id`` reads ``job`` in; when the held commit it names is
+        gone, as the work landed rebased since the review started, the commit it landed as."""
+        try:
+            return await self._enter_at(stack, task_id, job)
+        except CheckoutFailed:
+            landed = self._find_booking(task_id).job
+            if landed is None or landed.commits == job.commits:
+                raise
+            return await self._enter_at(stack, task_id, landed)
+
+    async def _enter_at(self, stack: AsyncExitStack, task_id: str, job: ReviewJob) -> RunPlace:
         role_name = self._board.get(task_id).task.role
         role = self._desk.agents.roles.get(role_name)
         workspace: Workspace = "snapshot" if role is None else role.workspace
-        task = RunTask(role_name)
-        async with enter_review_place(self._desk, workspace, job.commits[-1], task) as place:
-            return await agent_run.run(NotTaken(), place.root, place=place)
+        place = enter_review_place(self._desk, workspace, job.commits[-1], RunTask(role_name))
+        return await stack.enter_async_context(place)
 
     async def _after(self, task_id: str, batch: str | None) -> None:
         if batch is None or not self.planner.filling(batch):
