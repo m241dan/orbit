@@ -70,6 +70,8 @@ from tests.agent_fakes import ROLES, START, FakeTree
 from tests.git_repo import commit_file, git, init_repo
 from tests.podman_rigs import BUILD_WAIT, GIT_IMAGE, Rig, podman, runner_for
 from tests.real_podman import (
+    BUILD_LABEL,
+    CRASHED_RUN_AGE,
     IMAGE,
     TEST_LABEL,
     UNUSED_VOLUMES,
@@ -82,7 +84,9 @@ from tests.real_podman import (
     needs_podman,
     needs_podman_userns,
     owning_images,
+    prune_crashed_runs,
     remove_containers,
+    remove_owned_images,
 )
 from tests.waiting import eventually, eventually_awaited, never_awaited
 
@@ -608,17 +612,44 @@ def test_removing_a_container_keeps_the_named_volume_mounted_into_it(
         podman(test_podman, "volume", "rm", "--force", named)
 
 
+def remove_volume_container(run: PodmanRun, container_id: str, volumes: Sequence[str]) -> None:
+    remove_containers(run, [container_id])
+    present = find_present(run, volumes)
+    if present:
+        podman(run, "volume", "rm", "--force", *present)
+
+
 def test_a_crashed_runs_container_is_pruned_with_its_anonymous_volume(
     test_podman: PodmanRun,
 ) -> None:
     crashed = f"{TEST_LABEL}=crashed-{uuid.uuid4().hex}"
     container_id = start_volume_container(test_podman, crashed)
     volumes = find_volume_mounts(test_podman, container_id)
+    try:
+        now = datetime.now(UTC) + CRASHED_RUN_AGE + timedelta(minutes=1)
 
-    remove_containers(test_podman, [container_id])
+        prune_crashed_runs(test_podman, now, crashed)
 
-    assert len(volumes) == 1
-    assert find_present(test_podman, volumes) == []
+        assert len(volumes) == 1
+        assert find_present(test_podman, volumes) == []
+    finally:
+        remove_volume_container(test_podman, container_id, volumes)
+
+
+def test_an_owned_images_container_is_removed_with_its_anonymous_volume(
+    test_podman: PodmanRun,
+) -> None:
+    owner = ImageOwner(test_podman.run_id, uuid.uuid4().hex)
+    labels = ("--label", f"{BUILD_LABEL}={owner.build_id}")
+    container_id = start_volume_container(test_podman, f"{TEST_LABEL}={owner.run_id}", *labels)
+    volumes = find_volume_mounts(test_podman, container_id)
+    try:
+        remove_owned_images(test_podman, owner)
+
+        assert len(volumes) == 1
+        assert find_present(test_podman, volumes) == []
+    finally:
+        remove_volume_container(test_podman, container_id, volumes)
 
 
 def test_the_session_check_finds_the_volume_a_removal_without_volumes_leaves(

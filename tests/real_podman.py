@@ -186,12 +186,13 @@ def choose_left_images(
 
 
 def list_test_images(
-    run: PodmanRun, attempts: int = IMAGE_LISTING_ATTEMPTS
+    run: PodmanRun, selector: str, attempts: int = IMAGE_LISTING_ATTEMPTS
 ) -> list[dict[str, Any]]:
-    """Raises :class:`subprocess.CalledProcessError`, noting Podman's stderr, when each of
-    ``attempts`` listings fails."""
+    """List the images carrying the label ``selector``, a key or a ``key=value``. Raises
+    :class:`subprocess.CalledProcessError`, noting Podman's stderr, when each of ``attempts``
+    listings fails."""
     listing = subprocess.run(
-        [*run.podman, "images", "--all", "--format", "json", "--filter", f"label={TEST_LABEL}"],
+        [*run.podman, "images", "--all", "--format", "json", "--filter", f"label={selector}"],
         env=build_env(run.home),
         capture_output=True,
         check=False,
@@ -201,7 +202,7 @@ def list_test_images(
         images: list[dict[str, Any]] = json.loads(listing.stdout)
         return images
     if attempts > 1:
-        return list_test_images(run, attempts - 1)
+        return list_test_images(run, selector, attempts - 1)
     failed = subprocess.CalledProcessError(
         listing.returncode, listing.args, listing.stdout, listing.stderr
     )
@@ -210,13 +211,13 @@ def list_test_images(
 
 
 def remove_chosen_images(
-    run: PodmanRun, choose: Callable[[Sequence[Mapping[str, Any]]], list[str]]
+    run: PodmanRun, selector: str, choose: Callable[[Sequence[Mapping[str, Any]]], list[str]]
 ) -> None:
-    """Remove the images ``choose`` picks of the test images listed, pass by pass, each pass's
-    parents left for the next: only the ids chosen, never a parent with them, and never through
-    Podman's own filters, so a rule this module tests decides what goes."""
+    """Remove the images ``choose`` picks of those listed carrying the label ``selector``, pass by
+    pass, each pass's parents left for the next: only the ids chosen, never a parent with them,
+    and never through Podman's own filters, so a rule this module tests decides what goes."""
     for _ in range(LEFT_IMAGE_PASSES):
-        chosen = choose(list_test_images(run))
+        chosen = choose(list_test_images(run, selector))
         if not chosen:
             return
         subprocess.run(
@@ -230,23 +231,30 @@ def remove_chosen_images(
 
 def remove_left_images(run: PodmanRun, whose: WhoseImages) -> None:
     remove_chosen_images(
-        run, lambda images: choose_left_images(images, run.run_id, datetime.now(UTC), whose)
+        run,
+        TEST_LABEL,
+        lambda images: choose_left_images(images, run.run_id, datetime.now(UTC), whose),
     )
 
 
-def prune_crashed_runs(run: PodmanRun) -> None:
-    env = build_env(run.home)
+def prune_crashed_runs(run: PodmanRun, now: datetime, selector: str) -> None:
+    """Remove, of the containers and images carrying the label ``selector``, those of crashed
+    runs as of ``now``. The fixture passes :data:`TEST_LABEL`; a test moving ``now`` on passes
+    the one label it started its container with, so it prunes nothing a run sharing the test
+    Podman is using."""
     listing = subprocess.run(
-        [*run.podman, "ps", "--all", "--format", "json", "--filter", f"label={TEST_LABEL}"],
-        env=env,
+        [*run.podman, "ps", "--all", "--format", "json", "--filter", f"label={selector}"],
+        env=build_env(run.home),
         capture_output=True,
         check=True,
         timeout=30,
     )
-    remove_containers(
-        run, choose_crashed(json.loads(listing.stdout), run.run_id, datetime.now(UTC))
+    remove_containers(run, choose_crashed(json.loads(listing.stdout), run.run_id, now))
+    remove_chosen_images(
+        run,
+        selector,
+        lambda images: choose_left_images(images, run.run_id, now, WhoseImages.CRASHED_RUNS),
     )
-    remove_left_images(run, WhoseImages.CRASHED_RUNS)
 
 
 def remove_containers(run: PodmanRun, container_ids: Sequence[str]) -> None:
@@ -286,7 +294,7 @@ def choose_owned_containers(
 
 
 def list_owned_images(run: PodmanRun, owner: ImageOwner) -> list[str]:
-    return [image["Id"] for image in list_test_images(run) if is_owned(image, owner)]
+    return [image["Id"] for image in list_test_images(run, TEST_LABEL) if is_owned(image, owner)]
 
 
 def remove_owned_images(run: PodmanRun, owner: ImageOwner) -> None:
@@ -301,7 +309,7 @@ def remove_owned_images(run: PodmanRun, owner: ImageOwner) -> None:
         timeout=60,
     )
     remove_containers(run, choose_owned_containers(json.loads(listing.stdout), owner))
-    remove_chosen_images(run, lambda images: choose_owned_images(images, owner))
+    remove_chosen_images(run, TEST_LABEL, lambda images: choose_owned_images(images, owner))
 
 
 @contextmanager
@@ -407,7 +415,7 @@ def podman_run(
         pytest.skip("the real-Podman tests aren't asked for")
     run = open_run(testrun_uid, tmp_path_factory.mktemp("podman-home"))
     record_run(pytestconfig, run.run_id)
-    prune_crashed_runs(run)
+    prune_crashed_runs(run, datetime.now(UTC), TEST_LABEL)
     return run
 
 
