@@ -249,6 +249,14 @@ class _Exchange:
             await cancel_and_wait(pending)
             raise
 
+    async def take_in(self, pending: asyncio.Future[Any]) -> None:
+        """Feed the translation the notifications that arrive until ``pending`` settles, dropping
+        their events and passing over those it can't read."""
+        messages = self.connection.read_messages()
+        while (message := await read_next_before(messages, pending)) is not None:
+            with contextlib.suppress(UnexpectedOutput):
+                self.read(message)
+
     async def settle_mcp(self) -> list[Event]:
         """The events of the notifications that arrive until Kiro reports orbit's MCP server
         connected or failed, for up to :data:`MCP_WAIT`. Raises ``RuntimeError``, with Kiro's
@@ -442,9 +450,22 @@ class _Turn:
 
     async def _cancel(self, exchange: _Exchange, prompting: asyncio.Task[dict[str, Any]]) -> None:
         """Tell Kiro the session's prompt ``prompting`` is cancelled, and give it
-        :data:`CANCEL_GRACE` to end it, however often this is cancelled meanwhile."""
+        :data:`CANCEL_GRACE` to end it, however often this is cancelled meanwhile, taking in
+        what Kiro reports of the turn while it ends."""
+        await waited_out(self._wait_for_end(exchange, prompting))
+
+    async def _wait_for_end(
+        self, exchange: _Exchange, prompting: asyncio.Task[dict[str, Any]]
+    ) -> None:
         session_id = self.session_id or ""
-        await waited_out(exchange.connection.cancel(session_id, prompting, CANCEL_GRACE))
+        ending = asyncio.ensure_future(
+            exchange.connection.cancel(session_id, prompting, CANCEL_GRACE)
+        )
+        try:
+            await exchange.take_in(ending)
+            await ending
+        finally:
+            await cancel_and_wait(ending)
 
     def _effort_notes(self, translation: KiroAcpTranslation) -> list[Event]:
         use = EffortUse(

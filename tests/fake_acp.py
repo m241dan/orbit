@@ -1,7 +1,8 @@
 """Stand-in for an ACP agent replaying a transcript, run as ``python fake_acp.py SCENARIO.json
 [args...]``: the lines of the fixture ``transcript`` names in ``tests/fixtures/kiro/acp/``, then the
 scenario's ``messages``. Each message the client sends must match the transcript's next ``in`` line,
-or it exits 99; ``exit_at``, ``exit``, ``stderr``, ``ignore_cancel`` and ``agents_dir`` shape the
+or it exits 99, and a ``gate`` line holds the replay until its ``path``, a FIFO, is written and
+closed; ``exit_at``, ``exit``, ``stderr``, ``ignore_cancel`` and ``agents_dir`` shape the
 run, and each run records what it received in ``SCENARIO.json.calls.<start>-<pid>``."""
 
 import json
@@ -126,15 +127,22 @@ def idle(run: Run) -> NoReturn:
         read_message(run)
 
 
+def play(run: Run, line: dict[str, Any]) -> None:
+    match line["direction"]:
+        case "in":
+            take_in(run, line["message"])
+        case "gate":
+            Path(line["path"]).read_text()
+        case _:
+            write_out(run, line["message"])
+
+
 def replay(run: Run, transcript: list[dict[str, Any]]) -> NoReturn:
     exit_at = run.scenario.get("exit_at")
     for index, line in enumerate(transcript):
         if index == exit_at:
             finish(run)
-        if line["direction"] == "in":
-            take_in(run, line["message"])
-        else:
-            write_out(run, line["message"])
+        play(run, line)
     if exit_at == len(transcript):
         finish(run)
     idle(run)

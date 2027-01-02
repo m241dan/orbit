@@ -1605,6 +1605,108 @@ async def test_a_turn_cancelled_after_credits_finishes_cancelled_with_them_befor
     assert turns.noted == ["agent-3"]
 
 
+async def cancel_mid_prompt(turn: AsyncIterator[Event], scenario: Path) -> list[Event]:
+    seen: list[Event] = []
+    task = asyncio.create_task(collect(turn, seen))
+    await eventually(lambda: has_received(scenario, "session/prompt"))
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    return seen
+
+
+async def test_kiro_reporting_nothing_within_a_cancels_grace_finishes_no_turn(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=0.2))
+    runner, scenario = make_runner(tmp_path, transcript="cancel.jsonl", ignore_cancel=True)
+    turns = IncompleteTurns()
+
+    seen = await cancel_mid_prompt(runner.run_agent(noting_incomplete(turns)), scenario)
+
+    assert turn_endings(seen) == []
+    assert turns.noted == []
+
+
+def cancel_charging_credits(*before_summary: dict[str, Any]) -> list[dict[str, Any]]:
+    """The recorded cancel, with Kiro answering ``session/cancel`` by charging the plain turn's
+    credits after ``before_summary``."""
+    plain = recorded("plain.jsonl")
+    charged = plain[index_of_text(plain, "turn_completion")]
+    lines = recorded("cancel.jsonl")
+    summary = index_of_text(lines, "turn_completion")
+    return [*lines[:summary], *before_summary, charged, *lines[summary + 1 :]]
+
+
+async def test_credits_kiro_reports_ending_a_cancelled_run_finish_it_cancelled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=30))
+    runner, scenario = make_runner(tmp_path, messages=cancel_charging_credits())
+    turns = IncompleteTurns()
+
+    seen = await cancel_mid_prompt(runner.run_agent(noting_incomplete(turns)), scenario)
+
+    assert turn_endings(seen) == [
+        TurnFinished(turn_id="agent-3", agent_id="agent-3", reason="cancelled", usage=PLAIN_USAGE)
+    ]
+    assert turns.noted == ["agent-3"]
+
+
+async def test_credits_kiro_reports_ending_a_cancelled_conversation_turn_finish_it_cancelled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=30))
+    runner, scenario = make_runner(tmp_path, messages=cancel_charging_credits())
+    turns = IncompleteTurns()
+
+    seen = await cancel_mid_prompt(runner.converse("turn-1", noting_incomplete(turns)), scenario)
+
+    assert turn_endings(seen) == [
+        TurnFinished(turn_id="turn-1", agent_id="agent-3", reason="cancelled", usage=PLAIN_USAGE)
+    ]
+    assert turns.noted == ["turn-1"]
+
+
+async def test_an_unreadable_message_while_a_cancel_ends_still_leaves_the_credits_counted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=30))
+    unreadable = {"direction": "out", "message": build_unreadable_failed_call()}
+    runner, scenario = make_runner(tmp_path, messages=cancel_charging_credits(unreadable))
+    turns = IncompleteTurns()
+
+    seen = await cancel_mid_prompt(runner.run_agent(noting_incomplete(turns)), scenario)
+
+    assert [event.usage for event in turn_endings(seen)] == [PLAIN_USAGE]
+
+
+async def test_credits_kiro_reports_after_a_second_cancel_in_the_grace_still_count(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(kiro_acp_runner, "CANCEL_GRACE", timedelta(seconds=30))
+    gate = tmp_path / "gate"
+    os.mkfifo(gate)
+    held = {"direction": "gate", "path": str(gate)}
+    runner, scenario = make_runner(tmp_path, messages=cancel_charging_credits(held))
+    turns = IncompleteTurns()
+    seen: list[Event] = []
+    task = asyncio.create_task(collect(runner.run_agent(noting_incomplete(turns)), seen))
+    await eventually(lambda: has_received(scenario, "session/prompt"))
+    task.cancel()
+    await eventually(lambda: has_received(scenario, "session/cancel"))
+    task.cancel()
+    await asyncio.to_thread(gate.write_text, "open")
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert turn_endings(seen) == [
+        TurnFinished(turn_id="agent-3", agent_id="agent-3", reason="cancelled", usage=PLAIN_USAGE)
+    ]
+    assert turns.noted == ["agent-3"]
+
+
 async def test_kiro_crashing_before_reporting_any_credits_finishes_no_turn(
     tmp_path: Path,
 ) -> None:

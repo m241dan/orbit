@@ -101,8 +101,10 @@ memory kill, starts its own.
 
 When the turn's task is cancelled while its `session/prompt` is in flight, the runner sends
 `session/cancel` with the session's id and gives Kiro up to 5 s (`CANCEL_GRACE`) to end the
-prompt, shielded so the wait runs to its end however often the task is cancelled meanwhile. Then
-the process is stopped (SIGTERM, then SIGKILL after the process group's grace) and the `CancelledError` re-raised; only the turn's `TurnFinished(reason="cancelled")` with the
+prompt, shielded so the wait runs to its end however often the task is cancelled meanwhile.
+Meanwhile it keeps feeding the notifications Kiro sends to the translation, dropping their events
+and passing over any it can't read, until the grace ends or the prompt settles, so the
+`turn_completion` summary Kiro answers a cancel with is counted. Then the process is stopped (SIGTERM, then SIGKILL after the process group's grace) and the `CancelledError` re-raised; only the turn's `TurnFinished(reason="cancelled")` with the
 credits Kiro reported so far, if it reported any, follows the cancellation. Kiro may thereby
 keep the cancelled turn's tail in its session.
 

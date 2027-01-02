@@ -79,7 +79,9 @@ SCENARIO.json [args...]`, replaying a fixture (`transcript`) and any inline line
 (`messages`). Each message the client sends must match the next `in` line, by method or, for a
 reply to the agent's request, by being a response; on a mismatch it writes both to stderr and
 exits 99. After each match it writes the `out` lines up to the next `in`, a recorded response
-carrying the id the client used; session ids stay as recorded. `ignore_cancel` takes a
+carrying the id the client used; session ids stay as recorded. A `gate` line holds the replay
+until the test writes to and closes its `path`, a FIFO, so a test can act at that point before
+the agent goes on. `ignore_cancel` takes a
 `session/cancel` without a word, and `exit_at` exits before that line, writing `stderr` and
 exiting with `exit`. At the transcript's end it stays alive, ignoring input, until stdin closes or
 SIGTERM comes, and then does the same. Each run records its call in a file of its own,
