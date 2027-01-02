@@ -58,6 +58,7 @@ from tests.agent_fakes import (
 )
 from tests.local_runtime import LocalRuntime
 from tests.telemetry_helpers import Traced, is_child_of, read_attributes, traceparent_of
+from tests.waiting import eventually
 
 USAGE = Usage(input_tokens=10, output_tokens=5, cache_read_input_tokens=3, cost_usd=0.25)
 USAGE_ATTRIBUTES = {
@@ -186,6 +187,21 @@ class StallingLauncher(TurnsLauncher):
         yield TurnStarted(turn_id="t1", agent_id=agent_id)
         burn(self.runtime, launch.place.container_id)
         yield AssistantMessage(turn_id="t1", text=STALLED, agent_id=agent_id)
+
+
+class StallingPlanner(ScriptedLauncher):
+    """Each planner turn starts, uses :data:`BURNED` of its container's CPU, as ``runtime``
+    counts it, and says :data:`STALLED`, with the turn open."""
+
+    def __init__(self, host: FakeHost, runtime: LocalRuntime) -> None:
+        super().__init__(host)
+        self.runtime = runtime
+
+    async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
+        agent_id = launch.agent.id
+        yield TurnStarted(turn_id=turn_id, agent_id=agent_id)
+        burn(self.runtime, launch.place.container_id)
+        yield AssistantMessage(turn_id=turn_id, text=STALLED, agent_id=agent_id)
 
 
 def stall_publishing(stalled: asyncio.Event) -> Publish:
@@ -566,6 +582,28 @@ async def test_a_planner_turn_open_as_its_events_end_carries_the_cpu_time_used_u
     await send(plane, SendMessage(agent=PLANNER, text="Plan."))
     await events_until(plane, idle("planner"))
     await close(plane)
+
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert read_attributes(turn)["orbit.turn.reason"] == "unfinished"
+    assert read_attributes(turn)["orbit.turn.cpu_seconds"] == 1.5
+
+
+async def test_a_planner_turn_open_as_it_is_stopped_mid_publish_carries_the_cpu_time_used() -> None:
+    traced, stalled, runtime = Traced(), asyncio.Event(), LocalRuntime()
+    roles = {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"runtime": "fake"})}
+    desk, _ = build_desk(
+        stall_publishing(stalled),
+        telemetry=traced.telemetry,
+        roles=roles,
+        launchers={"fake": StallingPlanner(FakeHost(), runtime)},
+    )
+    desk.run_site = RunSite(runtime, addresses=RunAddresses())
+    chat = PlannerChat(desk, Tasks(TaskBoard(), ignore_awaited), lambda: ())
+    answering = asyncio.create_task(chat.answer("Plan.", Settings()))
+    await asyncio.wait_for(stalled.wait(), 5)
+    answering.cancel()
+    assert await asyncio.wait_for(answering, 5) == "cancelled"
+    await eventually(lambda: runtime.started and not runtime.containers)
 
     [turn] = traced.spans(SpanName.AGENT_TURN)
     assert read_attributes(turn)["orbit.turn.reason"] == "unfinished"
