@@ -6,6 +6,7 @@ from orbit.agent.domain.habitat_waits import NEED_WAIT_LIMIT
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.pair_integration import LANDING_REBASING
 from orbit.agent.domain.recipes import REBASE_NEEDS, RecipeImage, name_recipe, read_recipe
+from orbit.agent.domain.summary_notes import SummaryNotes
 from orbit.protocol import AddTask, RemoveTask, RunTasks, TurnEndReason
 from orbit.protocol.habitats import word_habitat_pause
 from tests.agent_fakes import Call, FakeStore, FakeTree, Script, claims_done, counted_on, send
@@ -136,18 +137,21 @@ async def test_held_work_asks_for_its_rebase_once_another_tasks_wait_clears() ->
         await host.close()
 
 
-async def test_held_work_asked_for_its_rebase_forgets_its_concerns_with_its_piece() -> None:
+async def test_held_work_asked_for_its_rebase_forgets_its_summary_notes_with_its_piece() -> None:
     store, tree = FakeStore(), CommittingTree(WrittenCheckouts(), BASE_FILES)
     gate = asyncio.Event()
-    concerned = partial(claims_done, summary="Add the codec\nConcern: retries aren't bounded")
-    host = await held_beside_a_paused_wait(store, tree, gate, concerned)
+    summary = "Add the codec\nInterface changed: codec takes bytes\nConcern: retries aren't bounded"
+    host = await held_beside_a_paused_wait(store, tree, gate, partial(claims_done, summary=summary))
     try:
-        assert host._work._concerns == {"1": ("retries aren't bounded",)}
+        assert host._work._summary_notes == {
+            "1": SummaryNotes(("codec takes bytes",), ("retries aren't bounded",))
+        }
         await send(host, RemoveTask(task_id="2"))
         await eventually(lambda: host._board.get("1").status == "pending")
 
         assert host._work.waiting_to_merge == ()
-        assert host._work._concerns == {}
+        assert host._work._summary_notes == {}
+        assert store.saved[-1].waiting == ()
     finally:
         gate.set()
         await host.close()

@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Sequ
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import Literal, assert_never
+from typing import Literal, TypedDict, assert_never
 
 from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.appeals import Appeals
@@ -128,7 +128,6 @@ from orbit.agent.domain.proofs import (
 )
 from orbit.agent.domain.recipes import choose_held_work_step
 from orbit.agent.domain.roles import Workspace
-from orbit.agent.domain.scenario_writing import find_interface_changes
 from orbit.agent.domain.sessions import SavedParked, SavedWaiting
 from orbit.agent.domain.spec_folder import (
     AddedSpecCommands,
@@ -138,7 +137,7 @@ from orbit.agent.domain.spec_folder import (
     word_session_proofs_unread,
     word_spec_unwritten,
 )
-from orbit.agent.domain.summary_lines import find_concerns
+from orbit.agent.domain.summary_notes import NO_SUMMARY_NOTES, SummaryNotes, find_summary_notes
 from orbit.agent.domain.trees import Tree
 from orbit.agent.domain.unchecked_work import (
     choose_unchecked_end,
@@ -215,6 +214,12 @@ class Beside:
 
 type _Landable = SavedWaiting | SavedParked
 
+
+class _SavedNotes(TypedDict):
+    interface_changes: tuple[str, ...]
+    concerns: tuple[str, ...]
+
+
 type RebaseAsk = Literal["unmoved", "deferred", "asked"]
 
 
@@ -284,8 +289,7 @@ class WorkLane:
         self._holds_coder_slot = False
         self._merged_commit_by_task: dict[str, str] = {}
         self._fixes_landed: set[str] = set()
-        self._interface_changes: dict[str, tuple[str, ...]] = {}
-        self._concerns: dict[str, tuple[str, ...]] = {}
+        self._summary_notes: dict[str, SummaryNotes] = {}
         self._proven: set[str] = set()
         self._head_at_start: dict[str, str] = {}
         self._fallbacks = FallbackFixes()
@@ -316,8 +320,7 @@ class WorkLane:
         self._merged_commit_by_task.clear()
         self._fixes_landed.clear()
         pieces: tuple[_Landable, ...] = (*waiting, *parked)
-        self._interface_changes = _collect_lines(pieces, lambda piece: piece.interface_changes)
-        self._concerns = _collect_lines(pieces, lambda piece: piece.concerns)
+        self._summary_notes = _read_notes(pieces)
         self._proven.clear()
         self._head_at_start.clear()
         self._waiting_in_tree = list(waiting)
@@ -658,8 +661,7 @@ class WorkLane:
         self._triggers.run(await self._triggers.finished(state))
 
     async def _report_ended(self, state: TaskState, stop: RuntimeStop | None) -> None:
-        self._interface_changes.pop(state.id, None)
-        self._concerns.pop(state.id, None)
+        self._summary_notes.pop(state.id, None)
         if self._review is not None:
             await self._review.ended(state, stop)
 
@@ -667,12 +669,11 @@ class WorkLane:
         return task_id in self.held_tasks
 
     async def _report_landed(self, state: TaskState, commit: str, span: Span) -> None:
-        changes = self._interface_changes.pop(state.id, ())
-        concerns = self._concerns.pop(state.id, ())
-        if changes:
-            await self._interfaces(state, changes)
+        notes = self._summary_notes.pop(state.id, NO_SUMMARY_NOTES)
+        if notes.interface_changes:
+            await self._interfaces(state, notes.interface_changes)
         if self._review is not None:
-            await self._review.landed(state, commit, span, concerns)
+            await self._review.landed(state, commit, span, notes.concerns)
         else:
             self._triggers.run(await self._triggers.landed(state, commit))
 
@@ -911,8 +912,7 @@ class WorkLane:
         self, tree: CoderTree, state: TaskState, outcome: Outcome, place: RunPlace
     ) -> Outcome:
         message = _message(state, outcome)
-        self._note_interface_changes(state.id, outcome.summaries)
-        self._note_concerns(state.id, outcome.summaries)
+        self._note_summaries(state.id, outcome.summaries)
         pairing = await self._desk.pairs.find_pairing(state.id)
         if pairing is not None:
             await self._hold_for_pair(state, message, pairing)
@@ -932,19 +932,16 @@ class WorkLane:
         self._landed_fix(state, landing)
         return outcome
 
-    def _note_interface_changes(self, task_id: str, summaries: Sequence[str]) -> None:
-        changes = find_interface_changes("\n".join(summaries))
-        if changes:
-            self._interface_changes[task_id] = changes
+    def _note_summaries(self, task_id: str, summaries: Sequence[str]) -> None:
+        notes = find_summary_notes(summaries)
+        if notes == NO_SUMMARY_NOTES:
+            self._summary_notes.pop(task_id, None)
         else:
-            self._interface_changes.pop(task_id, None)
+            self._summary_notes[task_id] = notes
 
-    def _note_concerns(self, task_id: str, summaries: Sequence[str]) -> None:
-        concerns = find_concerns(summaries)
-        if concerns:
-            self._concerns[task_id] = concerns
-        else:
-            self._concerns.pop(task_id, None)
+    def _save_notes(self, task_id: str) -> _SavedNotes:
+        notes = self._summary_notes.get(task_id, NO_SUMMARY_NOTES)
+        return {"interface_changes": notes.interface_changes, "concerns": notes.concerns}
 
     async def _put_spec_copy(
         self, tree: CoderTree, mounts: RunMounts, state: TaskState, root: str
@@ -1154,8 +1151,7 @@ class WorkLane:
                     state=done,
                     count=len(made),
                     subjects=subjects,
-                    interface_changes=self._interface_changes.get(state.id, ()),
-                    concerns=self._concerns.get(state.id, ()),
+                    **self._save_notes(state.id),
                 )
             )
             await self._waiting_changed()
@@ -1273,7 +1269,7 @@ class WorkLane:
 
     async def _ask_for_held_rebase(self, piece: SavedWaiting, need: HabitatNeed) -> None:
         await self._finish_for_rebase(piece.state.id, need)
-        self._concerns.pop(piece.state.id, None)
+        self._summary_notes.pop(piece.state.id, None)
         self._waiting_in_tree = [each for each in self._waiting_in_tree if each != piece]
         await self._waiting_changed()
         await self._waits.ask(piece.state.id, need)
@@ -1342,8 +1338,7 @@ class WorkLane:
         await self._tasks.note_merge(merge)
 
     async def _report_unlanded(self, state: TaskState) -> None:
-        self._interface_changes.pop(state.id, None)
-        self._concerns.pop(state.id, None)
+        self._summary_notes.pop(state.id, None)
         if self._review is not None:
             await self._review.ended(state)
 
@@ -1396,8 +1391,7 @@ class WorkLane:
             start=self._head_at_start[state.id],
             tip="",
             base="",
-            interface_changes=self._interface_changes.get(state.id, ()),
-            concerns=self._concerns.get(state.id, ()),
+            **self._save_notes(state.id),
         )
         await self._take_off(tree, parked)
         await self._desk.pairs.note_parked(pairing)
@@ -1609,10 +1603,12 @@ def _find_merged(
     )
 
 
-def _collect_lines(
-    pieces: Sequence[_Landable], read: Callable[[_Landable], tuple[str, ...]]
-) -> dict[str, tuple[str, ...]]:
-    return {piece.state.id: lines for piece in pieces if (lines := read(piece))}
+def _read_notes(pieces: Sequence[_Landable]) -> dict[str, SummaryNotes]:
+    return {
+        piece.state.id: notes
+        for piece in pieces
+        if (notes := SummaryNotes(piece.interface_changes, piece.concerns)) != NO_SUMMARY_NOTES
+    }
 
 
 def _describe_stacked(work: _Landable) -> Stacked:

@@ -2,6 +2,7 @@
 
 ## 2027-01-02
 
+- The work lane keeps a task's `Interface changed:` lines and concerns as one `SummaryNotes` per task (the new Domain module `orbit.agent.domain.summary_notes`, built by `find_summary_notes`), noted, restored, saved and dropped together. Held work sent back to run again on a rebased recipe now forgets its interface changes with its concerns, where it kept the old interface changes and reported them on its next landing; the saved session format is unchanged ([Merge holds](verification/merge-holds.md)).
 - `orbit.agent.application.container_cpu`'s `read_cpu_usage` is renamed `take_cpu_reading`, so its name says it returns a reading, a `CpuUnread` when `HabitatRuntime.read_cpu_use` raises `RuntimeFailed`, rather than echoing the port method that raises ([Agent spans](telemetry/agent-spans.md)).
 - `describe_json_shape` cuts a long key and a long shape with `orbit.wording`'s `keep_head`, so each, its `…` included, stays within `MAX_KEY_CHARACTERS` (40) or `MAX_SHAPE_CHARACTERS` (2000), where it ran one character over ([Kiro's ACP updates](runtimes/kiro-acp-updates.md)).
 - The backend's developer docs say `build_remove_arguments` removes containers with `rm --force --volumes`, taking their anonymous volumes but never a named one, and pods with `pod rm --force`, which removes its containers' anonymous volumes unasked, where they still said `rm --force` for containers ([The backend's code](development/backend.md)).

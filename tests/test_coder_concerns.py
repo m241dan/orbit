@@ -12,6 +12,7 @@ from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.reviews import CONCERNS_HEADING
 from orbit.agent.domain.sessions import SavedWaiting
+from orbit.agent.domain.summary_notes import SummaryNotes
 from orbit.execution import ignore_awaited, ignore_change
 from orbit.protocol import ActivateSession, NewSession, RunTasks, TaskMerged, TaskSpec
 from tests.agent_fakes import (
@@ -88,7 +89,7 @@ def review_prompts(session: WorkspaceHost) -> list[str]:
 def concerns_of(session: WorkspaceHost) -> dict[str, tuple[str, ...]]:
     lane = work_lane_of(session)
     assert isinstance(lane, WorkLane)
-    return lane._concerns
+    return {task_id: notes.concerns for task_id, notes in lane._summary_notes.items()}
 
 
 def held(store: FakeStore, tree: FakeTree, **options: Any) -> WorkspaceHost:
@@ -321,8 +322,9 @@ def test_work_saved_waiting_without_concerns_reopens_with_none() -> None:
 
     lane.reset(waiting=(saved,))
 
-    assert lane._concerns == {}
-    assert lane._interface_changes == {state.id: ("login takes a token",)}
+    assert lane._summary_notes == {
+        state.id: SummaryNotes(interface_changes=("login takes a token",))
+    }
 
 
 def parking_lane(*scripts: Script) -> tuple[WorkLane, Hearing, list[str]]:
@@ -357,13 +359,13 @@ async def test_parked_work_keeps_its_concerns_across_a_restart_and_hands_them_to
     assert [each.concerns for each in saved] == [(CONCERN,)]
 
     lane.reset()
-    assert lane._concerns == {}
+    assert lane._summary_notes == {}
     lane.reset(parked=saved)
-    assert lane._concerns == {paired: (CONCERN,)}
+    assert lane._summary_notes == {paired: SummaryNotes(concerns=(CONCERN,))}
     assert await lane.land_parked(paired) is None
 
     assert review.concerns == {paired: (CONCERN,)}
-    assert lane._concerns == {}
+    assert lane._summary_notes == {}
 
 
 async def test_parked_work_moved_onto_a_moved_base_keeps_its_concerns() -> None:
@@ -373,4 +375,4 @@ async def test_parked_work_moved_onto_a_moved_base_keeps_its_concerns() -> None:
     assert await lane.rebase_parked(paired) == "rebased"
 
     assert [each.concerns for each in lane.parked] == [(CONCERN,)]
-    assert lane._concerns == {paired: (CONCERN,)}
+    assert lane._summary_notes == {paired: SummaryNotes(concerns=(CONCERN,))}

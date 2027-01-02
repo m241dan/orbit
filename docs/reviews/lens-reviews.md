@@ -6,6 +6,7 @@ covers:
   - src/orbit/agent/application/review_lane.py
   - src/orbit/agent/domain/reviews.py
   - src/orbit/agent/domain/summary_lines.py
+  - src/orbit/agent/domain/summary_notes.py
   - src/orbit/agent/domain/finding_verdicts.py
   - src/orbit/agent/domain/shared_test_changes.py
   - src/orbit/agent/domain/weakened_tests.py

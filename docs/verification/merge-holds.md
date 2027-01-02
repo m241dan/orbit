@@ -132,7 +132,8 @@ no longer holds merges, drops its hold as orbit opens, or as a landing changes t
 it outlives a restart too: it still shows as waiting, and lands, and is reviewed, once no hold is
 left, as orbit opens if none is left by then, each piece's review given the concerns its coder
 raised (see [Lens reviews](../reviews/lens-reviews.md#what-a-lens-reviewer-reads)). Work that
-doesn't merge, or leaves the waiting work to run again on a rebased recipe, forgets its concerns. Switching sessions keeps the work waiting with the
+doesn't merge, or leaves the waiting work to run again on a rebased recipe, forgets its concerns and
+its `Interface changed:` lines; a rerun notes those its new summaries give. Switching sessions keeps the work waiting with the
 session you leave: it lands once that session is open again and no hold is on, though a task of
 another session landing first merges those commits with its own, and they're then told of as
 landing nothing.
