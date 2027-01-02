@@ -6,6 +6,7 @@ from orbit.agent.domain.runtimes import (
     RUNTIME_NAMES,
     RuntimeDescription,
     describe_missing_executable,
+    word_missing_program,
 )
 from orbit.agent.external import claude_cli, kiro_acp_runner
 from orbit.agent.external.claude_cli import ClaudeCliRunner
@@ -57,6 +58,22 @@ def test_a_missing_cli_hint_names_its_executable_and_the_tools_image_setting(
     hint: str, named: str
 ) -> None:
     assert hint == f"Is the {named} in the habitat's tools image ([habitats] tools_image)?"
+
+
+@pytest.mark.parametrize(
+    ("program", "executable", "named"),
+    [
+        ("the Kiro CLI", "kiro-cli", "the Kiro CLI (kiro-cli)"),
+        ("busybox", "busybox", "busybox"),
+    ],
+    ids=["separate executable", "program is its executable"],
+)
+def test_a_missing_program_names_its_executable_only_when_it_differs(
+    program: str, executable: str, named: str
+) -> None:
+    assert word_missing_program(program, executable) == (
+        f"Is {named} in the habitat's tools image ([habitats] tools_image)?"
+    )
 
 
 def test_claude_is_the_protocols_default_runtime() -> None:

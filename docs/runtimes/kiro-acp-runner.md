@@ -5,6 +5,7 @@ description: How KiroAcpRunner runs a Kiro agent's turn as a new or loaded sessi
 covers:
   - src/orbit/agent/external/kiro_acp_runner.py
   - src/orbit/agent/external/kiro_forwarding.py
+  - src/orbit/agent/domain/kiro_forwarder.py
 ---
 
 # Running Kiro over ACP
@@ -86,9 +87,12 @@ the forwarder nor the `nc` it forks per connection counts as a process the agent
 or can't be read notes nothing, and the turn goes on.
 
 It probes the port with `busybox nc -z` in the container, up to 50 times 100 ms apart
-(`PROBE_ATTEMPTS`, `PROBE_INTERVAL`, through the sleep port), and the turn raises
-`ForwarderFailed`, starting no `kiro-cli`, when busybox can't start (naming the tools image), when
-the forwarder exits first (with its stderr), or when no probe is accepted in time. The forwarder is
+(`PROBE_ATTEMPTS`, `PROBE_INTERVAL` in `orbit.agent.domain.kiro_forwarder`, through the sleep
+port), and the turn raises `ForwarderFailed`, starting no `kiro-cli`, when busybox can't start
+(`Is busybox in the habitat's tools image ([habitats] tools_image)?`, `MISSING_BUSYBOX`), when the
+forwarder exits first (with its stderr, `word_forwarder_exit`), or when no probe is accepted in
+time (`word_forwarder_silence`: "accepted no connection within 5 seconds"). The adapter only
+spawns and probes; the domain words each failure. The forwarder is
 held by the turn's exit stack, so it's stopped, after `kiro-cli`, on every path that ends the turn:
 completed, cancelled, failed or killed for memory. A turn resumed in a new container, as after a
 memory kill, starts its own.

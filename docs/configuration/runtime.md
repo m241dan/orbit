@@ -48,7 +48,9 @@ runtime takes two entries: its name in the domain's `RUNTIME_NAMES`
 is refused as unknown, and its launcher in `RUNNERS`, in the same order; a test keeps the two in
 step. The launchers' own commands, the hint a launcher adds when its spawner finds no such
 program (`Is the Kiro CLI (kiro-cli) in the habitat's tools image ([habitats] tools_image)?`,
-built by `describe_missing_executable`) and the pause and outage notes all read the description
+built by `describe_missing_executable` on `word_missing_program`, which names the executable
+beside the program only when the two differ, as the Kiro forwarder's plain `Is busybox in …`
+does) and the pause and outage notes all read the description
 from the launcher, so changing a runtime's executable is one edit in its launcher's module. Every launcher class builds its launcher with the same classmethod,
 `build(wiring)`, given a `RunnerWiring` (in `orbit.agent.external.cli_turns`): the spawner
 through which every agent process starts (required, with no default), orbit's own telemetry

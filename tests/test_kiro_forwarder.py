@@ -1,13 +1,20 @@
+from datetime import timedelta
+
 import pytest
 
 from orbit.agent.domain.kiro_forwarder import (
     BUSYBOX,
+    MISSING_BUSYBOX,
+    PROBE_ATTEMPTS,
+    PROBE_INTERVAL,
     REPORT_OWN_PROCESS,
     build_forwarder_command,
     build_forwarder_probe,
     build_kiro_mcp_url,
     build_reporting_command,
     read_own_process,
+    word_forwarder_exit,
+    word_forwarder_silence,
 )
 from orbit.agent.domain.mcp_servers import refuse_kiro_mcp_url
 from orbit.agent.domain.runner_networks import GATEWAY_PORT, KIRO_MCP_PORT, build_gateway_url
@@ -92,3 +99,32 @@ def test_a_report_of_one_process_names_it() -> None:
 )
 def test_a_report_that_isnt_one_processs_record_names_none(report: str) -> None:
     assert read_own_process(report) is None
+
+
+def test_a_missing_busybox_is_named_once_beside_the_tools_image_setting() -> None:
+    assert MISSING_BUSYBOX == "Is busybox in the habitat's tools image ([habitats] tools_image)?"
+
+
+def test_a_forwarder_that_exits_is_worded_with_its_stderr() -> None:
+    assert word_forwarder_exit("http://127.0.0.1:47801/mcp", "tcpsvd: bind: Address in use") == (
+        "The forwarder giving Kiro orbit's tools at http://127.0.0.1:47801/mcp exited before it"
+        " accepted a connection: tcpsvd: bind: Address in use"
+    )
+
+
+def test_a_forwarder_that_exits_silently_is_worded_without_stderr() -> None:
+    assert word_forwarder_exit("http://127.0.0.1:47801/mcp", "") == (
+        "The forwarder giving Kiro orbit's tools at http://127.0.0.1:47801/mcp exited before it"
+        " accepted a connection"
+    )
+
+
+def test_a_forwarder_that_accepts_nothing_is_worded_with_the_wait() -> None:
+    assert word_forwarder_silence("http://127.0.0.1:47801/mcp", timedelta(seconds=0.3)) == (
+        "The forwarder giving Kiro orbit's tools at http://127.0.0.1:47801/mcp accepted no"
+        " connection within 0.3 seconds"
+    )
+
+
+def test_the_forwarder_is_probed_for_five_seconds() -> None:
+    assert timedelta(seconds=5) == PROBE_INTERVAL * PROBE_ATTEMPTS

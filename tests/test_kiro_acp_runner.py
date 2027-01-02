@@ -29,6 +29,7 @@ from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.cgroup_memory import ProcessEnding
 from orbit.agent.domain.kiro_forwarder import (
     BUSYBOX,
+    PROBE_INTERVAL,
     build_forwarder_command,
     build_forwarder_probe,
     build_reporting_command,
@@ -55,11 +56,7 @@ from orbit.agent.external.kiro_agents import (
     build_kiro_home_files,
     name_contained_config,
 )
-from orbit.agent.external.kiro_forwarding import (
-    PROBE_INTERVAL,
-    ForwarderFailed,
-    KiroForwarding,
-)
+from orbit.agent.external.kiro_forwarding import ForwarderFailed, KiroForwarding
 from orbit.protocol import (
     AUTO_PLANNER_FAILED,
     PLANNER,
@@ -604,8 +601,8 @@ async def test_a_missing_busybox_fails_the_turn_naming_the_tools_image(tmp_path:
         await run_agent(runner, launch_of(CODER))
 
     assert str(raised.value) == (
-        f"Could not start {missing!r}: no such program. Is busybox (busybox) in the habitat's"
-        " tools image ([habitats] tools_image)?"
+        f"Could not start {missing!r}: no such program. Is busybox in the habitat's tools image"
+        " ([habitats] tools_image)?"
     )
     assert kiro_spawns(spawner) == []
 

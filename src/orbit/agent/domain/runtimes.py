@@ -36,11 +36,15 @@ class RuntimeDescription:
     executable: str
 
 
+def word_missing_program(program: str, executable: str) -> str:
+    """The question asking whether ``program``, run as ``executable``, is in the habitat's tools
+    image, naming ``executable`` beside ``program`` only when the two differ."""
+    named = program if program == executable else f"{program} ({executable})"
+    return f"Is {named} in the habitat's tools image ([habitats] tools_image)?"
+
+
 def describe_missing_executable(description: RuntimeDescription) -> str:
-    return (
-        f"Is the {description.name} CLI ({description.executable}) in the habitat's tools image"
-        " ([habitats] tools_image)?"
-    )
+    return word_missing_program(f"the {description.name} CLI", description.executable)
 
 
 def not_running(runtime: str) -> str:

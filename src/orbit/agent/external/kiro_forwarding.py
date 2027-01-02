@@ -9,12 +9,17 @@ from orbit.agent.application.ports import AgentLaunch, RunningProcess, Spawner, 
 from orbit.agent.domain.inherited_env import build_agent_env
 from orbit.agent.domain.kiro_forwarder import (
     BUSYBOX,
+    MISSING_BUSYBOX,
+    PROBE_ATTEMPTS,
+    PROBE_INTERVAL,
     REPORT_LINES,
     build_forwarder_command,
     build_forwarder_probe,
     build_kiro_mcp_url,
     build_reporting_command,
     read_own_process,
+    word_forwarder_exit,
+    word_forwarder_silence,
 )
 from orbit.agent.domain.runner_networks import KIRO_MCP_PORT
 from orbit.agent.domain.stray_processes import ProcessIdentity
@@ -23,11 +28,8 @@ from orbit.agent.external.processes import start_failure
 from orbit.execution.cancelling import stop
 from orbit.execution.sleeping import sleep_for
 
-PROBE_ATTEMPTS = 50
-PROBE_INTERVAL = timedelta(milliseconds=100)
 STDERR_WAIT = timedelta(seconds=1)
 REPORT_WAIT = timedelta(seconds=1)
-MISSING_HINT = "Is busybox (busybox) in the habitat's tools image ([habitats] tools_image)?"
 
 
 class ForwarderFailed(RuntimeError):
@@ -71,11 +73,11 @@ async def start_forwarder(
     for _ in range(PROBE_ATTEMPTS):
         if process.returncode is not None:
             await asyncio.wait({draining}, timeout=STDERR_WAIT.total_seconds())
-            raise ForwarderFailed(_word_exit(forwarding, tail.read()))
+            raise ForwarderFailed(word_forwarder_exit(forwarding.url, tail.read()))
         if await _is_accepting(spawner, probe, launch):
             return await _take_report(reading)
         await sleep_for(PROBE_INTERVAL)
-    raise ForwarderFailed(_word_silence(forwarding))
+    raise ForwarderFailed(word_forwarder_silence(forwarding.url, PROBE_INTERVAL * PROBE_ATTEMPTS))
 
 
 async def _read_report(stdout: StreamReader | None) -> ProcessIdentity | None:
@@ -100,7 +102,7 @@ async def _start(
     try:
         return await stack.enter_async_context(spawner.spawn(command, launch.place, options))
     except OSError as error:
-        failure = start_failure(command, launch.cwd, error, missing_hint=MISSING_HINT)
+        failure = start_failure(command, launch.cwd, error, missing_hint=MISSING_BUSYBOX)
         raise ForwarderFailed(failure) from None
 
 
@@ -111,7 +113,7 @@ async def _is_accepting(spawner: Spawner, probe: Sequence[str], launch: AgentLau
             await process.communicate()
             return await process.wait() == 0
     except OSError as error:
-        failure = start_failure(probe, launch.cwd, error, missing_hint=MISSING_HINT)
+        failure = start_failure(probe, launch.cwd, error, missing_hint=MISSING_BUSYBOX)
         raise ForwarderFailed(failure) from None
 
 
@@ -122,20 +124,4 @@ def _build_options(launch: AgentLaunch, stdout: int) -> SpawnOptions:
         stdin=asyncio.subprocess.DEVNULL,
         stdout=stdout,
         stderr=asyncio.subprocess.PIPE,
-    )
-
-
-def _word_exit(forwarding: KiroForwarding, stderr: str) -> str:
-    said = f": {stderr}" if stderr else ""
-    return (
-        f"The forwarder giving Kiro orbit's tools at {forwarding.url} exited before it accepted"
-        f" a connection{said}"
-    )
-
-
-def _word_silence(forwarding: KiroForwarding) -> str:
-    waited = (PROBE_INTERVAL * PROBE_ATTEMPTS).total_seconds()
-    return (
-        f"The forwarder giving Kiro orbit's tools at {forwarding.url} accepted no connection"
-        f" within {waited:g} seconds"
     )
