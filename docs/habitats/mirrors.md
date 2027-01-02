@@ -46,8 +46,9 @@ and `refs/orbit/coder-head`, under `refs/orbit/held/coder` and `refs/orbit/held/
 namespace of the mirror's own that clashes with none of its other refs. While a set holds merges
 (see [Merge holds](../verification/merge-holds.md)) a task's finished commit stays on
 `orbit/coder`, on no branch of your repository, and the next task starts on it; with these refs
-every checkout orbit makes at that commit (a fails-before check's, a proof's, a reviewer's
-snapshot, a set run's) finds it in the mirror. The fetch is atomic, so one that can't fetch
+every checkout orbit makes or moves to that commit (a fails-before check's, a proof's, a
+reviewer's snapshot, a set run's, a conversation's read-only checkout following the coder's
+committed work) finds it in the mirror. The fetch is atomic, so one that can't fetch
 them, or can't update any one ref, leaves every ref as it was and fails; the make then fails as
 any make whose sync fails does. A ref the repository no longer publishes is pruned. `gc.auto` is 0, and orbit never runs
 `gc`, `--prune=now`, `repack -a -d` or anything else that deletes an unreachable object in a
@@ -114,7 +115,7 @@ an id or name that can't name one, and purging asks them rather than rebuilding 
   message; checking a claim tells it apart from the work's own failure (see
   [How work lands](../tasks/landing.md#work-orbit-couldnt-check)).
 - `move(path, commit)` brings an existing checkout to another commit in place, keeping its path,
-  as a conversation's checkout is caught up between turns (see
+  as a conversation's read-only checkout follows the coder's committed work between turns (see
   [A conversation's directory](../configuration/role-workspaces.md#a-conversations-directory)):
   it syncs the mirror, refuses a commit the mirror lacks (`The mirror … has no commit …`),
   points `refs/orbit/checkouts/<name>` at the commit, fetches that ref from the mirror only when

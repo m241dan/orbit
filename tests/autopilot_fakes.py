@@ -30,6 +30,10 @@ def run_no_scenarios() -> frozenset[int]:
     return frozenset()
 
 
+def wait_for_nothing() -> tuple[str, ...]:
+    return ()
+
+
 def allow_three_fixes() -> int:
     return 3
 
@@ -61,4 +65,5 @@ def autopilot_parts(
         scenarios=hold_no_scenarios,
         fix_cap=allow_three_fixes,
         running=run_no_scenarios,
+        waiting=wait_for_nothing,
     )

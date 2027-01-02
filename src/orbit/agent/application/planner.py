@@ -33,7 +33,11 @@ from orbit.agent.application.turn_containers import MemoryLineWatch
 from orbit.agent.application.turn_deadlines import TurnDeadline
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.appeals import NO_APPEALS
-from orbit.agent.domain.autopilot import read_goal_summary, refuse_finish_goal
+from orbit.agent.domain.autopilot import (
+    read_goal_summary,
+    refuse_finish_goal,
+    word_waiting_work,
+)
 from orbit.agent.domain.background_tests import read_background_ask
 from orbit.agent.domain.board import (
     TaskBoard,
@@ -509,8 +513,9 @@ class PlannerChat:
     async def _catch_up_place(self) -> Notice | None:
         if self._place is None:
             return None
+        workspace = self._desk.agents.roles[self._role].workspace
         try:
-            self._place = await catch_up_place(self._desk, self._place)
+            self._place = await catch_up_place(self._desk, workspace, self._place)
         except TreeFailed as exc:
             return Notice(message=word_stale_checkout(self._role, str(exc)))
         return None
@@ -526,7 +531,13 @@ class PlannerChat:
         attached = (word_attached_note(files),) if files else ()
         heard = () if steps == self._steps_heard else (self._word_steps_and_machine(steps),)
         said = (prompt,) if prompt else ()
-        return "\n\n".join((*attached, *heard, *notes, *said))
+        waiting = self._word_waiting(place)
+        return "\n\n".join((*attached, *heard, *notes, *waiting, *said))
+
+    def _word_waiting(self, place: RunPlace) -> tuple[str, ...]:
+        found = (self._board.find(task_id) for task_id in place.waiting)
+        waiting = tuple(task for task in found if task is not None)
+        return (word_waiting_work(waiting),) if waiting else ()
 
     def _word_steps_and_machine(self, steps: tuple[str, ...]) -> str:
         return append_machine_line(steps_note(steps), self._desk.agents.machine)

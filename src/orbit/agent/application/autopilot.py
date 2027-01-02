@@ -99,7 +99,8 @@ def _word_stop(stop: StopAuto) -> tuple[Notice, AutoEnded]:
 class AutopilotParts:
     """What :class:`Autopilot` works with; among them, the session's ``scenarios``, the fixes each
     may take, ``fix_cap``, and the ids of those a run is going or due for, ``running``, which
-    hold a goal marked done open until its approved ones pass. ``phase_opening`` is
+    hold a goal marked done open until its approved ones pass, and ``waiting`` gives the ids of
+    the tasks whose work waits to merge, which a phase's wake-up lists apart. ``phase_opening`` is
     told the drafts an accept that opens a phase is about to accept, and then none once it's
     done, and ``phase_queued`` the drafts it accepted."""
 
@@ -123,6 +124,7 @@ class AutopilotParts:
     scenarios: Callable[[], Sequence[StoredScenario]]
     fix_cap: Callable[[], int]
     running: Callable[[], frozenset[int]]
+    waiting: Callable[[], Collection[str]]
 
 
 class Autopilot:
@@ -253,7 +255,9 @@ class Autopilot:
 
     def note_idle(self) -> None:
         parts = self._parts
-        held = ScenarioFacts(tuple(parts.scenarios()), parts.fix_cap(), parts.running())
+        held = ScenarioFacts(
+            tuple(parts.scenarios()), parts.fix_cap(), parts.running(), frozenset(parts.waiting())
+        )
         decision = decide_idle(
             self._goal, parts.board.tasks, self._carried, parts.carrying_on(), held
         )

@@ -104,7 +104,10 @@ class Phases:
 
 
 def phases(
-    depth: PlannerDepth = "auto", pause: LimitPause | None = None, saves: list[None] | None = None
+    depth: PlannerDepth = "auto",
+    pause: LimitPause | None = None,
+    saves: list[None] | None = None,
+    waiting: tuple[str, ...] = (),
 ) -> Phases:
     board = TaskBoard()
     for number in range(1, 6):
@@ -134,6 +137,7 @@ def phases(
         pause=pause or LimitPause(),
         announce=announced.append,
         save=save,
+        waiting=lambda: waiting,
     )
     return Phases(Autopilot(parts), board, depths, posted, announced, seat.woken, seat)
 
@@ -145,6 +149,14 @@ async def test_the_phases_tasks_ended_wake_the_planner_once_with_what_landed() -
     run.autopilot.note_idle()
     run.autopilot.note_idle()
     assert run.woken == [f"Phase 1 has finished. Landed: Task 1; Task 2. {CHECK}"]
+
+
+async def test_the_wake_up_lists_the_tasks_whose_work_waits_to_merge_apart() -> None:
+    run = phases(waiting=("2",))
+    await run.end("1", "2")
+    run.finish("1", "2")
+    run.autopilot.note_idle()
+    assert run.woken == [f"Phase 1 has finished. Landed: Task 1. Waiting to merge: Task 2. {CHECK}"]
 
 
 async def test_stopping_the_work_disarms_the_wake_up() -> None:

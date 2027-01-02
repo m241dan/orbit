@@ -81,7 +81,9 @@ NO_SPEC_COPY_FILES: SpecCopies = _NoSpecCopies()
 class RunPlace:
     """Where a run works; ``start`` is the commit its checkout starts on, the one Orbit vouches
     for in the coder's tree, none without a checkout, and ``checkout`` the path of the run's own
-    checkout, which :meth:`RunMounts.move_checkout` can move, none in the coder's tree."""
+    checkout, which :meth:`RunMounts.move_checkout` can move, none in the coder's tree;
+    ``waiting`` holds the ids of the tasks whose work waiting to merge that checkout holds, as
+    one following the coder's committed work does."""
 
     root: str
     workdir: str
@@ -89,18 +91,30 @@ class RunPlace:
     uploads: str | None = None
     start: str | None = None
     checkout: str | None = None
+    waiting: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class MountSite:
     """Where a run's mounts are made: the coder's ``tree``, the ``publish`` of what goes wrong on
-    the way out, the configured ``spec_folder``, if any, and each piece of Orbit's own work
-    waiting to merge in the tree, oldest first, ``held``."""
+    the way out, the configured ``spec_folder``, if any, each piece of Orbit's own work waiting
+    to merge in the tree, oldest first, ``held``, and the ids of their tasks in the same order,
+    ``waiting``."""
 
     tree: CoderTree
     publish: Publish
     spec_folder: str | None
     held: tuple[HeldPiece, ...]
+    waiting: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class VouchedStart:
+    """The ``commit`` of the coder's tree Orbit vouches for, and the ids of the tasks whose work
+    waiting to merge it holds, ``waiting``."""
+
+    commit: str
+    waiting: tuple[str, ...]
 
 
 async def find_vouched_start(tree: CoderTree, held: Sequence[HeldPiece]) -> str:
@@ -108,10 +122,23 @@ async def find_vouched_start(tree: CoderTree, held: Sequence[HeldPiece]) -> str:
     the pieces in ``held``, as :func:`find_held_tip` finds it, else the base's tip; commits an
     agent made itself in a run that didn't land are left out. Raises :class:`TreeFailed` when git
     can't list them."""
+    _, tip = await _find_base_and_tip(tree, held)
+    return tip
+
+
+async def read_vouched_start(site: MountSite) -> VouchedStart:
+    """The commit :func:`find_vouched_start` finds in ``site``'s tree, with the tasks of
+    ``site``'s waiting work when it's that work's tip, none when it's the base's. Raises
+    :class:`TreeFailed` as :func:`find_vouched_start` does."""
+    base, tip = await _find_base_and_tip(site.tree, site.held)
+    return VouchedStart(tip, () if tip == base else site.waiting)
+
+
+async def _find_base_and_tip(tree: CoderTree, held: Sequence[HeldPiece]) -> tuple[str, str]:
     base = await tree.base_commit()
     if not held:
-        return base
-    return find_held_tip(await tree.list_commits(base, await tree.head()), base, held)
+        return base, base
+    return base, find_held_tip(await tree.list_commits(base, await tree.head()), base, held)
 
 
 def _find_own_checkout(mounts: Sequence[Mount], checkouts: tuple[str, ...]) -> str | None:

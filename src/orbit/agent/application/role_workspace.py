@@ -6,7 +6,13 @@ from functools import partial
 from orbit.agent.application.carried_proofs import list_copy_session_commands
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.ports import CoderTree, TreeFailed
-from orbit.agent.application.run_mounts import MountSite, RunMounts, RunPlace
+from orbit.agent.application.run_mounts import (
+    MountSite,
+    RunMounts,
+    RunPlace,
+    VouchedStart,
+    read_vouched_start,
+)
 from orbit.agent.application.spec_change import CarriedSpec, read_base_spec_copy
 from orbit.agent.domain.containers import BindMount
 from orbit.agent.domain.mounts import (
@@ -18,6 +24,7 @@ from orbit.agent.domain.mounts import (
     choose_mounts,
     choose_review_checkout,
     choose_spec_mounts,
+    is_following_coder,
     is_spec_mounted,
 )
 from orbit.agent.domain.pairs import Contract
@@ -50,27 +57,36 @@ async def place_for(
     """Orbit's copy of the spec folder a run of ``task`` mounts starts from the commit its
     checkout starts on, held work beneath it included. Raises :class:`TreeFailed` when readying
     the tree, making a checkout or reading the copy fails, or the workspace isn't a git
-    repository."""
+    repository. A checkout following the coder's committed work starts at the commit
+    :func:`read_vouched_start` finds, held work included; any other at the base's."""
     mounts, site = _find_run_home(desk)
-    commit = await site.tree.base_commit()
-    chosen = choose_mounts(where, commit, mounts.workspace_id, mounts_for, _choose_handed(task))
+    start = await _find_checkout_start(where, site)
+    chosen = choose_mounts(
+        where, start.commit, mounts.workspace_id, mounts_for, _choose_handed(task)
+    )
     read_spec = partial(_read_spec_mounts, desk, site, where, task)
     async with mounts.materialize(chosen, site, keep, read_spec) as place:
-        yield place
+        yield replace(place, waiting=start.waiting)
 
 
-async def catch_up_place(desk: AgentDesk, place: RunPlace) -> RunPlace:
-    """``place`` with its own checkout, if it has one, moved to the commit :func:`place_for` would
-    start it at now, keeping its path and its other mounts. Raises :class:`TreeFailed` when the
-    base can't be read or the checkout moved, the checkout left at its old commit."""
-    if place.checkout is None:
+async def catch_up_place(desk: AgentDesk, where: Workspace, place: RunPlace) -> RunPlace:
+    """``place``, of workspace ``where``, with its own checkout, if it follows the coder's
+    committed work, moved to the commit :func:`place_for` would start it at now, keeping its path
+    and its other mounts; any other place as it is. Raises :class:`TreeFailed` when the commit
+    can't be read or the checkout moved, the checkout left at its old commit."""
+    if place.checkout is None or not is_following_coder(where):
         return place
     mounts, site = _find_run_home(desk)
-    commit = await site.tree.base_commit()
-    if commit == place.start:
-        return place
-    await mounts.move_checkout(place.checkout, commit)
-    return replace(place, start=commit)
+    start = await read_vouched_start(site)
+    if start.commit != place.start:
+        await mounts.move_checkout(place.checkout, start.commit)
+    return replace(place, start=start.commit, waiting=start.waiting)
+
+
+async def _find_checkout_start(where: Workspace, site: MountSite) -> VouchedStart:
+    if is_following_coder(where):
+        return await read_vouched_start(site)
+    return VouchedStart(await site.tree.base_commit(), ())
 
 
 @asynccontextmanager
@@ -144,5 +160,7 @@ def _find_run_home(desk: AgentDesk) -> tuple[RunMounts, MountSite]:
     agents = desk.agents
     if agents.mounts is None or agents.tree is None:
         raise TreeFailed(word_work_refusal(NOT_A_REPOSITORY))
-    site = MountSite(agents.tree, desk.publish, agents.spec_folder, desk.held_pieces())
+    site = MountSite(
+        agents.tree, desk.publish, agents.spec_folder, desk.held_pieces(), desk.waiting_tasks()
+    )
     return agents.mounts, site

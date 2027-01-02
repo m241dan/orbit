@@ -339,13 +339,16 @@ def word_stuck(goal_scenarios: Sequence[StoredScenario], stuck: Sequence[tuple[i
 
 @dataclass(frozen=True)
 class ScenarioFacts:
-    """What holds a goal marked done open: the session's ``scenarios``, the fixes each may take,
-    ``fix_cap``, and the ids of those a run is going or due for, ``running``, which aren't stuck
-    while it is."""
+    """What an idle session decides from beside its board: what holds a goal marked done open,
+    the session's ``scenarios``, the fixes each may take, ``fix_cap``, and the ids of those a run
+    is going or due for, ``running``, which aren't stuck while it is; and the ids of the tasks
+    whose work waits to merge, ``waiting``, completed on the board but not landed, which a
+    phase's wake-up lists apart."""
 
     scenarios: tuple[StoredScenario, ...]
     fix_cap: int
     running: frozenset[int] = frozenset()
+    waiting: frozenset[str] = frozenset()
 
 
 NO_SCENARIOS = ScenarioFacts((), 0)
@@ -578,7 +581,7 @@ def decide_idle(
     phases = count_phases(goal)
     if goal.summary is not None:
         return _decide_end(goal, EndGoal(phases, goal.summary), tasks, held)
-    return _decide_phase(goal, phases, _find_armed(goal, tasks))
+    return _decide_phase(goal, phases, _find_armed(goal, tasks), held.waiting)
 
 
 def _decide_end(
@@ -599,14 +602,16 @@ def _find_armed(goal: Goal, tasks: Sequence[TaskState]) -> list[TaskState]:
     return [task for task in tasks if task.id in armed]
 
 
-def _decide_phase(goal: Goal, phases: int, phase: Sequence[TaskState]) -> Wake | StopAuto:
+def _decide_phase(
+    goal: Goal, phases: int, phase: Sequence[TaskState], waiting: Collection[str]
+) -> Wake | StopAuto:
     in_a_row = goal.in_a_row + 1
     if _is_landing_nothing(phase):
         return stop_auto("nothing_landed", goal, phases)
     if in_a_row >= MAX_PHASES:
         return stop_auto("phase_cap", goal, phases)
     woken = Goal(phases, in_a_row, turn="wake_up", delivered=goal.delivered)
-    return Wake(word_phase(phases, phase), woken)
+    return Wake(word_phase(phases, phase, waiting), woken)
 
 
 def _is_landing_nothing(phase: Sequence[TaskState]) -> bool:
@@ -646,10 +651,35 @@ def word_stopped(
     return _STOPPED[outcome].format(cap=MAX_PHASES, phases=phases, stuck=stuck, reason=reason)
 
 
-def word_phase(number: int, tasks: Sequence[TaskState]) -> str:
-    landed = [extract_title(task.task.prompt) for task in tasks if task.status == "completed"]
-    failed = [_word_failed(task) for task in tasks if task.status != "completed"]
-    return " ".join((f"Phase {number} has finished.", *_word_parts(landed, failed), _CHECK_GOAL))
+def word_phase(number: int, tasks: Sequence[TaskState], waiting: Collection[str]) -> str:
+    """The wake-up note for phase ``number`` of ``tasks``: a completed task whose id is in
+    ``waiting`` is listed as waiting to merge, not as landed."""
+    named = [(_label_phase_task(task, waiting), _name_phase_task(task)) for task in tasks]
+    parts = tuple(
+        (label, [name for each, name in named if each == label]) for label in _PHASE_LABELS
+    )
+    return " ".join((f"Phase {number} has finished.", *_word_parts(parts), _CHECK_GOAL))
+
+
+_PHASE_LABELS = ("Landed", "Waiting to merge", "Failed")
+
+
+def _label_phase_task(task: TaskState, waiting: Collection[str]) -> str:
+    if task.status != "completed":
+        return "Failed"
+    return "Waiting to merge" if task.id in waiting else "Landed"
+
+
+def _name_phase_task(task: TaskState) -> str:
+    return extract_title(task.task.prompt) if task.status == "completed" else _word_failed(task)
+
+
+def word_waiting_work(tasks: Sequence[TaskState]) -> str:
+    listed = "; ".join(f"task {task.id}, {extract_title(task.task.prompt)}" for task in tasks)
+    return (
+        "Your checkout holds work waiting to merge, completed on the board but not landed yet:"
+        f" {listed}."
+    )
 
 
 _CHECK_GOAL = (
@@ -658,8 +688,7 @@ _CHECK_GOAL = (
 )
 
 
-def _word_parts(landed: Sequence[str], failed: Sequence[str]) -> tuple[str, ...]:
-    parts = (("Landed", landed), ("Failed", failed))
+def _word_parts(parts: Sequence[tuple[str, Sequence[str]]]) -> tuple[str, ...]:
     return tuple(f"{label}: {'; '.join(items)}." for label, items in parts if items)
 
 

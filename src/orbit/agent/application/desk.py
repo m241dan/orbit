@@ -437,6 +437,7 @@ class AgentDesk:
         self.prepare_copy: Callable[[str, str], Awaitable[None]] = ignore_awaited
         self.habitat_record: Callable[[], HabitatRecord | None] = _find_no_record
         self.held_pieces: Callable[[], tuple[HeldPiece, ...]] = lambda: ()
+        self.waiting_tasks: Callable[[], tuple[str, ...]] = lambda: ()
         self.run_site: RunSite | None = None
         self.command_site: CommandSite | None = None
         self._command_places: dict[str, CommandPlace] = {}

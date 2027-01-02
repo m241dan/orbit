@@ -151,6 +151,13 @@ def find_leftover_excludes(mounts: Sequence[Mount], configured: str | None) -> t
     return build_spec_excludes(configured) if is_kept else ()
 
 
+def is_following_coder(kind: Workspace) -> bool:
+    """Whether a run's checkout of kind ``kind`` follows the coder's committed work, started at
+    it and, in a conversation, moved to it before each later turn: only the read-only
+    ``checkout``; a writable ``copy`` keeps its own changes between turns."""
+    return kind == "checkout"
+
+
 def word_stale_checkout(role: str, reason: str) -> str:
     return (
         f"The {role}'s files may be out of date: its checkout couldn't be brought up to the"

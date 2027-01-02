@@ -295,6 +295,7 @@ class WorkLane:
         self._stopped_at: str | None = None
         self._runtime_stop: RuntimeStop | None = None
         desk.held_pieces = lambda: self.held_pieces
+        desk.waiting_tasks = lambda: self.waiting_to_merge
 
     def reset(
         self,

@@ -39,6 +39,7 @@ from orbit.agent.domain.mounts import (
     find_run_hold,
     find_spec_binds,
     find_state_layout,
+    is_following_coder,
     is_reclaimable_orbit,
     is_run_key_valid,
     name_checkout,
@@ -90,6 +91,22 @@ def test_a_review_of_a_commit_gets_a_copy_only_when_its_roles_workspace_is_a_cop
     workspace: Workspace, kind: Workspace
 ) -> None:
     assert choose_review_checkout(workspace) == kind
+
+
+@pytest.mark.parametrize(
+    ("kind", "following"),
+    [
+        ("checkout", True),
+        ("copy", False),
+        ("snapshot", False),
+        ("worktree", False),
+        ("none", False),
+    ],
+)
+def test_only_a_read_only_checkout_follows_the_coders_committed_work(
+    kind: Workspace, following: bool
+) -> None:
+    assert is_following_coder(kind) is following
 
 
 def test_the_planner_in_a_checkout_reads_it_and_its_uploads() -> None:

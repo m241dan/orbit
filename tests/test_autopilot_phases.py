@@ -19,6 +19,7 @@ from orbit.agent.domain.autopilot import (
     EndGoal,
     Goal,
     LeaveDrafts,
+    ScenarioFacts,
     StopAuto,
     StopOutcome,
     Wake,
@@ -40,6 +41,7 @@ from orbit.agent.domain.autopilot import (
     word_phase,
     word_planner_failure,
     word_stopped,
+    word_waiting_work,
 )
 from orbit.agent.domain.runtimes import Failure
 from orbit.agent.domain.usage_limits import RuntimeStop
@@ -121,20 +123,49 @@ def test_a_goal_marked_done_with_nothing_armed_ends_after_the_phases_finished() 
 
 def test_the_landed_part_is_left_out_when_nothing_landed() -> None:
     failed = [task("1", "error"), task("2", "unverified", "Tests failed.")]
-    note = word_phase(1, failed)
+    note = word_phase(1, failed, ())
     assert note == f"Phase 1 has finished. Failed: Task 1 (error); Task 2 (Tests failed.). {CHECK}"
 
 
 def test_the_failed_part_is_left_out_when_nothing_failed() -> None:
-    note = word_phase(3, [task("1", "completed"), task("2", "completed")])
+    note = word_phase(3, [task("1", "completed"), task("2", "completed")], ())
     assert note == f"Phase 3 has finished. Landed: Task 1; Task 2. {CHECK}"
+
+
+def test_a_completed_task_waiting_to_merge_is_listed_apart_from_the_landed() -> None:
+    tasks = [task("1", "completed"), task("2", "completed"), task("3", "error")]
+    note = word_phase(2, tasks, frozenset({"2"}))
+    parts = "Landed: Task 1. Waiting to merge: Task 2. Failed: Task 3 (error)."
+    assert note == f"Phase 2 has finished. {parts} {CHECK}"
+
+
+def test_the_landed_part_is_left_out_when_every_completed_task_waits_to_merge() -> None:
+    note = word_phase(1, [task("1", "completed")], {"1"})
+    assert note == f"Phase 1 has finished. Waiting to merge: Task 1. {CHECK}"
+
+
+def test_the_wake_up_lists_the_work_the_idle_facts_say_waits_to_merge() -> None:
+    facts = ScenarioFacts((), 0, waiting=frozenset({"1"}))
+    decision = decide_idle(
+        Goal(armed=("1", "2")), [task("1", "completed"), task("2", "completed")], held=facts
+    )
+    assert isinstance(decision, Wake)
+    assert "Landed: Task 2. Waiting to merge: Task 1." in decision.note
+
+
+def test_the_waiting_work_line_names_each_task_by_id_and_title() -> None:
+    line = word_waiting_work([task("4", "completed"), task("5", "completed")])
+    assert line == (
+        "Your checkout holds work waiting to merge, completed on the board but not landed yet:"
+        " task 4, Task 4; task 5, Task 5."
+    )
 
 
 def test_the_wake_up_note_names_tasks_by_their_first_non_blank_line_stripped() -> None:
     spec = TaskSpec(prompt="\n  Fix the parser  \nmore")
     landed = TaskState(id="1", task=spec, status="completed")
     failed = TaskState(id="2", task=spec, status="error", reason="Tests failed.")
-    note = word_phase(1, [landed, failed])
+    note = word_phase(1, [landed, failed], ())
     parts = "Landed: Fix the parser. Failed: Fix the parser (Tests failed.)."
     assert note == f"Phase 1 has finished. {parts} {CHECK}"
 

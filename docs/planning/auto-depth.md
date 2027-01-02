@@ -146,7 +146,10 @@ Check the goal against its definition of done: plan the next phase, or call fini
 done.`
 
 Each task is named by its title, the first line of its prompt that isn't blank, stripped; a task that landed completed,
-and every other is failed, with its reason, or its status without one. The `Landed` or `Failed`
+a completed task whose work still waits to merge is listed under `Waiting to merge:` rather than
+`Landed:` (`word_phase`, given the waiting tasks' ids by `AutopilotParts.waiting`), though the
+wake-up comes only once work on a merge hold has landed, and every other is failed, with its
+reason, or its status without one. The `Landed`, `Waiting to merge` or `Failed`
 part is left out when it's empty, and tasks removed from the list are left out. The phase count
 starts at 1 with the first `auto` turn's tasks and goes up with each wake-up. The wake-up's
 turn is an `auto` turn like any other: its drafts are accepted and run, and arm the next
