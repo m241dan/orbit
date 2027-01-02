@@ -4,7 +4,7 @@ from collections.abc import Callable
 from orbit.agent.application.desk import AgentDesk
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Tasks
-from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner, WaitingReview
+from orbit.agent.domain.reviews import LandingReview, ReviewLimits, ReviewPlanner, WaitingReview
 from orbit.agent.domain.roles import Role
 from orbit.agent.domain.usage_limits import RuntimeStop
 from orbit.execution import ignore_change
@@ -41,7 +41,7 @@ class Hearing(ReviewLane):
         self.tasks = tasks
         self.heard: list[tuple[str, ...]] = []
         self.concerns: dict[str, tuple[str, ...]] = {}
-        self.reviewed: dict[str, WaitingReview] = {}
+        self.reviewed: dict[str, LandingReview] = {}
 
     async def landed(
         self,
@@ -49,7 +49,7 @@ class Hearing(ReviewLane):
         commit: str,
         span: Span,
         concerns: tuple[str, ...],
-        reviewed: WaitingReview,
+        reviewed: LandingReview,
     ) -> None:
         self.heard.append(("landed", state.id, commit))
         self.concerns[state.id] = concerns

@@ -191,7 +191,7 @@ async def test_held_work_run_again_that_waits_again_is_booked_once_and_not_at_it
     made: list[WorkspaceHost] = []
     scripts = (claims_done, rebases(runtime, checkouts), holds_again(made))
     host = await held_and_booked(
-        store, tree, 1, *scripts, runtime=runtime, reviewers=(waits_for(reviewing), claims_done)
+        store, tree, 1, *scripts, runtime=runtime, reviewers=(waits_for(reviewing),) * 2
     )
     made.append(host)
     [first] = reviews(host)
@@ -203,14 +203,14 @@ async def test_held_work_run_again_that_waits_again_is_booked_once_and_not_at_it
     await parts_of(host)[1].release()
     await eventually(lambda: host._board.get("1").merge == "merged")
     assert await quiet_within(1)
-    commits = review_commits(store)
+    commits, landed = review_commits(store), tree.base
     reviewing.set()
     await host.close()
 
     [_, rerun] = reviews(host)
     assert reviewed(host) == [("1",), ("1",)]
     assert commits[first.id] == held
-    assert not rerun.task.prompt.startswith(f"Review commit {held[-1][:7]}")
+    assert commits[rerun.id] == (landed,)
 
 
 async def test_held_work_waiting_only_for_its_turn_to_ask_keeps_its_booking_and_lands_once() -> (

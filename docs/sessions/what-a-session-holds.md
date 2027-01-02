@@ -42,7 +42,7 @@ A session is one JSON record (`SessionRecord`, in `orbit.agent.domain.sessions`)
 - the verified work waiting in the coder's checkout while merges are held, in the order it lands:
   each task as it ended and how many commits it made, with their subjects, which find its commits
   after a rebase, the `Interface changed:` lines and concerns its summary gave, and whether its
-  review was booked as it was committed waiting (`reviewed`, see
+  review was booked as it was committed waiting and at which commit (`reviewed` and `booked_at`, see
   [Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)), so it lands
   once no hold is left, after a restart too, reviewed then only if it wasn't already, and a
   switch leaves it with the session it belongs to;
@@ -104,8 +104,12 @@ from `.orbit/config.toml`, which is read at startup as before.
 
 ## Format versions
 
-Each record carries a format version, 66 as orbit writes it now (`FORMAT_VERSION` in
-`orbit.agent.domain.sessions`), which saves with each piece of work waiting whether its review was
+Each record carries a format version, 67 as orbit writes it now (`FORMAT_VERSION` in
+`orbit.agent.domain.sessions`), which saves with each piece of work waiting whose review was
+booked the commit it was booked at (`booked_at`), so its landing after a restart moves only that
+review to the landed commit, not the review of work its task ran before; version 66 kept none, and
+its booked waiting work opens with none, moving every commit review of its task as it lands, every
+other field as saved. Since version 66 it saves with each piece of work waiting whether its review was
 booked as it was committed waiting (`reviewed`, `at_landing` or `booked`), so its landing after a
 restart books no second review; version 65 kept nothing of it, and its waiting work opens
 `at_landing`, reviewed when it lands, every other field as saved. Since version 65 it saves with

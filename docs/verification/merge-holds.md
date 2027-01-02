@@ -156,8 +156,9 @@ the fixes tried, and a blocking finding's with whether its finding was proven, t
 no longer holds merges, drops its hold as orbit opens, or as a landing changes the checks (see
 [Checks reloaded on landing](reloading-checks.md)). The work waiting is saved with its session, so
 it outlives a restart too: it still shows as waiting, and lands once no hold is left, as orbit
-opens if none is left by then, with whether its review was booked as it waited, so a piece booked
-before the restart isn't reviewed again and one saved before its booking is reviewed as it lands,
+opens if none is left by then, with whether its review was booked as it waited and at which
+commit, so a piece booked before the restart isn't reviewed again, its landing moving only the
+review booked at that commit, and one saved before its booking is reviewed as it lands,
 each piece's review given the concerns its coder raised (see [Lens reviews](../reviews/lens-reviews.md#what-a-lens-reviewer-reads)). Work that
 doesn't merge, or leaves the waiting work to run again on a rebased recipe, forgets its concerns and
 its `Interface changed:` lines; a rerun notes those its new summaries give. Switching sessions keeps the work waiting with the

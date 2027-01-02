@@ -127,9 +127,9 @@ from orbit.agent.domain.proofs import (
     word_landed_unlisted,
 )
 from orbit.agent.domain.recipes import choose_held_work_step
-from orbit.agent.domain.reviews import WaitingReview
+from orbit.agent.domain.reviews import LandingReview
 from orbit.agent.domain.roles import Workspace
-from orbit.agent.domain.sessions import SavedParked, SavedWaiting
+from orbit.agent.domain.sessions import SavedParked, SavedWaiting, find_landing_review
 from orbit.agent.domain.spec_folder import (
     AddedSpecCommands,
     find_added_commands,
@@ -283,7 +283,7 @@ class WorkLane:
         self._waiting_in_tree: list[SavedWaiting] = []
         self._parked_by_side: dict[str, SavedParked] = {}
         self._unchecked: tuple[str, ...] = ()
-        self._stacked: list[tuple[TaskState, str | None, WaitingReview]] = []
+        self._stacked: list[tuple[TaskState, str | None, LandingReview]] = []
         self._tree_lock = asyncio.Lock()
         self._releasing = Background("landing", desk.publish)
         self._rearming = Background("pair landing", desk.publish)
@@ -670,7 +670,7 @@ class WorkLane:
         return task_id in self.held_tasks
 
     async def _report_landed(
-        self, state: TaskState, commit: str, span: Span, reviewed: WaitingReview
+        self, state: TaskState, commit: str, span: Span, reviewed: LandingReview
     ) -> None:
         notes = self._summary_notes.pop(state.id, NO_SUMMARY_NOTES)
         if notes.interface_changes:
@@ -1162,11 +1162,11 @@ class WorkLane:
     async def _book_held_review(self, piece: SavedWaiting, commit: str) -> None:
         if self._review is None:
             return
-        record_booked = partial(self._record_booked, piece)
+        record_booked = partial(self._record_booked, piece, commit)
         await self._review.book_held(piece.state, commit, piece.concerns, record_booked)
 
-    def _record_booked(self, piece: SavedWaiting) -> None:
-        booked = piece.model_copy(update={"reviewed": "booked"})
+    def _record_booked(self, piece: SavedWaiting, commit: str) -> None:
+        booked = piece.model_copy(update={"reviewed": "booked", "booked_at": commit})
         self._waiting_in_tree = [
             booked if each == piece else each for each in self._waiting_in_tree
         ]
@@ -1628,8 +1628,8 @@ def _read_notes(pieces: Sequence[_Landable]) -> dict[str, SummaryNotes]:
     }
 
 
-def _find_reviewed(work: _Landable) -> WaitingReview:
-    return work.reviewed if isinstance(work, SavedWaiting) else "at_landing"
+def _find_reviewed(work: _Landable) -> LandingReview:
+    return find_landing_review(work) if isinstance(work, SavedWaiting) else "at_landing"
 
 
 def _describe_stacked(work: _Landable) -> Stacked:

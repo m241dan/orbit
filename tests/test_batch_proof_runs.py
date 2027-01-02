@@ -16,7 +16,7 @@ from orbit.agent.domain.finding_verdicts import (
 )
 from orbit.agent.domain.proofs import Proof
 from orbit.agent.domain.proving import ProofRefused, SetupFailed, word_proof_unstarted
-from orbit.agent.domain.reviews import ReviewLimits, WaitingReview, pause_notice
+from orbit.agent.domain.reviews import LandingReview, ReviewLimits, pause_notice
 from orbit.agent.domain.sessions import SessionRecord
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.usage_limits import RuntimeStop
@@ -146,7 +146,7 @@ class GatedRuns(ProofRuns):
         return ProofRefused("Unreachable once cancelled.")
 
 
-type LaneLanded = Callable[[TaskState, str, Span, tuple[str, ...], WaitingReview], Awaitable[None]]
+type LaneLanded = Callable[[TaskState, str, Span, tuple[str, ...], LandingReview], Awaitable[None]]
 
 
 class LandingCalls:
@@ -163,7 +163,7 @@ class LandingCalls:
         commit: str,
         span: Span,
         concerns: tuple[str, ...],
-        reviewed: WaitingReview,
+        reviewed: LandingReview,
     ) -> None:
         task = asyncio.current_task()
         assert task is not None
@@ -191,7 +191,7 @@ class QuietLandingCalls(LandingCalls):
         commit: str,
         span: Span,
         concerns: tuple[str, ...],
-        reviewed: WaitingReview,
+        reviewed: LandingReview,
     ) -> None:
         if state.origin != "merge-pass":
             await self._lane_landed(state, commit, span, concerns, reviewed)
@@ -1032,7 +1032,7 @@ class SignallingLandingCalls(LandingCalls):
         commit: str,
         span: Span,
         concerns: tuple[str, ...],
-        reviewed: WaitingReview,
+        reviewed: LandingReview,
     ) -> None:
         await super().__call__(state, commit, span, concerns, reviewed)
         self.landed.set()

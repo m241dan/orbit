@@ -130,6 +130,17 @@ for its landing."""
 
 
 @dataclass(frozen=True)
+class BookedReview:
+    """The review of work waiting to merge, booked as it was committed waiting as ``held``, which
+    is none for work saved before orbit kept that commit."""
+
+    held: str | None
+
+
+type LandingReview = Literal["at_landing"] | BookedReview
+
+
+@dataclass(frozen=True)
 class BatchReview:
     batch: str
     reviewed: tuple[str, ...] = ()

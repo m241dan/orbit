@@ -8,7 +8,7 @@ from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.board import TaskBoard
 from orbit.agent.domain.merge_holds import Hold
-from orbit.agent.domain.reviews import ReviewLimits, ReviewPlanner
+from orbit.agent.domain.reviews import BookedReview, ReviewLimits, ReviewPlanner
 from orbit.agent.domain.triggers import Trigger
 from orbit.agent.domain.verification import CheckSet, VerificationStep
 from orbit.execution import ignore_awaited
@@ -355,7 +355,7 @@ async def test_a_held_review_started_after_a_rebased_landing_reads_the_landed_co
     assert await lane.book_held(held, "h1", ()) == "booked"
     assert prompts(tasks, "coder") == ["Add A."]
 
-    await lane.landed(held, "c9", NoSpan("none"), (), "booked")
+    await lane.landed(held, "c9", NoSpan("none"), (), BookedReview("h1"))
     [review] = [state for state in tasks.board.tasks if state.task.role == REVIEWER]
     lane.kick()
     await eventually(lambda: tasks.board.get(review.id).status == "completed")
@@ -376,7 +376,7 @@ async def test_a_review_started_before_a_rebased_landing_reads_the_landed_commit
     lane.kick()
     await tree.reached.wait()
 
-    await lane.landed(held, "c9", NoSpan("none"), (), "booked")
+    await lane.landed(held, "c9", NoSpan("none"), (), BookedReview("h1"))
     tree.gate.set()
     await eventually(lambda: tasks.board.get(review.id).status == "completed")
     await lane.close()
@@ -404,7 +404,7 @@ async def test_a_running_review_keeps_its_held_checkout_when_the_work_lands_reba
     lane.kick()
     await eventually(lambda: tasks.board.get(review.id).status == "running")
 
-    await lane.landed(held, "c9", NoSpan("none"), (), "booked")
+    await lane.landed(held, "c9", NoSpan("none"), (), BookedReview("h1"))
     reviewing.set()
     await eventually(lambda: tasks.board.get(review.id).status == "completed")
     await lane.close()
@@ -429,7 +429,7 @@ async def test_findings_of_held_work_that_lands_rebased_are_merged_at_the_landed
     await eventually(lambda: len(cast.briefs) == 2)
     await eventually(lambda: lenses(tasks) == {BUGS_REVIEWER: "completed", TESTS: "running"})
 
-    await lane.landed(held, "c9", NoSpan("none"), (), "booked")
+    await lane.landed(held, "c9", NoSpan("none"), (), BookedReview("h1"))
     looking.set()
     await eventually(lambda: len(prompts(tasks, REVIEWER)) == 1)
     await lane.close()

@@ -29,7 +29,7 @@ from orbit.agent.domain.depth_notes import NOTHING_HEARD, DepthNotes, PlannerNot
 from orbit.agent.domain.habitat_waits import HabitatWait
 from orbit.agent.domain.landed_fixes import fill_landed_fixes
 from orbit.agent.domain.refusals import Refused
-from orbit.agent.domain.reviews import LaneSnapshot, WaitingReview
+from orbit.agent.domain.reviews import BookedReview, LandingReview, LaneSnapshot, WaitingReview
 from orbit.protocol import (
     BUSY,
     INVALID,
@@ -43,7 +43,7 @@ from orbit.protocol import (
 )
 from orbit.wording import counted, noun
 
-FORMAT_VERSION = 66
+FORMAT_VERSION = 67
 
 OLDEST_READABLE_VERSION = 44
 
@@ -98,7 +98,7 @@ class SavedWaiting(BaseModel):
     known. ``interface_changes`` are the interface-change lines the task's summary gave, and
     ``concerns`` the concerns it raised, as the work lane kept them; ``reviewed`` says whether its
     review was booked as it was committed waiting, work saved before that being reviewed as it
-    lands."""
+    lands, and ``booked_at`` the commit it was booked at, none if it wasn't or isn't known."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -108,6 +108,13 @@ class SavedWaiting(BaseModel):
     interface_changes: tuple[str, ...] = ()
     concerns: tuple[str, ...] = ()
     reviewed: WaitingReview = "at_landing"
+    booked_at: str | None = None
+
+
+def find_landing_review(waiting: SavedWaiting) -> LandingReview:
+    if waiting.reviewed == "booked":
+        return BookedReview(waiting.booked_at)
+    return "at_landing"
 
 
 class SavedParked(BaseModel):

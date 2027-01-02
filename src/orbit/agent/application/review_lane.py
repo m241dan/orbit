@@ -150,11 +150,13 @@ from orbit.agent.domain.proving import (
 )
 from orbit.agent.domain.reviews import (
     NOT_BOOKED_FOR_FINDINGS,
+    BookedReview,
     Finding,
     FindingReport,
     FixedFinding,
     KnowledgeReview,
     LandedSince,
+    LandingReview,
     LaneSnapshot,
     MergeBriefing,
     NamedWholeKind,
@@ -409,7 +411,6 @@ class ReviewLane:
         self._group_by_batch: dict[str, ReviewGroup] = {}
         self._severity_by_task: dict[str, Severity] = {}
         self._batches_finishing: set[str] = set()
-        self._held_commit_by_task: dict[str, str] = {}
         self.holds: MergeHolds | None = None
         self.repairs: AppealRepairs | None = None
         self.appeals: Callable[[], Sequence[Appeal]] = _list_no_appeals
@@ -577,7 +578,6 @@ class ReviewLane:
         ``record_booked`` as it books each, before any save holds them, and otherwise
         ``at_landing``: the work is reviewed as it lands. A task whose work runs again books its
         rerun's commit as new work, the review booked before staying at the commit it read."""
-        self._held_commit_by_task.pop(state.id, None)
         job = self.planner.book_held(state, commit, concerns)
         if job is None:
             return "at_landing"
@@ -585,8 +585,6 @@ class ReviewLane:
         round_ = self._round(job)
         recording = replace(round_, book=partial(_book_recording, round_.book, record_booked))
         queued = await self._triggers.book_held(state, commit, recording)
-        if queued:
-            self._held_commit_by_task[state.id] = commit
         await self._queue_ended(queued)
         return "booked" if queued else "at_landing"
 
@@ -596,11 +594,12 @@ class ReviewLane:
         commit: str,
         span: Span,
         concerns: tuple[str, ...],
-        reviewed: WaitingReview,
+        reviewed: LandingReview,
     ) -> None:
         """Raise ``task_landed`` for the task that ended as ``state`` landing ``commit``, queue the
         reviews it makes due, carrying the ``concerns`` its coder raised, and end the batch it
-        suggested into. Work whose review was ``booked`` as it waited books it no more: that review
+        suggested into. Work whose review was booked as it waited books it no more: that review, the
+        one booked at its held commit or, when that isn't known, every commit review of its task,
         reads ``commit`` from now on. Its fixed findings are counted on ``span``, a
         :class:`~orbit.tracing.NoSpan` for work that landed after waiting; the task isn't looked
         up, as it may have been removed since it finished."""
@@ -616,11 +615,10 @@ class ReviewLane:
         _raise_if_cut_short(end)
 
     def _find_landed_job(
-        self, state: TaskState, commit: str, concerns: tuple[str, ...], reviewed: WaitingReview
+        self, state: TaskState, commit: str, concerns: tuple[str, ...], reviewed: LandingReview
     ) -> ReviewJob | None:
-        held = self._held_commit_by_task.pop(state.id, None)
-        if reviewed == "booked":
-            self._move_review(state.id, held, commit)
+        if isinstance(reviewed, BookedReview):
+            self._move_review(state.id, reviewed.held, commit)
             return None
         return self.planner.landed(state, commit, concerns)
 
@@ -650,7 +648,7 @@ class ReviewLane:
         return started + [self._start_named_review(*named, commit) for named in parted.named]
 
     async def _land(
-        self, state: TaskState, commit: str, job: ReviewJob | None, reviewed: WaitingReview
+        self, state: TaskState, commit: str, job: ReviewJob | None, reviewed: LandingReview
     ) -> _RecheckEnd:
         """Book the reviews the landing of ``commit`` makes due. A cancel that cut the batch's proof
         rechecks short still books them, and is left in the result for the caller to raise."""
@@ -659,7 +657,7 @@ class ReviewLane:
         review = None if own is None else self._round(own)
         queued = (
             await self._triggers.land_booked(state, commit)
-            if reviewed == "booked"
+            if isinstance(reviewed, BookedReview)
             else await self._triggers.landed(state, commit, review)
         )
         batch = await self._book_job(job if own is None else None, "published")
@@ -720,7 +718,6 @@ class ReviewLane:
         """The task that ended as ``state`` finished without landing anything, or was stopped by
         ``stop``, which leaves it to run again and its batch as it is. The findings filed in a task
         that gave up are given up; the task isn't looked up, as it may have been removed."""
-        self._held_commit_by_task.pop(state.id, None)
         if stop is None and state.status == "gave_up":
             await self._end_filed(state, "given_up", current_span())
         job = self.planner.ended(state)
@@ -807,7 +804,6 @@ class ReviewLane:
         """Task ``task_id``, which was ``state``, was taken off the board. A review's batch ends as
         if it suggested nothing, or, for a task of a review that keeps a group, the task counts as
         ended; any other task leaves its batch."""
-        self._held_commit_by_task.pop(task_id, None)
         self._change(
             task_id, lambda booking: replace(booking, shown_job=None, cause=None, template=None)
         )

@@ -2,6 +2,7 @@
 
 ## 2027-01-02
 
+- The commit a piece of held work's review was booked at is saved with the waiting piece (`SavedWaiting.booked_at`; session format 67, a version 66 session's booked work opening with none), and the work lane hands it to `ReviewLane.landed` as `BookedReview(held)`, a variant of the new `LandingReview`, in place of the review lane's in-memory `_held_commit_by_task`, now gone. A rerun booked before a restart and landing after it moves only its own review to the landed commit, the first review staying at the commit it read; work saved without the commit moves every commit review of its task as before ([Merge holds](verification/merge-holds.md#work-waits-while-merges-are-held), [Reviews orbit queued](reviews/booked-reviews.md#the-review-lane), [What a session holds](sessions/what-a-session-holds.md#format-versions)).
 - How work lands says that held work of a task the planner or you added, in no batch, is reviewed as soon as it's committed waiting, its landing booking no second review, where it still said held work is reviewed only once it lands; fix batches, paired work, and work with reviewing off or no lens trigger listening are still reviewed at landing ([How work lands](tasks/landing.md#landing-and-review)).
 
 - Which `task_landed` triggers fire as a review is booked (those `review-rounds` guards: held work committed waiting, a batch's review) and which as booked work lands (every other) is now one Domain rule, `keep_firing_at` in `orbit.agent.domain.triggers`, which `TriggerEngine` asks; no trigger fires at a different moment.

@@ -87,9 +87,10 @@ work names the held commit until that work lands, and the commit it landed as fr
 the review, its merge pass and its provers alike; one whose held checkout can't be made because the
 commit is gone reads the landed commit if the work has landed, and otherwise ends in error as any
 checkout failure does. A review booked for held work whose task ran again since, as its recipe's
-base moved, stays at the commit it read, and the rerun's commit gets a review of its own; which
-commit the rerun was booked at is kept only while orbit runs, so a rerun booked before a restart
-and landing after it moves every commit review of its task to the landed commit. Held work that
+base moved, stays at the commit it read, and the rerun's commit gets a review of its own. The
+commit a piece of held work's review was booked at is saved with that waiting piece, so a rerun
+booked before a restart and landing after it moves only its own review to the landed commit; work
+saved before orbit kept that commit moves every commit review of its task as it lands. Held work that
 doesn't land leaves its booked review to close once its own tasks end. Every built-in review role's
 workspace is `snapshot` but the [prover](provers.md)'s, which is `copy`. A role that's gone by then gets the read-only checkout.
 
