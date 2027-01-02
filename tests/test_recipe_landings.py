@@ -9,10 +9,10 @@ from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.containers import RUNNER_LABEL, WORKSPACE_LABEL
 from orbit.agent.domain.habitat_waits import HabitatNeed, word_asked_work_kept
 from orbit.agent.domain.habitats import HABITAT_DOCKERFILE_REFUSAL
-from orbit.agent.domain.merge_holds import BlockingTask, FindingFix, Hold
+from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
 from orbit.agent.domain.ownership import WorkspaceOwner
 from orbit.agent.domain.pair_integration import LANDING_REBASING
-from orbit.agent.domain.recipes import REBASE_NEEDS, RecipeImage, name_recipe, read_recipe
+from orbit.agent.domain.recipes import REBASE_NEEDS, RecipeImage
 from orbit.agent.domain.verification import StepOutcome, VerificationStep
 from orbit.protocol import (
     BUGS_REVIEWER,
@@ -57,17 +57,21 @@ from tests.pair_pods import PairedMail
 from tests.recipe_hosts import (
     BASE_FILES,
     CODEC,
-    COPY,
+    HELD_BY_STRESS,
     LISTED,
+    MOVED_DOCKERFILE,
     NEW_HABITAT,
     NEW_SLICE,
     PROTOC,
+    REBASED,
     Rig,
     asked_and_proven,
     asks,
     commands,
     make_rig,
     proposes,
+    proven_for,
+    rebases,
 )
 from tests.recipe_trees import AsideTree, CommittingTree, SubjectReusingTree
 from tests.waiting import eventually
@@ -206,9 +210,6 @@ async def test_a_prover_running_as_the_recipe_lands_stays_on_the_old_image_until
     await rig.session.close()
 
 
-MOVED_DOCKERFILE = "FROM wolfi-base:2\n"
-
-
 def moves_the_base(rig: list[Rig]) -> Script:
     async def script(call: Call) -> TurnEndReason:
         await call("get_task")
@@ -271,9 +272,6 @@ async def test_a_record_unsaved_after_the_merge_keeps_the_recipe_image_for_a_ret
     await rig.session.close()
 
 
-HELD_BY_STRESS = Hold("stress", "base", "Stress tests", "2 stress tests failed", 1)
-
-
 def listed_host(
     store: FakeStore,
     tree: CommittingTree,
@@ -324,23 +322,6 @@ async def test_held_work_carrying_its_proven_recipe_lands_on_its_image_after_a_r
     assert (record.habitat_digest, record.slice_digest) == (NEW_HABITAT, NEW_SLICE)
     assert tree.read_at(tree.base)["Dockerfile"] == PROTOC
     await second.close()
-
-
-def proven_for(session_id: str, task_id: str) -> RecipeImage:
-    files: dict[str, str | None] = {"Dockerfile": PROTOC}
-    return RecipeImage(
-        name_recipe(read_recipe(files)),
-        NEW_HABITAT,
-        NEW_SLICE,
-        (),
-        None,
-        session_id,
-        task_id,
-        files,
-        name_recipe(read_recipe(dict(BASE_FILES))),
-        "Dockerfile",
-        None,
-    )
 
 
 async def ended_unlanded(
@@ -583,20 +564,6 @@ async def test_stacked_work_beneath_which_the_base_recipe_moved_stays_waiting_wi
     assert host._board.get("2").merge is None
     assert store.recipe_images == kept
     await host.close()
-
-
-REBASED = f"{MOVED_DOCKERFILE}RUN apk add protoc\n"
-
-
-def rebases(runtime: FakeBuildRuntime, checkouts: WrittenCheckouts) -> Script:
-    async def script(call: Call) -> TurnEndReason:
-        await call("get_task")
-        runtime.habitat_id, runtime.slice_id = NEW_HABITAT, NEW_SLICE
-        checkouts.copy_changes[COPY] = {"Dockerfile": REBASED}
-        await call("propose_habitat", dockerfile_path="Dockerfile", notes="Rebases protoc.")
-        return "completed"
-
-    return script
 
 
 async def test_held_work_reruns_on_the_rebased_recipe_and_lands_with_the_work_above_it() -> None:

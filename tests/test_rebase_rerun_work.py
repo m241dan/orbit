@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 
 from orbit.agent.application.ports import Replay, Restore, SetAside
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.merge_holds import BlockingTask, FindingFix, Hold
+from orbit.agent.domain.merge_holds import BlockingTask, FindingFix
 from orbit.agent.domain.pair_integration import LANDING_REBASING
 from orbit.agent.domain.recipes import RecipeImage, name_recipe, read_recipe
 from orbit.protocol import BUGS_REVIEWER, AddTask, RunTasks, TurnEndReason
@@ -20,7 +20,18 @@ from tests.habitat_fakes import FakeBuildRuntime, FakeCheckouts, PlacedSteps, Wr
 from tests.habitat_hosts import builder_tasks, built, opening
 from tests.merge_hold_helpers import NO_REVIEW, STRESS, parts_of
 from tests.pair_pods import PairedMail
-from tests.recipe_hosts import BASE_FILES, CODEC, COPY, LISTED, NEW_HABITAT, NEW_SLICE, PROTOC
+from tests.recipe_hosts import (
+    BASE_FILES,
+    CODEC,
+    COPY,
+    HELD_BY_STRESS,
+    LISTED,
+    MOVED_DOCKERFILE,
+    NEW_HABITAT,
+    NEW_SLICE,
+    PROTOC,
+    REBASED,
+)
 from tests.recipe_trees import CommittingTree
 from tests.waiting import eventually
 
@@ -94,10 +105,7 @@ def _span(commits: Sequence[str], start: str, end: str) -> list[str]:
     return list(commits[first:last])
 
 
-HELD_BY_STRESS = Hold("stress", "base", "Stress tests", "2 stress tests failed", 1)
 FIX_THE_CRASH = BlockingTask(BUGS_REVIEWER, "1a2b3c4d", "Fix the crash", None)
-MOVED_DOCKERFILE = "FROM wolfi-base:2\n"
-REBASED = f"{MOVED_DOCKERFILE}RUN apk add protoc\n"
 
 
 def proven_for(session_id: str, task_id: str) -> RecipeImage:

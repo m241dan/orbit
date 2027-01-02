@@ -150,7 +150,15 @@ LANDED_JOB = ReviewJob(("c9abcdef9",), 0, CommitReview(("1",)))
 def test_only_a_tasks_own_commit_review_moves_to_the_commit_it_landed_as(
     job: ReviewJob, moved: ReviewJob
 ) -> None:
-    assert move_commit_review(job, "1", "c9abcdef9") == moved
+    assert move_commit_review(job, "1", job.commits[-1], "c9abcdef9") == moved
+
+
+def test_a_review_of_work_the_task_ran_again_since_stays_at_the_commit_it_read() -> None:
+    assert move_commit_review(HELD_JOB, "1", "h2abcdef9", "c9abcdef9") == HELD_JOB
+
+
+def test_a_commit_review_whose_held_commit_isnt_known_moves_to_the_landed_commit() -> None:
+    assert move_commit_review(HELD_JOB, "1", None, "c9abcdef9") == LANDED_JOB
 
 
 @pytest.mark.parametrize(

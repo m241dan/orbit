@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Fewer repeated reviews requirements
-status: in-progress
+status: done
 date: 2027-01-01
 ---
 

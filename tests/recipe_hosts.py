@@ -6,7 +6,8 @@ from orbit.agent.application.ports import ContainerPlace
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_waits import NEED_WAIT_LIMIT
 from orbit.agent.domain.habitats import HabitatRecord
-from orbit.agent.domain.recipes import RecipeImage
+from orbit.agent.domain.merge_holds import Hold
+from orbit.agent.domain.recipes import RecipeImage, name_recipe, read_recipe
 from orbit.agent.domain.verification import StepFailed, StepOutcome, VerificationStep
 from orbit.protocol import UNSETTLED_STATUSES, AddTask, RunTasks, Settings, TaskSpec, TurnEndReason
 from tests.agent_fakes import Call, FakeStore, FakeTree, Script, send
@@ -18,7 +19,8 @@ from tests.waiting import eventually
 
 LISTED = ON.model_copy(update={"pod_commands": ("w1",)})
 CODEC = TaskSpec(prompt="Add the protobuf codec.", settings=Settings(workspace_level="shell"))
-COPY = "/state/checkouts/w1/copy-1"
+COPIES = "/state/checkouts/w1/copy-"
+COPY = f"{COPIES}1"
 BASE_DOCKERFILE = "FROM wolfi-base\n"
 PROTOC = "FROM wolfi-base\nRUN apk add protoc\n"
 BASE_FILES = {
@@ -29,6 +31,43 @@ BASE_FILES = {
 }
 NEW_HABITAT = "sha256:habitat-protoc"
 NEW_SLICE = "sha256:slice-protoc"
+
+
+MOVED_DOCKERFILE = "FROM wolfi-base:2\n"
+REBASED = f"{MOVED_DOCKERFILE}RUN apk add protoc\n"
+HELD_BY_STRESS = Hold("stress", "base", "Stress tests", "2 stress tests failed", 1)
+
+
+def proven_for(session_id: str, task_id: str) -> RecipeImage:
+    files: dict[str, str | None] = {"Dockerfile": PROTOC}
+    return RecipeImage(
+        name_recipe(read_recipe(files)),
+        NEW_HABITAT,
+        NEW_SLICE,
+        (),
+        None,
+        session_id,
+        task_id,
+        files,
+        name_recipe(read_recipe(dict(BASE_FILES))),
+        "Dockerfile",
+        None,
+    )
+
+
+def rebases(runtime: FakeBuildRuntime, checkouts: WrittenCheckouts) -> Script:
+    """The forge smith rebasing the recipe in its copy, whichever of the copies made it has."""
+
+    async def script(call: Call) -> TurnEndReason:
+        await call("get_task")
+        runtime.habitat_id, runtime.slice_id = NEW_HABITAT, NEW_SLICE
+        checkouts.copy_changes.update(
+            {path: {"Dockerfile": REBASED} for path, _ in checkouts.made if path.startswith(COPIES)}
+        )
+        await call("propose_habitat", dockerfile_path="Dockerfile", notes="Rebases protoc.")
+        return "completed"
+
+    return script
 
 
 @dataclass

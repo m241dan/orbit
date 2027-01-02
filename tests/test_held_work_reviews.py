@@ -2,7 +2,7 @@ import asyncio
 from typing import Any
 
 from orbit.agent.application.habitat_builder import HabitatCheckouts
-from orbit.agent.application.ports import CheckoutFailed
+from orbit.agent.application.ports import CheckoutFailed, Merge
 from orbit.agent.application.review_lane import ReviewLane
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.workspace_host import WorkspaceHost
@@ -21,11 +21,13 @@ from tests.agent_fakes import (
     FakeStore,
     FakeTree,
     Script,
+    board_of,
     checking,
     claims_done,
     counted_on,
     desk_for,
     greeted,
+    lane_of,
     review_hooks_for,
     session_for,
     snapshot_of,
@@ -240,6 +242,28 @@ async def test_a_blocking_finding_on_held_work_gets_a_fix_that_lands_with_that_w
         MergeHold(set="stress", commit="base", reason="Stress tests failed"),
     )
     assert shown.waiting_to_merge == ()
+
+
+CONFLICT = Merge("conflict", "The work on orbit/coder conflicts with main: a.txt.")
+
+
+async def test_held_work_dropped_after_its_review_leaves_no_open_review() -> None:
+    store, steps = FakeStore(), landing_steps()
+    session = holding(store, steps, "Add A.", tree=LandingTree(CONFLICT))
+    await complete_held(session, "Add A.")
+    await eventually(lambda: [state.status for state in reviews(session)] == ["completed"])
+
+    await lift_hold(session)
+    assert await quiet_within(1)
+    open_batches = lane_of(session).planner.open_batches
+    saved = store.saved[-1]
+    await session.close()
+
+    assert board_of(session).get("1").merge == "conflict"
+    assert open_batches == ()
+    assert saved.waiting == ()
+    assert saved.reviews is not None and saved.reviews.jobs == {}
+    assert reviewed(session) == [("1",)]
 
 
 class LosingHeld(FakeCheckouts):

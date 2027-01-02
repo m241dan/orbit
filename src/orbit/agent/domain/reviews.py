@@ -1047,11 +1047,15 @@ def _raise_concerns(state: TaskState, concerns: Sequence[str]) -> tuple[Concern,
     return tuple(Concern(state.id, text) for text in concerns)
 
 
-def move_commit_review(job: ReviewJob, task_id: str, commit: str) -> ReviewJob:
-    """``job`` at ``commit`` when it's the commit review of task ``task_id``, whose work landed
-    there; any other job as it is."""
+def move_commit_review(job: ReviewJob, task_id: str, held: str | None, commit: str) -> ReviewJob:
+    """``job`` at ``commit`` when it's the commit review of task ``task_id`` booked at ``held``,
+    the commit its work waited as, or at any commit when ``held`` isn't known, whose work landed
+    there; any other job, a review of work that task ran again since included, as it is."""
     match job.kind:
-        case CommitReview(reviewed=reviewed) if reviewed == (task_id,):
+        case CommitReview(reviewed=reviewed) if reviewed == (task_id,) and held in (
+            None,
+            job.commits[-1],
+        ):
             return replace(job, commits=(commit,))
         case _:
             return job

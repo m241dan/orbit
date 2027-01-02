@@ -45,7 +45,16 @@ triggers and fires every other `task_landed` trigger, such as the `scenarios` se
 review of held work reads the held commit through the workspace's mirror; one that starts after the
 work landed reads the commit it landed as, rebased or not, as does one whose held commit is gone from
 the mirror by then, and its merge pass, proof reruns and blocking fixes use that commit too. A
-review already running keeps its checkout; held work isn't reviewed again after a rebase. Batches
+review already running keeps its checkout; held work isn't reviewed again after a rebase. Held
+work that leaves the waiting list to run again, as its recipe's base moved (see
+[Landing the recipe](../habitats/needs.md#landing-the-recipe)), loses its booking: the rerun's commit
+is reviewed once as new work, booked as it's committed waiting again or at its landing, while the
+first review stays at the commit it read and its tasks, findings and fixes run their course, a fix
+finding nothing left to fix giving up as any does; work that only waits its turn to ask stays
+listed and keeps its booking. Held work that doesn't land, as its merge conflicts, its recheck
+fails, its changes are refused or its task is removed, leaves no review open: its booked review
+closes once its own tasks end, and nothing waits on, or holds merges for, a landing that won't
+come. Batches
 of fixes, work with reviewing off or no lens trigger listening, and
 [paired work](#paired-tasks-holds) are still reviewed when they land. A blocking finding on held
 work holds merges as one on landed work does, its fix placed first and its coder starting on top of

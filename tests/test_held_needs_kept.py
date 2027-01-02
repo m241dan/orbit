@@ -9,11 +9,10 @@ from orbit.protocol import CancelTurn, RunTasks, TurnEndReason
 from tests.agent_fakes import Call, Script, gives_up, send, work_lane_of
 from tests.habitat_hosts import builder_tasks
 from tests.held_needs import Coder, proposes_once, start_asking, until_builders_ended
-from tests.recipe_hosts import Rig
+from tests.recipe_hosts import MOVED_DOCKERFILE, Rig
 from tests.waiting import eventually
 
 MISSING_PROTOC = StepFailed("sh: 1: protoc: not found\n", 127)
-MOVED_DOCKERFILE = "FROM wolfi-base:2\n"
 
 
 def lacks_protoc(made: list[Rig]) -> Script:

@@ -3,9 +3,8 @@ from functools import partial
 
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.habitat_waits import NEED_WAIT_LIMIT
-from orbit.agent.domain.merge_holds import Hold
 from orbit.agent.domain.pair_integration import LANDING_REBASING
-from orbit.agent.domain.recipes import REBASE_NEEDS, RecipeImage, name_recipe, read_recipe
+from orbit.agent.domain.recipes import REBASE_NEEDS
 from orbit.agent.domain.summary_notes import SummaryNotes
 from orbit.protocol import AddTask, RemoveTask, RunTasks, TurnEndReason
 from orbit.protocol.habitats import word_habitat_pause
@@ -18,34 +17,15 @@ from tests.pair_pods import PairedMail
 from tests.recipe_hosts import (
     BASE_FILES,
     CODEC,
+    HELD_BY_STRESS,
     LISTED,
-    NEW_HABITAT,
-    NEW_SLICE,
+    MOVED_DOCKERFILE,
     PROTOC,
     asks,
+    proven_for,
 )
 from tests.recipe_trees import CommittingTree
 from tests.waiting import eventually
-
-HELD_BY_STRESS = Hold("stress", "base", "Stress tests", "2 stress tests failed", 1)
-MOVED_DOCKERFILE = "FROM wolfi-base:2\n"
-
-
-def proven_for(session_id: str, task_id: str) -> RecipeImage:
-    files: dict[str, str | None] = {"Dockerfile": PROTOC}
-    return RecipeImage(
-        name_recipe(read_recipe(files)),
-        NEW_HABITAT,
-        NEW_SLICE,
-        (),
-        None,
-        session_id,
-        task_id,
-        files,
-        name_recipe(read_recipe(dict(BASE_FILES))),
-        "Dockerfile",
-        None,
-    )
 
 
 def waits_on(gate: asyncio.Event) -> Script:

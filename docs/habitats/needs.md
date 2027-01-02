@@ -258,7 +258,10 @@ read once for the rest, one mirror sync for the whole landing attempt, the first
 whose recipe moved being the one asked for. The piece
 whose proven recipe moved leaves the work waiting and its task goes back to `pending` with the
 rebase need's reason, its commits left on `orbit/coder` and its image kept, and the forge smith is
-asked to rebase the recipe; the work landing on top waits in the tree. While the run waits for a
+asked to rebase the recipe; the work landing on top waits in the tree. The review booked for the
+piece as it waited goes with it: the first review runs its course at the commit it read, and the
+rerun's commit is reviewed once as new work (see
+[Merge holds](../verification/merge-holds.md#work-waits-while-merges-are-held)). While the run waits for a
 rebase (`is_waiting_for_rebase`), no held work lands, so nothing refuses the recipe meanwhile, and
 a run still going stops before its next task. While the session keeps a wait for another task,
 paused for its need or rerunning, or a running coder's call holds one, the ask waits too

@@ -339,9 +339,9 @@ def _clear_booking(booking: _Booking) -> _Booking:
     return replace(booking, job=None, batch=None)
 
 
-def _move_booking(booking: _Booking, task_id: str, commit: str) -> _Booking:
+def _move_booking(booking: _Booking, task_id: str, held: str | None, commit: str) -> _Booking:
     job = booking.job
-    if job is None or (moved := move_commit_review(job, task_id, commit)) == job:
+    if job is None or (moved := move_commit_review(job, task_id, held, commit)) == job:
         return booking
     template = booking.template
     pointed = (
@@ -399,6 +399,7 @@ class ReviewLane:
         self._group_by_batch: dict[str, ReviewGroup] = {}
         self._severity_by_task: dict[str, Severity] = {}
         self._batches_finishing: set[str] = set()
+        self._held_commit_by_task: dict[str, str] = {}
         self.holds: MergeHolds | None = None
         self.repairs: AppealRepairs | None = None
         self.appeals: Callable[[], Sequence[Appeal]] = _list_no_appeals
@@ -559,14 +560,19 @@ class ReviewLane:
         """Book the commit review of the work of the task that ended as ``state``, committed
         waiting to merge as ``commit``, carrying the ``concerns`` its coder raised, queuing only the
         triggers ``review-rounds`` guards. Returns ``booked`` when it queued any, and otherwise
-        ``at_landing``: the work is reviewed as it lands."""
+        ``at_landing``: the work is reviewed as it lands. A task whose work runs again books its
+        rerun's commit as new work, the review booked before staying at the commit it read."""
+        self._held_commit_by_task.pop(state.id, None)
         job = self.planner.book_held(state, commit, concerns)
         if job is None:
             return "at_landing"
         await self.note_pause()
         queued = await self._triggers.book_held(state, commit, self._round(job))
         await self._queue_ended(queued)
-        return "booked" if queued else "at_landing"
+        if not queued:
+            return "at_landing"
+        self._held_commit_by_task[state.id] = commit
+        return "booked"
 
     async def landed(
         self,
@@ -596,18 +602,19 @@ class ReviewLane:
     def _find_landed_job(
         self, state: TaskState, commit: str, concerns: tuple[str, ...], reviewed: WaitingReview
     ) -> ReviewJob | None:
+        held = self._held_commit_by_task.pop(state.id, None)
         if reviewed == "booked":
-            self._move_review(state.id, commit)
+            self._move_review(state.id, held, commit)
             return None
         return self.planner.landed(state, commit, concerns)
 
-    def _move_review(self, task_id: str, commit: str) -> None:
+    def _move_review(self, task_id: str, held: str | None, commit: str) -> None:
         self._bookings = {
-            each: _move_booking(booking, task_id, commit)
+            each: _move_booking(booking, task_id, held, commit)
             for each, booking in self._bookings.items()
         }
         self._group_by_batch = {
-            batch: replace(group, job=move_commit_review(group.job, task_id, commit))
+            batch: replace(group, job=move_commit_review(group.job, task_id, held, commit))
             for batch, group in self._group_by_batch.items()
         }
 
@@ -697,6 +704,7 @@ class ReviewLane:
         """The task that ended as ``state`` finished without landing anything, or was stopped by
         ``stop``, which leaves it to run again and its batch as it is. The findings filed in a task
         that gave up are given up; the task isn't looked up, as it may have been removed."""
+        self._held_commit_by_task.pop(state.id, None)
         if stop is None and state.status == "gave_up":
             await self._end_filed(state, "given_up", current_span())
         job = self.planner.ended(state)
@@ -783,6 +791,7 @@ class ReviewLane:
         """Task ``task_id``, which was ``state``, was taken off the board. A review's batch ends as
         if it suggested nothing, or, for a task of a review that keeps a group, the task counts as
         ended; any other task leaves its batch."""
+        self._held_commit_by_task.pop(task_id, None)
         self._change(
             task_id, lambda booking: replace(booking, shown_job=None, cause=None, template=None)
         )
