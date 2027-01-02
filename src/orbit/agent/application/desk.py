@@ -26,7 +26,7 @@ from orbit.agent.application.carried_proofs import (
     collect_carried_proofs,
 )
 from orbit.agent.application.cleanups import clean_up
-from orbit.agent.application.container_cpu import measure_turn_cpu, read_cpu_usage
+from orbit.agent.application.container_cpu import measure_turn_cpu, take_cpu_reading
 from orbit.agent.application.container_memory import UNLIMITED, ContainerMemory
 from orbit.agent.application.content_trace import AgentFacts, record_launch
 from orbit.agent.application.failures import unexpected
@@ -869,7 +869,7 @@ class AgentDesk:
         must have entered its container."""
         run_site = self.run_site
         assert run_site is not None
-        read = partial(read_cpu_usage, run_site.runtime, container.container_id)
+        read = partial(take_cpu_reading, run_site.runtime, container.container_id)
         return measure_turn_cpu(events, read, process.note_turn_cpu)
 
     def give_launch(self, launch: AgentLaunch, process: AgentProcess) -> AgentLaunch:

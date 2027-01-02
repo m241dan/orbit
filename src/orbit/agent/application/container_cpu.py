@@ -20,7 +20,7 @@ TurnCpuNote = Callable[[str, CpuReading], None]
 _step_cpu_note: ContextVar[CpuNote | None] = ContextVar("orbit_step_cpu_note", default=None)
 
 
-async def read_cpu_usage(runtime: HabitatRuntime, container_id: str) -> CpuReading:
+async def take_cpu_reading(runtime: HabitatRuntime, container_id: str) -> CpuReading:
     try:
         return await runtime.read_cpu_use(container_id)
     except RuntimeFailed as error:
@@ -63,7 +63,7 @@ async def measure_step_cpu(runtime: HabitatRuntime, container_id: str) -> AsyncI
     if note is None:
         yield
         return
-    read = partial(read_cpu_usage, runtime, container_id)
+    read = partial(take_cpu_reading, runtime, container_id)
     start = await read()
     try:
         yield

@@ -8,6 +8,7 @@ from orbit.agent.application.container_cpu import (
     measure_step_cpu,
     measure_turn_cpu,
     note_step_cpu,
+    take_cpu_reading,
 )
 from orbit.agent.domain.cgroup_cpu import CpuReading, CpuUnread
 from orbit.agent.domain.containers import ContainerSpec
@@ -67,6 +68,22 @@ async def breaks_after(*events: Event) -> AsyncIterator[Event]:
 
 async def pass_on(events: AsyncIterator[Event]) -> Sequence[Event]:
     return [event async for event in events]
+
+
+async def test_a_reading_taken_gives_the_cpu_the_container_used() -> None:
+    runtime = FakeBuildRuntime()
+    container_id = (await runtime.start(SPEC)).container_id
+    runtime.cpu_usage[container_id] = 2 * SECOND
+
+    assert await take_cpu_reading(runtime, container_id) == 2 * SECOND
+
+
+async def test_a_reading_the_runtime_fails_is_taken_as_unread_with_its_reason() -> None:
+    runtime = FakeBuildRuntime()
+    runtime.cpu_failure = "cgroup gone"
+    container_id = (await runtime.start(SPEC)).container_id
+
+    assert await take_cpu_reading(runtime, container_id) == CpuUnread("cgroup gone")
 
 
 async def test_a_turn_is_noted_with_the_cpu_its_container_used_between_its_start_and_finish() -> (
