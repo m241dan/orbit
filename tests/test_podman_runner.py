@@ -608,7 +608,7 @@ async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
 
     await runner.stop("own")
 
-    assert read_records(scenario)[-1]["argv"] == ["rm", "--force", "own"]
+    assert read_records(scenario)[-1]["argv"] == ["rm", "--force", "--volumes", "own"]
 
 
 STATS = (
@@ -756,7 +756,7 @@ async def test_remove_leftovers_removes_exactly_the_containers_with_the_runners_
 
     await runner.remove_leftovers()
 
-    assert read_records(scenario)[-1]["argv"] == ["rm", "--force", "own", "second"]
+    assert read_records(scenario)[-1]["argv"] == ["rm", "--force", "--volumes", "own", "second"]
 
 
 async def test_prune_with_nothing_to_remove_removes_nothing(tmp_path: Path) -> None:
@@ -1319,7 +1319,7 @@ async def test_prune_removes_the_runners_pods_with_the_labels_before_its_contain
 
     assert [call["argv"] for call in read_records(scenario)][1::2] == [
         ["pod", "rm", "--force", "pod1"],
-        ["rm", "--force", "own"],
+        ["rm", "--force", "--volumes", "own"],
     ]
 
 
@@ -1361,7 +1361,7 @@ async def test_prune_leaves_the_pods_holding_no_container_with_the_labels(tmp_pa
 
     assert [call["argv"] for call in read_records(scenario) if "--force" in call["argv"]] == [
         ["pod", "rm", "--force", "pod1"],
-        ["rm", "--force", "foreign"],
+        ["rm", "--force", "--volumes", "foreign"],
     ]
 
 

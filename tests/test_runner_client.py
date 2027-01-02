@@ -352,7 +352,12 @@ async def test_prune_removes_the_containers_carrying_the_labels(tmp_path: Path) 
         await RunnerClient(socket_path).prune({"kind": "turn"})
 
     assert any(a[0] == "ps" and "label=kind=turn" in a for a in read_calls(scenario))
-    assert [a for a in read_calls(scenario) if a[0] == "rm"][-1] == ["rm", "--force", "turn"]
+    assert [a for a in read_calls(scenario) if a[0] == "rm"][-1] == [
+        "rm",
+        "--force",
+        "--volumes",
+        "turn",
+    ]
 
 
 async def test_stop_removes_the_container(tmp_path: Path) -> None:
@@ -362,7 +367,7 @@ async def test_stop_removes_the_container(tmp_path: Path) -> None:
     async with served(socket_path, runner):
         await RunnerClient(socket_path).stop("own")
 
-    assert ["rm", "--force", "own"] in read_calls(scenario)
+    assert ["rm", "--force", "--volumes", "own"] in read_calls(scenario)
 
 
 async def test_stopping_another_runners_container_fails_as_refused(tmp_path: Path) -> None:

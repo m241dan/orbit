@@ -232,7 +232,7 @@ async def test_a_changed_upstream_restarts_the_gateway_on_its_run_networks(tmp_p
     await runner.ensure_gateway(TARGET)
 
     assert read_calls(scenario)[3:] == [
-        ["rm", "--force", "gw"],
+        ["rm", "--force", "--volumes", "gw"],
         run_gateway("orbit-egress-r1", "orbit-run-r1-w0", "orbit-run-r1-w1"),
         WRITE_ALLOW,
     ]
@@ -247,7 +247,7 @@ async def test_a_stopped_gateway_is_restarted(tmp_path: Path) -> None:
     await runner.ensure_gateway(TARGET)
 
     assert read_calls(scenario)[3:] == [
-        ["rm", "--force", "gw"],
+        ["rm", "--force", "--volumes", "gw"],
         run_gateway("orbit-egress-r1", "orbit-run-r1-w1"),
         WRITE_ALLOW,
     ]
@@ -441,7 +441,7 @@ async def test_a_start_whose_address_podman_cant_read_removes_the_container(
     with pytest.raises(PodmanFailed, match="no such container"):
         await runner.start(RUN_SPEC)
 
-    assert read_calls(scenario_path)[-1] == ["rm", "--force", "c1"]
+    assert read_calls(scenario_path)[-1] == ["rm", "--force", "--volumes", "c1"]
 
 
 def allow_files(scenario_path: Path) -> list[dict[str, Any]]:

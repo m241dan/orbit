@@ -895,11 +895,11 @@ def test_word_not_own_names_the_kind_the_id_and_the_runner(kind: OwnedKind, word
 @pytest.mark.parametrize(
     ("kind", "arguments"),
     [
-        (OwnedKind.CONTAINER, ("rm", "--force", "c1", "c2")),
+        (OwnedKind.CONTAINER, ("rm", "--force", "--volumes", "c1", "c2")),
         (OwnedKind.POD, ("pod", "rm", "--force", "c1", "c2")),
     ],
 )
-def test_build_remove_arguments_force_removes_every_one_of_the_kind(
+def test_build_remove_arguments_force_removes_every_one_of_the_kind_with_its_anonymous_volumes(
     kind: OwnedKind, arguments: tuple[str, ...]
 ) -> None:
     assert build_remove_arguments(kind, ["c1", "c2"]) == arguments

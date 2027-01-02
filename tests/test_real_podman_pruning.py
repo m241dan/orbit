@@ -1,4 +1,5 @@
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -12,9 +13,11 @@ from tests.real_podman import (
     WhoseImages,
     choose_crashed,
     choose_left_images,
+    choose_left_volumes,
     choose_owned_containers,
     choose_owned_images,
     label_dockerfile,
+    word_left_volumes,
 )
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=UTC)
@@ -211,6 +214,19 @@ def test_every_stage_of_a_dockerfile_is_labelled_right_after_its_from() -> None:
     )
 
 
+def test_only_unused_volumes_gained_since_the_session_started_are_left_ones() -> None:
+    chosen = choose_left_volumes({"old", "in-use"}, {"old", "new-b", "new-a"})
+
+    assert chosen == ["new-a", "new-b"]
+
+
+def test_the_left_volumes_warning_counts_and_names_them() -> None:
+    assert word_left_volumes(["v1", "v2"]) == (
+        "2 volume(s) no container uses came into the test Podman during this run and are still"
+        " there, left by this run or another sharing it: v1, v2"
+    )
+
+
 INNER_CONFTEST = """
 import os
 from pathlib import Path
@@ -245,6 +261,40 @@ def test_uses_nothing() -> None:
 """
 
 
+VOLUMES_CONFTEST = f"""{INNER_CONFTEST}
+from tests.real_podman import pytest_sessionstart, pytest_terminal_summary
+
+
+def list_volumes(podman, home, filters=()):
+    return frozenset(os.environ["VOLUMES_AFTER" if filters else "VOLUMES_BEFORE"].split())
+
+
+real_podman.list_volumes = list_volumes
+"""
+
+
+@dataclass(frozen=True)
+class InnerSession:
+    conftest: str
+    tests: str
+    workers: str
+
+
+def run_session(
+    pytester: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
+    pytestconfig: pytest.Config,
+    session: InnerSession,
+) -> pytest.RunResult:
+    monkeypatch.setenv("PYTHONPATH", str(pytestconfig.rootpath))
+    monkeypatch.setenv("REMOVALS", str(pytester.path / "removals.txt"))
+    monkeypatch.setenv("ORBIT_TEST_CONTAINER_HOST", "unix:///nowhere.sock")
+    monkeypatch.setenv("ORBIT_TEST_SCRATCH", str(pytester.path))
+    pytester.makeconftest(session.conftest)
+    pytester.makepyfile(test_inner=session.tests)
+    return pytester.runpytest_subprocess("-p", "no:cacheprovider", "-n", session.workers)
+
+
 def run_inner_session(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
@@ -252,16 +302,42 @@ def run_inner_session(
     tests: str,
     workers: str,
 ) -> list[str]:
-    removals = pytester.path / "removals.txt"
-    monkeypatch.setenv("PYTHONPATH", str(pytestconfig.rootpath))
-    monkeypatch.setenv("REMOVALS", str(removals))
-    monkeypatch.setenv("ORBIT_TEST_CONTAINER_HOST", "unix:///nowhere.sock")
-    monkeypatch.setenv("ORBIT_TEST_SCRATCH", str(pytester.path))
-    pytester.makeconftest(INNER_CONFTEST)
-    pytester.makepyfile(test_inner=tests)
-    result = pytester.runpytest_subprocess("-p", "no:cacheprovider", "-n", workers)
+    session = InnerSession(INNER_CONFTEST, tests, workers)
+    result = run_session(pytester, monkeypatch, pytestconfig, session)
     result.assert_outcomes(passed=tests.count("def test_"))
+    removals = pytester.path / "removals.txt"
     return removals.read_text().splitlines() if removals.exists() else []
+
+
+def run_volumes_session(
+    pytester: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
+    pytestconfig: pytest.Config,
+    volumes_after: str,
+) -> str:
+    monkeypatch.setenv("ORBIT_PODMAN_TESTS", "1")
+    monkeypatch.setenv("VOLUMES_BEFORE", "old")
+    monkeypatch.setenv("VOLUMES_AFTER", volumes_after)
+    session = InnerSession(VOLUMES_CONFTEST, INNER_TESTS, "2")
+    result = run_session(pytester, monkeypatch, pytestconfig, session)
+    result.assert_outcomes(passed=INNER_TESTS.count("def test_"))
+    return result.stdout.str()
+
+
+def test_a_session_warns_of_the_unused_volumes_it_gained_naming_them(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, pytestconfig: pytest.Config
+) -> None:
+    output = run_volumes_session(pytester, monkeypatch, pytestconfig, "old leaked")
+
+    assert word_left_volumes(["leaked"]) in output
+
+
+def test_a_session_that_gained_no_unused_volume_warns_of_none(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, pytestconfig: pytest.Config
+) -> None:
+    output = run_volumes_session(pytester, monkeypatch, pytestconfig, "old")
+
+    assert "volumes left in the test Podman" not in output
 
 
 @pytest.mark.parametrize("workers", ["2", "0"])

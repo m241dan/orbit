@@ -33,6 +33,7 @@ from orbit.agent.domain.runner_networks import (
     name_gateway,
     name_run_network,
 )
+from orbit.agent.domain.runner_rules import OwnedKind, build_remove_arguments
 from orbit.agent.domain.turn_specs import ROLE_LABEL, TASK_LABEL
 from orbit.agent.external.mcp_host import McpHost
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
@@ -480,7 +481,7 @@ async def mirrored(
             await await_mirror(rig, mirror)
             yield rig, context, workspace_id, route
         finally:
-            podman(run, "rm", "--force", mirror)
+            podman(run, *build_remove_arguments(OwnedKind.CONTAINER, (mirror,)))
 
 
 async def test_in_mirrors_only_a_build_installs_from_a_mirror_mirror_env_names(

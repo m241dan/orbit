@@ -1,5 +1,6 @@
 import asyncio
 import signal
+import subprocess
 import uuid
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
@@ -67,16 +68,21 @@ from orbit.execution.sleeping import sleep_for
 from orbit.protocol import CODER
 from tests.agent_fakes import ROLES, START, FakeTree
 from tests.git_repo import commit_file, git, init_repo
-from tests.podman_rigs import BUILD_WAIT, Rig, runner_for
+from tests.podman_rigs import BUILD_WAIT, GIT_IMAGE, Rig, podman, runner_for
 from tests.real_podman import (
     IMAGE,
     TEST_LABEL,
+    UNUSED_VOLUMES,
     ImageOwner,
     PodmanRun,
+    build_env,
+    choose_left_volumes,
     label_dockerfile,
+    list_volumes,
     needs_podman,
     needs_podman_userns,
     owning_images,
+    remove_containers,
 )
 from tests.waiting import eventually, eventually_awaited, never_awaited
 
@@ -513,6 +519,122 @@ async def test_prune_removes_the_unlabelled_pod_holding_labelled_containers(
     assert await runner.list_containers({}) == []
     with pytest.raises(ContainerRefused):
         await runner.stop_pod(started.pod_id)
+
+
+VOLUME_MOUNTS = '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}'
+"""The ``podman inspect`` template printing the names of the volumes mounted into a container."""
+
+
+def make_volume_spec(run: PodmanRun) -> ContainerSpec:
+    """A spec of the git image, which declares ``VOLUME /git``, so each container started from it
+    gets an anonymous volume."""
+    return replace(make_spec(run), image=GIT_IMAGE)
+
+
+def find_volume_mounts(run: PodmanRun, container_id: str) -> list[str]:
+    inspected = subprocess.run(
+        [*run.podman, "inspect", "--format", VOLUME_MOUNTS, container_id],
+        env=build_env(run.home),
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    return inspected.stdout.decode().split()
+
+
+def find_present(run: PodmanRun, names: Sequence[str]) -> list[str]:
+    volumes = list_volumes(run.podman, run.home)
+    return sorted(name for name in names if name in volumes)
+
+
+SLEEPING_GIT = ("--entrypoint", "sleep", GIT_IMAGE, "infinity")
+
+
+def start_volume_container(run: PodmanRun, label: str, *options: str) -> str:
+    started = subprocess.run(
+        [*run.podman, "run", "--detach", "--label", label, *options, *SLEEPING_GIT],
+        env=build_env(run.home),
+        capture_output=True,
+        check=True,
+        timeout=BUILD_WAIT,
+    )
+    return started.stdout.decode().strip()
+
+
+async def test_stopping_a_container_removes_the_anonymous_volume_its_image_declares(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    container_id = (await runner.start(make_volume_spec(test_podman))).container_id
+    volumes = find_volume_mounts(test_podman, container_id)
+
+    await runner.stop(container_id)
+
+    assert len(volumes) == 1
+    assert find_present(test_podman, volumes) == []
+
+
+async def test_stopping_a_pod_removes_the_anonymous_volumes_of_its_containers(
+    runner: PodmanRunner, test_podman: PodmanRun
+) -> None:
+    spec = make_volume_spec(test_podman)
+    started = await runner.start_pod([spec, spec], {})
+    volumes = [
+        volume
+        for container_id in started.container_ids
+        for volume in find_volume_mounts(test_podman, container_id)
+    ]
+
+    await runner.stop_pod(started.pod_id)
+
+    assert len(volumes) == 2
+    assert find_present(test_podman, volumes) == []
+
+
+def test_removing_a_container_keeps_the_named_volume_mounted_into_it(
+    test_podman: PodmanRun,
+) -> None:
+    label = f"{TEST_LABEL}={test_podman.run_id}"
+    named = f"orbit-test-{uuid.uuid4().hex}"
+    podman(test_podman, "volume", "create", "--label", label, named)
+    try:
+        container_id = start_volume_container(test_podman, label, "--volume", f"{named}:/kept")
+        volumes = find_volume_mounts(test_podman, container_id)
+
+        remove_containers(test_podman, [container_id])
+
+        assert len(volumes) == 2
+        assert find_present(test_podman, volumes) == [named]
+    finally:
+        podman(test_podman, "volume", "rm", "--force", named)
+
+
+def test_a_crashed_runs_container_is_pruned_with_its_anonymous_volume(
+    test_podman: PodmanRun,
+) -> None:
+    crashed = f"{TEST_LABEL}=crashed-{uuid.uuid4().hex}"
+    container_id = start_volume_container(test_podman, crashed)
+    volumes = find_volume_mounts(test_podman, container_id)
+
+    remove_containers(test_podman, [container_id])
+
+    assert len(volumes) == 1
+    assert find_present(test_podman, volumes) == []
+
+
+def test_the_session_check_finds_the_volume_a_removal_without_volumes_leaves(
+    test_podman: PodmanRun,
+) -> None:
+    before = list_volumes(test_podman.podman, test_podman.home)
+    container_id = start_volume_container(test_podman, f"{TEST_LABEL}={test_podman.run_id}")
+    volumes = find_volume_mounts(test_podman, container_id)
+    podman(test_podman, "rm", "--force", container_id)
+    try:
+        unused = list_volumes(test_podman.podman, test_podman.home, UNUSED_VOLUMES)
+
+        assert len(volumes) == 1
+        assert set(volumes) <= set(choose_left_volumes(before, unused))
+    finally:
+        podman(test_podman, "volume", "rm", "--force", *volumes)
 
 
 TURN = f"{AGENT_HOME}/.claude/projects/turn"

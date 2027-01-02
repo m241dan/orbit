@@ -1,15 +1,17 @@
 """The test Podman the real-Podman tests reach, and how they reach it: never through plain
 ``CONTAINER_HOST``, with a ``HOME`` and ``XDG_RUNTIME_DIR`` of their own, binding only under
-``$ORBIT_TEST_SCRATCH``, labelling what they start ``orbit.test=<run id>`` and removing the images
-they build, failed builds' steps included."""
+``$ORBIT_TEST_SCRATCH``, labelling what they start ``orbit.test=<run id>``, removing the images
+they build, failed builds' steps included, and the containers they start with their anonymous
+volumes, and warning of the volumes a run leaves."""
 
+import contextlib
 import json
 import os
 import shutil
 import subprocess
 import tempfile
 import uuid
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -24,6 +26,7 @@ from orbit.agent.domain.inherited_env import (
     InheritedVariables,
     inherit_variables,
 )
+from orbit.agent.domain.runner_rules import OwnedKind, build_remove_arguments
 
 IMAGE = "docker.io/library/debian:bookworm-slim"
 
@@ -57,6 +60,14 @@ RUN_OUTPUT = "orbit_podman_run_id"
 USED_RUN = pytest.StashKey[str]()
 """The id of the run that used the test Podman in this session, which its end removes the images
 of."""
+
+VOLUMES_BEFORE = pytest.StashKey[frozenset[str]]()
+"""The names of the test Podman's volumes as the session started."""
+
+LEFT_VOLUMES = pytest.StashKey[list[str]]()
+"""The names of the volumes no container uses that the test Podman gained during the session."""
+
+UNUSED_VOLUMES = ("--filter", "dangling=true")
 
 
 class WhoseImages(Enum):
@@ -232,10 +243,24 @@ def prune_crashed_runs(run: PodmanRun) -> None:
         check=True,
         timeout=30,
     )
-    left = choose_crashed(json.loads(listing.stdout), run.run_id, datetime.now(UTC))
-    if left:
-        subprocess.run([*run.podman, "rm", "--force", *left], env=env, check=True, timeout=30)
+    remove_containers(
+        run, choose_crashed(json.loads(listing.stdout), run.run_id, datetime.now(UTC))
+    )
     remove_left_images(run, WhoseImages.CRASHED_RUNS)
+
+
+def remove_containers(run: PodmanRun, container_ids: Sequence[str]) -> None:
+    """Remove ``container_ids`` as the runner does, with their anonymous volumes; one already gone
+    is passed over, as ``--force`` ignores it."""
+    if not container_ids:
+        return
+    subprocess.run(
+        [*run.podman, *build_remove_arguments(OwnedKind.CONTAINER, container_ids)],
+        env=build_env(run.home),
+        capture_output=True,
+        check=True,
+        timeout=120,
+    )
 
 
 def label_dockerfile(dockerfile: str, owner: ImageOwner) -> str:
@@ -275,15 +300,7 @@ def remove_owned_images(run: PodmanRun, owner: ImageOwner) -> None:
         check=True,
         timeout=60,
     )
-    containers = choose_owned_containers(json.loads(listing.stdout), owner)
-    if containers:
-        subprocess.run(
-            [*run.podman, "rm", "--force", "--ignore", *containers],
-            env=env,
-            capture_output=True,
-            check=True,
-            timeout=120,
-        )
+    remove_containers(run, choose_owned_containers(json.loads(listing.stdout), owner))
     remove_chosen_images(run, lambda images: choose_owned_images(images, owner))
 
 
@@ -322,16 +339,64 @@ def pytest_testnodedown(node: Any, error: object) -> None:
         node.config.stash[USED_RUN] = run_id
 
 
+def list_volumes(podman: Sequence[str], home: Path, filters: Sequence[str] = ()) -> frozenset[str]:
+    listing = subprocess.run(
+        [*podman, "volume", "ls", "--quiet", *filters],
+        env=build_env(home),
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+    return frozenset(listing.stdout.decode().split())
+
+
+def choose_left_volumes(before: Collection[str], unused: Collection[str]) -> list[str]:
+    return sorted(name for name in unused if name not in before)
+
+
+def word_left_volumes(left: Sequence[str]) -> str:
+    return (
+        f"{len(left)} volume(s) no container uses came into the test Podman during this run and"
+        f" are still there, left by this run or another sharing it: {', '.join(left)}"
+    )
+
+
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Note the test Podman's volumes, when the real-Podman tests are asked for, so the session's
+    end can tell those it gained: on a worker, or when Podman can't list them, nothing, as the
+    real-Podman tests fail on their own against a Podman that doesn't answer and the rest don't
+    need it."""
+    if hasattr(session.config, "workerinput") or not ENABLED:
+        return
+    with tempfile.TemporaryDirectory(prefix="podman-home-") as home:
+        podman = choose_client(os.environ["ORBIT_TEST_CONTAINER_HOST"])
+        with contextlib.suppress(subprocess.SubprocessError, OSError):
+            session.config.stash[VOLUMES_BEFORE] = list_volumes(podman, Path(home))
+
+
 def pytest_sessionfinish(session: pytest.Session) -> None:
     """Remove what the run that used the test Podman left, once every worker is done, so no
-    worker of the run is still building on it: on a worker, nothing."""
+    worker of the run is still building on it, and find the unused volumes it gained since the
+    session started: on a worker, nothing."""
     if hasattr(session.config, "workerinput"):
         return
     run_id = session.config.stash.get(USED_RUN, None)
     if run_id is None:
         return
     with tempfile.TemporaryDirectory(prefix="podman-home-") as home:
-        remove_left_images(open_run(run_id, Path(home)), WhoseImages.THIS_AND_CRASHED_RUNS)
+        run = open_run(run_id, Path(home))
+        remove_left_images(run, WhoseImages.THIS_AND_CRASHED_RUNS)
+        before = session.config.stash.get(VOLUMES_BEFORE, None)
+        if before is not None:
+            unused = list_volumes(run.podman, run.home, UNUSED_VOLUMES)
+            session.config.stash[LEFT_VOLUMES] = choose_left_volumes(before, unused)
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    left = terminalreporter.config.stash.get(LEFT_VOLUMES, [])
+    if left:
+        terminalreporter.write_sep("=", "volumes left in the test Podman", yellow=True)
+        terminalreporter.write_line(word_left_volumes(left))
 
 
 @pytest.fixture(scope="session")

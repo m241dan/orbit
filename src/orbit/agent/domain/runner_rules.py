@@ -716,7 +716,20 @@ def word_not_own(kind: OwnedKind, owned_id: str, runner_id: str) -> str:
 
 
 def build_remove_arguments(kind: OwnedKind, owned_ids: Sequence[str]) -> tuple[str, ...]:
-    return (*_name_prefix(kind), "rm", "--force", *owned_ids)
+    """The arguments after the Podman program that force-remove ``owned_ids`` with the anonymous
+    volumes of their containers, never a named volume: ``podman rm`` needs ``--volumes`` for that,
+    and ``podman pod rm`` does it unasked."""
+    return (*_name_prefix(kind), "rm", *_build_remove_options(kind), *owned_ids)
+
+
+def _build_remove_options(kind: OwnedKind) -> tuple[str, ...]:
+    match kind:
+        case OwnedKind.CONTAINER:
+            return ("--force", "--volumes")
+        case OwnedKind.POD:
+            return ("--force",)
+        case _:
+            assert_never(kind)
 
 
 IMAGE_ID_PREFIX = "sha256:"

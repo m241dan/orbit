@@ -335,7 +335,7 @@ async def test_prune_removes_the_containers_ps_lists(tmp_path: Path) -> None:
         frames = await ask(socket_path, encode({"request": "prune", "labels": {}}))
 
     assert frames == [{"frame": "done"}]
-    assert read_calls(scenario)[before:][-1] == ["rm", "--force", "own"]
+    assert read_calls(scenario)[before:][-1] == ["rm", "--force", "--volumes", "own"]
 
 
 async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
@@ -346,7 +346,7 @@ async def test_stop_removes_the_runners_container(tmp_path: Path) -> None:
         frames = await ask(socket_path, encode({"request": "stop", "container_id": "own"}))
 
     assert frames == [{"frame": "done"}]
-    assert read_calls(scenario)[-1] == ["rm", "--force", "own"]
+    assert read_calls(scenario)[-1] == ["rm", "--force", "--volumes", "own"]
 
 
 EXEC = {"request": "exec", "container_id": "own", "command": ["cat"], "cwd": "/", "env": {}}
@@ -621,7 +621,7 @@ async def test_leftovers_are_removed_before_the_first_request_is_served(tmp_path
         assert read_calls(scenario) == [
             ["pod", "ps", "--format", "json", "--filter", f"label={RUNNER_LABEL}={RUNNER_ID}"],
             ["ps", "--all", "--format", "json", "--filter", f"label={RUNNER_LABEL}={RUNNER_ID}"],
-            ["rm", "--force", "own"],
+            ["rm", "--force", "--volumes", "own"],
         ]
 
 

@@ -23,6 +23,7 @@ from orbit.agent.domain.runner_networks import (
     name_egress_network,
     name_run_network,
 )
+from orbit.agent.domain.runner_rules import OwnedKind, build_remove_arguments
 from orbit.agent.external.container_spawner import ContainerSpawner
 from orbit.agent.external.kiro_forwarding import CONTAINED_FORWARDING, start_forwarder
 from orbit.agent.external.podman_runner import PodmanRunner, RunnerSettings
@@ -179,7 +180,7 @@ async def test_a_run_on_its_run_network_lists_the_tools_through_the_gateway_alon
         container_id = (await runner.start(spec)).container_id
         printed = await run_client(runner, container_id, url)
     finally:
-        podman(test_podman, "rm", "--force", stand_in)
+        podman(test_podman, *build_remove_arguments(OwnedKind.CONTAINER, (stand_in,)))
         await runner.remove_leftovers()
         for network in networks:
             podman(test_podman, "network", "rm", "--force", network)
@@ -350,7 +351,7 @@ async def test_a_kiro_turns_forwarder_streams_a_tool_call_to_the_gateway_on_its_
                 )
                 after = await run_python(runner, turn.container_id, GONE, str(KIRO_MCP_PORT))
         finally:
-            podman(test_podman, "rm", "--force", stand_in)
+            podman(test_podman, *build_remove_arguments(OwnedKind.CONTAINER, (stand_in,)))
             await runner.remove_leftovers()
             for network in (
                 name_run_network(runner_id, workspace_id),

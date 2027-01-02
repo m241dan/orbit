@@ -281,7 +281,14 @@ same path, the only place the tests bind from. They reach Podman with `podman-re
 (or `podman --remote --url`), never plain `CONTAINER_HOST`, label what they start
 `orbit.test=<run id>`, and remove it when they end; the first of a run removes what a crashed
 run left: another run's containers created more than six hours ago, longer than any test run, so
-runs sharing a test Podman never remove each other's live containers.
+runs sharing a test Podman never remove each other's live containers. Every container goes as the
+runner removes its own (`remove_containers`, through `build_remove_arguments`), with `--volumes`,
+so the anonymous volume an image's `VOLUME` gives it, such as the git image's `/git`, goes too,
+and a named one stays: left behind, each held one of the test Podman's 2,048 locks, until none
+were left for a container. A run notes the test Podman's volumes as it starts and, at its end, warns
+in the summary (`volumes left in the test Podman`), with their count and names, of the volumes no
+container uses that it gained since (`choose_left_volumes`); volumes carry no labels, so one may be
+another run's, and the warning fails nothing.
 
 The images they build go too, failed builds' steps included. Podman puts a build's `--label` on
 its last image alone, and a failed build leaves its finished steps as untagged images nobody knows

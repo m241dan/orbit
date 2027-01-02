@@ -161,7 +161,8 @@ listen on <socket>: it exists and isn't a socket`. The socket is removed when th
 ## Leftovers
 
 Before it serves its first request, the runner removes every pod and then every container
-carrying its own `orbit.runner=<id>` label, its gateway among them, so a runner that crashed leaves nothing
+carrying its own `orbit.runner=<id>` label, its gateway among them, with their anonymous volumes,
+so a runner that crashed leaves nothing
 behind for the next one with its id; its networks stay, and are reused. If Podman fails then, it exits with status 2: `Can't remove the runner's leftover
 containers: <Podman's message>`.
 
@@ -208,11 +209,14 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   reads it, and a frame without it reads as `"exited"`; `status` keeps its meaning either way,
   137 for a command killed for memory as for one killed with SIGKILL. See
   [A kill for memory](#a-kill-for-memory).
-- `stop`: `container_id`. Answered `{"frame": "done"}`.
+- `stop`: `container_id`, removing the container with `podman rm --force --volumes`, so the
+  anonymous volumes its image declares (`VOLUME`) go with it; a named volume mounted into it
+  stays. Answered `{"frame": "done"}`.
 - `start_pod`: `specs`, each a `start`'s fields but `request`, and `labels`. See [Pods](#pods).
   Answered `{"frame": "started_pod", "pod_id": …, "container_ids": [...]}`, the containers in
   the order of `specs`.
-- `stop_pod`: `pod_id`, removing the pod and its containers with `podman pod rm --force`.
+- `stop_pod`: `pod_id`, removing the pod and its containers with `podman pod rm --force`, which
+  removes its containers' anonymous volumes too, never a named one.
   Answered `{"frame": "done"}`.
 - `list`: `labels`. Answered `{"frame": "containers", "containers": [...]}`, each with `id`,
   `image`, `labels` and `state`; a pod's infra container, which carries the pod's labels, is
@@ -269,7 +273,8 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   from its containers', so a container carrying them may sit in a pod that doesn't: the
   runner's pods holding such a container go too, with `podman pod rm --force`, so neither the
   pod nor its infra container (nor a mapped pod's user namespace) is left behind, and the
-  containers in no removed pod then go with `podman rm --force`. Other runners' pods are never
+  containers in no removed pod then go with `podman rm --force --volumes`, each removal taking the
+  containers' anonymous volumes with them. Other runners' pods are never
   removed. Answered `{"frame": "done"}`.
 - `build`: `context` (a directory), `dockerfile` (a path relative to it), `target` (a stage, or
   `null`), `labels`, `network` (`"open"`, the default, `"none"` or `{"workspace_id": …}`, a
