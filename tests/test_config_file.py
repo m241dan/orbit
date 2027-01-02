@@ -1408,6 +1408,7 @@ CONTAINER_PATHS = (
     "src/orbit/agent/application/tasks.py",
     "src/orbit/agent/domain/agents.py",
     "src/orbit/agent/domain/background_tests.py",
+    "src/orbit/agent/domain/cgroup_cpu.py",
     "src/orbit/agent/domain/cgroup_memory.py",
     "src/orbit/agent/domain/checks.py",
     "src/orbit/agent/domain/command_endings.py",

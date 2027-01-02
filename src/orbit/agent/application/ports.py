@@ -659,6 +659,12 @@ class HabitatRuntime(Protocol):
         can't be read."""
         ...
 
+    async def read_cpu_use(self, container_id: str) -> timedelta:
+        """The CPU time the container ``container_id`` has used since it started, as its cgroup's
+        ``cpu.stat`` counts it; refused for a container that isn't the runtime's or is gone, one
+        whose cgroup has no ``cpu.stat``, and by a runtime too old to read it."""
+        ...
+
     async def ensure_gateway(self, target: GatewayTarget) -> str:
         """The MCP URL runs on ``target``'s workspace's run network reach orbit at, through the
         runtime's gateway, started or readied as it needs, its proxy told again each time what

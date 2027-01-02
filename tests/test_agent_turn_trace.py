@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -33,6 +34,7 @@ from orbit.tracing import NoSpan, NoTelemetry, SpanName, Telemetry, current_span
 from tests.agent_fakes import (
     ROLES,
     ROOMY_HABITAT,
+    Call,
     FakeHost,
     ScriptedLauncher,
     build_desk,
@@ -47,6 +49,7 @@ from tests.agent_fakes import (
     send,
     session_for,
 )
+from tests.local_runtime import LocalRuntime
 from tests.telemetry_helpers import Traced, is_child_of, read_attributes, traceparent_of
 
 USAGE = Usage(input_tokens=10, output_tokens=5, cache_read_input_tokens=3, cost_usd=0.25)
@@ -87,17 +90,49 @@ class UncountedLauncher(TurnsLauncher):
             yield event
 
 
+class BurningLauncher(TurnsLauncher):
+    """Each turn uses :data:`BURNED` more of its container's CPU than it had, as ``runtime``
+    counts it."""
+
+    def __init__(
+        self, host: FakeHost, turns: list[tuple[str, TurnEndReason]], runtime: LocalRuntime
+    ) -> None:
+        super().__init__(host, turns)
+        self.runtime = runtime
+
+    async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
+        container_id = launch.place.container_id
+        async for event in super().run_agent(launch):
+            if isinstance(event, TurnFinished):
+                used = self.runtime.cpu_usage.get(container_id, timedelta())
+                self.runtime.cpu_usage[container_id] = used + BURNED
+            yield event
+
+
+BURNED = timedelta(seconds=1.5)
+
+
 def turns_session(
     telemetry: Telemetry,
     turns: list[tuple[str, TurnEndReason]],
     kind: type[TurnsLauncher] = TurnsLauncher,
 ) -> tuple[WorkspaceHost, TurnsLauncher]:
     launcher = kind(FakeHost(), turns)
+    return launched_session(telemetry, launcher, LocalRuntime()), launcher
+
+
+def launched_session(
+    telemetry: Telemetry, launcher: TurnsLauncher, runtime: LocalRuntime
+) -> WorkspaceHost:
     roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"runtime": "fake"})}
     session, _, _ = session_for(
-        telemetry=telemetry, host=launcher.host, roles=roles, launchers={"fake": launcher}
+        telemetry=telemetry,
+        host=launcher.host,
+        roles=roles,
+        launchers={"fake": launcher},
+        habitat_runtime=runtime,
     )
-    return session, launcher
+    return session
 
 
 async def run_enveloped(session: WorkspaceHost) -> list[EventEnvelope]:
@@ -135,6 +170,7 @@ async def test_a_coders_turn_is_a_span_under_its_process_carried_by_its_events()
         "orbit.role": CODER,
         "orbit.runtime": "fake",
         "orbit.turn.reason": "completed",
+        "orbit.turn.cpu_seconds": 0.0,
         **USAGE_ATTRIBUTES,
     }
     assert turn.status.status_code is StatusCode.UNSET
@@ -166,6 +202,48 @@ def test_incomplete_usage_noted_for_another_turn_leaves_the_open_turn_unmarked()
 
     [turn] = traced.spans(SpanName.AGENT_TURN)
     assert "orbit.turn.usage_incomplete" not in read_attributes(turn)
+
+
+async def test_each_turn_carries_the_cpu_time_its_container_used_over_it() -> None:
+    traced, runtime = Traced(), LocalRuntime()
+    launcher = BurningLauncher(FakeHost(), [("t1", "completed"), ("t2", "completed")], runtime)
+    session = launched_session(traced.telemetry, launcher, runtime)
+    await run_enveloped(session)
+    await close(session)
+
+    used = {
+        read_attributes(span)["orbit.turn.id"]: read_attributes(span)["orbit.turn.cpu_seconds"]
+        for span in traced.spans(SpanName.AGENT_TURN)
+    }
+    assert used == {"t1": 1.5, "t2": 1.5}
+
+
+async def test_a_turn_whose_cpu_cant_be_read_has_no_cpu_time_but_says_why() -> None:
+    traced, runtime = Traced(), LocalRuntime()
+    runtime.cpu_failure = "The runner couldn't carry out the request: no cpu.stat"
+    launcher = TurnsLauncher(FakeHost(), [("t1", "completed")])
+    session = launched_session(traced.telemetry, launcher, runtime)
+    await run_enveloped(session)
+    await close(session)
+
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert "orbit.turn.cpu_seconds" not in read_attributes(turn)
+    assert [(e.name, dict(e.attributes or {})) for e in turn.events] == [
+        ("orbit.cpu.unread", {"error": "The runner couldn't carry out the request: no cpu.stat"})
+    ]
+
+
+def test_cpu_time_noted_for_another_turn_leaves_the_open_turn_without_it() -> None:
+    traced = Traced()
+    tracing = AgentTracing(traced.telemetry)
+
+    with tracing.process(AGENT, "claude", (), current_span()) as process:
+        with process.trace_publishing(TurnStarted(turn_id="t1", agent_id=AGENT.id)):
+            pass
+        process.note_turn_cpu("t0", BURNED)
+
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert "orbit.turn.cpu_seconds" not in read_attributes(turn)
 
 
 async def test_two_turns_are_sibling_spans_in_order() -> None:
@@ -312,6 +390,26 @@ async def test_a_planner_turns_agent_turn_nests_under_its_process() -> None:
     assert read_attributes(turn)["orbit.role"] == PLANNER
     assert read_attributes(turn)["orbit.turn.reason"] == "completed"
     assert read_attributes(turn)["gen_ai.usage.input_tokens"] == 10
+
+
+async def test_a_planner_turn_carries_the_cpu_time_its_container_used_over_it() -> None:
+    traced, runtime = Traced(), LocalRuntime()
+    host, _, launcher = session_for(telemetry=traced.telemetry, habitat_runtime=runtime)
+    plane = ControlPlane(
+        [host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
+
+    async def burns(call: Call) -> TurnEndReason:
+        runtime.cpu_usage = dict.fromkeys(runtime.containers, BURNED)
+        return await proposes_two(call)
+
+    launcher.planner_turns = [burns]
+    await send(plane, SendMessage(agent=PLANNER, text="Plan."))
+    await events_until(plane, idle("planner"))
+    await close(plane)
+
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert read_attributes(turn)["orbit.turn.cpu_seconds"] == 1.5
 
 
 async def test_a_planner_turn_started_fresh_after_a_failed_resume_has_its_own_turn_span() -> None:

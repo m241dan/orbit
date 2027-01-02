@@ -59,6 +59,7 @@ class SpanEventName:
     MEMORY_EVENTS_UNREAD: Final = "orbit.habitat.memory_events_unread"
     TURN_MEMORY_UNREAD: Final = "orbit.habitat.turn_memory_unread"
     TURN_MEMORY_UNRECORDED: Final = "orbit.habitat.turn_memory_unrecorded"
+    CPU_UNREAD: Final = "orbit.cpu.unread"
     PROOFS_UNREAD: Final = "orbit.proofs.unread"
     PROOF_UNRUN: Final = "orbit.proofs.unrun"
     FINDING_DETAILS_UNSAVED: Final = "orbit.findings.details_unsaved"
@@ -124,6 +125,7 @@ class AttributeKey:
     VERIFY_SET: Final = "orbit.verify.set"
     VERIFY_STEP_NAME: Final = "orbit.verify.step.name"
     VERIFY_STEP_RESULT: Final = "orbit.verify.step.result"
+    VERIFY_STEP_CPU_SECONDS: Final = "orbit.verify.step.cpu_seconds"
     VERIFY_BACKGROUND: Final = "orbit.verify.background"
 
     BACKGROUND_WAIT_SECONDS: Final = "orbit.background.wait_seconds"
@@ -177,6 +179,7 @@ class AttributeKey:
     SKILL_FILE: Final = "orbit.skill.file"
     TURN_REASON: Final = "orbit.turn.reason"
     TURN_USAGE_INCOMPLETE: Final = "orbit.turn.usage_incomplete"
+    TURN_CPU_SECONDS: Final = "orbit.turn.cpu_seconds"
     TOOL_OUTCOME: Final = "orbit.tool.outcome"
     TOOL_PROGRAM: Final = "orbit.tool.program"
     PERMISSION_REJECTED: Final = "orbit.agent.permission_rejected"

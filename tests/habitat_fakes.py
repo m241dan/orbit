@@ -3,6 +3,7 @@ import contextlib
 import posixpath
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from orbit.agent.application.container_memory import ContainerMemory
 from orbit.agent.application.container_steps import RunEnv
@@ -154,7 +155,9 @@ class FakeBuildRuntime:
     gives in :attr:`given_addresses`. Each ``_failure`` given or set is what its operation raises,
     doing nothing; it runs no commands until :attr:`answers` says how each comes out, and given a
     :attr:`slice_gate`, a slice, once recorded, waits for it. Every running container's memory use
-    is :attr:`memory_use`, none unless a test sets it."""
+    is :attr:`memory_use`, none unless a test sets it, and its CPU use what :attr:`cpu_usage` holds
+    for it, none unless a test sets it; each read is noted in :attr:`cpu_reads`, reading a stopped
+    container's fails, and every read fails with :attr:`cpu_failure` while that is set."""
 
     def __init__(
         self,
@@ -196,6 +199,9 @@ class FakeBuildRuntime:
         self.prune_failure: str | None = None
         self.memory_use: MemoryPeaks = NO_PEAKS
         self.memory_failure: str | None = None
+        self.cpu_usage: dict[str, timedelta] = {}
+        self.cpu_failure: str | None = None
+        self.cpu_reads: list[str] = []
 
     @property
     def running(self) -> list[str]:
@@ -315,6 +321,14 @@ class FakeBuildRuntime:
         if self.memory_failure is not None:
             raise RuntimeFailed(self.memory_failure)
         return self.memory_use if container_id in self.running else NO_PEAKS
+
+    async def read_cpu_use(self, container_id: str) -> timedelta:
+        self.cpu_reads.append(container_id)
+        if self.cpu_failure is not None:
+            raise RuntimeFailed(self.cpu_failure)
+        if container_id not in self.running:
+            raise RuntimeFailed(f"no container {container_id}")
+        return self.cpu_usage.get(container_id, timedelta())
 
     async def configure_registries(self, plan: RegistryPlan) -> None:
         if self.registries_failure is not None:

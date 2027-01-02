@@ -1,7 +1,7 @@
 ---
 type: plan
 title: Kiro rerun fixes requirements
-status: in-progress
+status: done
 date: 2027-01-01
 ---
 

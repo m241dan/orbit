@@ -4,6 +4,7 @@ import signal
 import subprocess
 import uuid
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -183,6 +184,33 @@ async def test_a_turn_reports_the_anonymous_memory_its_process_holds(
     assert filled == b"filled\n"
     assert abs(peaks.anon.bytes - TWO_HUNDRED_MB.bytes) <= TWO_HUNDRED_MB.bytes // 10
     assert forgotten == NO_PEAKS
+
+
+BURNS_CPU = ["sh", "-c", "i=0; while [ $i -lt 300000 ]; do i=$((i + 1)); done"]
+
+
+async def test_a_container_reports_the_cpu_time_its_processes_burned(
+    test_podman: PodmanRun, scratch_dir: Path, tmp_path: Path
+) -> None:
+    podman_runner = PodmanRunner(test_podman.podman, f"test{uuid.uuid4().hex}", [str(scratch_dir)])
+    socket_path = tmp_path / "r.sock"
+    client = RunnerClient(socket_path)
+    labels = {TEST_LABEL: test_podman.run_id}
+    spec = replace(ContainerSpec(IMAGE, "root", (), {}, "none", None, labels), kind="check")
+
+    try:
+        async with served(socket_path, podman_runner):
+            container_id = (await client.start(spec)).container_id
+            before = await client.read_cpu_use(container_id)
+            async with client.spawn(container_id, BURNS_CPU, "/", {}) as process:
+                await asyncio.wait_for(process.communicate(), WAIT)
+            after = await client.read_cpu_use(container_id)
+            await client.stop(container_id)
+    finally:
+        await podman_runner.remove_leftovers()
+
+    assert process.returncode == 0
+    assert after > before >= timedelta()
 
 
 TOOL = "#!/bin/sh\necho hello from the tools\n"

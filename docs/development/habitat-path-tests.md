@@ -33,8 +33,9 @@ each container's commands carry a process tag of their own, so `stop` kills what
 `local`; `ensure_gateway` gives the MCP host's own URL, as runs here reach it directly;
 `find_capacity` gives more memory than any test asks for; `read_memory_use` gives every container
 it holds `memory_use`, none unless a test sets it, and none for any other, noting each read in
-`memory_reads` and failing with `memory_failure` while it's set; pods run their containers the
-same way.
+`memory_reads` and failing with `memory_failure` while it's set; `read_cpu_use` gives a container
+it holds what `cpu_usage` holds for it, none unless a test sets it, fails for any other, and fails
+with `cpu_failure` while it's set; pods run their containers the same way.
 
 It passes the contract tests the runtimes share, in `tests/test_habitat_runtime_contract.py`:
 containers listed by their labels until stopped or pruned, a pod's stopped with it, and no

@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from orbit.agent.application.ports import ContainerInfo
+from orbit.agent.domain.cgroup_cpu import MAX_CPU_USAGE_USEC
 from orbit.agent.domain.cgroup_memory import MemoryWatch, ProcessEnding
 from orbit.agent.domain.containers import (
     BindMount,
@@ -206,6 +207,14 @@ class MemoryUseRequest(_Closed):
     container_id: str
 
 
+class CpuUseRequest(_Closed):
+    """Asked only by a client that reads CPU use; a runner a version older refuses it, as it
+    knows no such request."""
+
+    request: Literal["cpu_use"]
+    container_id: str
+
+
 class ConfigureRegistriesRequest(_Closed):
     request: Literal["configure_registries"]
     mirrors: dict[str, tuple[str, ...]] = Field(default_factory=dict)
@@ -228,6 +237,7 @@ Request = Annotated[
     | GatewayRequest
     | CapacityRequest
     | MemoryUseRequest
+    | CpuUseRequest
     | ConfigureRegistriesRequest,
     Field(discriminator="request"),
 ]
@@ -318,6 +328,11 @@ class MemoryUseFrame(_Closed):
     times_at_limit: Annotated[int, Field(ge=0, le=MAX_WIRE_INTEGER)]
 
 
+class CpuUseFrame(_Closed):
+    frame: Literal["cpu_use"] = "cpu_use"
+    usage_usec: Annotated[int, Field(ge=0, le=MAX_CPU_USAGE_USEC)]
+
+
 class StdoutFrame(_Closed):
     frame: Literal["stdout"] = "stdout"
     data: Chunk
@@ -367,6 +382,7 @@ RunnerFrame = Annotated[
     | GatewayFrame
     | CapacityFrame
     | MemoryUseFrame
+    | CpuUseFrame
     | StdoutFrame
     | StderrFrame
     | WatchingFrame
@@ -387,6 +403,7 @@ Outcome = (
     | GatewayFrame
     | CapacityFrame
     | MemoryUseFrame
+    | CpuUseFrame
     | WatchingFrame
     | ExitedFrame
     | RefusedFrame

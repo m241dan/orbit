@@ -158,6 +158,11 @@ span: it goes to log records tied to spans by trace and span id (see
   or once it has exited, adds an `orbit.habitat.memory_events_unread` event to the span current,
   its `error` Podman's; the command's ending then counts as `exited` (see
   [The runner](../habitats/runner.md#a-kill-for-memory)).
+- A read of a container's CPU use that fails, as a check step or an agent's turn starts or ends,
+  or an end reading below the start, adds an `orbit.cpu.unread` event to the step's
+  `orbit.verify.step` or the turn's `orbit.agent.turn` span, its `error` the runner's or the
+  reason, in place of `orbit.verify.step.cpu_seconds` or `orbit.turn.cpu_seconds`; the step or
+  turn goes on (see [Agent spans](agent-spans.md)).
 - A mirror's upkeep after a sync that fails, or whose object counts can't be read, adds an
   `orbit.mirror.upkeep_failed` event to the span current, with git's `error`; the sync still
   succeeds (see [Mirrors and checkouts](../habitats/mirrors.md#upkeep)).

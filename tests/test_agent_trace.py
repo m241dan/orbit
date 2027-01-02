@@ -1,6 +1,7 @@
 import asyncio
 import contextvars
 from collections.abc import Mapping, Sequence
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -12,12 +13,14 @@ from orbit.agent.application.control_plane import ControlPlane, PlaneParts
 from orbit.agent.application.desk import STOPPED_HANDLING, UNKNOWN_AGENT
 from orbit.agent.application.ports import (
     CallHandler,
+    ContainerPlace,
     Reply,
+    StepRunner,
     TokenCheck,
     ToolLister,
 )
 from orbit.agent.application.workspace_host import WorkspaceHost
-from orbit.agent.domain.verification import StepKilled, VerificationStep
+from orbit.agent.domain.verification import StepKilled, StepOutcome, StepPassed, VerificationStep
 from orbit.agent.external.mcp_host import is_never_issued, list_every_tool
 from orbit.execution import ignore_awaited
 from orbit.protocol import (
@@ -65,6 +68,7 @@ from tests.agent_fakes import (
     settle,
     suggests,
 )
+from tests.local_runtime import LocalRuntime
 from tests.session_builders import on_claude, opened, saved, store_with, switching
 from tests.telemetry_helpers import Traced, is_child_of, read_attributes, traceparent_of
 from tests.waiting import eventually
@@ -90,6 +94,9 @@ class ServerHost(FakeHost):
         return await asyncio.create_task(
             super().call(token, tool, **arguments), context=self._context
         )
+
+
+NO_CPU = {"orbit.verify.step.cpu_seconds": 0.0}
 
 
 def in_order(spans: Sequence[ReadableSpan]) -> list[ReadableSpan]:
@@ -217,8 +224,8 @@ async def test_each_step_verifying_a_claim_is_a_span_under_its_request() -> None
 
     _, complete_task = requests(traced)
     assert steps_under(traced, complete_task) == [
-        {"orbit.verify.step.name": "Unit tests", "orbit.verify.step.result": "passed"},
-        {"orbit.verify.step.name": "Lint", "orbit.verify.step.result": "passed"},
+        {"orbit.verify.step.name": "Unit tests", "orbit.verify.step.result": "passed", **NO_CPU},
+        {"orbit.verify.step.name": "Lint", "orbit.verify.step.result": "passed", **NO_CPU},
     ]
     task_steps = [e for e in traced.task().events if e.name == "orbit.verify.step"]
     assert [(e.attributes or {})["name"] for e in task_steps] == ["Unit tests", "Lint"]
@@ -247,8 +254,85 @@ async def test_a_step_killed_under_an_agents_run_check_is_a_span_saying_so() -> 
     _, check, _, _ = requests(traced)
     assert (
         steps_under(traced, check)
-        == [{"orbit.verify.step.name": "Unit tests", "orbit.verify.step.result": "killed"}] * 3
+        == [
+            {"orbit.verify.step.name": "Unit tests", "orbit.verify.step.result": "killed", **NO_CPU}
+        ]
+        * 3
     )
+
+
+def burning(runtime: LocalRuntime, used: timedelta, outcome: StepOutcome) -> StepRunner:
+    """A step runner whose step uses ``used`` of its container's CPU and comes out as
+    ``outcome``."""
+
+    async def run(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
+        runtime.cpu_usage[place.container_id] = used
+        return outcome
+
+    return run
+
+
+def killing_its_container(runtime: LocalRuntime) -> StepRunner:
+    """A step runner whose step is killed with its container gone before it ends."""
+
+    async def run(step: VerificationStep, root: str, place: ContainerPlace) -> StepOutcome:
+        await runtime.stop(place.container_id)
+        return StepKilled("Killed")
+
+    return run
+
+
+async def test_a_step_carries_the_cpu_time_its_container_used_on_its_span() -> None:
+    traced, runtime = Traced(), LocalRuntime()
+    steps = burning(runtime, timedelta(seconds=2.5), StepPassed("all good"))
+    session = traced_session(
+        traced, claims_done, verification=checking((STEP,), steps), habitat_runtime=runtime
+    )
+    await asyncio.wait_for(run(session), 5)
+
+    _, complete_task = requests(traced)
+    [step] = steps_under(traced, complete_task)
+    assert step["orbit.verify.step.cpu_seconds"] == 2.5
+
+
+async def test_a_step_killed_with_its_container_gone_has_no_cpu_time_but_says_why() -> None:
+    traced, runtime = Traced(), LocalRuntime()
+    session = traced_session(
+        traced,
+        checks_twice,
+        verification=checking((STEP,), killing_its_container(runtime)),
+        habitat_runtime=runtime,
+    )
+    await asyncio.wait_for(run(session), 5)
+
+    _, check, _, _ = requests(traced)
+    step = in_order([s for s in traced.spans(SpanName.VERIFY_STEP) if is_child_of(s, check)])[0]
+    assert read_attributes(step)["orbit.verify.step.result"] == "killed"
+    assert "orbit.verify.step.cpu_seconds" not in read_attributes(step)
+    [unread] = [event for event in step.events if event.name == "orbit.cpu.unread"]
+    assert str((unread.attributes or {})["error"]).startswith("no container local-")
+
+
+async def test_a_step_whose_cpu_cant_be_read_has_no_cpu_time_but_says_why() -> None:
+    traced, runtime = Traced(), LocalRuntime()
+    runtime.cpu_failure = "The runner refused: request: Input tag 'cpu_use' found"
+    session = traced_session(
+        traced,
+        claims_done,
+        verification=checking((STEP,), Steps(True)),
+        habitat_runtime=runtime,
+    )
+    await asyncio.wait_for(run(session), 5)
+
+    _, complete_task = requests(traced)
+    [step] = [s for s in traced.spans(SpanName.VERIFY_STEP) if is_child_of(s, complete_task)]
+    assert dict(read_attributes(step)) == {
+        "orbit.verify.step.name": "Unit tests",
+        "orbit.verify.step.result": "passed",
+    }
+    assert [(e.name, dict(e.attributes or {})) for e in step.events] == [
+        ("orbit.cpu.unread", {"error": "The runner refused: request: Input tag 'cpu_use' found"})
+    ]
 
 
 async def test_a_step_an_agent_runs_itself_is_a_span_under_its_request() -> None:
@@ -262,7 +346,7 @@ async def test_a_step_an_agent_runs_itself_is_a_span_under_its_request() -> None
     assert tools(calls) == ["get_task", "run_check", "run_check", "complete_task"]
     _, check, unknown, complete_task = calls
     assert steps_under(traced, check) == [
-        {"orbit.verify.step.name": "Unit tests", "orbit.verify.step.result": "passed"}
+        {"orbit.verify.step.name": "Unit tests", "orbit.verify.step.result": "passed", **NO_CPU}
     ]
     assert read_attributes(check)["orbit.agent.request.error"] is False
     assert steps_under(traced, unknown) == []
@@ -410,7 +494,7 @@ async def test_a_step_the_runs_end_cuts_short_is_a_span_with_no_result() -> None
     _, check = requests(traced)
     [step] = traced.spans(SpanName.VERIFY_STEP)
     assert is_child_of(step, check)
-    assert dict(read_attributes(step)) == {"orbit.verify.step.name": "Unit tests"}
+    assert dict(read_attributes(step)) == {"orbit.verify.step.name": "Unit tests", **NO_CPU}
     assert step.status.status_code is StatusCode.UNSET
 
 

@@ -1,9 +1,10 @@
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-from orbit.agent.application.ports import HabitatRuntime
+from orbit.agent.application.ports import HabitatRuntime, RuntimeFailed
 from orbit.agent.domain.cgroup_memory import NO_PEAKS
 from orbit.agent.domain.containers import ContainerSpec, RunNetwork
 from tests.habitat_fakes import Answer, FakeBuildRuntime
@@ -108,3 +109,15 @@ async def test_memory_use_is_none_for_a_container_stopped_or_never_started(
     await runtime.stop(started.container_id)
     assert await runtime.read_memory_use(started.container_id) == NO_PEAKS
     assert await runtime.read_memory_use("stranger") == NO_PEAKS
+
+
+@pytest.mark.parametrize("make", CONTAINING.values(), ids=CONTAINING.keys())
+async def test_cpu_use_is_none_for_a_fresh_container_and_refused_once_it_is_stopped(
+    make: Callable[[], HabitatRuntime],
+) -> None:
+    runtime = make()
+    started = await runtime.start(spec_labelled(LABELS))
+    assert await runtime.read_cpu_use(started.container_id) == timedelta()
+    await runtime.stop(started.container_id)
+    with pytest.raises(RuntimeFailed):
+        await runtime.read_cpu_use(started.container_id)

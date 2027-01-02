@@ -9,6 +9,7 @@ from datetime import timedelta
 from enum import Enum
 from typing import assert_never
 
+from orbit.agent.domain.cgroup_cpu import CPU_STAT
 from orbit.agent.domain.cgroup_memory import MEMORY_EVENTS, MEMORY_SAMPLE_FILES, SECTION_MARK
 from orbit.agent.domain.containers import (
     ENV_NAME,
@@ -830,6 +831,8 @@ LISTING_SHELL = "/bin/sh"
 
 READ_MEMORY_EVENTS = f'while IFS= read -r line; do printf "%s\\n" "$line"; done < {MEMORY_EVENTS}'
 
+READ_CPU_STAT = f'while IFS= read -r line; do printf "%s\\n" "$line"; done < {CPU_STAT}'
+
 READ_MEMORY_SAMPLE = (
     f"for file in {' '.join(MEMORY_SAMPLE_FILES)}; do printf '{SECTION_MARK}%s\\n' \"$file\";"
     ' while IFS= read -r line; do printf "%s\\n" "$line"; done 2>/dev/null < "$file"; done; :'
@@ -866,6 +869,10 @@ def build_memory_events_arguments(container_id: str) -> tuple[str, ...]:
 
 def build_memory_sample_arguments(container_id: str) -> tuple[str, ...]:
     return ("exec", container_id, LISTING_SHELL, "-c", READ_MEMORY_SAMPLE)
+
+
+def build_cpu_stat_arguments(container_id: str) -> tuple[str, ...]:
+    return ("exec", container_id, LISTING_SHELL, "-c", READ_CPU_STAT)
 
 
 @dataclass(frozen=True)

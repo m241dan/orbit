@@ -1,7 +1,7 @@
 ---
 type: concept
 title: The runner
-description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the in-memory /tmp a check may ask for (tmp_mb), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), the exited frame's ending, telling a kill for memory by the container's memory.events, sampling a turn container's memory every 10 seconds and the memory_use request answering its peaks, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through, and ContainerSpawner, which starts every command in a container through it.
+description: orbit runner, the one process holding Podman, packaged as the orbit-runner image, serving a narrow set of requests on a private Unix socket; its options, the wire, pods, run networks and the gateway, image builds, removing a workspace's images, the memory it can give containers (capacity, --memory-mb) and the agent slice's Dockerfile, the test Podman it gives checks alone (--test-socket, --test-scratch), the in-memory /tmp a check may ask for (tmp_mb), the registries drop-in it writes (configure_registries) and the registry logins its Podman reads (--auth-file), the exited frame's ending, telling a kill for memory by the container's memory.events, sampling a turn container's memory every 10 seconds and the memory_use request answering its peaks, the cpu_use request answering a container's CPU time from its cgroup's cpu.stat, every refusal, the socket's permissions, the orbit.runner label, the leftovers it removes as it starts, RunnerClient, the HabitatRuntime orbit serve reaches it through, and ContainerSpawner, which starts every command in a container through it.
 covers:
   - src/orbit/cli/runner.py
   - src/orbit/agent/external/runner_wire.py
@@ -10,6 +10,7 @@ covers:
   - src/orbit/agent/external/container_spawner.py
   - src/orbit/agent/domain/runner_rules.py
   - src/orbit/agent/domain/cgroup_memory.py
+  - src/orbit/agent/domain/cgroup_cpu.py
   - src/orbit/agent/domain/runner_auth.py
   - src/orbit/agent/external/real_paths.py
   - src/orbit/agent/external/podman_runner.py
@@ -341,6 +342,13 @@ left out; byte chunks are base64. The request is the first line, chosen by its `
   "memory_use", "highest_anon_bytes": A, "highest_swap_bytes": S, "times_at_limit": N}`, each
   from 0 to 2⁶³ − 1; a container the runner doesn't sample, as one that isn't a turn's or is
   gone, answers zeros, and a sample that can't be read keeps the ones before, so it never fails.
+- `cpu_use`: `container_id`: the CPU time that container has used since it started (see
+  [A container's CPU use](#a-containers-cpu-use)). Answered `{"frame": "cpu_use", "usage_usec":
+  U}`, U from 0 to 10¹⁸ − 1 microseconds; refused for a container that isn't the runner's, and
+  `failed` when Podman fails, as for a container gone or one without a `cpu.stat`, or when what it
+  prints isn't one. Only a client that reads CPU use asks it, so a client a version older never
+  sees the frame; a runner a version older refuses the request, as it knows no `cpu_use`, and the
+  client's read then fails.
 - `configure_registries`: `mirrors`, each public registry's mirrors in order (`{"docker.io":
   ["mirror.example.com/docker"]}`), and `blocked`, the registries to block, in order, both empty
   by default. The runner checks every registry and mirror is `host[:port][/path]` without a
@@ -432,6 +440,21 @@ and forgets its peaks, and so does a `stop` that fails because the container is 
 refused as not the runner's, or whose removal fails and whose container is then no longer listed.
 So the runner keeps samples only of the containers that exist, and stopping serving stops every
 task.
+
+## A container's CPU use
+
+A `cpu_use` request lists the container as `_check_own` does, then prints
+`/sys/fs/cgroup/cpu.stat` as the container sees it, its own cgroup's file, with one
+`podman exec <id> /bin/sh -c …` of shell builtins (`build_cpu_stat_arguments`, in
+`runner_rules`), as `memory.events` is read, so it works the same for a remote Podman.
+`parse_cpu_stat` (in `orbit.agent.domain.cgroup_cpu`) takes its one `usage_usec` line, the
+microseconds of CPU the cgroup's processes have used, as a `timedelta`; unlike the memory files,
+a missing, repeated or malformed line, a negative or fractional value or one past 18 digits is a
+failure, never 0, as the file is read inside a container an agent may have worked in. A cgroup
+without the cpu controller, as under cgroup v1, has no `cpu.stat`, and the read fails. The runner
+keeps nothing: each request is one listing and one read. Orbit reads a check step's container as
+the step starts and once it has ended, and a turn's as each turn starts and finishes, and
+records the difference on their spans (see [Agent spans](../telemetry/agent-spans.md)).
 
 ## Pods
 
@@ -614,7 +637,9 @@ removes the runtime's images of that workspace but those kept, and returns the i
 `find_capacity()` returns the memory the runtime can give containers, a `Memory` made from the
 MB a `capacity` request answers. `read_memory_use(container_id)` returns a turn container's `MemoryPeaks`, a
 `memory_use` request; a turn reads it just before its container is removed (see
-[How a turn runs in a container](runs.md#the-memory-a-turn-used)). `configure_registries(plan)` makes `plan`, a
+[How a turn runs in a container](runs.md#the-memory-a-turn-used)). `read_cpu_use(container_id)`
+returns the CPU time a container has used, a `timedelta` from a `cpu_use` request, raising
+`RuntimeFailed` when the runner refuses or fails it. `configure_registries(plan)` makes `plan`, a
 `RegistryPlan` of each registry's mirrors and those blocked, the runtime's registries, a
 `configure_registries` request.
 `ensure_gateway(target)`, `target` a `GatewayTarget` (`upstream_host`,

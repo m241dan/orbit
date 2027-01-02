@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -15,6 +16,7 @@ from orbit.agent.application.ports import (
     StartedContainer,
     StartedPod,
 )
+from orbit.agent.domain.cgroup_cpu import MICROSECOND
 from orbit.agent.domain.cgroup_memory import MemoryPeaks, ProcessEnding
 from orbit.agent.domain.containers import (
     BuildSpec,
@@ -36,6 +38,8 @@ from orbit.agent.external.runner_wire import (
     CloseStdinFrame,
     ConfigureRegistriesRequest,
     ContainersFrame,
+    CpuUseFrame,
+    CpuUseRequest,
     DoneFrame,
     ExecRequest,
     ExitedFrame,
@@ -175,6 +179,11 @@ class RunnerClient:
             swap=Memory(answer.highest_swap_bytes),
             times_at_limit=answer.times_at_limit,
         )
+
+    async def read_cpu_use(self, container_id: str) -> timedelta:
+        request = CpuUseRequest(request="cpu_use", container_id=container_id)
+        answer = await self._ask(request, CpuUseFrame)
+        return answer.usage_usec * MICROSECOND
 
     async def build(self, spec: BuildSpec, on_line: Callable[[str], None]) -> str:
         request = BuildRequest(

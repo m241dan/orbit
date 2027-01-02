@@ -1,6 +1,12 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AbstractContextManager, AsyncExitStack, asynccontextmanager, nullcontext
+from contextlib import (
+    AbstractContextManager,
+    AsyncExitStack,
+    aclosing,
+    asynccontextmanager,
+    nullcontext,
+)
 from dataclasses import dataclass
 from typing import Any
 
@@ -454,17 +460,19 @@ class PlannerChat:
         ):
             with self._desk.traced(self._agent, current_span()) as process:
                 self._process = process
+                conversing = launcher.converse(turn_id, self._desk.give_launch(contained, process))
                 try:
-                    async for reported in launcher.converse(
-                        turn_id, self._desk.give_launch(contained, process)
-                    ):
-                        marked = mark_orbit_tool(reported, launcher.orbit_tools)
-                        event = mark_container(marked, container)
-                        process.saw(event)
-                        if isinstance(event, TurnFinished) and event.reason == "completed":
-                            self._steps_heard = steps
-                            del self._undelivered_notes[: len(notes)]
-                        yield event
+                    async with aclosing(
+                        self._desk.measure_turn_cpu(conversing, container, process)
+                    ) as reports:
+                        async for reported in reports:
+                            marked = mark_orbit_tool(reported, launcher.orbit_tools)
+                            event = mark_container(marked, container)
+                            process.saw(event)
+                            if isinstance(event, TurnFinished) and event.reason == "completed":
+                                self._steps_heard = steps
+                                del self._undelivered_notes[: len(notes)]
+                            yield event
                 finally:
                     self._process = None
 

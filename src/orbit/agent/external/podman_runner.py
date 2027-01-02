@@ -7,6 +7,7 @@ import tempfile
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import timedelta
 from functools import partial
 from ipaddress import IPv4Network
 from pathlib import Path
@@ -15,6 +16,7 @@ from typing import Literal, Protocol, assert_never
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from orbit.agent.application.ports import ContainerInfo, StartedContainer, StartedPod
+from orbit.agent.domain.cgroup_cpu import CpuUnread, parse_cpu_stat
 from orbit.agent.domain.cgroup_memory import (
     MEMORY_SAMPLE_INTERVAL,
     NO_PEAKS,
@@ -88,6 +90,7 @@ from orbit.agent.domain.runner_rules import (
     StartPlace,
     StatsUnreadable,
     build_build_arguments,
+    build_cpu_stat_arguments,
     build_exec_arguments,
     build_home_file_arguments,
     build_image_list_arguments,
@@ -524,6 +527,17 @@ class PodmanRunner:
         if container_id not in self._peaks:
             return NO_PEAKS
         return await self._sample_memory(container_id)
+
+    async def read_cpu_use(self, container_id: str) -> timedelta:
+        """The CPU time the container ``container_id`` has used, as its cgroup's ``cpu.stat``
+        counts it. Raises ``ContainerRefused`` when the container isn't one of the runner's, and
+        ``PodmanFailed`` when Podman fails, as when the container is gone or has no ``cpu.stat``,
+        or prints what isn't one."""
+        await self._check_own(_OWN_CONTAINERS, container_id)
+        usage = parse_cpu_stat(await self._run(build_cpu_stat_arguments(container_id)))
+        if isinstance(usage, CpuUnread):
+            raise PodmanFailed(f"podman exec printed what isn't a cgroup cpu.stat: {usage.reason}")
+        return usage
 
     def _forget_memory(self, container_ids: Sequence[str]) -> None:
         for container_id in container_ids:

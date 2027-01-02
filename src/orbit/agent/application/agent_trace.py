@@ -5,9 +5,11 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
 
+from orbit.agent.application.container_cpu import note_cpu_use, note_step_cpu
 from orbit.agent.application.ports import RunStep
 from orbit.agent.application.span_usage import usage_attributes
 from orbit.agent.domain.agents import Agent
+from orbit.agent.domain.cgroup_cpu import CpuReading
 from orbit.agent.domain.command_endings import (
     CommandEndingName,
     CommandExited,
@@ -188,6 +190,11 @@ class AgentProcess:
         if turn is not None and turn.id == turn_id:
             turn.span.set_attributes({AttributeKey.TURN_USAGE_INCOMPLETE: True})
 
+    def note_turn_cpu(self, turn_id: str, used: CpuReading) -> None:
+        turn = self._turn
+        if turn is not None and turn.id == turn_id:
+            note_cpu_use(turn.span, AttributeKey.TURN_CPU_SECONDS, used)
+
     def _end_turn(self, reason: TurnSpanReason, usage: Usage | None = None) -> None:
         turn, self._turn = self._turn, None
         if turn is None:
@@ -275,7 +282,11 @@ _STEP_RESULTS: dict[type[StepOutcome], str] = {
 def traced_steps(telemetry: Telemetry, parent: Span, run_step: RunStep) -> RunStep:
     async def run(step: VerificationStep, root: str) -> StepOutcome:
         attributes = {AttributeKey.VERIFY_STEP_NAME: step.name}
-        with use_span(parent), telemetry.span(SpanName.VERIFY_STEP, attributes) as span:
+        with (
+            use_span(parent),
+            telemetry.span(SpanName.VERIFY_STEP, attributes) as span,
+            note_step_cpu(span),
+        ):
             outcome = await run_step(step, root)
             span.set_attributes({AttributeKey.VERIFY_STEP_RESULT: _STEP_RESULTS[type(outcome)]})
             return outcome

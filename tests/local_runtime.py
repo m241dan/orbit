@@ -5,6 +5,7 @@ import uuid
 from asyncio import to_thread
 from collections.abc import AsyncIterator, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 
 from orbit.agent.application.ports import (
@@ -58,7 +59,9 @@ class LocalRuntime:
     :data:`LOCAL_HABITAT_ID` and :data:`LOCAL_SLICE_ID`, its gateway is orbit's MCP host itself, and
     it removes no images or networks. Every container's memory use is :attr:`memory_use`, none
     unless a test sets it, and none for a container it doesn't hold; each read is noted in
-    :attr:`memory_reads`, and fails with :attr:`memory_failure` while that is set."""
+    :attr:`memory_reads`, and fails with :attr:`memory_failure` while that is set. A container's CPU
+    use is what :attr:`cpu_usage` holds for it, none unless a test sets it; reading one it doesn't
+    hold fails, and every read fails with :attr:`cpu_failure` while that is set."""
 
     def __init__(self) -> None:
         self.containers: dict[str, LocalContainer] = {}
@@ -70,6 +73,8 @@ class LocalRuntime:
         self.memory_use: MemoryPeaks = NO_PEAKS
         self.memory_failure: str | None = None
         self.memory_reads: list[str] = []
+        self.cpu_usage: dict[str, timedelta] = {}
+        self.cpu_failure: str | None = None
         self._numbers = itertools.count(1)
         self._ran_in: set[str] = set()
 
@@ -183,6 +188,12 @@ class LocalRuntime:
         if self.memory_failure is not None:
             raise RuntimeFailed(self.memory_failure)
         return self.memory_use if container_id in self.containers else NO_PEAKS
+
+    async def read_cpu_use(self, container_id: str) -> timedelta:
+        if self.cpu_failure is not None:
+            raise RuntimeFailed(self.cpu_failure)
+        self._find(container_id)
+        return self.cpu_usage.get(container_id, timedelta())
 
     async def ensure_gateway(self, target: GatewayTarget) -> str:
         self.gateways.append(target)

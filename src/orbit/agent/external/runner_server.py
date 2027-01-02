@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import assert_never
 
+from orbit.agent.domain.cgroup_cpu import count_usec
 from orbit.agent.domain.cgroup_memory import MemoryPeaks, ProcessEnding
 from orbit.agent.domain.containers import (
     BuildSpec,
@@ -42,6 +43,8 @@ from orbit.agent.external.runner_wire import (
     CloseStdinFrame,
     ConfigureRegistriesRequest,
     ContainersFrame,
+    CpuUseFrame,
+    CpuUseRequest,
     DoneFrame,
     ExecRequest,
     ExitedFrame,
@@ -279,6 +282,7 @@ async def _dispatch(request: Request, connection: _Connection, served: _Served) 
             | CapacityRequest()
             | ListRequest()
             | MemoryUseRequest()
+            | CpuUseRequest()
             | ConfigureRegistriesRequest()
         ):
             return await _answer_found(request, served)
@@ -323,12 +327,13 @@ async def _answer_found(
     | CapacityRequest
     | ListRequest
     | MemoryUseRequest
+    | CpuUseRequest
     | ConfigureRegistriesRequest,
     served: _Served,
 ) -> Outcome:
     podman_runner = served.podman_runner
     match request:
-        case ListRequest() | ProcessesRequest() | MemoryUseRequest():
+        case ListRequest() | ProcessesRequest() | MemoryUseRequest() | CpuUseRequest():
             return await _answer_container(request, podman_runner)
         case GatewayRequest():
             return await _answer_gateway(request, podman_runner)
@@ -339,7 +344,8 @@ async def _answer_found(
 
 
 async def _answer_container(
-    request: ListRequest | ProcessesRequest | MemoryUseRequest, podman_runner: PodmanRunner
+    request: ListRequest | ProcessesRequest | MemoryUseRequest | CpuUseRequest,
+    podman_runner: PodmanRunner,
 ) -> Outcome:
     match request:
         case ListRequest(labels=labels):
@@ -348,6 +354,9 @@ async def _answer_container(
             return _build_processes_frame(await podman_runner.list_processes(container_id), parents)
         case MemoryUseRequest(container_id=container_id):
             return _build_memory_use_frame(await podman_runner.read_memory_use(container_id))
+        case CpuUseRequest(container_id=container_id):
+            usage = await podman_runner.read_cpu_use(container_id)
+            return CpuUseFrame(usage_usec=count_usec(usage))
         case _:
             assert_never(request)
 

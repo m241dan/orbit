@@ -23,7 +23,8 @@ another has its own span once it starts. Each starts its own trace: it's a root 
 fires the trigger, such as a task's landing, may be in another's. The span is current while the
 run goes, so the events it publishes carry its trace context, and each step it runs, the tree's
 setup (`setup`) first if there is one, is an `orbit.verify.step` child, timed and with its result
-as for an agent's call.
+and the CPU seconds its container used as for an agent's call (see
+[Agent spans](agent-spans.md#orbitverifystep)).
 
 | Attribute | Type | Meaning |
 | --- | --- | --- |

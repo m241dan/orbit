@@ -1,5 +1,9 @@
 # Log
 
+## 2027-01-02
+
+- Each check step's `orbit.verify.step` span carries the new `orbit.verify.step.cpu_seconds` and each agent turn's `orbit.agent.turn` span the new `orbit.turn.cpu_seconds`: the CPU time its container used over it, the difference of the container cgroup's `cpu.stat` `usage_usec` read as it starts and as it ends (the new `cpu_use` runner request and `HabitatRuntime.read_cpu_use`, parsed strictly by `parse_cpu_stat` in the new Domain module `orbit.agent.domain.cgroup_cpu`; `measure_step_cpu`, `note_step_cpu` and `measure_turn_cpu` in the new `orbit.agent.application.container_cpu`). A reading that fails, as for a container gone, a cgroup without `cpu.stat`, a runner a version older that refuses the request, or an end below the start, leaves the attribute off with an `orbit.cpu.unread` event saying why; the step or turn goes on. Commands a turn runs in Forge pods aren't counted. The [Kiro rerun fixes plan](plans/00126-bugfix-kiro-rerun-fixes.md) is done ([Agent spans](telemetry/agent-spans.md), [Check spans](telemetry/check-spans.md), [The runner](habitats/runner.md#a-containers-cpu-use), [Spans](telemetry/spans.md)).
+
 ## 2027-01-01
 
 - A runner's `processes` frame reads on a client a version older again: the runner puts `parent_pid` on it only when the request asks for parents, with the new `parents: "listed"` (`ProcessesRequest.parents`, `"unlisted"` by default and left off the request, so a runner a version older reads it), where every frame carried it and an older client's closed `WireProcess` refused it, failing every stray scan and so every check reuse. The client always asks for parents; against a runner a version older, which refuses the field (`is_refused_for_parents`), it asks again without it and reads the processes as having no known parent ([The runner](habitats/runner.md#the-wire)).

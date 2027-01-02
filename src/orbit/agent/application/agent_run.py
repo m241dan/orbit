@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import (
     AbstractContextManager,
     ExitStack,
+    aclosing,
     asynccontextmanager,
     nullcontext,
     suppress,
@@ -643,14 +644,17 @@ class AgentRun:
     ) -> AgentExitReason:
         launcher = self._desk.agents.launcher(self.agent.role)
         with self._desk.traced(self.agent, self._process_span) as process:
-            async for reported in start(self._desk.give_launch(launch, process)):
-                event = mark_container(mark_orbit_tool(reported, launcher.orbit_tools), container)
-                process.saw(event)
-                self._run_window.see(event, launcher.read_only_tools)
-                with process.trace_publishing(event):
-                    await self._publish(event)
-                if isinstance(event, TurnFinished) and event.usage is not None:
-                    await self._count(event.usage)
+            started = start(self._desk.give_launch(launch, process))
+            async with aclosing(self._desk.measure_turn_cpu(started, container, process)) as events:
+                async for reported in events:
+                    marked = mark_orbit_tool(reported, launcher.orbit_tools)
+                    event = mark_container(marked, container)
+                    process.saw(event)
+                    self._run_window.see(event, launcher.read_only_tools)
+                    with process.trace_publishing(event):
+                        await self._publish(event)
+                    if isinstance(event, TurnFinished) and event.usage is not None:
+                        await self._count(event.usage)
         return process.reason
 
     async def _count(self, usage: Usage) -> None:

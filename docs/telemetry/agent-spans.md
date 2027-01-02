@@ -4,6 +4,7 @@ title: Agent spans
 description: The orbit.agent.process span of each agent process, and its orbit.agent.turn, orbit.tool.call, orbit.agent.request, orbit.mcp.call, orbit.verify.step and orbit.pod_command children.
 covers:
   - src/orbit/agent/application/agent_trace.py
+  - src/orbit/agent/application/container_cpu.py
   - src/orbit/agent/application/tool_proxy.py
   - src/orbit/agent/domain/shell_commands.py
   - src/orbit/agent/application/scenario_tools.py
@@ -54,9 +55,20 @@ its own `TurnStarted`, which isn't published again, and carries the turn's reaso
 | `orbit.turn.reason` | string | How the turn ended: its `TurnFinished`'s reason (`completed`, `cancelled`, `max_steps` or `error`), or `unfinished` when the process ended, or started another turn, before the turn's `TurnFinished`. |
 | `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_creation.input_tokens`, `gen_ai.usage.cache_read.input_tokens`, `orbit.cost.usd`, `orbit.cost.credits` | int, float | What the turn cost, as its `TurnFinished`'s usage says, recorded as an `orbit.task` span records its usage (see [Task spans](task-spans.md)); absent when the event has no usage, or the turn is `unfinished`. |
 | `orbit.turn.usage_incomplete` | boolean | `true` when the turn's runtime finished it with only the usage reported before it crashed, sent output orbit couldn't read or was stopped, so its cost is a floor (a Claude turn without its result, a Kiro turn without its prompt's result; the launch's `note_incomplete_usage`, which the desk's `give_launch` binds to the process's `note_incomplete_usage`); absent for a turn that finished normally. |
+| `orbit.turn.cpu_seconds` | double | The CPU time, in seconds, the turn's container used from its `TurnStarted` to its `TurnFinished`, as the runner reads the container cgroup's `cpu.stat` `usage_usec` at each (see [The runner](../habitats/runner.md#a-containers-cpu-use)); for a turn left open as its process's events end, however they end, until then. Commands the turn runs in Forge pods through `run_command` run outside its container and aren't counted. Absent when it couldn't be read, with an `orbit.cpu.unread` event instead. |
 
 A turn ending in `error` has the span's error status. A turn left open as its process ends is
 ended, `unfinished`, before the process span.
+
+The CPU time is read by `measure_turn_cpu` (in `orbit.agent.application.container_cpu`), which
+the task's run and a conversation wrap around their agent's events through the desk's
+`measure_turn_cpu`: it asks the runtime (`HabitatRuntime.read_cpu_use`) as a `TurnStarted`
+comes and as its `TurnFinished` does, before passing either on, so the turn's span is still open,
+and tells the process's `note_turn_cpu`. When either reading fails, as with the container gone, a
+cgroup without the cpu controller or a runner a version older, or the end reads below the start,
+the attribute is left off and the span gets an `orbit.cpu.unread` event whose `error` says why; a
+start that failed isn't read again at the end. A failed read never fails or stops the turn; each
+turn costs two runner requests.
 
 ## `orbit.tool.call`
 
@@ -163,6 +175,16 @@ pass, which doesn't run.
 | --- | --- | --- |
 | `orbit.verify.step.name` | string | The step's name, such as `Unit tests`. |
 | `orbit.verify.step.result` | string | How it came out: `passed`, `failed` or `killed`; absent when it was cut short. |
+| `orbit.verify.step.cpu_seconds` | double | The CPU time, in seconds, the step's container used from the step's start until it ended, killed or cut short included, as the runner reads the container cgroup's `cpu.stat` `usage_usec` (see [The runner](../habitats/runner.md#a-containers-cpu-use)). Absent when it couldn't be read, with an `orbit.cpu.unread` event instead. |
+
+Each span makes the step that runs in a container under it measure its CPU (`note_step_cpu`, in
+`orbit.agent.application.container_cpu`, which `traced_steps` enters): `run_step_in_container`
+reads the container once it has started and again once the step has ended, before the
+container is removed, even when the step is cancelled (`measure_step_cpu`). A reading that fails,
+as with the container gone after a kill, no `cpu.stat` or a runner a version older, or an end
+below the start, leaves the attribute off and adds an `orbit.cpu.unread` event with the `error`;
+the step's outcome never changes, and a start that failed isn't read again. A step run with no
+span, as a habitat's proof, reads nothing.
 
 ## `orbit.pod_command`
 

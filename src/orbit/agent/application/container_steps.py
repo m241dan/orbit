@@ -11,6 +11,7 @@ from types import MappingProxyType
 from typing import assert_never
 
 from orbit.agent.application.cleanups import clean_up, enter_container
+from orbit.agent.application.container_cpu import measure_step_cpu
 from orbit.agent.application.fresh_checkouts import enter_fresh_checkout
 from orbit.agent.application.habitat_checkouts import NumberedCheckouts
 from orbit.agent.application.ports import (
@@ -89,10 +90,12 @@ async def run_step_in_container(
     container: StepContainer, step: VerificationStep, run_step: StepRunner
 ) -> StepOutcome:
     """How ``step`` came out, run by ``run_step`` in a fresh ``container`` stopped however it
-    ends. Raises :class:`RuntimeFailed` when the container can't be started."""
+    ends, the CPU time it used noted as :func:`measure_step_cpu` notes it. Raises
+    :class:`RuntimeFailed` when the container can't be started."""
     async with enter_container(container.site, container.spec) as container_id:
         place = ContainerPlace(container_id, container.checkout)
-        return await run_step(step, container.checkout, place)
+        async with measure_step_cpu(container.site.runtime, container_id):
+            return await run_step(step, container.checkout, place)
 
 
 async def find_no_env() -> Mapping[str, str]:
