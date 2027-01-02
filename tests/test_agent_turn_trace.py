@@ -1,19 +1,25 @@
 import asyncio
 from collections.abc import AsyncIterator
 from datetime import timedelta
-from typing import Any
+from typing import Any, Literal
 
 import pytest
 from opentelemetry.trace import StatusCode
 
+from orbit.agent.application.agent_run import AgentRun
 from orbit.agent.application.agent_trace import AgentTracing
 from orbit.agent.application.control_plane import ControlPlane, PlaneParts
+from orbit.agent.application.desk import AgentDesk
+from orbit.agent.application.egress_refusals import RunAddresses
 from orbit.agent.application.planner import PlannerChat
-from orbit.agent.application.ports import AgentLaunch, Reply
+from orbit.agent.application.ports import AgentLaunch, Publish, Reply
+from orbit.agent.application.run_site import RunSite
 from orbit.agent.application.tasks import Tasks
 from orbit.agent.application.workspace_host import WorkspaceHost
 from orbit.agent.domain.agents import Agent
 from orbit.agent.domain.board import TaskBoard
+from orbit.agent.domain.trees import NotTaken
+from orbit.execution import ignore_awaited
 from orbit.protocol import (
     CODER,
     PLANNER,
@@ -34,6 +40,7 @@ from orbit.tracing import NoSpan, NoTelemetry, SpanName, Telemetry, current_span
 from tests.agent_fakes import (
     ROLES,
     ROOMY_HABITAT,
+    RUN_PLACE,
     Call,
     FakeHost,
     ScriptedLauncher,
@@ -110,6 +117,101 @@ class BurningLauncher(TurnsLauncher):
 
 
 BURNED = timedelta(seconds=1.5)
+
+Ending = Literal["ends", "raises"]
+
+
+class AgentLost(Exception):
+    pass
+
+
+def burn(runtime: LocalRuntime, container_id: str) -> None:
+    runtime.cpu_usage[container_id] = runtime.cpu_usage.get(container_id, timedelta()) + BURNED
+
+
+def end_events(ending: Ending) -> None:
+    if ending == "raises":
+        raise AgentLost("The agent's events broke off")
+
+
+class OpenEndedLauncher(TurnsLauncher):
+    """Its agent starts turn ``t1``, uses :data:`BURNED` of its container's CPU, as ``runtime``
+    counts it, and claims done, then its events end as ``ending`` says, with the turn open."""
+
+    def __init__(self, host: FakeHost, runtime: LocalRuntime, ending: Ending) -> None:
+        super().__init__(host, [])
+        self.runtime = runtime
+        self.ending = ending
+
+    async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
+        agent = launch.agent
+
+        async def call(tool: str, **arguments: Any) -> Reply:
+            return await self.host.call(agent.token, tool, **arguments)
+
+        yield TurnStarted(turn_id="t1", agent_id=agent.id)
+        burn(self.runtime, launch.place.container_id)
+        await self.scripts.pop(0)(call)
+        end_events(self.ending)
+
+
+class OpenEndedPlanner(ScriptedLauncher):
+    """Each planner turn starts, uses :data:`BURNED` of its container's CPU, as ``runtime``
+    counts it, then its events end as ``ending`` says, with the turn open."""
+
+    def __init__(self, host: FakeHost, runtime: LocalRuntime, ending: Ending) -> None:
+        super().__init__(host)
+        self.runtime = runtime
+        self.ending = ending
+
+    async def converse(self, turn_id: str, launch: AgentLaunch) -> AsyncIterator[Event]:
+        yield TurnStarted(turn_id=turn_id, agent_id=launch.agent.id)
+        burn(self.runtime, launch.place.container_id)
+        end_events(self.ending)
+
+
+STALLED = "Still thinking."
+
+
+class StallingLauncher(TurnsLauncher):
+    """Its agent starts turn ``t1``, uses :data:`BURNED` of its container's CPU, as ``runtime``
+    counts it, and says :data:`STALLED`, with the turn open."""
+
+    def __init__(self, host: FakeHost, runtime: LocalRuntime) -> None:
+        super().__init__(host, [])
+        self.runtime = runtime
+
+    async def run_agent(self, launch: AgentLaunch) -> AsyncIterator[Event]:
+        agent_id = launch.agent.id
+        yield TurnStarted(turn_id="t1", agent_id=agent_id)
+        burn(self.runtime, launch.place.container_id)
+        yield AssistantMessage(turn_id="t1", text=STALLED, agent_id=agent_id)
+
+
+def stall_publishing(stalled: asyncio.Event) -> Publish:
+    """A publish that never finishes publishing :data:`STALLED`, setting ``stalled`` once it's
+    stuck there, and drops every other event."""
+
+    async def publish(event: Event) -> None:
+        if isinstance(event, AssistantMessage) and event.text == STALLED:
+            stalled.set()
+            await asyncio.Event().wait()
+
+    return publish
+
+
+def build_stalling_desk(telemetry: Telemetry, stalled: asyncio.Event) -> AgentDesk:
+    runtime = LocalRuntime()
+    launcher = StallingLauncher(FakeHost(), runtime)
+    roles = {**ROLES, CODER: ROLES[CODER].model_copy(update={"runtime": "fake"})}
+    desk, _ = build_desk(
+        stall_publishing(stalled),
+        telemetry=telemetry,
+        roles=roles,
+        launchers={"fake": launcher},
+    )
+    desk.run_site = RunSite(runtime, addresses=RunAddresses())
+    return desk
 
 
 def turns_session(
@@ -216,6 +318,38 @@ async def test_each_turn_carries_the_cpu_time_its_container_used_over_it() -> No
         for span in traced.spans(SpanName.AGENT_TURN)
     }
     assert used == {"t1": 1.5, "t2": 1.5}
+
+
+@pytest.mark.parametrize("ending", ["ends", "raises"])
+async def test_a_turn_open_as_its_agents_events_end_carries_the_cpu_time_used_up_to_then(
+    ending: Ending,
+) -> None:
+    traced, runtime = Traced(), LocalRuntime()
+    launcher = OpenEndedLauncher(FakeHost(), runtime, ending)
+    session = launched_session(traced.telemetry, launcher, runtime)
+    await run_enveloped(session)
+    await close(session)
+
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert read_attributes(turn)["orbit.turn.reason"] == "unfinished"
+    assert read_attributes(turn)["orbit.turn.cpu_seconds"] == 1.5
+
+
+async def test_a_turn_open_as_its_run_is_stopped_mid_publish_carries_the_cpu_time_used() -> None:
+    traced, stalled = Traced(), asyncio.Event()
+    desk = build_stalling_desk(traced.telemetry, stalled)
+    board = TaskBoard()
+    task_id = board.add(TaskSpec(prompt="Add a flag."))
+    agent_run = AgentRun(task_id, Tasks(board, ignore_awaited), None, desk)
+    running = asyncio.create_task(agent_run.run(NotTaken(), ".", place=RUN_PLACE))
+    await asyncio.wait_for(stalled.wait(), 5)
+    running.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(running, 5)
+
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert read_attributes(turn)["orbit.turn.reason"] == "unfinished"
+    assert read_attributes(turn)["orbit.turn.cpu_seconds"] == 1.5
 
 
 async def test_a_turn_whose_cpu_cant_be_read_has_no_cpu_time_but_says_why() -> None:
@@ -409,6 +543,32 @@ async def test_a_planner_turn_carries_the_cpu_time_its_container_used_over_it() 
     await close(plane)
 
     [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert read_attributes(turn)["orbit.turn.cpu_seconds"] == 1.5
+
+
+@pytest.mark.parametrize("ending", ["ends", "raises"])
+async def test_a_planner_turn_open_as_its_events_end_carries_the_cpu_time_used_up_to_then(
+    ending: Ending,
+) -> None:
+    traced, runtime = Traced(), LocalRuntime()
+    launcher = OpenEndedPlanner(FakeHost(), runtime, ending)
+    roles = {**ROLES, PLANNER: ROLES[PLANNER].model_copy(update={"runtime": "fake"})}
+    host, _, _ = session_for(
+        telemetry=traced.telemetry,
+        host=launcher.host,
+        roles=roles,
+        launchers={"fake": launcher},
+        habitat_runtime=runtime,
+    )
+    plane = ControlPlane(
+        [host], parts=PlaneParts(telemetry=traced.telemetry, habitat=ROOMY_HABITAT)
+    )
+    await send(plane, SendMessage(agent=PLANNER, text="Plan."))
+    await events_until(plane, idle("planner"))
+    await close(plane)
+
+    [turn] = traced.spans(SpanName.AGENT_TURN)
+    assert read_attributes(turn)["orbit.turn.reason"] == "unfinished"
     assert read_attributes(turn)["orbit.turn.cpu_seconds"] == 1.5
 
 
