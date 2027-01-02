@@ -292,7 +292,9 @@ both labels, and no other test's build can share it. When the block ends, howeve
 removes the containers carrying its `orbit.test.build`, then its dangling images, pass by pass
 until their parents are gone too. Which images go is decided by the pure rules beside
 `choose_crashed` (`choose_owned_images`, `choose_left_images`), over `podman images --all --format
-json`, and only the ids chosen are removed, with `image rm --no-prune`, never a parent with them: a
+json` (`list_test_images`, which lists again, up to `IMAGE_LISTING_ATTEMPTS` times, when Podman
+fails a listing with exit status 125 because another worker removed an image while it read it,
+and notes Podman's stderr on the error once every try fails), and only the ids chosen are removed, with `image rm --no-prune`, never a parent with them: a
 cleanup through `podman image prune --filter label=…` and `podman ps --filter label=…`, tried
 first, removed images other tests were still using. A tagged image, such as the base images the
 tests pull, is never chosen. A test killed by its timeout runs no `finally`, so

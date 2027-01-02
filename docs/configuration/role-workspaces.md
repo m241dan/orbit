@@ -61,7 +61,9 @@ directory is made on its first turn and kept for the turns after, as Claude Code
 conversation only from the directory it ran in, until the conversation ends with the session or a
 reset; a turn whose directory can't be made ends in error, and the next tries again.
 
-A conversation's read-only `checkout` follows the coder's committed work: the commit Orbit
+A conversation's read-only `checkout`, and only a conversation's, follows the coder's committed
+work (a task run in a `checkout` role, such as a `reviewer` task you add, starts at the base,
+with no waiting work named): the commit Orbit
 vouches for in the coder's tree (`read_vouched_start` in `orbit.agent.application.run_mounts`,
 as `find_vouched_start` finds it), the tip of the work waiting to merge when any waits, as behind
 a merge hold or stacked beneath a task still landing, else the base's commit. Uncommitted changes
@@ -90,8 +92,11 @@ never mid-turn. When the move fails, as when git fails or the mirror lacks the c
 still runs, on the checkout as it was, after a notice (`The planner's files may be out of date:
 its checkout couldn't be brought up to the latest commit, so this turn reads it as it was, and the
 next tries again.` and git's reason), and the next turn tries again; a turn cancelled while moving
-leaves the checkout at its old commit or the new one, and the next moves it. Only a `checkout`
-follows (`is_following_coder` in `orbit.agent.domain.mounts`): a conversation's writable `copy`,
+leaves the checkout at its old commit or the new one, and the next moves it. Only a
+conversation's `checkout` follows (`is_following_coder` in `orbit.agent.domain.mounts`, told by
+the run's `RunTask.shape` whether it's a conversation, as the planner and every other
+conversational role say, or a task run, the default): a task run's `checkout` is made at the
+base, a conversation's writable `copy`,
 such as the experimenter's, is kept as it is between turns, so its experiments carry on (see
 [Copies](#copies)); a `none` workspace has no checkout to move, and a restarted orbit makes a fresh
 place on the first turn, as ever.

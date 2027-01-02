@@ -46,6 +46,11 @@ LEFT_IMAGE_PASSES = 32
 """How many times removing a run's leftover images lists and removes the dangling ones, each pass
 leaving their parents dangling for the next: more than any test build has steps."""
 
+IMAGE_LISTING_ATTEMPTS = 3
+"""How many times listing the test images is tried: Podman fails a listing, exit status 125, when
+another worker removes an image while it reads it, and the next listing no longer sees that
+image."""
+
 RUN_OUTPUT = "orbit_podman_run_id"
 """The key under which a worker that used the test Podman tells the controller its run's id."""
 
@@ -169,16 +174,28 @@ def choose_left_images(
     ]
 
 
-def list_test_images(run: PodmanRun) -> list[dict[str, Any]]:
+def list_test_images(
+    run: PodmanRun, attempts: int = IMAGE_LISTING_ATTEMPTS
+) -> list[dict[str, Any]]:
+    """Raises :class:`subprocess.CalledProcessError`, noting Podman's stderr, when each of
+    ``attempts`` listings fails."""
     listing = subprocess.run(
         [*run.podman, "images", "--all", "--format", "json", "--filter", f"label={TEST_LABEL}"],
         env=build_env(run.home),
         capture_output=True,
-        check=True,
+        check=False,
         timeout=60,
     )
-    images: list[dict[str, Any]] = json.loads(listing.stdout)
-    return images
+    if listing.returncode == 0:
+        images: list[dict[str, Any]] = json.loads(listing.stdout)
+        return images
+    if attempts > 1:
+        return list_test_images(run, attempts - 1)
+    failed = subprocess.CalledProcessError(
+        listing.returncode, listing.args, listing.stdout, listing.stderr
+    )
+    failed.add_note(listing.stderr.decode(errors="replace"))
+    raise failed
 
 
 def remove_chosen_images(

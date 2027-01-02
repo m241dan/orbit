@@ -46,6 +46,7 @@ from orbit.agent.domain.memory import (
     MemorySizes,
     convert_megabytes,
 )
+from orbit.agent.domain.merge_holds import HeldPiece
 from orbit.agent.domain.mounts import (
     AGENT_HOME,
     AGENT_IDENTITY,
@@ -528,6 +529,21 @@ async def test_a_reviewers_checkout_is_bound_read_only() -> None:
     [spec] = contained.specs
     snapshot = f"{CHECKOUTS}/{WORKSPACE}/snapshot-1"
     assert spec.binds[:2] == (BindMount(snapshot, snapshot, "read-only"), MIRROR_BIND)
+
+
+async def test_a_task_in_a_checkout_role_during_a_hold_has_its_checkout_made_at_the_base() -> None:
+    checkout_reviewer = ROLES[REVIEWER].model_copy(update={"workspace": "checkout"})
+    contained = make_contained(roles={**ROLES, REVIEWER: checkout_reviewer})
+    contained.launcher.reviewers.append(claims_done)
+    await contained.tree.prepare(False)
+    await contained.tree.commit("Add A.")
+    contained.desk.held_pieces = lambda: (HeldPiece(1, ("Subject of c1",)),)
+    contained.desk.waiting_tasks = lambda: ("3",)
+    tasks, task_id = queue(contained, REVIEWER)
+
+    await run_in_role_workspace(task_id, tasks, contained.desk)
+
+    assert contained.checkouts.made == [(f"{CHECKOUTS}/{WORKSPACE}/checkout-1", FakeTree.base)]
 
 
 async def test_in_a_proven_habitat_a_reviewer_starts_from_the_bootstrap_slice_a_coder_not() -> None:

@@ -288,6 +288,18 @@ async def test_a_conversation_opened_during_a_hold_starts_at_the_held_work() -> 
     assert moving.checkouts.made == [(moving.path, "c2")]
 
 
+async def test_another_roles_conversation_in_a_checkout_opened_during_a_hold_starts_at_it() -> None:
+    roles = {**ROLES, EXPERIMENTER: EXPERIMENTER_ROLE}
+    moving = moving_chat(roles=roles, role=EXPERIMENTER)
+    await hold(moving, "Add A")
+
+    await moving.chat.answer("Try it.", SETTINGS)
+    await moving.chat.close()
+
+    assert moving.checkouts.made == [(moving.path, "c1")]
+    assert WAITING_WORDS in planner_prompts(moving)[0]
+
+
 async def test_the_checkout_keeps_the_held_work_once_it_lands() -> None:
     moving = moving_chat()
     await hold(moving, "Add A")
@@ -401,3 +413,14 @@ async def test_a_conversations_copy_is_never_moved_between_its_turns() -> None:
     assert moving.checkouts.moves == []
     assert moving.checkouts.heads[moving.path] == FakeTree.base
     assert planner_prompts(moving)[1] == "Try more."
+
+
+async def test_a_conversations_copy_opened_during_a_hold_starts_at_the_base() -> None:
+    moving = moving_chat(roles={**ROLES, EXPERIMENTER: COPY_ROLE}, role=EXPERIMENTER)
+    await hold(moving, "Add A")
+
+    await moving.chat.answer("Try it.", SETTINGS)
+    await moving.chat.close()
+
+    assert moving.checkouts.made == [(moving.path, FakeTree.base)]
+    assert WAITING_WORDS not in planner_prompts(moving)[0]

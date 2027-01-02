@@ -19,6 +19,7 @@ from orbit.agent.domain.mounts import (
     NO_HANDED,
     Handed,
     MountsFor,
+    RunShape,
     SpecCopy,
     SpecMount,
     choose_mounts,
@@ -38,12 +39,14 @@ LANDED_WORKSPACE: Workspace = "worktree"
 @dataclass(frozen=True)
 class RunTask:
     """The task a run is for: its ``role``, the pair's ``contract`` it's handed, if any, the
-    ``proofs`` it carries, and the changes to the spec folder its appeals ``agreed``."""
+    ``proofs`` it carries, the changes to the spec folder its appeals ``agreed``, and its
+    ``shape``, a conversation's turns or a task's run."""
 
     role: str
     contract: Contract | None = None
     proofs: tuple[StoredProof, ...] = ()
     agreed: Mapping[str, str | None] = field(default_factory=dict)
+    shape: RunShape = "task-run"
 
 
 @asynccontextmanager
@@ -57,10 +60,11 @@ async def place_for(
     """Orbit's copy of the spec folder a run of ``task`` mounts starts from the commit its
     checkout starts on, held work beneath it included. Raises :class:`TreeFailed` when readying
     the tree, making a checkout or reading the copy fails, or the workspace isn't a git
-    repository. A checkout following the coder's committed work starts at the commit
-    :func:`read_vouched_start` finds, held work included; any other at the base's."""
+    repository. A checkout following the coder's committed work, a conversation's as ``task``'s
+    shape says, starts at the commit :func:`read_vouched_start` finds, held work included; any
+    other, a task run's or one with no task among them, at the base's."""
     mounts, site = _find_run_home(desk)
-    start = await _find_checkout_start(where, site)
+    start = await _find_checkout_start(where, _find_shape(task), site)
     chosen = choose_mounts(
         where, start.commit, mounts.workspace_id, mounts_for, _choose_handed(task)
     )
@@ -74,7 +78,7 @@ async def catch_up_place(desk: AgentDesk, where: Workspace, place: RunPlace) -> 
     committed work, moved to the commit :func:`place_for` would start it at now, keeping its path
     and its other mounts; any other place as it is. Raises :class:`TreeFailed` when the commit
     can't be read or the checkout moved, the checkout left at its old commit."""
-    if place.checkout is None or not is_following_coder(where):
+    if place.checkout is None or not is_following_coder(where, "conversation"):
         return place
     mounts, site = _find_run_home(desk)
     start = await read_vouched_start(site)
@@ -83,8 +87,8 @@ async def catch_up_place(desk: AgentDesk, where: Workspace, place: RunPlace) -> 
     return replace(place, start=start.commit, waiting=start.waiting)
 
 
-async def _find_checkout_start(where: Workspace, site: MountSite) -> VouchedStart:
-    if is_following_coder(where):
+async def _find_checkout_start(where: Workspace, shape: RunShape, site: MountSite) -> VouchedStart:
+    if is_following_coder(where, shape):
         return await read_vouched_start(site)
     return VouchedStart(await site.tree.base_commit(), ())
 
@@ -116,6 +120,10 @@ async def enter_recheck_binds(
     chosen = choose_mounts(LANDED_WORKSPACE, commit, mounts.workspace_id, "other-run", handed)
     async with mounts.enter_check_binds(chosen, checkout, site) as binds:
         yield binds
+
+
+def _find_shape(task: RunTask | None) -> RunShape:
+    return "task-run" if task is None else task.shape
 
 
 def _choose_handed(task: RunTask | None) -> Handed:

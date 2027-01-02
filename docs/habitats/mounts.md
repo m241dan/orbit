@@ -73,10 +73,12 @@ work, while it waits and once it lands, and leaves with the work when it's set a
 a base with no work waiting gets the base's copy. The folder is found from a listing of the candidate folders
 alone, `spec` and `orbit-spec`, or the configured one (`list_spec_candidates`,
 `list_tracked_under`), never of the whole tree. The place reads them only for such a run, as `place_for` and `enter_review_place` are told the
-run's task (`RunTask`: its role, its pair's contract and the proofs it carries); a
+run's task (`RunTask`: its role, its pair's contract, the proofs it carries and its shape, a
+conversation or a task run); a
 conversational role's place, opened once for its conversation (its own checkout, named by the
 place's `checkout`, follows the coder's committed work when it's a read-only `checkout`,
-moved before each later turn, its other mounts left as they were, and a `copy` is kept as it is; see [A conversation's directory](../configuration/role-workspaces.md#a-conversations-directory)),
+moved before each later turn, its other mounts left as they were, and a `copy` is kept as it is;
+a task run's `checkout` starts at the base; see [A conversation's directory](../configuration/role-workspaces.md#a-conversations-directory)),
 is told `RunTask(<its name>)`, so
 the planner, or a role of your own, on a `worktree` or `copy` workspace gets that copy too,
 unless it's named `prover` or `experimenter`. A project with

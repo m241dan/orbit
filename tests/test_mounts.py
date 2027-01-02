@@ -17,6 +17,7 @@ from orbit.agent.domain.mounts import (
     MountPlace,
     RunHolding,
     RunKey,
+    RunShape,
     SpecCopy,
     SpecMount,
     UploadsMount,
@@ -94,19 +95,24 @@ def test_a_review_of_a_commit_gets_a_copy_only_when_its_roles_workspace_is_a_cop
 
 
 @pytest.mark.parametrize(
-    ("kind", "following"),
+    ("kind", "shape", "following"),
     [
-        ("checkout", True),
-        ("copy", False),
-        ("snapshot", False),
-        ("worktree", False),
-        ("none", False),
+        ("checkout", "conversation", True),
+        ("checkout", "task-run", False),
+        ("copy", "conversation", False),
+        ("copy", "task-run", False),
+        ("snapshot", "conversation", False),
+        ("snapshot", "task-run", False),
+        ("worktree", "conversation", False),
+        ("worktree", "task-run", False),
+        ("none", "conversation", False),
+        ("none", "task-run", False),
     ],
 )
-def test_only_a_read_only_checkout_follows_the_coders_committed_work(
-    kind: Workspace, following: bool
+def test_only_a_conversations_read_only_checkout_follows_the_coders_committed_work(
+    kind: Workspace, shape: RunShape, following: bool
 ) -> None:
-    assert is_following_coder(kind) is following
+    assert is_following_coder(kind, shape) is following
 
 
 def test_the_planner_in_a_checkout_reads_it_and_its_uploads() -> None:

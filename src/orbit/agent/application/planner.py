@@ -504,9 +504,8 @@ class PlannerChat:
             mounts_for: MountsFor = (
                 "conversational-planner" if self._role == PLANNER else "other-run"
             )
-            where = place_for(
-                role.workspace, self._desk, mounts_for=mounts_for, task=RunTask(self._role)
-            )
+            task = RunTask(self._role, shape="conversation")
+            where = place_for(role.workspace, self._desk, mounts_for=mounts_for, task=task)
             self._place = await self._place_cleanup.enter_async_context(where)
         return self._place
 

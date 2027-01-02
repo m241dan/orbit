@@ -33,6 +33,8 @@ CODER = "coder"
 
 MountsFor = Literal["conversational-planner", "other-run"]
 
+RunShape = Literal["conversation", "task-run"]
+
 THROWAWAY_COPY_ROLES = frozenset({PROVER, EXPERIMENTER})
 
 _CHECKOUT_MODES: Mapping[Workspace, MountMode] = {
@@ -151,11 +153,12 @@ def find_leftover_excludes(mounts: Sequence[Mount], configured: str | None) -> t
     return build_spec_excludes(configured) if is_kept else ()
 
 
-def is_following_coder(kind: Workspace) -> bool:
-    """Whether a run's checkout of kind ``kind`` follows the coder's committed work, started at
-    it and, in a conversation, moved to it before each later turn: only the read-only
-    ``checkout``; a writable ``copy`` keeps its own changes between turns."""
-    return kind == "checkout"
+def is_following_coder(kind: Workspace, shape: RunShape) -> bool:
+    """Whether a run's checkout of kind ``kind``, in a run of shape ``shape``, follows the
+    coder's committed work, started at it and moved to it before each later turn: only a
+    conversation's read-only ``checkout``, the planner's or another role's; a writable ``copy``
+    keeps its own changes between turns, and a task run starts at the base."""
+    return kind == "checkout" and shape == "conversation"
 
 
 def word_stale_checkout(role: str, reason: str) -> str:
