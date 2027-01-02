@@ -111,11 +111,14 @@ rerun starts with the parked work brought back onto the tree, and parks it again
 
 ## Landing and review
 
-A commit is reviewed, and counts toward a super review, only once it has merged into the base: work
-that stays on `orbit/coder`, whether it couldn't be merged or its base kept moving, is reported to
-review as ended without landing a commit. While a set holds merges (see
-[Merge holds](../verification/merge-holds.md)), verified work waits on `orbit/coder` and is reviewed
-once it lands. A [paired task](../habitats/pairs.md#the-hold)'s verified work is held with the
+A commit counts toward a super review only once it has merged into the base, and is reviewed then
+unless it was reviewed as it waited behind a merge hold: work that stays on `orbit/coder`, whether
+it couldn't be merged or its base kept moving, is reported to review as ended without landing a
+commit. While a set holds merges (see [Merge holds](../verification/merge-holds.md)), verified work
+waits on `orbit/coder`. Work of a task the planner or you added, in no batch, is reviewed as soon
+as it's committed waiting, and its landing books no second review; batches of fixes, paired work,
+and work with reviewing off or no lens trigger listening are reviewed once they land (see
+[Work waits while merges are held](../verification/merge-holds.md#work-waits-while-merges-are-held)). A [paired task](../habitats/pairs.md#the-hold)'s verified work is held with the
 reason `pair-integration`: parked off `orbit/coder` under a set-aside ref until its pair passes
 its integration check, then brought back (`CoderTree.replay_aside`, a cherry-pick that leaves the
 tree as it was when it conflicts) and landed; a fix of it brings it back with
