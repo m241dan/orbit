@@ -51,7 +51,7 @@ the shapes of its items, each once, as `[number, string]`; an object shows its f
 (`MAX_KEYS`), each cut to 40 characters (`MAX_KEY_CHARACTERS`), a list its first 8 items
 (`MAX_ITEMS`), each followed by `…` when there are more; a non-empty object or list 5 levels
 down (`MAX_DEPTH`) is `{…}` or `[…]`, and the whole shape is cut to 2000 characters
-(`MAX_SHAPE_CHARACTERS`). So the type of `rawOutput` can always be read from the error, and the
+(`MAX_SHAPE_CHARACTERS`); a cut key or shape ends in `…`, counted within its limit. So the type of `rawOutput` can always be read from the error, and the
 error, stored and shown as the turn's `ErrorOccurred`, carries nothing of what Kiro sent. The
 whole message goes only to the `orbit.kiro.unexpected_output` log record [Running Kiro over
 ACP](kiro-acp-runner.md) sends where content logs are on (see

@@ -1,6 +1,6 @@
 from itertools import islice
 
-from orbit.wording import ELLIPSIS
+from orbit.wording import ELLIPSIS, keep_head
 
 MAX_DEPTH = 5
 MAX_KEYS = 16
@@ -19,10 +19,7 @@ SCALAR_NAMES: tuple[tuple[type, str], ...] = (
 
 def describe_json_shape(value: object) -> str:
     """The key names and value types of the JSON ``value``, nested, holding none of its values."""
-    shape = _describe(value, 0)
-    if len(shape) <= MAX_SHAPE_CHARACTERS:
-        return shape
-    return shape[:MAX_SHAPE_CHARACTERS] + ELLIPSIS
+    return keep_head(_describe(value, 0), MAX_SHAPE_CHARACTERS, ELLIPSIS)
 
 
 def _describe(value: object, depth: int) -> str:
@@ -57,8 +54,7 @@ def _mark_more(count: int, shown: int) -> list[str]:
 
 
 def _quote_key(key: object) -> str:
-    text = str(key)
-    kept = text if len(text) <= MAX_KEY_CHARACTERS else text[:MAX_KEY_CHARACTERS] + ELLIPSIS
+    kept = keep_head(str(key), MAX_KEY_CHARACTERS, ELLIPSIS)
     return '"' + "".join(_escape(character) for character in kept) + '"'
 
 

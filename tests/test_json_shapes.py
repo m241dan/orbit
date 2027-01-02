@@ -70,13 +70,18 @@ def test_a_list_shows_the_shapes_of_at_most_its_first_items_then_an_ellipsis() -
     assert shape.endswith(f'{{"k{MAX_ITEMS - 1}": number}}, …]')
 
 
-def test_a_long_key_is_cut() -> None:
-    key = "k" * (MAX_KEY_CHARACTERS + 10)
-    assert describe_json_shape({key: 1}) == f'{{"{"k" * MAX_KEY_CHARACTERS}…": number}}'
+def test_a_long_key_is_cut_to_the_limit_ellipsis_included() -> None:
+    key = "k" * (MAX_KEY_CHARACTERS + 1)
+    assert describe_json_shape({key: 1}) == f'{{"{"k" * (MAX_KEY_CHARACTERS - 1)}…": number}}'
 
 
-def test_a_huge_value_gives_a_bounded_description() -> None:
+def test_a_key_of_exactly_the_limit_is_kept_whole() -> None:
+    key = "k" * MAX_KEY_CHARACTERS
+    assert describe_json_shape({key: 1}) == f'{{"{key}": number}}'
+
+
+def test_a_huge_value_gives_a_description_cut_to_the_limit_ellipsis_included() -> None:
     wide = {f"{index:0{MAX_KEY_CHARACTERS}}": nest(MAX_DEPTH) for index in range(MAX_KEYS)}
     shape = describe_json_shape([wide, [wide], {"b": wide}] * 3)
-    assert len(shape) == MAX_SHAPE_CHARACTERS + 1
+    assert len(shape) == MAX_SHAPE_CHARACTERS
     assert shape.endswith("…")
