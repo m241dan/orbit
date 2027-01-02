@@ -88,7 +88,7 @@ or can't be read notes nothing, and the turn goes on.
 
 It probes the port with `busybox nc -z` in the container, up to 50 times 100 ms apart
 (`PROBE_ATTEMPTS`, `PROBE_INTERVAL` in `orbit.agent.domain.kiro_forwarder`, through the sleep
-port), and the turn raises `ForwarderFailed`, starting no `kiro-cli`, when busybox can't start
+port, through `orbit.execution`'s `wait_until_ready`), and the turn raises `ForwarderFailed`, starting no `kiro-cli`, when busybox can't start
 (`Is busybox in the habitat's tools image ([habitats] tools_image)?`, `MISSING_BUSYBOX`), when the
 forwarder exits first (with its stderr, `word_forwarder_exit`), or when no probe is accepted in
 time (`word_forwarder_silence`: "accepted no connection within 5 seconds"). The adapter only

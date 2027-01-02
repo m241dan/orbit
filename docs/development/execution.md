@@ -102,6 +102,11 @@ allowed with their reasons.
 - `sleeping`: `sleep_for` waits out a length of time, through a port tests replace with a clock
   of their own, and `read_monotonic_time` reads the monotonic clock (`MonotonicClock`) as the
   time since its arbitrary origin, which a wall-clock step leaves be.
+- `readiness`: `wait_until_ready(is_exited, is_ready, tries, interval, sleep)` waits for a
+  started process to be ready: up to `tries` times it gives `Exited()` if `is_exited` says so,
+  else probes `is_ready` and gives `Ready()` at the first success, else sleeps `interval`, a
+  sleep following the last probe too, and then gives `TimedOut()`. The integration pod waits for
+  its services and the Kiro runner for its forwarder this way, each wording the outcome itself.
 - `threads`: `ThreadedSession` runs a session on its own thread and event loop, as `orbit
   overview` runs an in-process backend.
 

@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Mapping, Sequence
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
+from typing import assert_never
 
 from orbit.agent.application.ports import (
     ContainerPlace,
@@ -26,6 +27,7 @@ from orbit.agent.domain.pair_integration import (
 from orbit.agent.domain.pairs import Contract, IntegrationService, IntegrationStep
 from orbit.agent.domain.verification import StepPassed, VerificationStep
 from orbit.execution.cancelling import shielded
+from orbit.execution.readiness import Exited, Ready, TimedOut, wait_until_ready
 from orbit.execution.sleeping import Sleep, sleep_for
 from orbit.tracing import current_span
 
@@ -107,15 +109,27 @@ class IntegrationPod:
     async def _wait_ready(
         self, started: _Started, service: IntegrationService, process: RunningProcess
     ) -> str | None:
-        for _ in range(READY_TRIES):
-            if process.returncode is not None:
-                output, errors = await process.communicate()
-                text = (output + errors).decode(errors="replace")
-                return word_service_exit(process.returncode, text)
-            if await self._is_ready(started, service):
+        readiness = await wait_until_ready(
+            lambda: process.returncode is not None,
+            lambda: self._is_ready(started, service),
+            READY_TRIES,
+            READY_POLL,
+            self._sleep,
+        )
+        match readiness:
+            case Ready():
                 return None
-            await self._sleep(READY_POLL)
-        return word_not_ready(service)
+            case Exited():
+                return await self._word_exit(process)
+            case TimedOut():
+                return word_not_ready(service)
+            case _:
+                assert_never(readiness)
+
+    async def _word_exit(self, process: RunningProcess) -> str:
+        output, errors = await process.communicate()
+        text = (output + errors).decode(errors="replace")
+        return word_service_exit(await process.wait(), text)
 
     async def _is_ready(self, started: _Started, service: IntegrationService) -> bool:
         probe = build_ready_probe(service.ready)

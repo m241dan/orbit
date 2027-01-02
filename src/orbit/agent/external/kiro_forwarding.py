@@ -4,6 +4,7 @@ from asyncio import StreamReader
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import assert_never
 
 from orbit.agent.application.ports import AgentLaunch, RunningProcess, Spawner, SpawnOptions
 from orbit.agent.domain.inherited_env import build_agent_env
@@ -26,6 +27,7 @@ from orbit.agent.domain.stray_processes import ProcessIdentity
 from orbit.agent.external.cli_turns import StderrTail
 from orbit.agent.external.processes import start_failure
 from orbit.execution.cancelling import stop
+from orbit.execution.readiness import Exited, Ready, TimedOut, wait_until_ready
 from orbit.execution.sleeping import sleep_for
 
 STDERR_WAIT = timedelta(seconds=1)
@@ -70,14 +72,24 @@ async def start_forwarder(
     reading = asyncio.create_task(_read_report(process.stdout))
     stack.push_async_callback(stop, reading)
     probe = build_forwarder_probe(forwarding.busybox, forwarding.port)
-    for _ in range(PROBE_ATTEMPTS):
-        if process.returncode is not None:
+    readiness = await wait_until_ready(
+        lambda: process.returncode is not None,
+        lambda: _is_accepting(spawner, probe, launch),
+        PROBE_ATTEMPTS,
+        PROBE_INTERVAL,
+        sleep_for,
+    )
+    match readiness:
+        case Ready():
+            return await _take_report(reading)
+        case Exited():
             await asyncio.wait({draining}, timeout=STDERR_WAIT.total_seconds())
             raise ForwarderFailed(word_forwarder_exit(forwarding.url, tail.read()))
-        if await _is_accepting(spawner, probe, launch):
-            return await _take_report(reading)
-        await sleep_for(PROBE_INTERVAL)
-    raise ForwarderFailed(word_forwarder_silence(forwarding.url, PROBE_INTERVAL * PROBE_ATTEMPTS))
+        case TimedOut():
+            silence = PROBE_INTERVAL * PROBE_ATTEMPTS
+            raise ForwarderFailed(word_forwarder_silence(forwarding.url, silence))
+        case _:
+            assert_never(readiness)
 
 
 async def _read_report(stdout: StreamReader | None) -> ProcessIdentity | None:

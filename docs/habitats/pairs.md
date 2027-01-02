@@ -388,8 +388,8 @@ the background, one at a time per pair:
 3. Each of the contract's services is spawned in its side's container and kept running, then
    asked, every second up to 120 times, from inside that container, whether its `ready` URL
    answers 2xx: through `curl -fsS`, else `wget -q -O-`, else Python's `urllib`, the URL passed
-   as an argument (`build_ready_probe`). A service that exits first, or never answers, fails the
-   check.
+   as an argument (`build_ready_probe`), through `orbit.execution`'s `wait_until_ready`. A service
+   that exits first, or never answers, fails the check.
 4. The steps run in order, each in its side's container through the workspace's step runner, its
    `env` set through `env --` (`build_step_command`), named `step <n> (<command>)`.
 5. The pod is removed however the check ends, cancelled too; a removal that fails is recorded on
